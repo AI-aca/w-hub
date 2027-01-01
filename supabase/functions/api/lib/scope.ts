@@ -52,11 +52,19 @@ export function datesIn(start: string | null, end: string | null): void {
   if (start && end && end < start) fail(`끝나는 날(${end})이 시작일(${start})보다 이릅니다.`, 400, "bad_order");
 }
 
-export function ymdDate(v: unknown): string {
+/** 읽기만 하는 날짜(명단 기준일 등): 꼴만 본다 — 전에 0027년으로 저장된 줄이 있어도 화면이 열리게 */
+export function ymdRead(v: unknown): string {
   const s = str(v, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s + "T00:00:00Z"))) fail("날짜가 올바르지 않습니다.");
   return s;
 }
+/** 저장할 날짜는 2000 ~ 2100년만(일일보고 daily_data.ts dayIn 과 같은 규칙). 연도를 두 자리로 친 0027년을 받으면 '옮긴 날'이 모든 기록보다 앞이 되어 앞 반 기록이 통째로 새 반으로 옮겨갔다.
+ *  was = 이미 저장된 날짜: 고치지 않고 그대로 다시 온 것이면 받는다(전에 잘못 들어간 줄의 다른 칸을 고칠 수 있게) */
+export function yearOk(s: string, was?: string | null): string {
+  if ((s < "2000-01-01" || s > "2100-12-31") && s !== was) fail(`날짜(${s})는 2000년부터 2100년 사이만 넣을 수 있습니다. 연도를 네 자리로 넣으세요.`);
+  return s;
+}
+export const ymdDate = (v: unknown, was?: string | null): string => yearOk(ymdRead(v), was);
 
 /** 동시 수정 검사: 화면이 가진 ver 와 DB ver 가 다르면 거절 */
 export function sameVer(dbVer: number, sent: unknown): void {

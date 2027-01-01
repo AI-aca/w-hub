@@ -18,10 +18,11 @@ import { badNum } from "../../shared/ui/numguard";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
+import { type Cell, classes, className, dlabel, loadTerm, noneHere, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
 import { saveCell } from "./tt_cell";
+import { marksHeld } from "./tt_marks";
 import { rowBase } from "./rowbase";
-import { clearOk, delWhat, moveOk } from "./own_ask";
+import { clearOk, delWhat, moveOk, noneWhy } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockCell, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
 import { missing, noSubject, todoLine, todoPick, unlinkedNote, weekCell } from "./tt_todo";
@@ -99,7 +100,7 @@ function editCell(app: App, title: string, cur: Cell | undefined, classId: numbe
  *  그때는 창을 닫고 새로 받은 표를 보이며 까닭을 알린다 — 창은 옛 줄을 보이고 있어 남겨 두면 못 본 채 다시 누르게 됨 */
 async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
   const stale = (e: unknown): boolean => {
-    if (!isCode(e, "conflict")) return false;
+    if (!isCode(e, "conflict")) return marksHeld(app, e, { session_id: id }); // 전에 둔 미응시 · 빼기 표시가 막음
     close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
     return true;
   };
@@ -129,7 +130,7 @@ function editSlot(app: App, s: Slot | null): void {
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
       if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
-      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
@@ -193,12 +194,12 @@ function batchBtn(app: App): TemplateResult {
 /** 잠긴 까닭 한 줄: 머리 단추 줄(390 에서 옆으로 밀림) 밖, 본문 맨 위(빈 상자 바로 위)에 둔다 — 390 머리가 이미 200px 를 넘어(요일별 시간표 235 · 날짜별 수업 298) 끝까지 읽히게. 접지 않는다.
  *  요일별 시간표 화면에서는 머리의 [+ 시간대 추가], 날짜별 수업에서는 요일별 시간표 링크 */
 function batchWhy(app: App, here: "summary" | "detail"): TemplateResult | typeof nothing {
-  if (S.term!.slots.length || !can(app, "class", "editor") || noBase()) return nothing; // 반 · 과목이 없으면 본문이 설정으로 가는 길을 보임
+  if (S.term!.slots.length || !can(app, "class", "editor") || noneHere(app, "class") || noBase()) return nothing; // 반 · 과목이 없으면 본문이 설정으로 가는 길을 보임
   return html`<p class="note" data-testid="batch-why" style="margin:0 0 8px">[여러 주 수업 한꺼번에 만들기]가 잠겨 있습니다: ${here === "summary" ? "요일별 시간표에 시간대를 먼저 넣으세요 → [+ 시간대 추가]" : html`<a href=${href(app.ws, "class", String(S.termId), "summary")}>요일별 시간표</a>에 시간대를 먼저 넣으세요`}</p>`;
 }
 
 export function summaryMain(app: App): TemplateResult {
-  const ed = can(app, "class", "editor");
+  const ed = can(app, "class", "editor") && !noneHere(app, "class");
   const cls = classes();
   const wds = ORDER.filter((w) => S.term!.slots.some((x) => x.weekday === w));
   if (TV.wd >= 0 && !wds.includes(TV.wd)) TV.wd = -1;
@@ -209,7 +210,7 @@ export function summaryMain(app: App): TemplateResult {
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" ?disabled=${noBase()} title=${noBase() ? BASE_WHY : ""} @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : undefined,
     actions: html`${logBtn(app)}${ed ? batchBtn(app) : nothing}` })}
-  <div class="content">${batchWhy(app, "summary")}${slots.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
+  <div class="content">${noneWhy(app, "class", "시간표를")}${batchWhy(app, "summary")}${slots.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}${ed ? html`<th>시간 고치기</th>` : nothing}</tr></thead>
     <tbody>${slots.map((s) => { const when = `${WD[s.weekday]}요일 ${s.start_t}~${s.end_t}${mins(s.start_t, s.end_t) ? ` (${mins(s.start_t, s.end_t)}분)` : ""}`;
       const whenV = html`<span class=${`nw wd${s.weekday}`}>${when}</span>${badTimes(s.start_t, s.end_t) ? BAD_T : nothing}`;
@@ -241,9 +242,9 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>달력에 ‘중요’ 딱지 붙이기</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 보는 날</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, (base.row() ?? s).cells)}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, (base.row() ?? s).cells)}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적(복습 테스트 포함)이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, f, keys, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
+    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, { ...f, ...base.was() }, keys, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
@@ -279,7 +280,7 @@ function renameAsk(old: string, now: string, n: number): Promise<boolean | null>
 }
 
 export function detailMain(app: App): TemplateResult {
-  const ed = can(app, "class", "editor");
+  const ed = can(app, "class", "editor") && !noneHere(app, "class");
   const score = can(app, "scores_weekly", "viewer"); // 시간표를 못 고치는 선생님은 칸을 누르면 성적 입력으로
   const all = classes(), pick = todoPick();
   if (pick.fresh) { TV.cls = 0; setPast(false); }
@@ -303,7 +304,7 @@ export function detailMain(app: App): TemplateResult {
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" ?disabled=${noBase()} title=${noBase() ? BASE_WHY : ""} @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : undefined,
     actions: html`${logBtn(app)}${ed ? html`${batchBtn(app)}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}` })}
-  <div class="content">${batchWhy(app, "detail")}${pick.todo ? todoLine(app, rows.length) : nothing}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
+  <div class="content">${noneWhy(app, "class", "시간표를")}${batchWhy(app, "detail")}${pick.todo ? todoLine(app, rows.length) : nothing}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th>해설 수업 날</th><th>구분</th>${ed ? html`<th>날짜·시간 고치기</th>` : nothing}</tr></thead>
     <tbody>${rows.map((s) => {
       const day = html`<span class="nw">${dlabel(s.on_date)}</span>`;

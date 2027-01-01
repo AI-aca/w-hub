@@ -123,13 +123,17 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   await page.getByRole("tab", { name: "새 학기 반" }).click();
   await expect(row(page, 0)).toBeVisible(LOAD);
   await expect(page.getByLabel("다음 학기", { exact: true })).toHaveValue(String(S.t2)); // 같은 과정의 다음 학기가 기본
+  await prPhoto(page, 965, "words-next"); await prPhoto(page, 965, "words-next-1280", 1280);
   // 석차 묶음이 둘(가묶음 · 가3반)이라 묶음 차례로 모이고 묶음 칸이 보인다
   expect(await page.locator('table[aria-label="새 학기 반 나누기 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
     .toEqual([["가묶음", "1"], ["가묶음", "1"], ["가묶음", "3"], ["가묶음", "4"], ["가3반", "1"], ["가3반", "2"]]);
+  expect((await page.locator('table[aria-label="새 학기 반 나누기 명단"] thead th').allTextContents()).slice(0, 5), "센터는 이름 바로 뒤(요구 1 · 화면_기준.md)").toEqual(["같이 석차 낼 반", "석차", "학생", "센터", "새 학기 반"]);
+  await expect(row(page, 0).locator("td").nth(4).locator("select"), "값 칸도 머리와 같은 차례").toHaveCount(1);
   const btns = await page.locator(".head .hrow button").allTextContents();
   expect(btns.map((t) => t.trim()).filter((t) => /^(임시 저장|새 학기에 넣기)$/.test(t))).toEqual(["임시 저장", "새 학기에 넣기"]);
   await expect(page.getByTestId("next-how")).toHaveText("임시 저장한 반은 [새 학기에 넣기]를 눌러야 다음 학기 명단에 들어갑니다(다음 학기 시작일부터)");
   await shot(page, 4, "새학기_처음");
+  await shot(page, 4, "새학기_처음", 1280);
   await pick(page, 1).selectOption({ label: "가1반" });
   await row(page, 2).locator("td").first().dragTo(box(page, "가1반"));
   await expect(pick(page, 2)).toHaveValue(String(S.k1));

@@ -136,7 +136,7 @@ test("선생님 홈: 내 담당 할 일 · 기록 학생은 남색 상자 · 학
   await login(page, TEACHER, "가상강사오");
   // 학생 수는 진행이 아니라 기록 학생 상자 · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
   await expect(page.locator(".home .kpis")).toHaveCount(0); // 현황 상자 없음 — 남는 카드는 진행 판 줄의 판으로(총괄 결정 msg_b381a217f346)
-  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|주간 기록 안 쓴 수업|처리할 경보|관리 대상 학생|진단 전 입시 학생/ })).toHaveCount(0);
+  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|주간 기록 안 쓴 수업|처리할 경보|관리 대상 학생|생기부 · 진단할 학생/ })).toHaveCount(0);
   await expect(page.locator(".hm-prog .pg.roster")).toContainText("기록 학생"); // 기록 학생 수는 남색 상자 한 곳(총괄 12-19 H8 — 인사말 줄 덧글에서 옮김)
   await expect(page.locator(".head .hm-day")).not.toContainText("기록 학생");
   const tt = await token(request, TEACHER, "가상강사오");
@@ -240,7 +240,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "students", params: { year: "2026" } }, "#/weiz/students?y=2026"],
     [{ menu: "students", params: { year: "all" } }, "#/weiz/students?y=all"],
     [{ menu: "students", params: { id: "a1b2-c3" } }, "#/weiz/students/a1b2-c3"],
-    [{ menu: "admission", screen: "list" }, "#/weiz/record?g=none&y=all"], // 홈 '진단 전 입시 학생' → 생기부 목록 진단 전
+    [{ menu: "admission", screen: "list" }, "#/weiz/record?g=none&y=all"], // 홈 '생기부 · 진단할 학생' → 생기부 목록 진단 전
     [{ menu: "admission" }, "#/weiz/record"],
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3" } }, "#/weiz/record/a1b2-c3"],
     // 홈 입시 할 일 세 묶음(항목 117 뼈대 5): 모두 보기 = 그 목록 + 같은 조건 칩(f) · 줄 = 그 묶음의 학생 한 명

@@ -11,6 +11,7 @@ import { classNameOf, STATUS_KO } from "./class_log.ts";
 import { SAME_AS_MATH } from "./class_sci.ts";
 import { josa } from "./josa.ts";
 import { EV } from "./class_words.ts";
+import { actPoint } from "./week_score.ts";
 import { GROUPS } from "./weekly_admit.ts";
 import { fail, numIn } from "./util.ts";
 
@@ -66,23 +67,41 @@ export interface TeacherScope { staff: string; classes: Set<number>; cells: Set<
 /** 담당 강사(편집까지인 계정)가 고칠 수 있는 범위. 원장·관리(admin 이상) = null(제한 없음).
  *  편집 계정이 강사(org.staff.email)로 이어져 있고 그 학기(term_id) 또는 과정(course_id, 모든 학기)에 맡은 칸(날짜별 회차 칸·요일 틀 칸)이 있으면
  *  → 그 강사 · 맡은 반 · 맡은 '반:과목'. 이어져 있지 않거나 맡은 칸이 없으면 null(담당 강사가 아님 — 지금 동작과 같음).
- *  course_id 와 term_id 를 함께 주면(반편성 · 반 옮기기 · 담임) 고른 학기에 맡은 반만 '자기 반'이다(원장님 12-30 — 지난 학기에만 맡은 선생님이 이번 학기 반을 자기 반처럼 고치던 것).
- *    그 학기에는 맡은 칸이 없고 다른 학기에만 있으면 '맡은 반이 없는 담당 강사'(빈 범위)로 본다 — null 이면 도리어 모두 고칠 수 있게 되므로. 그 학기 시간표에 선생님이 아직 하나도 없으면(새 학기 준비) 전처럼 과정의 모든 학기로 본다.
+ *  term_id 를 주면 고른 학기에 맡은 반만 '자기 반'이다(반편성 · 반 옮기기 · 담임 = 원장님 12-30, 주간 기록 · 평가 · 시간표 · 진도 · 지망 학교 · 총평 = 총괄 결정 12-31 — 지난 학기에만 맡은 선생님이 이번 학기 것을 제한 없이 고치던 것).
+ *    그 학기에는 맡은 칸이 없고 다른 학기에만 있으면 '맡은 반이 없는 담당 강사'(빈 범위)로 본다 — null 이면 도리어 모두 고칠 수 있게 되므로. 그 학기 시간표에 선생님이 아직 하나도 없으면(새 학기 준비) 전처럼 — 반편성 쪽은 과정의 모든 학기로 보고, 학기만 주는 쪽(시간표 만들기 등)은 제한이 없다.
  *  첫 화면·과목 경보의 '내 담당'(areas/weekly/focus.ts mineOf: 강사로 이어져 있고 그 학기에 맡은 칸이 있음)과 같은 생각이다. */
 export async function teacherScope(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, f: { term_id?: number; term_ids?: number[]; course_id?: number }): Promise<TeacherScope | null> {
   if (me.is_owner || !acc || ROLE_RANK[acc.role] >= ROLE_RANK.admin) return null;
   const [s] = await tx`select id from org.staff where workspace_id = ${ws} and email = ${me.email} limit 1`;
   if (!s) return null;
   const staff = String(s.id);
-  const all = f.course_id != null ? (await tx`select id::int as id from class.terms where course_id = ${f.course_id}`).map((r) => r.id as number) : [];
   const cellsOf = (terms: number[]) => tx`select c.class_id::int as class_id, c.subject_id::int as subject_id from class.session_cells c join class.sessions x on x.id = c.session_id
                         where x.term_id = any(${terms}::bigint[]) and x.kind = 'class' and c.staff_id = ${staff}
                         union select c.class_id::int, c.subject_id::int from class.slot_cells c join class.slots x on x.id = c.slot_id
                         where x.term_id = any(${terms}::bigint[]) and c.staff_id = ${staff}`;
-  const one = f.course_id != null && f.term_id != null && await hasStaff(tx, f.term_id) ? f.term_id : null;
-  const rows = await cellsOf(f.term_ids ?? (f.course_id != null ? (one != null ? [one] : all) : [f.term_id ?? 0]));
-  if (!rows.length && !(one != null && (await cellsOf(all)).length)) return null;
+  const allOf = async () => (await tx`select id::int as id from class.terms where course_id = ${f.course_id ?? null}::bigint or course_id = (select x.course_id from class.terms x where x.id = ${f.term_id ?? null}::bigint)`).map((r) => r.id as number);
+  let rows = await cellsOf(f.term_ids ?? (f.term_id != null ? [f.term_id] : await allOf()));
+  if (!rows.length) {
+    if (f.term_id == null) return null;
+    const other = await cellsOf(await allOf());
+    if (!other.length) return null;
+    if (!await hasStaff(tx, f.term_id)) { if (f.course_id == null) return null; rows = other; }
+  }
   return { staff, classes: new Set(rows.map((r) => r.class_id as number)), cells: new Set(rows.filter((r) => r.subject_id != null).map((r) => `${r.class_id}:${r.subject_id}`)) };
+}
+export const NOT_HERE = "이 학기 시간표에 맡은 칸이 없어 고칠 수 없습니다. 실전특강 관리 선생님께 요청하세요.";
+/** 학기 전체에 걸리는 저장(시간표 줄 · 복습 점수 · 회차 빼기): 이 과정의 다른 학기에만 맡은 칸이 있는 선생님(빈 범위)이면 막는다(총괄 결정 12-31). 그 밖에는 범위를 돌려준다 */
+export async function mustTeach(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, term_id: number): Promise<TeacherScope | null> {
+  const sc = await teacherScope(tx, ws, me, acc, { term_id });
+  if (sc && !sc.classes.size) fail(NOT_HERE, 403, "not_mine");
+  return sc;
+}
+/** 화면이 같은 것을 미리 알게(classTerm): 내가 이 과정의 다른 학기 시간표에 맡은 칸이 있는가. 없으면 아무 칸도 더하지 않는다 */
+export async function ownElse(tx: Tx, ws: string, me: Me, term: { id: number; course_id: number }): Promise<{ own_else?: true }> {
+  const [r] = await tx`with me as (select id from org.staff where workspace_id = ${ws} and email = ${me.email} limit 1), ts as (select id from class.terms where course_id = ${term.course_id} and id <> ${term.id})
+    select exists (select 1 from class.session_cells c join class.sessions x on x.id = c.session_id where x.term_id in (select id from ts) and x.kind = 'class' and c.staff_id = (select id from me))
+      or exists (select 1 from class.slot_cells c join class.slots x on x.id = c.slot_id where x.term_id in (select id from ts) and c.staff_id = (select id from me)) as ok`;
+  return r?.ok ? { own_else: true } : {};
 }
 /** 그 학기 시간표(요일 틀 · 날짜별 회차)에 선생님을 정한 칸이 하나라도 있는가 */
 async function hasStaff(tx: Tx, term: number): Promise<boolean> {
@@ -99,7 +118,7 @@ export async function pickedTerm(tx: Tx, cid: number, v: unknown): Promise<numbe
   return n;
 }
 /** 성적 칸(회차 × 반)을 이 계정이 고칠 수 있는가: 담당 강사(teacherScope 가 범위를 주는 계정)는 그 칸의 강사가 자기일 때만(강사를 정하지 않은 칸도 아님).
- *  원장·관리·강사 연결 없는 편집 계정·그 학기에 맡은 칸이 없는 계정은 teacherScope 가 null → 모두. 되돌리기(lib/class_undo.ts)와 같은 규칙. */
+ *  원장·관리·강사 연결 없는 편집 계정·이 과정의 어느 학기에도 맡은 칸이 없는 계정(또는 시간표에 선생님이 아직 하나도 없는 학기)은 teacherScope 가 null → 모두. 되돌리기(lib/class_undo.ts)와 같은 규칙. */
 export async function mustOwnCell(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, c: { session_id: number; class_id: number; term_id: number }): Promise<void> {
   const sc = await teacherScope(tx, ws, me, acc, { term_id: c.term_id });
   if (sc) mustOwn((await tx`select 1 from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id} and staff_id = ${sc.staff}`).length > 0);
@@ -136,7 +155,7 @@ export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣
 const CELL_F = { subject_id: "과목", staff_id: "선생님", note: "메모", "": "칸" };
 const PLAN_KO = Object.fromEntries([1, 2, 3].flatMap((n) => [["title", "제목"], ["academy", "학원에서 할 일"], ["home", "가정에서 할 일"], ["goal", "목표"]].map(([f, l]) => [`p${n}_${f}`, `실행 계획 ${n} ${l}`])));
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
-  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "수업 참여" },
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "발표" },
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
@@ -159,10 +178,10 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if ("name" in o && "id" in o) return String(o.name ?? "") || "빈칸";
     if (target === "rules") {
       const w = (o.weights ?? {}) as Record<string, number>, cw = (o.cat_weights ?? {}) as Record<string, number>;
-      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "발표 횟수로 셈" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
+      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "발표 횟수로 셈" : o.act_mode === "grade" ? "발표 0~5점으로 셈" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
         o.review_n != null && Number(o.review_n) !== 2 ? `복습 ${o.review_n}차` : "",
         ...(o.points ? ([["abs", "결석 −"], ["late", "지각 −"], ["book", "교재 −"], ["beh", "태도 −"], ["act", "발표 +"]] as const).filter(([k]) => pointsOf(o.points)[k] !== RULES_DEF.points[k]).map(([k, l]) => `${l}${pointsOf(o.points)[k]}`) : [])].filter(Boolean);
-      return `${Object.entries(w).map(([k, x]) => `${k === "act" && o.act_mode === "grade" ? "수업 참여" : RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
+      return `${Object.entries(w).map(([k, x]) => `${RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
     }
     const parts = [o.subject, o.staff].map((x) => (x && typeof x === "object" ? String((x as Record<string, unknown>).name ?? "") : "")).filter(Boolean);
     if ("note" in o && o.note) parts.push(String(o.note));
@@ -178,6 +197,7 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if (field === "mock") return v ? `${EV} 회차` : "아님";
     return v ? "예" : "아니오";
   }
+  if (target === "record" && field === "act_g") return String(actPoint(v, null) ?? v); // 발표 칸에 전에 넣은 A · B · C — 화면의 칸과 같은 숫자로
   if (target === "roster" && field === "status") return STATUS_KO[String(v)] ?? String(v);
   if (target === "session" && field === "kind") return v === "holiday" ? "휴강" : "수업";
   if (target === "slot" && field === "weekday") return WD[Number(v)] ?? String(v);

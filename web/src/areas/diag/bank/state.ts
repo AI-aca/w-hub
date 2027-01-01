@@ -2,6 +2,7 @@
 // 서버: supabase/functions/api/areas/bank/*(bankPapers · bankQuestions · bankMediaUrl). 고른 시험지는 메뉴 전체에 걸친다(왼쪽 위 칸 고르기).
 import { api } from "../../../shared/core/api";
 import { markQ, parseRoute } from "../../../shared/core/route";
+import { failHandled } from "../../../shared/ui/net";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import { can, type App } from "../../../shell/app";
 import { newest } from "./fresh";
@@ -59,10 +60,15 @@ export async function loadPapers(app: App, withDeleted = false): Promise<void> {
     S.err = "";
   } catch (e) {
     if (!on()) return;
-    S.err = errMsg(e);
+    S.err = errMsg(e); app.redraw();
+    // 왼쪽 시험지 칸이 까닭과 [다시 불러오기]를 보이고 있으면 맨 위 붉은 줄이 '지금 보이는 것은 앞 자료'라며 또 말하지 않는다. 왼쪽 목록을 접어 그 칸이 안 보이면 붉은 줄이 알린다
+    if (!S.papers && document.querySelector(".diag-pick [role=alert]")?.getClientRects().length) failHandled("bankPapers");
+    return;
   }
   app.redraw();
 }
+/** 처음 받기에 실패한 목록을 다시 받는다 — 안내 글을 지우고 그리면 view.ts 가 처음 열 때처럼 받는다('불러오는 중'이 보인다) */
+export function retryPapers(app: App): void { S.err = ""; app.redraw(); }
 /** 저장 응답의 목록(rows)을 그대로 넣는다 — 지운 시험지는 따로 */
 export function setPapers(rows: Paper[]): void {
   papersTurn(); // 앞서 보낸 목록 답이 늦게 와도 이 목록을 덮지 않게

@@ -158,11 +158,11 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-input", title: "주간 기록 넣기", need: { area: WEEKLY, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [주간 기록]을 누릅니다. 처음에는 이번 주가 열립니다(선생님으로 이어진 계정은 맡은 반·과목). 이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.", clip: "c-input-1", go: cls("week") },
       { text: "조건 줄의 [주] 칸으로 주를, [반] 칸으로 반을 고릅니다. [과목] 칸에는 그 반의 과목과 담당 선생님이 나옵니다. 한 주에 그 과목 수업이 둘 이상이면 '회차' 칸이 하나 더 나옵니다.", clip: "c-input-2", go: cls("week") },
-      { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
+      { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 흐린 글(출석·0·B)은 넣지 않은 칸의 기본값이라 다른 학생만 고치면 됩니다. 결석한 학생의 과제는 D 로 셉니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
       { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("week") },
     ] },
-    { id: "c-dash", title: "평가 › 반별 성적에서 학생 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [평가]를 누르면 [반별 성적]이 열립니다. 조건 줄의 [반] 칸으로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
+    { id: "c-dash", title: "평가 기록 대시보드 › 반별 성적에서 학생 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [평가 기록 대시보드]를 누르면 [반별 성적]이 열립니다. 조건 줄의 [반] 칸으로 반을 고릅니다. 맨 앞의 '전체'를 고르면 모든 반 학생이 한 표에 나옵니다.", clip: "c-dash-1", go: cls("dash") },
       { text: "'반별 성적' 표의 머리(예: [석차])를 누르면 그 순서로 정렬됩니다. 한 번 더 누르면 거꾸로입니다.", clip: "c-dash-2", go: cls("dash") },
       { text: "'성적 자세히' 칸의 [자세히]를 누르면 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]으로 표 차례대로 넘겨 봅니다(앞 학생 단추도 있습니다).", clip: "c-dash-3", go: cls("dash") },
     ] },
@@ -204,7 +204,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     ...classMake(cls),
     { id: "c-focus", title: "관리 대상 보기(하위 학생 · 경보)", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [평가]를 누르고 조건 줄 맨 앞의 [관리 대상]을 누르면 반별 종합점수 하위 학생과 경보가 한 표에 나옵니다.", clip: "c-foc-1", go: cls("care") },
+      { text: "왼쪽 목록의 [평가 기록 대시보드]를 누르고 조건 줄 맨 앞의 [관리 대상]을 누르면 반별 종합점수 하위 학생과 경보가 한 표에 나옵니다.", clip: "c-foc-1", go: cls("care") },
       { text: "조치를 했으면 그 줄의 [조치 기록 쓰기]를 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("care") },
       { text: "창에서 [내용]을 쓰고 [저장]을 누르면 '최근 기록' 칸에 나옵니다.", clip: "c-foc-3", go: cls("care") },
       { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [모아 보기] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치함·전체를 고릅니다. '볼 때' 칸에서는 어느 때까지의 기록으로 볼지 고릅니다.", clip: "c-foc-4", go: cls("care") },

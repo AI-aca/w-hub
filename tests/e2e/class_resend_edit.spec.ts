@@ -99,7 +99,7 @@ test("붉은 줄: 끊긴 창을 닫고 새 창에서 다른 것을 넣은 저장
 test("업무 일정: 답을 잃고 고쳐 다시 넣으면 한 줄 · 그사이 다른 분이 고쳤으면 덮지 않고 알림", async ({ page, request }) => {
   await open(page, "calendar/2026-04");
   const events = async () => ((await term(request)).events as J[]).map((x) => `${x.on_date} ${x.title}`);
-  const add = page.getByRole("button", { name: "+ 일정 추가", exact: true }), d = dlg(page, "일정 추가");
+  const add = page.getByRole("button", { name: "+ 일정 추가", exact: true }), d = dlg(page, "일정 추가"), band = page.locator("#net .net-band"), changed = failShown(page).filter({ hasText: "앞서 보낸 것이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다" }).first();
   const fill = async (day: string, title: string) => { await d.getByLabel("일정 날짜", { exact: true }).fill(day); await d.getByLabel("일정 제목", { exact: true }).fill(title); };
   await add.click(long);
   let s = await lose(page, "eventSave", 1);
@@ -111,15 +111,31 @@ test("업무 일정: 답을 잃고 고쳐 다시 넣으면 한 줄 · 그사이 
   await page.unroute(API);
   // 그사이 다른 창에서 고침
   await add.click(); s = await lose(page, "eventSave", 1);
-  await fill("2026-04-20", "가상 상담"); await lostSave(d, s, 1);
+  await fill("2026-04-20", "가상 상담"); await lostSave(d, s, 1); await expect(band).toContainText("저장됐는지 알 수 없습니다", long);
   const e = ((await term(request)).events as J[]).find((x) => x.title === "가상 상담")!;
   await call(request, "eventSave", { term_id: S.term, id: e.id, ver: e.ver, on_date: "2026-04-21", title: "가상 상담(다른 분)" });
   await d.getByLabel("일정 제목", { exact: true }).fill("가상 상담(나)"); await d.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(failShown(page).filter({ hasText: "앞서 보낸 것이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다" }).first()).toBeVisible(long);
+  await expect(changed).toBeVisible(long);
+  await expect(band, "앞 저장이 들어간 것을 알았으므로 붉은 줄은 내림").toHaveCount(0); await page.waitForTimeout(600); await expect(band).toHaveCount(0);
   await expect(d.getByLabel("일정 제목", { exact: true }), "쓴 글은 창에 그대로").toHaveValue("가상 상담(나)");
   expect((await events()).sort()).toEqual(["2026-04-16 가상 캠프(이틀)", "2026-04-21 가상 상담(다른 분)"]);
   await expect(page.locator('.cal-day[data-date="2026-04-21"] [data-kind="event"]'), "창 뒤 달력은 지금 값으로").toHaveText("가상 상담(다른 분)", long);
   for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `일정_그사이_바뀜_${w}`); }
+  // 서버가 옛 판(표시 없음)이면 전처럼 붉은 줄이 남고, 그 저장을 모르는 동안에는 다른 저장이 풀려도 붉은 줄이 남는다
+  const shut = async () => { await d.getByRole("button", { name: "취소", exact: true }).click(); const drop = page.getByRole("button", { name: /^버리고/ }); if (await drop.isVisible()) await drop.click(); await expect(d).toHaveCount(0); };
+  for (const [day, title, old] of [["2026-04-22", "가상 옛 서버", true], ["2026-04-23", "가상 다른 저장", false]] as const) {
+    await shut(); await page.unroute(API); await add.click(); s = await lose(page, "eventSave", 1);
+    await fill(day, title); await lostSave(d, s, 1); await expect(band).toContainText("저장됐는지 알 수 없습니다", long);
+    const x = ((await term(request)).events as J[]).find((v) => v.title === title)!;
+    await call(request, "eventSave", { term_id: S.term, id: x.id, ver: x.ver, on_date: day, title: `${title}(다른 분)` });
+    const marks: unknown[] = [];
+    await page.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action !== "eventSave") return r.fallback(); const a = await r.fetch(), j = await a.json() as J; marks.push(j.code, j.sent_changed); if (old) delete j.sent_changed; await r.fulfill({ response: a, json: j }); });
+    await d.getByLabel("일정 제목", { exact: true }).fill(`${title}(나)`); await d.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(changed).toBeVisible(long); await expect(d.getByLabel("일정 제목", { exact: true })).toHaveValue(`${title}(나)`);
+    await page.waitForTimeout(600); await expect(band, old ? "표시가 없는 옛 서버: 전처럼 남음" : "앞의 다른 저장은 아직 모름").toContainText("저장됐는지 알 수 없습니다");
+    expect(marks).toEqual(["conflict", true]);
+    await expect(page.locator(`.cal-day[data-date="${day}"] [data-kind="event"]`), "conflict 를 보고 목록을 다시 받음").toHaveText(`${title}(다른 분)`, long);
+  }
 });
 
 test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", async ({ page, request }) => {
@@ -133,4 +149,39 @@ test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", a
   await expect(d).toHaveCount(0, long);
   expect(await fus()).toEqual(["학생 상담 가상 상담으로 바꿈"]);
   await shot(page, "조치_한_줄");
+});
+
+// 답을 잃은 추가를 그사이 누가 지웠으면 말없이 되살리지 않는다: 알리고 창은 그대로, 알림대로 한 번 더 누르면 들어감(2027-01-01)
+const GONE = "앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요.";
+async function goneThenAgain(page: Page, d: Locator, name: string, rows: () => Promise<number>, del: () => Promise<unknown>): Promise<void> {
+  const band = page.locator("#net .net-band"), save = d.getByRole("button", { name: "저장", exact: true });
+  await expect(band).toContainText("저장됐는지 알 수 없습니다", long); expect(await rows(), "서버에는 들어감").toBe(1);
+  await del(); expect(await rows(), "그사이 지움").toBe(0);
+  await save.click(); await expect(failShown(page).filter({ hasText: GONE }).first()).toBeVisible(long);
+  await expect(d, "창과 쓴 글은 그대로").toHaveCount(1); expect(await rows(), "되살아나지 않음").toBe(0); await expect(band, "앞 저장이 어떻게 됐는지 알았으므로 내림").toHaveCount(0, long);
+  for (const [w, h] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width: w!, height: h! }); await shot(page, `지운뒤_${name}_${w}`); }
+  await save.click(); await expect(d).toHaveCount(0, long); expect(await rows(), "한 번 더 누르면 하나").toBe(1);
+}
+test("답을 잃은 추가를 그사이 지웠으면(업무 일정 · 주차 · 학기 · 조치 기록): 되살리지 않고 알림 · 한 번 더 누르면 하나", async ({ page, request }) => {
+  const find = async (list: string, k: string, v: string) => ((await term(request))[list] as J[]).filter((x) => x[k] === v);
+  await open(page, "calendar/2026-05");
+  await page.getByRole("button", { name: "+ 일정 추가", exact: true }).click(long); let d = dlg(page, "일정 추가"), s = await lose(page, "eventSave", 1);
+  await d.getByLabel("일정 날짜", { exact: true }).fill("2026-05-13"); await d.getByLabel("일정 제목", { exact: true }).fill("가상 지울 일정"); await lostSave(d, s, 1);
+  const ev = () => find("events", "title", "가상 지울 일정");
+  await goneThenAgain(page, d, "일정", async () => (await ev()).length, async () => call(request, "eventSave", { term_id: S.term, id: (await ev())[0]!.id, remove: true }));
+  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/math`);
+  await page.getByRole("button", { name: "+ 주차 추가", exact: true }).click(long); d = dlg(page, "주차 추가"); s = await lose(page, "weekSave", 1);
+  await d.getByPlaceholder("비우면 ‘N주차’").fill("가상 지울 주"); await lostSave(d, s, 1);
+  const wk = () => find("weeks", "label", "가상 지울 주");
+  await goneThenAgain(page, d, "주차", async () => (await wk()).length, async () => call(request, "weekSave", { term_id: S.term, category: "수학", id: (await wk())[0]!.id, remove: true }));
+  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/setup`);
+  await page.getByRole("button", { name: "+ 학기 추가", exact: true }).click(long); d = dlg(page, "학기 추가"); s = await lose(page, "classSetup", 1);
+  await d.getByLabel("이름", { exact: true }).fill("가상 지울 학기"); await lostSave(d, s, 1);
+  const tm = async () => ((await call(request, "classMeta")).terms as J[]).filter((x) => x.name === "가상 지울 학기");
+  await goneThenAgain(page, d, "학기", async () => (await tm()).length, async () => call(request, "classSetup", { kind: "term", course_id: S.course, id: (await tm())[0]!.id, remove: true }));
+  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/care?f=all`);
+  await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "조치 기록 쓰기" }).click(long); d = dlg(page, /^조치 기록/); s = await lose(page, "followupSave", 1);
+  await d.getByLabel("날짜").fill("2026-03-26"); await d.locator(".fu-body").fill("가상 지울 기록"); await lostSave(d, s, 1);
+  const fu = async () => ((await call(request, "focusData", { term_id: S.term })).follows as J[]).filter((x) => x.body === "가상 지울 기록");
+  await goneThenAgain(page, d, "조치", async () => (await fu()).length, async () => call(request, "followupDelete", { id: (await fu())[0]!.id }));
 });

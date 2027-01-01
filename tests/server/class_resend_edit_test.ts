@@ -77,7 +77,12 @@ for (const c of CASES) {
       eq(await c.rows(), [c.wb], `${n}번째`); await c.clear();
     }
   });
-  t("앞서 들어간 줄이 그사이 지워졌으면 새 줄 하나", async () => { const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 })); await c.clear(); ok(await B({ client_key: k2, was_keys: [k1] })); eq(await c.rows(), [c.wb]); });
+  // 시간대만 전처럼 새로 만든다. 일정 · 조치 기록은 지운 것을 되살리지 않고 알린 뒤, 한 번 더 누르면(새 열쇠) 들어간다(2027-01-01)
+  t("앞서 들어간 줄이 그사이 지워졌으면 " + (c.action === "slotSave" ? "새 줄 하나" : "되살리지 않고 알림 · 새 열쇠면 새 줄 하나"), async () => {
+    const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 })); await c.clear(); const r = await B({ client_key: k2, was_keys: [k1] });
+    if (c.action !== "slotSave") { eq([r.status, r.json.sent_changed, await c.rows()], [404, true, []]); ok(await B({ client_key: key() })); } else ok(r);
+    eq(await c.rows(), [c.wb]);
+  });
   t("다른 분이 보낸 열쇠는 쓰지 않는다 · 모양이 틀린 앞 열쇠는 400", async () => {
     const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 }, "two")); ok(await B({ client_key: k2, was_keys: [k1] })); eq(await c.rows(), [c.wa, c.wb]);
     eq(ok(await A({ client_key: k1 }, "two")).again, true); eq(await c.rows(), [c.wa, c.wb], "그 분의 다시 보내기는 전처럼 자기 줄로");
@@ -93,7 +98,7 @@ for (const c of CASES.slice(0, 2)) for (const who of ["two", "owner"]) Deno.test
   const other = c.action === "slotSave" ? { term_id: I.t, id, ver: 1, weekday: 0, start_t: "15:00", end_t: "16:00" } : { term_id: I.t, id, ver: 1, on_date: "2026-12-09", title: "가상 고침" };
   ok(await W(c.action, other, who)); const now = await c.rows();
   const r = await W(c.action, { ...c.b(), client_key: k2, was_keys: [k1] });
-  eq([r.status, r.json.code, await c.rows()], [409, "conflict", now]); await c.clear();
+  eq([r.status, r.json.code, r.json.sent_changed, await c.rows()], [409, "conflict", true, now], "이름은 그대로 · 앞 것이 들어갔다는 표시"); await c.clear();
 }});
 Deno.test({ name: "시간대: 앞서 들어간 줄에 그사이 반 칸을 넣었으면 409 — 칸이 그대로 · 고친 뒤 다시 고쳐 보내면(판이 우리 것) 그대로 고침", ...opts, fn: async () => {
   const c = CASES[0], [k1, k2, k3] = [key(), key(), key()]; ok(await W("slotSave", { ...c.a(), client_key: k1 }));

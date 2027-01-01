@@ -3,19 +3,21 @@
 // 서버: bankQuestionSave(새로 만들기는 다시 보내기 열쇠, 고치기는 ver) · bankQuestionDelete. 응답은 시험지의 문항·묶음 전부 → 목록을 바로 바꿈.
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../../shared/core/api";
+import { api, ApiError } from "../../../shared/core/api";
 import { DIFFS, QTYPES, SECTION_KO, SECTIONS } from "../../../shared/core/diag_calc";
-import { sendKeys } from "../../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { grow } from "../../../shared/ui/textbox";
 import { richEdit } from "../../../shared/ui/rich_edit";
 import { richPlain } from "../../../shared/core/rich_text";
 import { ask, busyFlag, errMsg, openDialog, toast } from "../../../shared/ui/ui";
+import { refused } from "../../../shared/ui/save_state";
 import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
-import { dropOldUrls, type Parts, type Question, S, setParts } from "./state";
+import { dropOldUrls, loadParts, type Parts, type Question, S, setParts } from "./state";
 import { mediaField, type Uploading, upLeave, upNote } from "./media";
 import { aiPanel, aiState, type QForm } from "./qai";
 import { bankHelp } from "./words";
+import { withTaking } from "./taking";
 import { type Side, sideButtons, sidePanel } from "./qside";
 import "./bank.css";
 
@@ -34,6 +36,8 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   const picked = () => new Set(f.answer.split(",").map((x) => x.trim()).filter(Boolean));
   const toggle = (n: number) => { const s = picked(); const k = String(n); if (s.has(k)) s.delete(k); else s.add(k); f.answer = [...s].sort((a, b) => Number(a) - Number(b)).join(","); };
   const sv = busyFlag(), up: Uploading = new Set();
+  /** 답을 못 받은 앞 열쇠를 함께 보낸다 — 값을 고쳐 다시 보내도 둘이 되지 않고 앞서 들어간 것이 고쳐지게(shared/core/resend.ts) */
+  const keys = lostKeys(KEYS);
   /** 지금 고치는 줄(저장하는 동안 더 쓴 글이 남으면 저장된 판으로 바꿔 이어 저장한다). null 이면 아직 만들기 전 */
   let at = q ? { id: q.id, ver: q.ver } : null, kept = false;
   const ai = aiState();
@@ -46,11 +50,11 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   // 끝에 남은 빈 보기는 빼고 저장(새 문항 창은 빈 칸 넷으로 열림 — 셋만 쓰면 학생 화면에 빈 ④가 보였다)
   const filled = (cs: string[]) => { const a = [...cs]; while (a.length > 1 && !richPlain(a[a.length - 1])) a.pop(); return a; };
   const values = () => ({ ...f, score: Number(f.score), choices: f.qtype === "객관형" ? filled(f.choices) : [] });
-  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void) => {
+  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void, lost?: (e: unknown) => void) => {
     err = ""; kept = false;
     const more = typedMore(() => f);
     try {
-      const r = await sv.run(redraw, async () => api<Parts>(action, body));
+      const r = await withTaking((taking) => sv.run(redraw, async () => api<Parts>(action, { ...body, taking })));
       if (!r) return;
       setParts(paperId, r);
       app.redraw();
@@ -60,7 +64,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
       const row = action === "bankQuestionSave" && more() ? r.questions.find((x) => x.id === r.id) : undefined;
       if (row) { at = { id: row.id, ver: row.ver }; kept = true; redraw(); return; } // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
       close();
-    } catch (e) { err = errMsg(e); redraw(); }
+    } catch (e) { err = errMsg(e); lost?.(e); redraw(); }
   };
   const bundles = S.parts?.bundles ?? [];
   const sel = (v: string, opts: readonly string[], set: (x: string) => void, name: string, show: (x: string) => string = (x) => x) =>
@@ -104,6 +108,9 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     <button class="btn pri" data-testid="diag-q-save" ?disabled=${sv.busy || up.size > 0} @click=${async () => {
       const v = values();
       if (at) await send(redraw, close, "bankQuestionSave", { ...at, values: v }, "저장했습니다.");
-      else await send(redraw, close, "bankQuestionSave", { paper_id: paperId, client_key: KEYS.of([paperId, v]), values: v }, "문항을 추가했습니다.", () => KEYS.done([paperId, v]));
+      else await send(redraw, close, "bankQuestionSave", { paper_id: paperId, ...keys.of([paperId, v]), values: v }, "문항을 추가했습니다.", () => keys.done([paperId, v]), (e) => {
+        keys.lost([paperId, v], refused(e));
+        if (e instanceof ApiError && e.sent) void loadParts(app, paperId); // 앞서 들어간 문항이 바뀌어 있으면 창 뒤 목록도 새로
+      });
     }}>${at ? "저장" : "추가"}</button></div>`; }, { size: "l", leave: upLeave(up, () => sv.busy) });
 }

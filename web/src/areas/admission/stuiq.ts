@@ -13,7 +13,7 @@ import { ask, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type Home, isFoHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { homeSchools } from "./stuessay";
-import { retryable, stuFail } from "./stufail";
+import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
 import { iqFileName } from "./print";
 import { stuButtons, type StuJob, stuJob, stuWho } from "./stupaper";
@@ -44,6 +44,8 @@ interface Resp {
 interface SaveResp { saved: number; answers_updated_at?: string | null }
 const Q = {
   kind: null as Kind | null, basis: "" as Basis, data: null as Resp | null, err: "", again: false, sel: "", drafts: {} as Record<string, string>, busy: false,
+  /** 보냈지만 답을 못 받은 답(묶음 열쇠별 — 서버에는 들어갔을 수 있음). 더 고쳐 다시 보낼 때 같이 보내, 내 앞 저장을 '다른 창이 먼저 저장'으로 알리지 않게 */
+  lost: {} as Record<string, { title: string; answer: string }[]>,
   /** 저장 표시(공용 saveState) · 까닭 · 409 충돌(다른 창·선생님이 먼저 저장) 복구 창 · qchg = 409 질문이 바뀜(questions_changed — 충돌과 다른 안내) */
   st: "" as SaveSt, stMsg: "", conflict: false, qchg: false,
 };
@@ -90,7 +92,7 @@ export function iqHome(h: Home): TemplateResult {
 
 async function open(k: Kind, b: Basis = ""): Promise<void> {
   Object.assign(Q, { kind: k, basis: b, data: null, err: "", sel: "", drafts: {}, st: "", stMsg: "", conflict: false, qchg: false }); redraw(); scrollTo(0, 0);
-  try { Q.data = await sapi<Resp>("stuIqGet"); Q.sel = qs()[0]?.title ?? ""; } catch (e) { Q.err = errMsg(e); Q.again = retryable(e); }
+  try { Q.data = await sapi<Resp>("stuIqGet"); Q.lost = {}; Q.sel = qs()[0]?.title ?? ""; } catch (e) { Q.err = errMsg(e); Q.again = retryable(e); }
   redraw();
 }
 async function close(): Promise<void> {
@@ -154,7 +156,7 @@ const conflictBox = () => html`<div class="callout al-in noprint" role="alert" a
 
 /** 서버의 최신 답·저장 시각 받기(내 고친 답 Q.drafts 는 건드리지 않음) */
 async function refresh(): Promise<boolean> {
-  try { Q.data = await sapi<Resp>("stuIqGet"); return true; } catch (e) { toast(errMsg(e), "bad"); return false; }
+  try { Q.data = await sapi<Resp>("stuIqGet"); Q.lost = {}; return true; } catch (e) { toast(errMsg(e), "bad"); return false; }
 }
 async function takeLatest(): Promise<void> {
   if (iqDirty() && !(await ask("다시 불러오기", "먼저 저장된 답을 불러옵니다. 이 화면에서 고친 답(저장 안 됨)은 사라집니다. 불러오시겠습니까?", "불러오기"))) return;
@@ -183,7 +185,8 @@ async function save(): Promise<void> {
   Q.busy = true; Q.st = "saving"; Q.stMsg = ""; Q.qchg = false; redraw();
   try {
     // basis = 보고 있는 묶음의 기준(생기부 기반 · 두 학교 학생의 자소서 기반 — 서버가 그 묶음 답만 저장. 나뉘지 않는 묶음의 ''는 서버가 그대로 받음)
-    const r = await sapi<SaveResp>("stuIqSave", { kind: k, basis: b, items, ...(at ? { base_at: at[key] ?? "" } : {}) });
+    const r = await sapi<SaveResp>("stuIqSave", { kind: k, basis: b, items, ...(at ? { base_at: at[key] ?? "" } : {}), ...(Q.lost[key] ? { was: Q.lost[key] } : {}) });
+    delete Q.lost[key];
     // 서버가 받은 답을 이 화면의 원본으로(다시 불러오지 않음 — 그사이 남이 저장한 것을 몰래 섞지 않게), 새 저장 시각을 다음 base_at 으로
     const d = Q.data!;
     for (const it of items) {
@@ -192,14 +195,15 @@ async function save(): Promise<void> {
       if (now === it.answer) delete Q.drafts[it.title]; else Q.drafts[it.title] = now; // 저장하는 동안 더 쓴 답은 남긴다
     }
     if (r.answers_updated_at !== undefined) d.answers_updated_at = { ...d.answers_updated_at, [key]: r.answers_updated_at };
-    Q.st = "saved";
+    Q.st = "saved"; saveDone("iq");
     toast(items.some((it) => Q.drafts[it.title] !== undefined) ? "저장했습니다. 저장하는 동안 더 쓴 답은 아직 저장 전입니다." : "작성하신 모든 답을 저장했습니다.", items.some((it) => Q.drafts[it.title] !== undefined) ? "warn" : "ok");
   } catch (e) {
     const x = e as { status?: number; code?: string };
+    if (retryable(e)) Q.lost[key] = [...(Q.lost[key] ?? []), ...items].slice(-20);
     Q.st = "failed";
     if (x.status === 409 && x.code === "conflict") { Q.conflict = true; Q.stMsg = "다른 창이나 선생님이 먼저 저장했습니다."; }
-    else if (x.status === 409 && x.code === "questions_changed") { Q.qchg = true; Q.stMsg = "질문이 바뀌어 저장하지 못했습니다."; toast(QCHG, "bad"); }
-    else { Q.stMsg = errMsg(e); toast(`답 저장 실패: ${Q.stMsg}`, "bad"); }
+    else if (x.status === 409 && x.code === "questions_changed") { Q.qchg = true; Q.stMsg = "질문이 바뀌어 저장하지 못했습니다."; saveFailed("iq", QCHG); }
+    else { Q.stMsg = errMsg(e); saveFailed("iq", `답 저장 실패: ${Q.stMsg}`); }
   } finally { Q.busy = false; redraw(); }
 }
 

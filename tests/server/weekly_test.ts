@@ -16,11 +16,12 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import type { RecChange } from "../../supabase/functions/api/areas/weekly/actions.ts";
+import type { RecChange } from "../../supabase/functions/api/lib/weekly_cell.ts";
 import type { Field } from "../../supabase/functions/api/lib/weekly_cell.ts";
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 // 서버 모듈은 위 환경 값을 넣은 뒤에 읽어야 해서 여기서도 import() 로 부른다
-const { default: weeklyActions, logRecords, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
+const { default: weeklyActions, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
+const { logRecords } = await import("../../supabase/functions/api/lib/weekly_cell.ts");
 const { putRecord, recVal } = await import("../../supabase/functions/api/lib/weekly_cell.ts");
 const { same } = await import("../../supabase/functions/api/lib/class_change.ts");
 const { cellOf } = await import("../../supabase/functions/api/lib/scope.ts");
@@ -173,7 +174,7 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   eq(m.classes.find((c: J) => c.id === I.A).homeroom_staff_id, I.staff, "담임 칸을 안 보내면 그대로");
   eq((await W(owner, "classSetup", { kind: "class", course_id: I.course, id: I.A, name: "A반", homeroom_staff_id: "00000000-0000-0000-0000-000000000000" })).status, 400);
   let f = (await W(tch, "focusData", { term_id: I.term })).json;
-  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "지금까지", I.staff], "모의 3회 미만 → 지금까지");
+  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "학기 처음 ~ 오늘", I.staff], "점수 기간은 늘 학기 처음 ~ 오늘(0064)");
   const A = f.classes.find((c: J) => c.id === I.A);
   // A반은 2명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 둘 다)
   eq([A.homeroom_staff_id, A.n, A.focus.length, A.focus[0].score < A.focus[0].avg], [I.staff, 2, 1, true], "작은 반: 평균 아래 한 명");
@@ -188,9 +189,9 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   const r1 = (await W(tch, "followupSave", fk)).json, r2 = (await W(tch, "followupSave", fk)).json;
   eq([r2.id, r2.again], [r1.id, true]);
   eq((await W(tch, "followupDelete", { id: r1.id })).status, 200);
-  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 남긴다(#168 확인 검수 N4)
-  const r3 = (await W(tch, "followupSave", fk)).json, r4 = (await W(tch, "followupSave", fk)).json;
-  eq([r3.id !== r1.id, r3.again ?? false, r4.id, r4.again], [true, false, r3.id, true], "지운 뒤 다시 = 새 기록 하나");
+  // 처음 것이 그사이 지워졌으면 '저장됨'이라 하지도(#168 확인 검수 N4) 지운 기록을 되살리지도(2027-01-01) 않고 알린다. 한 번 더 누르면(새 열쇠) 새로 남음
+  const gone = await W(tch, "followupSave", fk); eq([gone.status, gone.json.code, gone.json.sent_changed], [404, "not_found", true], "지운 뒤 다시 = 알림");
+  const r3 = (await W(tch, "followupSave", { ...fk, client_key: crypto.randomUUID() })).json; eq([r3.id !== r1.id, r3.again ?? false], [true, false], "새 열쇠 = 새 기록 하나");
   eq((await W(tch, "followupDelete", { id: r3.id })).status, 200);
   const id2 = (await W(owner, "followupSave", { ...fu, subject_id: null, kind: "학부모 상담", body: "전화 15분" })).json.id;
   f = (await W(tch, "focusData", { term_id: I.term })).json;
@@ -523,6 +524,35 @@ Deno.test({ name: "붙여넣기 두 창: 보던 값(from)을 보내면 그사이
   // 옛 화면(from 없음): 전처럼 덮어쓰고 답의 모양도 전과 같음
   const old = await paste("hw", [{ student_id: a, value: "A" }]);
   eq([old.status, "blocked" in old.json, of(old.json, "hw")[0]], [200, false, "A"]);
+}});
+
+Deno.test({ name: "붙여넣기 답만 잃은 뒤 고친 표를 다시 붙임(틀193): 앞서 보낸 내 값(was)은 다른 분 값이 아니다 · 정말 다른 분이 바꾼 칸은 막음 · was 가 없거나 모양이 다르면 전처럼", ...opts, fn: async () => {
+  const on = "2027-04-10", ids: string[] = [];
+  for (const n of ["답하나", "답두리", "답세찬"]) {
+    const s = (await W(owner, "studentSave", { name: n })).json;
+    await W(owner, "rosterAdd", { course_id: I.course, student_ids: [s.id] });
+    const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
+    eq((await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.A })).status, 200);
+    ids.push(s.id);
+  }
+  const [a, b, c] = ids;
+  const t = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
+  const cell = { session_id: t.sessions.find((x: J) => x.on_date === on).id as number, class_id: I.A as number };
+  const paste = async (field: string, rows: J[]) => { const r = await W(owner, "recordsPaste", { ...cell, field, rows }); eq(r.status, 200); return { blocked: r.json.blocked, v: ids.map((x) => r.json.records.find((y: J) => y.student_id === x)?.[field] ?? null) }; };
+  // 첫 붙여넣기는 서버에 들어갔는데 답만 끊김 → 화면은 아직 빈칸을 봄. 하나를 고쳐 다시 붙임
+  await paste("hw", [{ student_id: a, value: "A", from: null }, { student_id: b, value: "B", from: null }, { student_id: c, value: "C", from: null }]);
+  eq(await paste("hw", [{ student_id: a, value: "D", from: null, was: ["A"] }, { student_id: b, value: "B", from: null, was: ["B"] }, { student_id: c, value: "C", from: null, was: ["C"] }]),
+    { blocked: [], v: ["D", "B", "C"] });
+  // 두 번 잃어도(A → D 를 보냈고 지금은 D) · 그사이 다른 분이 정말 바꾼 칸(둘째)만 막고 나머지는 넣는다
+  eq((await W(tch, "recordSave", { ...cell, student_id: b, field: "hw", value: "D" })).status, 200);
+  eq(await paste("hw", [{ student_id: a, value: "C", from: null, was: ["A", "D"] }, { student_id: b, value: "A", from: null, was: ["B"] }]),
+    { blocked: [{ student_id: b, value: "D" }], v: ["C", "D", "C"] });
+  // 숫자 칸: 글자로 와도 같음
+  await paste("nt", [{ student_id: a, value: 3, from: null }]);
+  eq(await paste("nt", [{ student_id: a, value: 4, from: null, was: ["3"] }]), { blocked: [], v: [4, null, null] });
+  // was 가 없거나(옛 화면) 모양이 다르거나 20개를 넘으면 없는 것으로
+  for (const was of [undefined, "4", { 0: 4 }, Array(21).fill(4)])
+    eq((await paste("nt", [{ student_id: a, value: 5, from: null, ...(was === undefined ? {} : { was }) }])).blocked, [{ student_id: a, value: 4 }]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

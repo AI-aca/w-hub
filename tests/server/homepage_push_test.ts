@@ -81,7 +81,7 @@ Deno.test({ name: "준비: 두 영역 켜기·계정(관리·입력·열람·센
     SC[k] = s.id;
   }
   ok200(await W("owner", "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] }));
-  ok200(await W("ad", "anaSave", { ...key(), comment: "기본 개념 위주의 시험입니다.\n둘째 줄", memo: "내부 메모 비밀", author: "작성 가명",
+  ok200(await W("ad", "anaSave", { ...key(), comment: "기본 개념 위주의 시험입니다.\n둘째 줄\n[메모] 총평 아래 비밀", memo: "내부 메모 비밀", author: "작성 가명",
     questions: [q("1"), q("2", { difficulty: "중", form: "서술형" }), q("3", { difficulty: "하", unit: "[중2] 연립방정식" })] }));
   ok200(await W("ad", "anaSave", { ...key({ subject: "영어" }), comment: "영어 총평", questions: [q("1", { unit: "" })] }));
   ok200(await W("owner", "anaSave", { ...key({ school_id: SC.Y }), comment: "B 총평", questions: [q("1")] }, "yonsei"));
@@ -100,7 +100,8 @@ Deno.test({ name: "① 기출 분석 정상 전송: 서명 통과·허용 칸만
   ok(got.analysis.unit_weights.every((x: J) => typeof x.weight === "number" && x.weight >= 0 && x.weight <= 100 && !("ratio" in x)), "unit_weights 는 weight 키(받는 쪽 규격)");
   ok(/^\d+$/.test(r1.post_id), `받는 쪽 숫자 post_id 를 글자로: ${r1.post_id}`);
   const raw = JSON.stringify(got);
-  for (const bad of ["내부 메모", "작성 가명", "내부 비고", "문항 원문", "hp-ad@"]) ok(!raw.includes(bad), `보낸 글에 ${bad} 없음`);
+  eq(got.analysis.overview, "기본 개념 위주의 시험입니다.\n둘째 줄", "총평은 '[메모]' 줄 앞까지");
+  for (const bad of ["내부 메모", "총평 아래 비밀", "작성 가명", "내부 비고", "문항 원문", "hp-ad@"]) ok(!raw.includes(bad), `보낸 글에 ${bad} 없음`);
   const r2 = ok200(await W("ad", "anaPushHomepage", key()));
   eq([r2.deduplicated, r2.post_id], [true, r1.post_id], "같은 내용 = 같은 키");
   eq(fake.received[n0 + 1].key, fake.received[n0].key);

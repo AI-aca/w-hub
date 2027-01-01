@@ -5,7 +5,7 @@
 import type { Tx } from "./db.ts";
 import { classNameOf, enrollLog } from "./class_log.ts";
 import { addMove, ready0038 } from "./class_move.ts";
-import { ready0060 } from "./class_sci.ts";
+import { ready0060, splitOn } from "./class_sci.ts";
 import { putSci } from "./class_sci_move.ts";
 import { termOf } from "./scope.ts";
 
@@ -34,8 +34,9 @@ export async function droppedIn(tx: Tx, courseId: number, term: number | undefin
 }
 
 /** 다음 학기 반 예정이 없는 학생 한 명. what = drop 적용하면 다음 학기에서 빠짐(반을 비움) · keep 지금 그대로 둠 · out 다른 과정이라 바꾸는 것 없이 다음 학기에 안 나옴.
- *  has = 빠지는데 다음 학기에 이미 적힌 주간 기록이나 복습 점수가 있음(빼면 DB 에는 남지만 화면에 안 나온다 — 창이 이름 옆에 알림. 막지는 않는다. 총괄 12-31). 없으면 안 실음 */
-export type Unplanned = { student_id: string; name: string; what: "drop" | "keep" | "out"; class_id: number | null; has?: true };
+ *  has = 빠지는데 다음 학기에 이미 적힌 주간 기록이나 복습 점수가 있음(빼면 DB 에는 남지만 화면에 안 나온다 — 창이 이름 옆에 알림. 막지는 않는다. 총괄 12-31). 없으면 안 실음
+ *  sci_class_id = 과학 반이 수학 반과 다른 학생만(두 반을 따로 두는 과정). 같으면 안 실음 */
+export type Unplanned = { student_id: string; name: string; what: "drop" | "keep" | "out"; class_id: number | null; sci_class_id?: number; has?: true };
 type NT = { id: number; course_id: number; starts_on: string };
 
 /** 그 학기에 적힌 주간 기록(값이 하나라도 있는 줄)이나 복습 점수가 있는 학생 */
@@ -60,13 +61,15 @@ export async function unplannedOf(tx: Tx, ws: string, nt: NT, termId: unknown): 
   const [any] = await tx`select 1 from class.next_places where term_id = ${nt.id} limit 1`;
   if (!any || !src.length) return [];
   const courses = [...new Set(src.map((s) => s.c as number))], same = courses.includes(nt.course_id);
-  const rows = await tx`select s.id::text as student_id, s.name, x.student_id is not null as here, x.class_id::int as class_id
+  const split = await splitOn(tx, nt.course_id);
+  const rows = await tx`select s.id::text as student_id, s.name, x.student_id is not null as here, x.class_id::int as class_id${split ? tx`, x.sci_class_id::int as sci` : tx``}
                         from people.students s left join class.enrollments x on x.course_id = ${nt.course_id} and x.student_id = s.id and x.status <> 'left'
                         where s.id in (select e.student_id from class.enrollments e where e.course_id = any(${courses}::bigint[]) and e.status <> 'left' and (e.class_id is not null or e.course_id = ${nt.course_id}))
                           and not exists (select 1 from class.next_places p where p.term_id = ${nt.id} and p.student_id = s.id)
                         order by s.name, s.name_no, s.id`;
   if (!rows.length) return [];
-  if (!same) return rows.map((r) => ({ student_id: r.student_id, name: r.name, what: r.here ? "keep" : "out", class_id: r.class_id }));
+  const cls = (r: Record<string, unknown>) => ({ class_id: r.class_id as number | null, ...(r.sci != null && r.sci !== r.class_id ? { sci_class_id: r.sci as number } : {}) });
+  if (!same) return rows.map((r) => ({ student_id: r.student_id, name: r.name, what: r.here ? "keep" : "out", ...cls(r) }));
   const ids = rows.map((r) => r.student_id as string), gone = await dropTexts(tx, nt.course_id);
   const late = new Set((await tx`
       select m.student_id::text as sid from class.class_moves m where m.course_id = ${nt.course_id} and m.student_id = any(${ids}::uuid[]) and m.kind not in ('휴회', '복귀') and m.on_date >= ${nt.starts_on}::date
@@ -77,7 +80,7 @@ export async function unplannedOf(tx: Tx, ws: string, nt: NT, termId: unknown): 
   const has = await hasRecs(tx, nt.id, ids);
   return rows.filter((r) => !gone.has(r.student_id as string)).map((r) => {
     const sid = r.student_id as string, what = !r.here ? "out" : late.has(sid) ? "keep" : "drop";
-    return { student_id: sid, name: r.name as string, what, class_id: r.class_id as number | null, ...(what === "drop" && has.has(sid) ? { has: true as const } : {}) };
+    return { student_id: sid, name: r.name as string, what, ...cls(r), ...(what === "drop" && has.has(sid) ? { has: true as const } : {}) };
   });
 }
 

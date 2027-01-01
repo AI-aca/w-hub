@@ -3,7 +3,7 @@
 import type { Tx } from "./db.ts";
 import { resendOf, sameAsSent } from "./resend.ts";
 import { fail } from "./util.ts";
-import { type Change, diffs, refName, same } from "./class_change.ts";
+import { type Change, diffs, mustOwn, refName, same } from "./class_change.ts";
 import { splitOn } from "./class_sci.ts";
 
 export type Ref = { id: number | string; name: string } | null;
@@ -109,3 +109,15 @@ export async function followWeek(tx: Tx, termId: number, was: string, now: strin
 }
 /** 회차가 드는 주의 이름 */
 export const weekKey = (label: unknown, on: unknown): string => String(label ?? "").trim() || String(on ?? "");
+/** 저장할 반 칸 하나 */
+export type Cell = { class_id: number; subject_id: number | null; staff_id: string | null; note: string };
+/** 줄 전체 저장의 담당 강사 확인(칸 저장 cells.ts cellSave 와 같은 규칙): 달라지는 칸은 지금 자기가 맡은 칸이어야 하고, 남에게 넘기지 못한다.
+ *  새로 생기는 칸도 막는다(자기 이름을 넣어 맡은 반을 늘리지 못하게). 그대로인 남의 칸은 같이 보내도 된다. 담당 강사가 아니면(teacherScope null) 보지 않는다 */
+export function mustOwnCells(staff: string, was: Map<number, CellSnap>, next: Cell[]): void {
+  const now = new Map(next.map((c) => [c.class_id, c]));
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    const a = was.get(id) as unknown as Record<string, unknown> | undefined, b = now.get(id) as unknown as Record<string, unknown> | undefined;
+    if (a && b && CELL_FIELDS.every((k) => same(a[k], b[k]))) continue;
+    mustOwn(was.get(id)?.staff_id?.id === staff && (!b || b.staff_id === staff));
+  }
+}

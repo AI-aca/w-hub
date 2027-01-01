@@ -116,10 +116,10 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   // 커트라인은 모의고사 설정에서 넣고 실전특강은 읽기만(짜임 글 3절 · 4-2). 실전특강 설정에는 커트라인 입력 칸이 없다
   await ownerAt(page, "rules");
   await expect(page.getByRole("heading", { name: "실전특강 설정" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
+  await expect(page.getByRole("table", { name: "평가에 드는 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
   await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
   // 학생 상세 옆 창에서 1지망 고르기 → 뒤 표의 '1지망 판단' 칸·KPI
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
@@ -128,14 +128,15 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await rows.filter({ hasText: "이준호" }).locator('[data-act="detail"]').click();
   await expect(sheet.locator(".dh .note")).toContainText("이준호");
   await expect(sheet.locator(".mini4")).toBeVisible(); // 아래 '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
-  await expect(sheet.locator("th", { hasText: "수업 참여 점수" })).toHaveCount(1); // 등급으로 세는 과정의 항목 이름
+  await expect(sheet.locator("th", { hasText: "발표 점수" })).toHaveCount(1);
   await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
   await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveAttribute("href", /#\/weiz\/mock$/);
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await page.getByLabel("2지망").selectOption({ label: "대구과학고" });
   const row = rows.filter({ hasText: "이준호" });
-  await expect(row.locator("td").last()).toContainText("서울과학고");
-  await expect(row.locator("td").last().locator(".chip")).toHaveText("근접");
+  await expect(row.locator("td").nth(-3)).toHaveText("서울과학고"); // 1지망 · 1지망 판단 · 합격선과 차이 = 한 칸에 한 가지
+  await expect(row.locator("td").nth(-2)).toHaveText("근접");
+  await expect(row.locator("td").last()).toHaveText(/^[−-]\d+(\.\d+)?$/);
   await expect(page.locator(".rec")).toContainText("인천과학예술영재학교");
   await expect(page.locator(".rec")).toContainText("1지망 서울과학고 → 근접");
   await expect(page.locator(".rec")).toContainText("2지망 대구과학고 → 안전");
@@ -145,10 +146,9 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await rows.filter({ hasText: "강나래" }).locator('[data-act="detail"]').click();
   await expect(sheet.locator(".dh .note")).toContainText("강나래"); // 상세가 바뀐 뒤에 고른다
   await page.getByLabel("1지망").selectOption({ label: "경기과학고" });
-  await expect(rows.filter({ hasText: "강나래" }).locator("td").last().locator(".chip")).toHaveText("안전");
+  await expect(rows.filter({ hasText: "강나래" }).locator("td").nth(-2)).toHaveText("안전");
   await expect(page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" })).toContainText(/1명.*1지망 넣은 \d+명 가운데/s);
-  await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toBeVisible();
-  await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toContainText("합격선 없음"); // 줄이 없는 학교
+  await expect(sheet.locator("table.t", { hasText: "영재학교" })).toContainText("합격선 없음"); // 줄이 없는 학교
   await page.locator(".content").evaluate((el) => { el.scrollTop = 0; });
   await shot(page, "31_커트라인_1지망_판단");
   // 새로고침해도 남아 있음(DB 저장) — 주소에 학생이 있어 같은 옆 창(강나래)이 다시 열림
@@ -165,7 +165,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   for (const mark of ["▼", "▲"]) {
     await h1.click();
     await expect(h1.locator(".sort-ar")).toHaveText(mark);
-    const on = await rows.evaluateAll((L) => L.map((r) => Number(!!r.querySelector("td:last-child .chip"))));
+    const on = await rows.evaluateAll((L) => L.map((r) => Number(!!r.querySelector("td:nth-last-child(2) .chip"))));
     expect(on, `${mark}: 판단이 있는 학생이 먼저`).toEqual([1, 1, 0, 0, 0, 0]);
   }
 });
@@ -266,9 +266,9 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await expect(dlg.locator(".rp-care")).toContainText("이 기간(1주 ~ 6주)에 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
-  // 이 과정은 복습 테스트로 센다 → 표 머리도 복습 테스트
-  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
-  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
+  // 복습 점수와 주간 테스트를 함께 세는 과정 → 표 머리는 '테스트'
+  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "테스트" })).toHaveText("테스트");
+  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "발표 점수"]);
   await dlg.locator(".rp-page").last().screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
@@ -281,7 +281,7 @@ test("성적 보기 권한만(모의고사 권한 없음): 모의고사 바로�
   await loginAs(page, "wc-view@test.kr");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
   await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
   await page.locator("table.ev tbody tr").first().locator('[data-act="detail"]').click();
   const sheet = page.locator("dialog.ev-sheet");
@@ -368,11 +368,11 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   expect(files["xl/worksheets/sheet6.xml"]).toContain("<v>160</v>"); // 커트라인 6회
   expect(files["xl/worksheets/sheet5.xml"]).toContain("오답 보충 40분");
   for (const f of Object.values(files)) expect(f).not.toContain("010-");
-  // 받은 파일을 엑셀 읽기로 열어 새 셈의 두 칸(발표 횟수 · 위클리테스트)을 확인. 넣은 값: 대수 1주 테스트 = 비율 + 5 − 차례, 물리 발표 = 차례 ÷ 3 의 나머지
+  // 받은 파일을 엑셀 읽기로 열어 발표 · 테스트 칸을 확인. 넣은 값: 대수 1주 테스트 = 비율 + 5 − 차례, 물리 발표 = 차례 ÷ 3 의 나머지. 이 과정은 발표를 0~5점으로 세므로 그 칸에 들고(0점은 0) 횟수 칸은 빈다
   const rec = (await readXlsx(new Uint8Array(buf))).find((s) => s.name === "성적기록")!.rows;
-  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "학교", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"]);
+  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "학교", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "발표(0~5점)", "발표 횟수", "테스트"]);
   const at = (n: string, sub: string, col: string) => rec.find((r) => r[0] === "1주" && r[3] === n && r[5] === sub)?.[rec[0].indexOf(col)] ?? "";
-  expect(["강나래", "김도윤", "박서연"].map((n) => [at(n, "대수", "위클리테스트"), at(n, "물리", "발표 횟수")])).toEqual([[100, ""], [82, 1], [63, 2]]);
+  expect(["강나래", "김도윤", "박서연"].map((n) => [at(n, "대수", "테스트"), at(n, "물리", "발표(0~5점)"), at(n, "물리", "발표 횟수")])).toEqual([[100, 0, ""], [82, 1, ""], [63, 2, ""]]);
   await shot(page, "41_입력현황_백업_버튼");
 });
 
@@ -380,11 +380,11 @@ test("평가 화면 강점 · 보완 글: 발표 · 테스트 이름이 셈 방�
   const row = { sub: {}, trend: [], mockMath: null, mockSci: null, note: 0, ntM: 0, ntS: 0, agg: { att: null, hw: null, test: 90, act: 0 } } as unknown as EvRow;
   const st = { sub: {}, mockMath: null, mockSci: null, note: null, test: 80, hw: null, act: null } as unknown as EvStats;
   const say = (test_mode?: string) => strengths(row, st, [], { test_mode }).good.map((x) => x.t);
-  expect(say("review")).toEqual(["복습 테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
+  expect(say("review")).toEqual(["테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
   expect(say("week")).toEqual(["위클리테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
   expect(say()).toEqual(say("week"));
   const act = (act_mode?: string) => strengths({ ...row, agg: { ...row.agg, test: null, act: 60 } }, { ...st, act: 40 }, [], { act_mode }).good.map((x) => x.t);
-  expect(act("grade")).toEqual(["수업 참여 점수 60.0점, 반 평균 40.0점보다 +20.0"]);
+  expect(act("grade")).toEqual(["발표 점수 60.0점, 반 평균 40.0점보다 +20.0"]);
   expect(act("count")).toEqual(["발표 점수 60.0점, 반 평균 40.0점보다 +20.0"]);
   expect(act()).toEqual(act("count"));
 });
