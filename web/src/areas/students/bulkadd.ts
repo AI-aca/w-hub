@@ -93,7 +93,7 @@ const fresh = (F: { one: boolean; center: string }): Line[] => (F.one ? [{ ...li
 const blank = (l: Line) => !l.name.trim() && !l.school.trim() && !l.grade;
 
 /** 등록 칸 한 벌(창의 탭마다 하나 — 탭을 오가도 쓴 줄이 남음, #199 검수 1). alive = 그 창이 열려 있음(닫힌 뒤 온 응답은 그 창에 쓰지 않음, 검수 6) */
-export interface BulkState { /** 창을 연 다른 영역(없으면 학생 화면) */ via?: string; one: boolean; lines: Line[]; center: string; sci: boolean; year: string; year0: string; /** 창을 연 입시 명단이 보던 학년도("" = 없음) */ view: string; yearSet: boolean; work: "manage" | "record"; busy: boolean; note: string; alive: boolean; schools: string[] }
+export interface BulkState { /** 창을 연 다른 영역(없으면 학생 화면) */ via?: string; one: boolean; lines: Line[]; center: string; sci: boolean; year: string; year0: string; /** 창을 연 입시 명단이 보던 학년도("" = 없음) */ view: string; yearSet: boolean; work: "manage" | "record"; busy: boolean; note: string; alive: boolean; schools: string[]; /** 답을 못 받은 등록에 보낸 줄 열쇠 — 다음에 보낼 때 들어갔는지 물어(past_keys) 알린다 */ lost: Set<string> }
 /** 입시 화면에서 열 때(항목 117): 입시 등록을 켜 두고(등록할 수 있을 때 — newRegOk) 그 메뉴의 구분·학년도를 미리 고름 */
 export interface BulkOpt { via?: string; one?: boolean; sci?: boolean; work?: "manage" | "record"; year?: string; schools?: string[] }
 /** 새 칸 한 벌 — 원본처럼 처음 3줄(한 명 탭은 1줄) */
@@ -103,7 +103,7 @@ export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
   const center = o.one || cens.length === 1 ? first : "";
   return { via: o.via, one: !!o.one, lines: fresh({ one: !!o.one, center: first }), center,
     sci: !!o.sci && admWs(app) && newRegOk(app), year: admYearOf(null), year0: admYearOf(null), view: o.year ?? "", yearSet: false, // 보던 명단의 학년도를 처음 값으로 쓰지 않음 — 넣는 화면에 따라 학년도가 달라지던 것(찾기 시험 여섯째 3절)
-    work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [] };
+    work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [], lost: new Set() };
 }
 /** 학년(또는 중1 입학 연도)을 고르면 입시 학년도도 그 학년에 맞춘다(중3 = 다음 학년도, 총괄 12-25). 학년도를 사람이 고친 뒤에는 그대로.
  *  학년도는 창에 하나라 [여러 명] 탭은 쓴 줄의 학년이 모두 같을 때만 맞추고, 학년이 없거나 섞이면 처음 값 */
@@ -280,7 +280,10 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
   const sci = F.sci, ws = app.ws;
   F.busy = true; app.redraw();
   try {
-    const r = await api<{ results: Result[] }>("studentBulkSave", { rows, sci, ...(F.via ? { via: F.via } : {}), ...(sci ? { school_year: y, adm_work: F.work } : {}) });
+    const used = new Set(rows.flatMap((w) => [w.client_key, ...("was_keys" in w ? w.was_keys ?? [] : [])])), past = [...F.lost].filter((k) => !used.has(k)); // 고치거나 뺀 줄 · [새로 넣기]로 남겨 둔 앞 학생
+    const r = await api<{ results: Result[]; past?: { id: string; name: string }[] }>("studentBulkSave", { rows, sci, ...(past.length ? { past_keys: past } : {}), ...(F.via ? { via: F.via } : {}), ...(sci ? { school_year: y, adm_work: F.work } : {}) });
+    F.lost.clear();
+    const also = r.past?.length ? ` 앞서 답을 못 받은 등록도 들어가 있습니다: ${r.past.slice(0, 5).map((x) => x.name).join(", ")}${r.past.length > 5 ? ` 외 ${r.past.length - 5}명` : ""}. 잘못 들어간 학생이면 학생 화면에서 [명단에서 빼기]를 누르세요.` : "";
     const by = new Map(r.results.map((x) => [x.key, x]));
     let saved = 0, lastId = "", fixed = "";
     const made: RegStudent[] = [];
@@ -309,16 +312,18 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
     if (!left) {
       // 한 명 등록 뒤에는 목록에 남고(보던 자리) 알림에 [학생 화면 열기](검수 8). 창이 이미 닫혔으면 알림만(창 쪽 자리를 쓰지 않음)
       const open = F.one && saved === 1 && lastId && can(app, "students", "viewer") && (!F.via || F.via === "admission") ? { label: "학생 화면 열기", run: () => { location.hash = href(ws, "students", lastId); } } : undefined;
-      toast(`${fixed || `${saved}명을 등록했습니다.`}${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}`, "ok", { away: !F.alive, keep: skipped > 0 || !!fixed, ...(open ? { act: open } : {}) }); // 뺀 줄이 있으면 [닫기]까지 남김
+      toast(`${fixed || `${saved}명을 등록했습니다.`}${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}${also}`, "ok", { away: !F.alive, keep: skipped > 0 || !!fixed || !!also, ...(open ? { act: open } : {}) }); // 뺀 줄이 있으면 [닫기]까지 남김
       F.lines = fresh(F);
       done(saved, sci, true, made);
     } else {
       F.note = F.one && F.lines[0]?.msg ? F.lines[0].msg : saved ? `${saved}명을 등록했습니다. 표에 남은 ${left}줄은 등록되지 않았습니다(줄 아래 사유 확인).` : `등록한 학생이 없습니다. 표에 남은 ${left}줄의 줄 아래 사유를 확인하세요.`;
+      F.note += also;
       if (!F.alive) toast(F.note, saved ? "" : "bad", { away: true });
       if (saved) done(saved, sci, false, made);
     }
   } catch (e) {
     const sure = refused(e);
+    if (!sure) for (const w of rows) F.lost.add(w.client_key);
     for (const [l, p] of pays) { l.lk.lost(p, sure); if (sure) continue; l.was = l.name.trim(); if (rows.some((rw) => rw.key === l.key && "adm" in rw)) l.admSent = true; }
     F.note = errMsg(e); if (!F.alive) toast(`학생 등록: ${F.note}`, "bad", { away: true });
   }
