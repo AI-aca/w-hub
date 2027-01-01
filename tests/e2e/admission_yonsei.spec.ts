@@ -472,6 +472,10 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     const [got] = await Promise.all([page.waitForEvent("download"), big.getByRole("button", { name: "내려받기", exact: true }).click()]);
     expect(got.url()).toBe(`${pdf}?download=1`);
     await expect(big, "받은 뒤에도 창은 그대로").toBeVisible();
+    const was = page.viewportSize()!;
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await shot(page, "28b_생기부보기_내려받기_1707", false);
+    await page.setViewportSize(was);
     await page.keyboard.press("Escape");
     await expect(big).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`#/${WS}/record(\\?.*)?$`));

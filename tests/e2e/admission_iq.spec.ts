@@ -390,8 +390,8 @@ test("목록 [질문 만들기](관리): 만들 수 없으면 까닭만 · 확�
     expect(sent.map((b) => [b.track_id, b.kind, b.redo, "basis" in b])).toEqual([[S.tA, "ps", false, false]]);
     await shot(page, "06c_목록_만드는중");
     await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'iq-ad@test.kr')`;
-    await db`update core.jobs set status = 'done', message = '끝', finished_at = now() where kind = 'iq_ps' and target->>'track_id' = ${String(S.tA)}`;
-    await expect(page.locator("#toasts")).toContainText("가상질갑 · 자소서 예상질문", { timeout: 10_000 });
+    await db`update core.jobs set status = 'done', message = '끝', result = ${db.json({ count: 3 })}, finished_at = now() where kind = 'iq_ps' and target->>'track_id' = ${String(S.tA)}`;
+    await expect(page.locator("#toasts")).toContainText("가상질갑 · 자소서 예상질문 3개를 만들었습니다", { timeout: 10_000 });
     await expect(row(page, "가상질갑").locator('[data-act="iq-redo"]')).toBeVisible();
     await expect(row(page, "가상질갑").locator('[data-act="iq-count"]')).toHaveText("3개");
     await shot(page, "06d_목록_만든뒤");
