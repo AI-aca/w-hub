@@ -1,0 +1,43 @@
+// 온라인 진단 · 일일보고에서 서버가 200 으로 답하며 받지 않아(그사이 다른 분이 고침) 뜬 붉은 알림 — 자리마다 무엇이 같으면 '같은 것을 다시 저장함'인지(브라우저 없이, 화면이 보내는 내용 그대로).
+//   같은 것을 새로 받은 판으로 다시 저장해 되면 거두고, 다른 줄 · 다른 학년이 된 것으로는 둔다. 이름 · 값은 모두 가상.
+import { expect, test } from "@playwright/test";
+import * as n from "../../web/src/shared/ui/net_lost";
+
+class Box { gone = false; dataset: Record<string, string>; constructor(msg: string) { this.dataset = { msg, at: String(Date.now()), kind: "bad" }; } querySelector(): null { return null; } }
+let boxes: Box[] = [];
+const G = globalThis as unknown as Record<string, unknown>;
+G.location ??= { hash: "#/b/diag" };
+G.document = { querySelectorAll: () => boxes.filter((b) => !b.gone) };
+type Body = Record<string, unknown>;
+type Call = [action: string, body: Body];
+const key = ([action, body]: Call) => JSON.stringify([action, "b", body]);
+const wait = () => new Promise((r) => setTimeout(r, 3));
+
+/** name = 자리 · no = 받지 않은 저장 · other = 다른 것의 저장들(알림을 둠) · again = 같은 것을 다시 저장함(알림을 거둠) */
+interface Site { name: string; no: Call; other: Call[]; again: Call }
+const score = { listening: "1", reading: null, total: "1" };
+const SITES: Site[] = [
+  { name: "응시 기록 하나 되살리기(attempts 123)", no: ["diagAttemptDelete", { id: 1, ver: 2, restore: true }], other: [["diagAttemptDelete", { id: 2, ver: 2, restore: true }], ["diagAttemptDelete", { id: 1, ver: 3 }]], again: ["diagAttemptDelete", { id: 1, ver: 3, restore: true }] },
+  { name: "응시 기록 여럿 삭제(168)", no: ["diagAttemptDelete", { items: [{ id: 1, ver: 2 }, { id: 2, ver: 1 }], restore: false }], other: [["diagAttemptDelete", { items: [{ id: 1, ver: 3 }], restore: false }]], again: ["diagAttemptDelete", { items: [{ id: 1, ver: 3 }, { id: 2, ver: 1 }], restore: false }] },
+  { name: "응시 기록 고치기(199)", no: ["diagAttemptSave", { id: 1, ver: 2, values: { taker_name: "가상", grade: "중2", class_name: "", test_date: null } }], other: [["diagAttemptSave", { id: 2, ver: 2, values: { taker_name: "가상", grade: "중2", class_name: "", test_date: null } }]], again: ["diagAttemptSave", { id: 1, ver: 3, values: { taker_name: "가상둘", grade: "중2", class_name: "가상반", test_date: null } }] },
+  { name: "묶음 삭제(bundle 42)", no: ["bankBundleDelete", { id: 1, ver: 2, taking: 0 }], other: [["bankBundleDelete", { id: 2, ver: 2, taking: 0 }]], again: ["bankBundleDelete", { id: 1, ver: 3, taking: 2 }] },
+  { name: "시험지 삭제(papers 36)", no: ["bankPaperDelete", { id: 1, ver: 2, taking: 0 }], other: [["bankPaperDelete", { id: 2, ver: 2, taking: 0 }]], again: ["bankPaperDelete", { id: 1, ver: 3, taking: 1 }] },
+  { name: "문항 옮기기(questions 38)", no: ["bankQuestionMove", { id: 1, ver: 2, to: 3, taking: 0 }], other: [["bankQuestionMove", { id: 2, ver: 2, to: 3, taking: 0 }]], again: ["bankQuestionMove", { id: 1, ver: 3, to: 2, taking: 0 }] },
+  { name: "채점(grading 116): 그분이 고친 문항은 빠지고 점수를 고침", no: ["diagGradeSave", { attempt_id: 1, ver: 2, scores: { 11: 1, 12: 3 }, confirm: false }], other: [["diagGradeSave", { attempt_id: 2, ver: 2, scores: { 11: 1, 12: 3 }, confirm: false }]], again: ["diagGradeSave", { attempt_id: 1, ver: 3, scores: { 12: 2 }, confirm: false }] },
+  { name: "점수 직접 넣은 기록 고치기(manual 181)", no: ["diagManualSave", { id: 1, ver: 2, values: { taker_name: "가상", mode: "items", items: { 11: 1 }, sections: {} } }], other: [["diagManualSave", { id: 2, ver: 2, values: { taker_name: "가상", mode: "items", items: { 11: 1 }, sections: {} } }]], again: ["diagManualSave", { id: 1, ver: 3, values: { taker_name: "가상", mode: "sections", items: {}, sections: { reading: 1 } } }] },
+  { name: "이름 등만 고치기(manual 202)", no: ["diagAttemptSave", { id: 1, ver: 2, values: { taker_name: "가상", grade: "중2", class_name: "", test_date: null } }], other: [["diagAttemptSave", { id: 3, ver: 2, values: { taker_name: "가상", grade: "중2", class_name: "", test_date: null } }]], again: ["diagAttemptSave", { id: 1, ver: 3, link: "keep", values: { taker_name: "가상", grade: "중3", class_name: "", test_date: null } }] },
+  { name: "성적표의 [학급 저장](report_below 60)", no: ["diagAttemptSave", { id: 1, ver: 2, values: { class_name: "가상A반" } }], other: [["diagAttemptSave", { id: 2, ver: 2, values: { class_name: "가상A반" } }]], again: ["diagAttemptSave", { id: 1, ver: 3, values: { class_name: "가상B반" } }] },
+  { name: "학급 평균(settings_avg 155 · 160)", no: ["diagClassAvgSave", { grade: "중2", stamp: "s1", rows: [{ class_name: "가상A반", ...score }] }], other: [["diagClassAvgSave", { grade: "중3", stamp: "s1", rows: [{ class_name: "가상A반", ...score }] }]], again: ["diagClassAvgSave", { grade: "중2", stamp: "s2", rows: [{ class_name: "가상A반", ...score, total: "2" }] }] },
+  { name: "학급 목록(settings_classes 98 · 106)", no: ["diagClassesSave", { grade: "중2", stamp: "s1", rows: [{ id: 1, name: "가상A반" }], avg_seen: "" }], other: [["diagClassesSave", { grade: "중3", stamp: "s1", rows: [{ id: 1, name: "가상A반" }], avg_seen: "" }]], again: ["diagClassesSave", { grade: "중2", stamp: "s2", rows: [{ id: 1, name: "가상B반" }], avg_seen: "x" }] },
+  { name: "일일보고 [오지 않음](save 231)", no: ["dailyPreClose", { id: 1, ver: 2 }], other: [["dailyPreClose", { id: 2, ver: 2 }], ["dailyEntryDelete", { id: 1, ver: 3 }]], again: ["dailyPreClose", { id: 1, ver: 3 }] },
+  { name: "일일보고 기준값 고치기(setup 232)", no: ["dailyBaselineSave", { ws: "b", id: 1, ver: 2, day: "2026-03-01", regular: 1, special: 0, separate: 0, memo: "" }], other: [["dailyBaselineSave", { ws: "b", id: 2, ver: 2, day: "2026-03-01", regular: 1, special: 0, separate: 0, memo: "" }]], again: ["dailyBaselineSave", { ws: "b", id: 1, ver: 3, day: "2026-03-01", regular: 2, special: 0, separate: 0, memo: "" }] },
+  { name: "일일보고 기준값 삭제(setup 248)", no: ["dailyBaselineDelete", { ws: "b", id: 1, ver: 2 }], other: [["dailyBaselineDelete", { ws: "b", id: 2, ver: 2 }]], again: ["dailyBaselineDelete", { ws: "b", id: 1, ver: 3 }] },
+];
+const SAID = "그사이 다른 분이 고쳤습니다. 가상 알림";
+test.beforeEach(() => { boxes = []; });
+for (const s of SITES) test(s.name, async () => {
+  n.refuseSave(key(s.no), SAID, false); boxes.push(new Box(SAID)); await wait();
+  const ok = async (c: Call) => { await wait(); if (n.acceptSave(key(c), performance.now())) for (const b of n.doneToasts() as unknown as Box[]) b.gone = true; };
+  for (const c of s.other) { await ok(c); expect(boxes.filter((b) => !b.gone).length, `다른 것: ${JSON.stringify(c)}`).toBe(1); }
+  await ok(s.again); expect(boxes.filter((b) => !b.gone).length, "같은 것을 다시 저장함").toBe(0);
+});
