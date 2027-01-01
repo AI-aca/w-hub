@@ -218,7 +218,7 @@ async function del(app: App, e: ExamRow): Promise<void> {
     try {
       if ((await scoredNow(e.id)).sig !== was.sig) { toast(DEL_MOVED, "bad"); await loadList(app); return; } // 묻는 사이 다른 분이 점수를 넣음
       const ver = seen.ver ?? (await api<Sheet>("mockGet", { id: e.id })).exam.ver; // 판이 없는 목록(배포 전 서버)이면 전처럼
-      await api("mockDelete", { id: e.id, ver, takers: seen.takers });
+      await api("mockDelete", { id: e.id, ver, takers: seen.takers, scores: was.n });
       if (M.id === e.id) { M.id = 0; M.sheet = null; }
       await loadList(app); toast("삭제했습니다.", "ok");
     } catch (err) {

@@ -132,7 +132,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
       await SET_DEL.run(() => app.redraw(), async () => {
         try {
           if ((await scoredNow(e.id)).sig !== was.sig) { toast(DEL_MOVED, "bad"); return; } // 묻는 사이 다른 분이 점수를 넣음
-          await api("mockDelete", { id: e.id, ver: e.ver }); toast("시험을 삭제했습니다.", "ok"); SK.forget(`${e.id}:`);
+          await api("mockDelete", { id: e.id, ver: e.ver, scores: was.n }); toast("시험을 삭제했습니다.", "ok"); SK.forget(`${e.id}:`);
           M.list = M.list?.filter((x) => x.id !== e.id) ?? null;
           if (M.id === e.id) { M.id = 0; M.sheet = null; } // 그사이 다른 시험을 열었으면 그 화면은 그대로
           here(() => go(app.ws, "mock")); // 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
