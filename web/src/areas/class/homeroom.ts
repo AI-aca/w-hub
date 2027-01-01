@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classCond } from "./cond";
-import { classes, classText, loadRoster, S, staffName, termName, terms } from "./state";
+import { classCols, classes, loadRoster, S, staffName, termName, terms } from "./state";
 import { rosterViews } from "./nextsem";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
@@ -102,8 +102,9 @@ export function homeroomMain(app: App): TemplateResult {
   const list = act.filter((r) => !H.pick || (H.pick === "none" ? !r.homeroom_staff_id : r.homeroom_staff_id === H.pick))
     .sort((x, y) => { const a = sc.get(x.student_id), b = sc.get(y.student_id);
       return a && b ? a.rk - b.rk || b.b - a.b || x.name.localeCompare(y.name, "ko") : a ? -1 : b ? 1 : x.name.localeCompare(y.name, "ko"); });
+  const cc = classCols();
   const val = (r: (typeof list)[number], by: string): string | number | null | undefined => { const s = sc.get(r.student_id); return by === "rk" ? s?.rk : by === "a" ? s?.a : by === "b" ? s?.b : by === "sum" ? s?.sum
-    : by === "center" ? cn(r.center_id) : by === "class" ? ((i) => (i < 0 ? null : i))(classes().findIndex((c) => c.id === r.class_id)) : staffN(r.homeroom_staff_id); };
+    : by === "center" ? cn(r.center_id) : by === "class" || by === "sci" ? cc.find((c) => c.by === by)?.at(r) : staffN(r.homeroom_staff_id); };
   const th = (by: string, label: string, cls = "c") => colTh(HS, by, label, app.redraw, cls, ["a", "b", "sum"].includes(by)); // 점수 셋은 높은 것부터
   const t = teachers.find((x) => x.id === H.pick);
   const byCls = classes().map((c) => [c.short || c.name, list.filter((r) => r.class_id === c.id).length] as const).filter(([, n]) => n > 0);
@@ -115,10 +116,10 @@ export function homeroomMain(app: App): TemplateResult {
     ${classHomeroomLine(app)}
     ${off ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${off}</p>` : nothing}
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
-      ${fullDiff(pair)}${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr>${th("rk", "합계 석차")}${th("name", "학생", "")}${th("center", "센터")}${th("school", "학교")}${th("class", "반")}
+      ${fullDiff(pair)}${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr>${th("rk", "합계 석차")}${th("name", "학생", "")}${th("center", "센터")}${th("school", "학교")}${cc.map((c) => th(c.by, c.label))}
         ${th("a", `앞 시험${full(0)}`)}${th("b", `뒤 시험${full(1)}`)}${th("sum", `합계${full(2)}`)}${H.pick === "" ? th("staff", "학생 담임") : nothing}</tr></thead>
         <tbody>${colSorted(HS, list, val).map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td><td class="c">${cn(r.center_id) || "-"}</td>${schoolTd(r.student_id, "c")}
-          <td class="c">${classText(r) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
+          ${cc.map((c) => html`<td class="c">${c.text(r) || "미배정"}</td>`)}<td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
     <div class="note" style="margin-top:var(--sp-2)">담당 학생은 추후 반편성 후 다시 배정될 수 있습니다. 한 명씩 바꾸기는 [지금 반] 표의 학생 담임 칸에서 합니다.
@@ -188,8 +189,8 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
         <button type="button" class="btn sm" aria-label=${`${t.name} 아래로`} ?disabled=${i === order.length - 1} @click=${() => move(i, i + 1, redraw)}>아래로</button></li>`; })}</ol>
     ${st.stale ? html`<div class="callout al-in" role="alert" data-testid="hr-stale" style="margin-top:var(--sp-3)">미리 본 뒤에 담임이나 점수가 달라져 적용하지 않았습니다. 아래는 지금 값으로 다시 만든 미리 보기입니다. 확인하고 다시 적용하세요.</div>` : nothing}
     ${st.prev ? html`<div style="margin-top:var(--sp-3)"><div class="note" data-preview-sum>미리 보기: ${per.map(([n, k]) => `${n} ${k}명`).join(" · ")} — 바뀌는 학생 ${st.prev.changed}명(이미 담임이 있던 학생 ${st.prev.overwrite}명)${st.prev.keep ? ` · 이어받은 담임 그대로 이 학기에 적는 학생 ${st.prev.keep}명` : ""}</div>
-      <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="나눠 주기 미리 보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">학교</th><th class="c">반</th><th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
-      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? kidCol(s) : "-"}</td>${schoolTd(r.student_id, "c")}<td class="c">${(s && classText(s)) || "-"}</td>
+      <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="나눠 주기 미리 보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">학교</th>${classCols().map((c) => html`<th class="c">${c.label}</th>`)}<th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
+      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? kidCol(s) : "-"}</td>${schoolTd(r.student_id, "c")}${classCols().map((c) => html`<td class="c">${(s && c.text(s)) || "-"}</td>`)}
         <td class="c num">${f1(r.sum)}</td><td class="c">${nm(r.before) || "-"}</td><td class="c" style=${r.before !== r.staff_id ? "font-weight:700" : ""}>${nm(r.staff_id)}</td></tr>`; })}</tbody></table></div></div>` : nothing}
   </div><div class="df"><span class="note">${picked.length}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn" ?disabled=${!picked.length || st.busy} @click=${() => preview(redraw)}>미리 보기</button>
