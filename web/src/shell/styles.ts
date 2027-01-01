@@ -8,6 +8,7 @@ import "../areas/students/sheet.css";
 import "../shared/ui/qchips.css";
 import "../areas/admin/admin.css";
 import "../areas/class/timetable.css";
+import "../areas/class/week_phone.css";
 import "../areas/class/roster.css";
 import "../areas/class/report.css";
 import "../areas/class/letter.css";

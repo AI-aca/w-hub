@@ -63,6 +63,8 @@ export async function measure(page: Page): Promise<Geo> {
   });
 }
 
+/** 조건 줄 칸 높이의 예외(총괄 결정 12-31, 기준 글 3-6): 휴대폰에서 손가락으로 누르는 주간 기록의 조건 줄만 44px. 다른 화면 · 다른 폭은 모두 --ctl */
+const COND_H: Record<string, number> = { "16_수업_input 390px": 44 };
 /** 잰 값으로 규칙을 단언(soft). name = 사진·메시지 이름 */
 export function assertGeo(g: Geo, name: string): void {
   const near = (a: number, b: number, tol = 1.5) => Math.abs(a - b) <= tol;
@@ -92,5 +94,6 @@ export function assertGeo(g: Geo, name: string): void {
   }
   for (const c of g.btnCells) expect.soft(c.cw, `${name}: 줄 단추 칸이 벌어지지 않음(정보 칸 바로 옆)`).toBeLessThanOrEqual(Math.max(c.bw, c.hw) + 2 * 12 + 4);
   if (g.head.length > 1) expect.soft(g.head.every((h) => Math.abs(h.cy - g.head[0].cy) <= 1.5), `${name}: 머리 줄 세로 가운데 ${g.head.map((h) => `${h.what}@${h.cy.toFixed(1)}`)}`).toBe(true);
-  for (const c of g.cond) expect.soft(Math.abs(c.h - g.ctl), `${name}: 조건 줄 칸 높이 ${g.ctl}px(--ctl) (${c.what} ${c.h})`).toBeLessThanOrEqual(1);
+  const want = COND_H[name] ?? g.ctl;
+  for (const c of g.cond) expect.soft(Math.abs(c.h - want), `${name}: 조건 줄 칸 높이 ${want}px${want === g.ctl ? "(--ctl)" : "(예외)"} (${c.what} ${c.h})`).toBeLessThanOrEqual(1);
 }

@@ -24,7 +24,8 @@ import { className, S, subjName } from "./state";
 import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, SHEET, sheetKey, staffNames, STAT, status, type Status, statusKey, termStaff, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
-import { nowView } from "./week_now";
+import { nowView, phone } from "./week_now";
+import { unsentBar } from "./week_phone";
 import { nextWaitLine } from "./next_wait";
 
 export { clearWeekQueue } from "./week_state";
@@ -41,7 +42,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
     html`${head({ title: "주간 기록", cond: o.cond ?? classCond(app), actions: o.actions,
       save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: parts[0] !== "fill" && can(app, "scores_weekly", "editor") }) })}
-    <div class="content">${noWeek(app, st)}${nextWaitLine(app, "week")}${body}</div>`;
+    <div class="content">${unsentBar(app)}${noWeek(app, st)}${nextWaitLine(app, "week")}${body}</div>`;
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
@@ -99,7 +100,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const ed = !!sh?.can_edit;
   return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
     { cond,
-      actions: html`${logBtn(app, sh?.cell?.session_id ?? null, cls)}${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}` });
+      actions: html`${logBtn(app, sh?.cell?.session_id ?? null, cls)}${ed && sh?.cell && sh.rows.length && !phone() ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}` });
 }
 
 /** 엑셀 백업(관리 권한만, 옛 입력 현황 화면에서 옮김 — 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */

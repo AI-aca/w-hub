@@ -173,10 +173,16 @@ test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드"
     await expect.soft(main.locator("[data-school]", { hasText: "가상한빛" }), `${n}: 인쇄`).toBeVisible();
     await page.emulateMedia({ media: "screen" });
   }
-  // 좁은 화면: 학생마다 카드 — 이름 옆에 학교, 학교까지 같으면 센터
+  // 좁은 화면: 처음 보기는 항목 하나씩 반 전체(항목 218) — 줄마다 이름 옆에 학교, 학교까지 같으면 센터. [한 명씩 넣기]의 카드도 같다
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/#/${S.wsA}/class/${S.term}/${P[0][1]}`);
   await page.reload();
+  const li = main.locator(".wkp-list li");
+  await expect(li.filter({ hasText: "가상센터쌍" })).toHaveCount(2);
+  for (const x of S.cen) await expect(li.filter({ hasText: "가상센터쌍" }).filter({ hasText: `(${x})` })).toContainText("가상병중");
+  await expect(li.filter({ hasText: "가상한이름" }).first()).toContainText("가상갑중");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "한 명씩 넣기" }).click();
   const card = main.getByRole("listitem");
   await expect(card.filter({ hasText: "가상센터쌍" })).toHaveCount(2);
   for (const x of S.cen) await expect(card.locator(".ch", { hasText: `(${x})` }).filter({ hasText: "가상센터쌍" })).toContainText("가상병중");

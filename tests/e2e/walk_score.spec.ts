@@ -75,7 +75,8 @@ test("3·4 학생·반편성 반 칸(1440·390) · 주간 기록 출결 칸(390)
   const a = await fits(cls);
   expect(a.need, `반 칸 '${a.text}'`).toBeLessThanOrEqual(a.have);
   await page.goto(input); await calm(page);
-  // 390 은 학생 한 명씩 카드(칸마다 이름 + 고르기). 출결 칸 = 빈 칸 '-' 또는 출석 · 지각 · 결석
+  // 390 의 [한 명씩 넣기] = 학생 한 명씩 카드(칸마다 이름 + 고르기). 출결 칸 = 빈 칸 '-' 또는 출석 · 지각 · 결석
+  await page.getByRole("button", { name: "한 명씩 넣기" }).click();
   const att = page.locator("main select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   const b = await fits(att);
@@ -210,6 +211,8 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await calm(page);
   // 옛 성적 입력 주소는 주간 기록으로(319). 표 아래 안내는 입력 수 · 넣지 않은 칸의 기본값 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
   await expect(page.locator("main h1")).toHaveText("주간 기록");
+  expect(await linesAbove(page), "주간 기록(반 전체 넣기)").toBeLessThanOrEqual(3);
+  await page.getByRole("button", { name: "한 명씩 넣기" }).click(); // 휴대폰의 처음 보기는 '반 전체 넣기' — 표 아래 안내는 카드 보기에
   const note = page.getByTestId("week-note");
   await expect(note).toContainText("명 입력 · 흐린 글은 넣지 않은 칸의 기본값: 출석");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");

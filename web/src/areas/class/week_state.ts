@@ -4,7 +4,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { clearToast, errMsg, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { freshStart, newFresh } from "../../shell/fresh";
@@ -77,7 +77,7 @@ function loadedAt(at: number): void {
   LOCAL.at = at;
   for (const [k, x] of LOCAL.v) if (x.seq <= at) LOCAL.v.delete(k);
 }
-const keep = (key: string, raw: string) => { LOCAL.v.set(key, { raw, seq: ++LOCAL.seq }); };
+export const keep = (key: string, raw: string) => { LOCAL.v.set(key, { raw, seq: ++LOCAL.seq }); };
 /** 저장이 끝났고 지금 표보다 새 값(없으면 undefined) */
 export const fresh = (key: string): string | undefined => { const x = LOCAL.v.get(key); return x && x.seq > LOCAL.at ? x.raw : undefined; };
 /** 숫자 칸의 '저장된 값': 지금 표보다 새로 저장한 값이 있으면 그것 */
@@ -227,14 +227,17 @@ function valOf(sh: Sheet, q: Q): unknown {
   const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
   return m?.score ?? null;
 }
-const showVal = (q: Q, v: unknown): string =>
-  q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
+/** 겹침 창 · 알림에 적는 값 글. 발표를 0~5점으로 넣는 학기(m)는 점수라 '점'이고, 0점은 빈칸과 다르다(평균에 듦) */
+const showVal = (q: Q, v: unknown, m?: Modes): string =>
+  q.f === "act" && five(m) ? (v == null || v === "" ? "빈칸" : `${v}점`) : q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
 /** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
 async function conflict(q: Q, here: boolean): Promise<void> {
   const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: q.exam, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
   if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
   const theirs = valOf(sh, q);
-  const mine = showVal(q, q.raw), t = showVal(q, theirs);
+  const mine = showVal(q, q.raw, sh.modes), t = showVal(q, theirs, sh.modes);
+  // 끊겼을 때 뜬 알림은 이미 이어진 뒤라 옛말이고, 휴대폰에서는 창의 두 값을 가린다
+  for (const x of ["저장하지 못했습니다(연결 끊김", "아직 저장하지 못했습니다(연결 끊김"]) clearToast(x);
   const pick = await askCell({ what: q.label, theirs: t, mine, testid: "weekly-conflict" });
   if (pick) {
     const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
