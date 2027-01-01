@@ -47,5 +47,8 @@ export const diagClient: DiagExamClient = {
     const r = await api<J>("diagAudioPlay", { session, bundle_id: Number(bundleId) });
     return { url: String(r.url ?? ""), left: Number(r.left) || 0 };
   },
-  submit: async (session, answers) => { await api("diagSubmit", { session, answers }); },
+  submit: async (session, answers) => {
+    const r = await api<J>("diagSubmit", { session, answers });
+    return Array.isArray(r.not_saved) ? r.not_saved.map(String) : [];
+  },
 };

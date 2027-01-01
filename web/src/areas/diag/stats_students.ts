@@ -19,17 +19,19 @@ import { head, type Tab, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { donut, groupBars, hBars } from "./charts";
 import { paperChip, pt, waiting } from "./common";
+import { enterNo, newest } from "./bank/fresh";
 import { scoreOf } from "./stats_calc";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 
 type Sec = (typeof SECTIONS)[number];
 interface Row { year: string; grade: string; class_name: string; total: number; max: number; sections: Partial<Record<Sec, { s: number; m: number } | null>> }
-const C = { ws: "", pid: -1, rows: null as Row[] | null, err: "", year: "" };
+const C = { ws: "", pid: -1, at: 0, rows: null as Row[] | null, err: "", year: "" }, turn = newest();
 
 async function load(app: App): Promise<void> {
-  C.pid = S.pid;
-  try { C.rows = (await api<{ students: Row[] }>("diagStats", { paper_id: S.pid })).students; C.err = ""; } catch (e) { C.err = errMsg(e); }
+  C.pid = S.pid; C.at = enterNo();
+  const on = turn();
+  try { const d = await api<{ students: Row[] }>("diagStats", { paper_id: S.pid }); if (!on()) return; C.rows = d.students; C.err = ""; } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
 
@@ -60,7 +62,7 @@ function statTable(list: Row[], all: { label: string; list: Row[] }[], first: st
 
 export function studentStats(app: App, tabs: Tab[]): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "", year: "" });
-  if (C.pid !== S.pid) { C.rows = null; C.year = ""; void load(app); }
+  if (C.pid !== S.pid) { C.rows = null; C.year = ""; void load(app); } else if (C.at !== enterNo()) void load(app);
   const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab: "students", actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>` });
   const all = C.rows;
   if (!all) return withHead(hd, waiting(C.err, () => void load(app)));

@@ -44,7 +44,7 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
     { id: "d-grade", title: "채점하고 확정하기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [채점 관리]를 누르고 위 [채점 중]을 누르면 아직 확정하지 않은 응시만 남습니다. 처음에는 '최근 1개월만'이 켜져 있습니다(최근 1개월에 본 시험이 없으면 꺼져 있습니다).", clip: "dg-grade-1", go: to("grading") },
       { text: "줄의 [채점하기]를 누르면 문항별 학생 답·정답·판정이 창에 나옵니다. 빈 점수(주관형 등)를 넣고 [저장]을 누릅니다.", clip: "dg-grade-2", go: to("grading") },
-      { text: "빈 점수가 없으면 [확정]을 누릅니다. AI 키가 있으면 [AI 채점 다시 하기]로 주관형을 다시 매기고, '끝나면 바로 확정'을 켜 두면 빈 점수가 없을 때 바로 확정됩니다.", clip: "dg-grade-3", go: to("grading") },
+      { text: "빈 점수가 없으면 [확정]을 누릅니다. AI 키가 있으면 [AI 채점 다시 하기]로 주관형을 다시 매기고, '끝나면 바로 확정'을 켜 두면 빈 점수가 없을 때 바로 확정됩니다. 시험지의 정답을 잘못 넣었으면 정답을 고친 뒤 위 [다시 채점]을 누릅니다 — 점수가 바뀌는 응시를 먼저 보여 주고, 손으로 고친 점수와 서술형 점수는 그대로 둡니다.", clip: "dg-grade-3", go: to("grading") },
     ] },
     { id: "d-manual", title: "종이 시험 — 점수 직접 넣기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [점수 직접 넣기]를 누르고 [이름]을 쓴 뒤 [학년]을 고릅니다. [학급] 칸에는 학급 목록에 있는 그 학년 학급만 나옵니다.", clip: "dg-man-1", go: to("manual") },
