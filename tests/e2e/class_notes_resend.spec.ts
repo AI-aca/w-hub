@@ -47,10 +47,12 @@ for (const c of CASES) test(`${c.name}: 답만 잃은 뒤 글을 고쳐 다시 �
   await c.box(d).fill("가상하나 고친 글"); await sent(page, c.action, () => save.click()); await expect(d).toHaveCount(0, LOAD);
   expect((await mine("가상하나")).map(c.text), "한 줄 · 고친 글").toEqual(["가상하나 고친 글"]);
   await expect(page.locator("main"), "목록에 한 줄").toContainText(c.seen, LOAD);
-  // 그사이 다른 분이 고침
-  await lose(page, "가상둘 처음 글"); await call(request, c.action, c.other((await mine("가상둘"))[0], "가상둘 다른 분이 고친 글"));
+  // 그사이 다른 분이 고침. 앞 걸음의 저장 알림이 사라진 뒤에 눌러, 답이 온 창에는 그 답 한 가지만 보이는지 본다(붉은 줄도 초록 알림도 없음)
+  const green = page.locator("#toasts").getByText(/올렸습니다|등록했습니다|저장했습니다/), band = page.locator("#net .net-band");
+  await expect(green).toHaveCount(0, LOAD);
+  await lose(page, "가상둘 처음 글"); await expect(band, "답을 잃은 동안은 모름").toContainText("저장됐는지 알 수 없습니다", LOAD); await call(request, c.action, c.other((await mine("가상둘"))[0], "가상둘 다른 분이 고친 글"));
   await c.box(d).fill("가상둘 내가 고친 글"); await sent(page, c.action, () => save.click());
-  await expect(d.locator("[role=alert]", { hasText: "다른 곳에서 바뀌었습니다" }).first(), "덮지 않았다고 창 안에 알림").toBeVisible(LOAD); await shot(page, `다시넣기_${c.name}_다른분`); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, `다시넣기_${c.name}_다른분_1280`); await page.setViewportSize({ width: 1707, height: 897 });
+  await expect(d.locator("[role=alert]", { hasText: "다른 곳에서 바뀌었습니다" }).first(), "덮지 않았다고 창 안에 알림").toBeVisible(LOAD); await page.waitForTimeout(600); await expect(band, "답이 왔으면 붉은 줄은 거둠").toHaveCount(0); await expect(green, "이번 다시 넣기는 저장했다고 하지 않음").toHaveCount(0); await shot(page, `다시넣기_${c.name}_다른분`); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, `다시넣기_${c.name}_다른분_1280`); await page.setViewportSize({ width: 1707, height: 897 });
   await expect(c.box(d), "쓴 글은 창에 남음").toHaveValue("가상둘 내가 고친 글");
   expect((await mine("가상둘")).map(c.text), "다른 분 글 그대로 · 한 줄").toEqual(["가상둘 다른 분이 고친 글"]);
   await shut();
