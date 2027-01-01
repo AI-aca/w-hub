@@ -5,8 +5,11 @@ import { expect, test } from "@playwright/test";
 import { addedText, addTakers, stopText, TAKERS_AT_ONCE } from "../../web/src/areas/scores/taker_add";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API } from "./urls";
 
+const PR = 0;
+test.use({ viewport: { width: 1707, height: 897 } });
 class Refuse extends Error {}
 const no = (e: unknown) => e instanceof Refuse;
 const ids = (k: number) => Array.from({ length: k }, (_, i) => `s${i}`);
@@ -60,24 +63,31 @@ test("화면: 501명을 고르고 둘째 묶음이 끊기면 창에 남은 1명,
   const g = await call("mockGet", { id });
   await call("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2047, round: 1, title: g.exam.title, date: null, conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
     items: { math: [{ id: null, no: "1", area: g.exam.areas.math[0], max: 10 }], sci: [] }, cutoffs: [] });
-  let cut = true; const sent: number[] = [];
+  let cut = true, more = true, free = () => {}; const sent: number[] = [], gate = new Promise<void>((ok) => { free = ok; });
   await page.route((u) => u.href === API, async (r) => {
     const b = r.request().postDataJSON() as J | null;
+    if (b?.action === "mockStudents" && more) { const res = await r.fetch({ timeout: 60_000 }); return r.fulfill({ response: res, json: { ...(await res.json()), more: true } }); } // 명부가 2,000명을 넘었을 때의 답(서버 시험이 진짜로 봄)
     if (b?.action !== "mockTakerAdd") return r.fallback();
     sent.push(b.student_ids.length);
-    if (cut && b.student_ids.length === 1) { await r.fetch({ timeout: 60_000 }); return r.abort("internetdisconnected"); } // 들어갔는데 답이 오지 않음
+    if (cut && b.student_ids.length === 1) { await gate; await r.fetch({ timeout: 60_000 }); return r.abort("internetdisconnected"); } // 들어갔는데 답이 오지 않음
     return r.fallback();
   });
   await openAs(page, "owner@test.kr", `/#/weiz/mock/${id}/input`, 60_000);
   await page.getByRole("button", { name: /학생 넣기/ }).first().click(LOAD);
   const d = page.locator("dialog", { has: page.locator("h2", { hasText: "학생 넣기" }) });
+  await expect(d.getByTestId("taker-more"), "목록이 잘렸으면 이름으로 찾으라고 알림").toContainText("보이지 않는 학생은 이름으로 찾아 넣으세요", LOAD);
+  await prPhoto(page, PR, "taker-more"); await prPhoto(page, PR, "taker-more-1280", 1280);
+  more = false;
   await d.getByLabel("이름 검색").fill("가상"); await d.getByRole("button", { name: "검색", exact: true }).click();
   await expect(d.locator("label.item"), "500명에서 잘리지 않음").toHaveCount(501, LOAD);
+  await expect(d.getByTestId("taker-more")).toHaveCount(0);
   await d.getByText("모두 고르기").click();
   await d.locator(".df button", { hasText: "501명 넣기" }).click();
+  await expect(d.locator(".df button.pri"), "몇 명까지 갔는지").toHaveText("넣는 중… 500 / 501명", LOAD);
+  await prPhoto(page, PR, "taker-going"); free();
   await expect(d.locator(".note b", { hasText: "501명 가운데 500명까지 넣고 멈췄습니다. 그다음 1명은 들어갔는지 알 수 없습니다" })).toBeVisible(LOAD);
   await expect(d.locator("label.item"), "들어간 학생은 목록에서 빠짐").toHaveCount(1);
-  await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/taker_many_stop.png` });
+  await prPhoto(page, PR, "taker-stop"); await prPhoto(page, PR, "taker-stop-1280", 1280);
   cut = false;
   await d.locator(".df button", { hasText: /^1명 넣기/ }).click();
   await expect(page.getByText("새로 넣은 학생이 없습니다. 1명은 이미 들어 있었습니다.").first()).toBeVisible(LOAD);
