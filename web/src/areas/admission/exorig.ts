@@ -14,14 +14,15 @@ export async function openOrig(f: { id: number; outcome: string; status: string 
   try {
     const u = await url(f.id);
     const h = openDialog(`합격한 학생 생기부 원본 — ${OUT_KO[f.outcome] ?? ""}`, () => html`<div class="db">${pdfView(u, "합격한 학생 생기부 원본")}</div>`,
-      { size: "l", leave: null, tools: () => html`${purge ? html`<button class="btn sm bad" data-act="case-purge" @click=${() => { h.close(); purge(); }}>완전히 삭제</button>` : nothing}<button class="btn sm" data-act="case-down" @click=${() => void down(f.id)}>내려받기</button><a class="btn sm" href=${u} target="_blank" rel="noopener">새 창으로 열기</a>` });
+      { size: "l", leave: null, tools: () => html`${purge ? html`<button class="btn sm bad" data-act="case-purge" @click=${() => { h.close(); purge(); }}>완전히 삭제</button>` : nothing}<button class="btn sm" data-act="case-down" @click=${() => void down(() => url(f.id, true))}>내려받기</button><a class="btn sm" href=${u} target="_blank" rel="noopener">새 창으로 열기</a>` });
   } catch (e) {
     // 삭제하다 멈춰 파일만 없어진 숨긴 줄: 이어서 삭제할 수 있게 창을 바로 연다
     if (purge && f.status !== "active" && e instanceof ApiError && e.code === "not_found") return purge();
     toast(errMsg(e), "bad");
   }
 }
-async function down(id: number): Promise<void> {
+/** 받는 이름이 붙은 주소를 새로 받아 내려받기(생기부 보기 창 recdlg.ts 도 씀) */
+export async function down(get: () => Promise<string>): Promise<void> {
   const here = onlyHere(); // 주소를 기다리는 사이 다른 화면으로 갔으면 받지 않는다
-  try { const u = await url(id, true); here(() => location.assign(u)); } catch (e) { toast(errMsg(e), "bad"); }
+  try { const u = await get(); here(() => location.assign(u)); } catch (e) { toast(errMsg(e), "bad"); }
 }

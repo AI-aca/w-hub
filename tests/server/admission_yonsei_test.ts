@@ -318,6 +318,7 @@ Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 �
 Deno.test({ name: "7-D 원본 보기(10분 주소)·파싱 원문: 권한·학생 링크 401·다른 작업공간 404", ...opts, fn: async () => {
   const v = ok200(await Y(T.yvw, "admRecordUrl", { record_file_id: FO.file }));
   ok(String(v.url).includes("/object/sign/records/") && v.seconds === 600, `10분 서명 주소 ${v.url}`);
+  eq(new URL(ok200(await Y(T.yvw, "admRecordUrl", { record_file_id: FO.file, download: true })).url).searchParams.get("download"), "[생기부] 가상외나(가상중).pdf", "받는 이름");
   eq((await A(T.wad, "admRecordUrl", { record_file_id: FO.file })).status, 404, "작업공간 A 에서 B 파일");
   eq((await Y(T.yed, "admRecordText", { record_file_id: FO.file })).status, 403, "파싱 원문은 관리만");
   eq(ok200(await Y(T.yad, "admRecordText", { record_file_id: FO.file })).text, FO_TEXT);

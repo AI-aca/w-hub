@@ -450,7 +450,7 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
         const now = new Date().toISOString();
         return r.fulfill({ json: { ok: true, job: { id: q.job_id, kind: "record_fo", status: "running", step: 0, steps: 1, message: "가상 진단 진행 중", error: null, result: null, created_at: now, started_at: now, finished_at: null, now } } });
       }
-      if (q.action === "admRecordUrl") return r.fulfill({ json: { ok: true, url: pdf, seconds: 600, file_name: "가상.pdf" } });
+      if (q.action === "admRecordUrl") return r.fulfill({ json: { ok: true, url: q.download ? `${pdf}?download=1` : pdf, seconds: 600, file_name: "가상.pdf" } });
       return r.continue();
     });
     await page.reload();
@@ -468,6 +468,10 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     await expect(big).not.toContainText("이 기기");
     await expect(big.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", pdf);
     await widths(page, "생기부 보기 큰 창", "28_생기부보기_큰창");
+    // [내려받기](옛 외고 사이트 미리 보기 창의 [다운로드])
+    const [got] = await Promise.all([page.waitForEvent("download"), big.getByRole("button", { name: "내려받기", exact: true }).click()]);
+    expect(got.url()).toBe(`${pdf}?download=1`);
+    await expect(big, "받은 뒤에도 창은 그대로").toBeVisible();
     await page.keyboard.press("Escape");
     await expect(big).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`#/${WS}/record(\\?.*)?$`));
