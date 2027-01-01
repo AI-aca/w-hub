@@ -12,6 +12,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { href } from "../../shared/core/route";
 import { drafts } from "../../shared/ui/drafts";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
 import { mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -31,6 +32,11 @@ const DR = drafts();
 const keep = (r: ERow | XRow, f: string, saved: string) => {
   const k = `${r.key}:${f}`, input = DR.input(k), blur = DR.blur(k, saved);
   return { was: saved, v: live(DR.value(k, saved)), input: (e: Event) => { seeing(r, f); input(e); }, blur: () => { unseeing(r, f); blur(); } };
+};
+// 고르기 칸: 펼칠 때 보던 줄 전체를 적어 두었다가 고른 때 그 값으로 견준다(펼쳐 둔 사이 실려 온 다른 분 값을 말없이 덮지 않게 — 틀362). 구분을 고르면 유형 · 금액도 함께 바뀌어 줄 전체를 적는다
+const pick = (r: ERow | XRow, f: string, go: (e: KeyboardEvent) => void) => {
+  const k = `daily:${r.key}:${f}`, see = (e: Event) => seePick(e, k, JSON.stringify({ ...r.srv, ...r.un }), 0);
+  return { down: see, key: (e: KeyboardEvent) => { see(e); go(e); }, seen: () => { const s = seenPick(k); return s ? JSON.parse(s.val) as Record<string, unknown> : undefined; } };
 };
 const cellCls = (base: string, r: { key: string }, kind: "e" | "x") => `${base} ${sendingRow(kind, r.key) ? "saving" : ""} ${heldRow(kind, r.key) ? "over" : ""}`;
 
@@ -108,17 +114,18 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
   const txt = (f: "school_name" | "class_name" | "memo", c: number, label: string, extra: TemplateResult | typeof nothing = nothing, list = "") => { const d = keep(r, f, v[f] ?? ""); return html`<td class=${cellCls("inp l", r, "e")}>
     <input aria-label=${lab(label)} aria-invalid=${inv(f)} ?disabled=${!ed} data-gr=${i} data-gc=${c} list=${list || nothing} data-was=${d.was} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${mv(c)}
       @change=${(e: Event) => editEntry(app, r, { [f]: (e.target as HTMLInputElement).value.trim() })}>${extra}</td>`; };
+  const kd = pick(r, "type", mv(1)), co = pick(r, "course", mv(2)), gr = pick(r, "grade", mv(5));
   const ds = keep(r, "student_name", v.student_name), da = keep(r, "amount", money(v.amount));
   const amountBad = feeMissing(v);
   return html`<tr data-row=${r.key} class=${r.id == null ? "draft" : ""}>
     <td class=${cellCls("inp", r, "e")}>${legacyType ? html`<span title="옮겨 온 자료의 구분(지금은 고를 수 없음)">${TYPE_KO[v.type]}</span>` : html`
-      <select aria-label=${lab("구분")} ?disabled=${!ed || lockedPre} data-gr=${i} data-gc=${1} @keydown=${mv(1)}
+      <select aria-label=${lab("구분")} ?disabled=${!ed || lockedPre} data-gr=${i} data-gc=${1} @mousedown=${kd.down} @keydown=${kd.key} @blur=${leftPick}
         title=${typeTitle}
-        @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee))}>
+        @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee), kd.seen())}>
         ${typeOpts.map(([t, l]) => html`<option value=${t} .selected=${live(v.type === t)} ?disabled=${optOff(t) && v.type !== t}>${l}</option>`)}</select>`}</td>
     <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">없음(진단)</span>` : html`
-      <select aria-label=${lab("유형")} ?disabled=${!ed || fixed} title=${fixed ? chain : ""} data-gr=${i} data-gc=${2} @keydown=${mv(2)}
-        @change=${(e: Event) => editEntry(app, r, { course: ((e.target as HTMLSelectElement).value || null) as Course | null })}>
+      <select aria-label=${lab("유형")} ?disabled=${!ed || fixed} title=${fixed ? chain : ""} data-gr=${i} data-gc=${2} @mousedown=${co.down} @keydown=${co.key} @blur=${leftPick}
+        @change=${(e: Event) => editEntry(app, r, { course: ((e.target as HTMLSelectElement).value || null) as Course | null }, co.seen())}>
         <option value="" .selected=${live(!v.course)}>유형 고르기</option>
         ${COURSE_OPTS.map(([c, l]) => html`<option value=${c} .selected=${live(v.course === c)}>${l}</option>`)}</select>`}</td>
     <td class=${cellCls(`inp l ${miss === "student_name" ? "need" : ""}`, r, "e")}><div class="name-wrap"><div>
@@ -127,8 +134,8 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
         @change=${(e: Event) => editEntry(app, r, studentPatch(r, v, (e.target as HTMLInputElement).value))}></div>
       ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부에서 고른 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
     ${txt("school_name", 4, "학교")}
-    <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @keydown=${mv(5)}
-      @change=${(e: Event) => { const g = (e.target as HTMLSelectElement).value; editEntry(app, r, { grade: g ? Number(g) : null }); }}>
+    <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @mousedown=${gr.down} @keydown=${gr.key} @blur=${leftPick}
+      @change=${(e: Event) => { const g = (e.target as HTMLSelectElement).value; editEntry(app, r, { grade: g ? Number(g) : null }, gr.seen()); }}>
       <option value="" .selected=${live(v.grade == null)}>-</option>${[1, 2, 3, 4, 5, 6].map((g) => html`<option value=${String(g)} .selected=${live(v.grade === g)}>${g}학년</option>`)}</select></td>
     ${txt("class_name", 6, "학급", nothing, "daily-cls")}
     <td class=${cellCls(`inp amt ${amountBad ? "need" : ""}`, r, "e")} title=${feeName(v.type)}>
@@ -172,10 +179,10 @@ function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
   const da = keep(r, "amount", money(v.amount)), dn = keep(r, "note", v.note);
   const opts = v.method && !methods.includes(v.method) ? [...methods, v.method] : methods;
   const g = 100 + i; // 그날 줄 표와 다른 줄 번호(화살표 이동이 섞이지 않게)
-  const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, g, c);
+  const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, g, c), me = pick(r, "method", mv(1));
   return html`<tr data-row=${r.key}>
-    <td class=${cellCls("inp", r, "x")}><select aria-label=${`비용 ${i + 1}번째 줄 구분`} ?disabled=${!ed} data-gr=${g} data-gc=${1} @keydown=${mv(1)}
-      @change=${(e: Event) => editExpense(app, r, { method: (e.target as HTMLSelectElement).value })}>
+    <td class=${cellCls("inp", r, "x")}><select aria-label=${`비용 ${i + 1}번째 줄 구분`} ?disabled=${!ed} data-gr=${g} data-gc=${1} @mousedown=${me.down} @keydown=${me.key} @blur=${leftPick}
+      @change=${(e: Event) => editExpense(app, r, { method: (e.target as HTMLSelectElement).value }, me.seen())}>
       ${opts.map((m) => html`<option value=${m} .selected=${live(v.method === m)}>${m}</option>`)}</select></td>
     <td class=${cellCls(`inp amt ${miss === "amount" || miss === "zero" ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 금액`} aria-invalid=${long.has("amount") ? "true" : nothing} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
       placeholder=${v.amount == null ? "금액을 넣으세요" : ""} data-was=${da.was} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(2)}

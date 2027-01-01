@@ -72,13 +72,13 @@ export function seeing(r: ERow | XRow, f: string): void {
   if (!(f in t)) t[f] = ({ ...r.srv, ...r.un } as Vals)[f];
 }
 export function unseeing(r: ERow | XRow, f: string): void { if (r.typing) delete r.typing[f]; }
-/** 칸을 고침: 처음 고치는 칸이면 보던 값(쓰기 시작할 때의 값)을 적어 둔다 */
-function edit(r: ERow | XRow, patch: Vals): void {
+/** 칸을 고침: 처음 고치는 칸이면 보던 값(쓰기 시작할 때의 값 · 고르기 칸은 펼칠 때의 줄 = was)을 적어 둔다 */
+function edit(r: ERow | XRow, patch: Vals, was?: Vals): void {
   const old = (r.old ??= {}) as Vals, t = r.typing ?? {};
   if (!Object.keys(sendable(r, "method" in r.srv)).length) r.saw = undefined; // 보낼 것이 없던 줄이면 새로 적는다
-  r.saw ??= { ...(Object.keys(patch).some((k) => k in t) ? r.look : r.srv) };
+  r.saw ??= { ...(was ? was : Object.keys(patch).some((k) => k in t) ? r.look : r.srv) };
   for (const k of Object.keys(patch)) {
-    if (!(k in r.un)) old[k] = k in t ? t[k] : (r.srv as unknown as Vals)[k];
+    if (!(k in r.un)) old[k] = was ? was[k] : k in t ? t[k] : (r.srv as unknown as Vals)[k];
     unseeing(r, k);
   }
   Object.assign(r.un, patch);
@@ -346,13 +346,13 @@ async function closeAsk(app: App, m: string): Promise<boolean> {
 }
 
 /** 칸 하나를 고침: 내 고침(un)에 넣고, 보낼 수 있으면 보낸다. patch = 같이 바뀌어야 하는 칸까지(구분 → 유형·금액) */
-export function editEntry(app: App, r: ERow, patch: Partial<EntryVals>): void {
-  edit(r, patch);
+export function editEntry(app: App, r: ERow, patch: Partial<EntryVals>, was?: Vals): void {
+  edit(r, patch, was);
   if (!Object.keys(sendable(r, false)).length) { app.redraw(); return; } // 새 줄: 학생 이름·유형이 차면 넣는다 · 진단 → 신규 등: 유형을 고르면 구분과 함께 보낸다 · 한도를 넘은 칸뿐이면 까닭만 보인다
   send(app, r, "e");
 }
-export function editExpense(app: App, r: XRow, patch: Partial<ExpVals>): void {
-  edit(r, patch);
+export function editExpense(app: App, r: XRow, patch: Partial<ExpVals>, was?: Vals): void {
+  edit(r, patch, was);
   if (!Object.keys(sendable(r, true)).length) { app.redraw(); return; } // 까닭은 그 줄 아래(rows.ts daily-wait-x)
   send(app, r, "x");
 }
