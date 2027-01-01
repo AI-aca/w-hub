@@ -105,7 +105,7 @@ for (const [i, w] of ([1707, 1280] as const).entries()) {
 
     test("진도 › 반별: 한 칸의 답이 오기 전에 반을 바꿔 같은 자리 칸에 쓰면, 두 글이 저마다의 반에 들어감", async ({ page, request }) => {
       await open(page, at("math"));
-      await page.getByLabel("보기", { exact: true }).selectOption({ label: "반별 보기" });
+      await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" });
       const a = `1반에 쓴 글 ${w}`, b = `2반에 쓴 글 ${w}`, pick = page.getByLabel("보기 반", { exact: true });
       await pick.selectOption({ label: "두길1반" });
       const h = await hold(page, "currSave"), two = sent(page, "currSave", 2);
@@ -200,7 +200,7 @@ for (const [i, w] of ([1707, 1280] as const).entries()) {
       await expect.poll(() => names(page)).toContain(name);
       const k = ((await api(request)("classMeta")).classes as J[]).filter((x) => x.name === name);
       expect(k.map((x) => x.course_id)).toEqual([S.other]);
-      await api(request)("classSetup", { kind: "class", id: k[0].id, remove: true });
+      await api(request)("classSetup", { kind: "class", course_id: S.other, id: k[0].id, remove: true });
     });
 
     test("반 옮기기 창: 한 학생 창의 답이 오기 전에 닫고 다른 학생 창을 열면, 그 학생 것만 보이고 그 학생만 옮겨짐", async ({ page, request }) => {
