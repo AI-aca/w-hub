@@ -88,8 +88,8 @@ test("여러 반 석차: 같이 석차 낼 반 · 합친 반이 없으면 표 �
   await expect(page.getByLabel("같이 석차 낼 반", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "가1반 석차" })).toBeVisible();
   const heads = (await page.getByRole("table", { name: "가1반 석차" }).locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
-  expect(heads.indexOf("과학 평균")).toBeGreaterThan(-1);
-  expect(heads.indexOf("과학 평균")).toBeLessThan(heads.indexOf("총점"));
+  expect(heads.indexOf("모의고사 과학 평균")).toBeGreaterThan(-1);
+  expect(heads.indexOf("모의고사 과학 평균")).toBeLessThan(heads.indexOf("총점"));
 });
 
 test("관리 대상: 모아 보기 · 어떤 학생이 여기 나오나요? · 조치 전/조치함 · 조치 기록 쓰기", async ({ page }) => {
