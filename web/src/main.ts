@@ -63,17 +63,34 @@ function gate(st: Parameters<typeof renderGate>[1]): void {
 
 /** 로그인 단추를 누른 차례. 답이 늦은 사이 다른 계정으로 다시 누르면 마지막에 누른 계정만 쓴다(늦게 온 앞 계정의 답이 뒤 계정을 덮었다). opening = 로그인한 계정으로 화면을 여는 중 */
 let loginN = 0, opening = 0;
-const enter = async (tk: string): Promise<void> => { token.set(tk); opening++; try { await start(); } finally { opening--; } };
+/** failedN = 로그인에 실패한 차례(그 앞에 고른 계정으로는 들어가지 않는다) · entered = 이 창에서 고른 계정의 로그인 값(다른 창에서 한 로그인은 지우지 않게) */
+let failedN = 0, entered = "";
+const enter = async (tk: string): Promise<void> => {
+  const n = loginN;
+  entered = tk; token.set(tk); opening++;
+  try { await start(() => failedN <= n); } finally { opening--; }
+};
 async function onCredential(credential: string): Promise<void> {
   const n = ++loginN;
+  // 이 계정으로 들어가지 못함(실패 · 대기 · 차단): 앞서 고른 계정의 로그인 값이 남아 있으면 지운다(새로 고칠 때 앞 계정으로 열렸다)
+  const dropFirst = (): void => { if (entered && token.get() === entered) token.clear(); };
+  let r: LoginResp;
+  try { r = await api<LoginResp>("login", { credential }); } catch (e) {
+    if (n !== loginN || (e instanceof ApiError && e.code === "pending")) return;
+    failedN = n; // 앞 계정으로 화면을 여는 중이었으면 그 답이 와도 열지 않고 로그인 화면에 남는다
+    if (app && !savesLive() && !wouldLose()) { endSession(errMsg(e)); return; } // 앞 계정으로 이미 열렸으면 로그인 화면으로(쓰던 글이 있으면 그대로 두고 알리기만)
+    if (!app) { dropFirst(); if (lastGate?.kind === "noarea") gate({ kind: "login" }); }
+    toast(errMsg(e), "bad");
+    return;
+  }
   try {
-    const r = await api<LoginResp>("login", { credential });
     if (n !== loginN) return;
     if (opening || app) { // 앞 계정으로 화면을 여는 중이거나 이미 열림: 앞 계정의 늦은 답과 받아 둔 자료가 남지 않게, 이 계정의 로그인 값으로 새로 연다
       if (r.token) token.set(r.token); else { holdToasts(); toast("앞서 고른 계정으로 들어가던 것을 멈췄습니다. 다시 로그인해 주세요.", "bad"); token.clear(); }
       reloadPage(); return;
     }
     if (r.token) { await enter(r.token); return; }
+    dropFirst();
     const email = r.email ?? "";
     if (r.state === "blocked") { gate({ kind: "blocked", email }); return; }
     // 승인 대기: 같은 토큰으로 스스로 다시 확인 — 승인되면 다시 로그인 없이 들어가고, 아직이면 글만 조용히 바꾼다(총괄 결정 D1)
@@ -83,10 +100,7 @@ async function onCredential(credential: string): Promise<void> {
       else gate({ kind: "pending", email, checked: new Date().toTimeString().slice(0, 5) });
     }, () => gate({ kind: "pending", email, expired: true }));
     gate({ kind: "pending", email });
-  } catch (e) {
-    if (n !== loginN || (e instanceof ApiError && e.code === "pending")) return;
-    toast(errMsg(e), "bad");
-  }
+  } catch (e) { if (n === loginN) toast(errMsg(e), "bad"); }
 }
 
 /** 로그인을 끝낸다(로그아웃·만료): 주기 작업을 멈추고(token.onChange → stopLoops) 화면을 다시 불러와 앞 사람이 보던 자료를 메모리에서 모두 지운다
@@ -241,8 +255,10 @@ async function loadMe(): Promise<MeResp> {
 
 /** 마지막으로 로고를 받을 때 쓴 로그인(token). 로그인 없이 받았거나 그 뒤 로그인이 바뀌었으면 들어온 뒤 다시 받는다 */
 let brandTok: string | null = null;
-async function start(): Promise<void> {
+/** still = 답을 기다린 뒤에도 이 계정으로 열 것인가(그사이 다른 계정을 골랐으면 아니다) */
+async function start(still: () => boolean = () => true): Promise<void> {
   const me = await loadMe();
+  if (!still()) return;
   if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
   gateKey = "";
   app = { me, ws: "", route: parseRoute(), redraw: () => draw(), reloadMe: async () => { if (app) { app.me = await loadMe(); draw(); } } };
