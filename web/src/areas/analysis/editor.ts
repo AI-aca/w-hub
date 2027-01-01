@@ -13,6 +13,7 @@ import { cellQueue, type Held, mySaves, sayHeld, syncGuard } from "../../shared/
 import { drafts } from "../../shared/ui/drafts";
 import { keptAny, keptDetail, keptTexts, noRow, toBadCell } from "../../shared/ui/kept_text";
 import { saveState } from "../../shared/ui/save_state";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { askCell, asking } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
@@ -87,7 +88,7 @@ const PQ = cellQueue<Q>({
   dropped: (q, e) => D.drop(q.key, isText(q.field) && QK.keep({ ...q, key: `${q.exam}:${q.qid}:${q.field}` }, e) ? q.raw : undefined),
   skipped: (q) => D.saved(q.key, q.raw),
   failed: async (q, e) => {
-    if (e instanceof Conflict) { if ((E.paper?.id ?? 0) === q.exam) void onConflict(q, e.res); else toast(`${fieldLabel(q.field)}: ${e.message}`, "bad"); return; }
+    if (e instanceof Conflict) { if ((E.paper?.id ?? 0) === q.exam) void onConflict(q, e.res); else toast(saidAs(`${fieldLabel(q.field)}: ${e.message}`), "bad"); return; }
     if (e instanceof ApiError && (e.code === "not_found" || e.status === 404)) await openEditor(q.app, true);
   },
   quiet: (e) => e instanceof Conflict, // 충돌 창이 알린다
