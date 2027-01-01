@@ -82,7 +82,8 @@ const both = (k: Kind): void => {
   test(`${OUT[k].name}: 친 값의 답이 오기 전에 (두 번) 눌러도 친 값이 든 것 하나만 나감`, async ({ page: p }) => {
     const h = await hold(p, "recordSave"); const got = await typed(p, k); await expect.poll(h.sent).toBe(1);
     await back(p, k); await btn(p, k).click(); await wait(p); const first = await got(); await shot(p, `1_${k}_기다림`);
-    if (await btn(p, k).isEnabled()) await btn(p, k).click(); h.free(); await expect.poll(async () => (await got()).length).toBeGreaterThan(0); await wait(p);
+    if (await btn(p, k).count() && await btn(p, k).isEnabled()) await btn(p, k).click(); h.free(); // 모으는 동안 단추 이름이 '모으는 중…'으로 바뀌면 다시 못 누름
+    await expect.poll(async () => (await got()).length).toBeGreaterThan(0); await wait(p);
     expect([first, await got()], "답이 오기 전 · 온 뒤에 나간 것").toEqual([[], ["새 값"]]);
   });
   test(`${OUT[k].name}: 보내지 못해 보관 중인 칸이 있으면 몇 칸이 빠지는지 묻고, [취소]면 나가지 않음`, async ({ page: p }) => {
@@ -105,7 +106,7 @@ const seen = (k: Kind): void => {
   });
   test(`${OUT[k].name}: 기다리는 사이 다른 반으로 옮기면 나가지 않고 까닭을 알림`, async ({ page: p }) => {
     const h = await hold(p, "recordSave"); const got = await typed(p, k); await expect.poll(h.sent).toBe(1);
-    await back(p, k); await btn(p, k).click(); await back(p, k, 1); await expect(p.locator(".content")).toContainText(KIDS[1]); h.free(); await expect(toasts(p)).toContainText("다른 화면으로 옮겨"); await wait(p); await shot(p, `3_${k}_옮김`); expect(await got()).toEqual([]);
+    await back(p, k); await btn(p, k).click(); await back(p, k, 1); await expect(p.locator(".content")).toContainText(k === "care" ? "해당하는 학생이 없습니다" : KIDS[1]); h.free(); await expect(toasts(p)).toContainText("다른 화면으로 옮겨"); await wait(p); await shot(p, `3_${k}_옮김`); expect(await got()).toEqual([]);
   });
   test(`${OUT[k].name}: 새 자료를 받지 못하면 앞 값으로 나가지 않고 까닭을 알림`, async ({ page: p }) => {
     const s = await hold(p, "recordSave"); const got = await typed(p, k); await expect.poll(s.sent).toBe(1); await back(p, k); await wait(p);
@@ -125,6 +126,9 @@ test.describe("관리 대상", () => {
   test.beforeAll(async () => { // 다음 주 과제도 D — 두 번 이어진 D 로 경보가 뜬다
     const on = "2026-03-14", x = await call(S.rq, "sessionSave", { term_id: S.t, on_date: on, start_t: "10:00", end_t: "12:00", week_label: "2주차", cells: [{ class_id: S.cls[0], subject_id: S.sub, staff_id: null, note: "" }] });
     await call(S.rq, "recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === on)!.id, class_id: S.cls[0], field: "hw", rows: [{ student_id: S.stu[0], value: "D" }] });
+    // 같은 반에 늘 A 인 학생 하나: 갑은 과제를 고친 뒤에도 반 평균보다 낮아 목록에 남는다(경보 줄만 빠짐)
+    const s = await call(S.rq, "studentSave", { name: "가상새값병" }); await call(S.rq, "rosterAdd", { course_id: S.course, student_ids: [s.id] }); const r = ((await call(S.rq, "rosterList", { course_id: S.course })).rows as J[]).find((y) => y.student_id === s.id)!; await call(S.rq, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: S.cls[0] });
+    for (const y of (x.sessions as J[]).filter((z) => ["2026-03-07", on].includes(z.on_date))) for (const [field, value] of [["att", "출석"], ["hw", "A"]]) await call(S.rq, "recordsPaste", { session_id: y.id, class_id: S.cls[0], field, rows: [{ student_id: s.id, value }] });
   });
   both("care"); seen("care");
   const counts = (p: Page): string[] => { // 나간 엑셀마다 갑의 '경보 건수'
