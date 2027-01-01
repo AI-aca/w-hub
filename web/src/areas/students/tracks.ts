@@ -123,7 +123,7 @@ function linkOff(reg: SciReg, regs: SciReg[]): string {
   return `학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다).${otherOn ? " 이 학생의 학생 링크는 가장 늦은 입시 학년도 줄을 따릅니다 — 이 줄을 끄면 앞 해가 켜져 있어도 링크가 닫힙니다." : ""}`;
 }
 
-export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; admin: boolean; /** 입시 등록을 할 수 있음(admRegOk) */ reg: boolean; busy: boolean; me?: { email: string; name: string }; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void;
+export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; /** 학생 이름(링크 복사 알림) */ who: string; admin: boolean; /** 입시 등록을 할 수 있음(admRegOk) */ reg: boolean; busy: boolean; me?: { email: string; name: string }; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void;
   /** 입시 화면 입력 이상: 관리 중 등록 줄의 입시 관리 켜고 끄기(입시 화면 머리와 같은 서버 동작) */
   admEdit?: boolean; reload?: () => void;
   /** 새 입시 등록의 구분 처음 값(온 곳 — 학생 목록에서 '생기부 진단만'을 골라 왔으면 그것, 검수 낮음 3) */
@@ -206,7 +206,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
                   aria-label=${`입시 ${g.school_year}학년도 입시 관리(자소서·면접·합불·학생 링크)`} .checked=${live(g.work_manage !== false)}
                   @change=${(e: Event) => void setWork(g, (e.target as HTMLInputElement).checked)}>${TRACK_KO.manage}</label>
                 ${g.work_manage === false ? html`<span class="chip info">${TRACK_KO.record}</span>` : nothing}
-                ${g.work_manage !== false && g.school_year === linkYear ? html`<button class="btn sm" data-act="stu-link-copy" ?disabled=${o.busy} @click=${() => void copyLink(g.id)}>학생 링크 복사</button>` : nothing}
+                ${g.work_manage !== false && g.school_year === linkYear ? html`<button class="btn sm" data-act="stu-link-copy" ?disabled=${o.busy} @click=${() => void copyLink(g.id, o.who)}>학생 링크 복사</button>` : nothing}
                 ${qtip(g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 진단만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 삭제하지 않음).")}`
               : html`<span class="chip info">${g.work_manage === false ? TRACK_KO.record : TRACK_KO.manage}</span>`}
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
