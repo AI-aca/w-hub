@@ -8,6 +8,7 @@
 //      7단계: 작업공간마다 다른 키(sci.ts smsKeyOf — 작업공간 B 는 'admission_sms_notice_<작업공간>') + 작업공간 B 만 문자 머리말(smsHeadKeyOf, 40자, 54번 E-8 ②).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, sameAt } from "../../lib/admission_scope.ts";
@@ -89,10 +90,14 @@ export default [
       const qs = checkQuestions(b.questions), spaces = b.include_spaces !== false;
       const [dup] = await tx`select id::int as id from admission.essay_schools where workspace_id = ${ws} and school_name = ${name} and coalesce(school_year, 0) = ${year ?? 0}`;
       let id: number, ver: number;
-      if (b.id != null && b.id !== "") {
-        const [cur] = await tx`select id::int as id, ver from admission.essay_schools where id = ${Number(b.id)} and workspace_id = ${ws} for update`;
+      // 새로 추가: 답을 못 받아 다시 보낸 것이면 또 만들지 않고, 고쳐서 다시 보낸 것이면 앞서 들어간 학교를 고친다(lib/resend.ts)
+      const isNew = b.id == null || b.id === "", rs = isNew ? await resendOf(tx, ws, "admEssaySchoolSave", b.client_key, me.email, b.was_keys) : null;
+      const [sent] = rs?.had ? await tx`select id::int as id, ver from admission.essay_schools where id = ${Number(rs.had)} and workspace_id = ${ws} for update` : [];
+      if (rs && sent && !rs.fix) return { ok: true, id: sent.id, ver: sent.ver, again: true };
+      if (!isNew || sent) {
+        const [cur] = sent ? [sent] : await tx`select id::int as id, ver from admission.essay_schools where id = ${Number(b.id)} and workspace_id = ${ws} for update`;
         if (!cur) fail("없는 학교 설정입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
-        sameVer(cur.ver, b.ver);
+        if (rs && sent) sameAsSent(sent.ver, rs); else sameVer(cur.ver, b.ver);
         if (dup && dup.id !== cur.id) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [r] = await tx`update admission.essay_schools set school_name = ${name}, school_year = ${year}, include_spaces = ${spaces}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
           where id = ${cur.id} returning ver`
@@ -113,6 +118,7 @@ export default [
           await tx`insert into admission.essay_question_details (question_id, title, limit_chars, sort) values (${qr.id}, ${d.title}, ${d.limit_chars}, ${j})`;
         }
       }
+      await rs?.keep(id, ver);
       await log(tx, me.email, "자소서 문항 저장", { id, school: name, school_year: year, questions: qs.length }, ws, AREA);
       return { ok: true, id, ver };
     },

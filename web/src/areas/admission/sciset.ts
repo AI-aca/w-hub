@@ -8,7 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type DialogHandle, guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -17,6 +17,7 @@ import { MORE, moreNote, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { smsText } from "./sciwords";
 import { grow } from "../../shared/ui/textbox";
 import { admWide, wideNote } from "./wide";
@@ -87,9 +88,11 @@ function essayCard(app: App): TemplateResult {
 }
 /** 열린 고치기 창(하나) — 창 안의 줄 더하기·빼기는 창과 화면을 같이 다시 그린다 */
 let dh: DialogHandle | null = null;
+/** 새로 추가하는 창의 다시 보내기 열쇠(창을 열 때마다 새로): 답을 잃고 학교 이름을 고쳐 다시 저장해도 학교가 둘이 되지 않게 */
+let keys = lostKeys(sendKeys());
 const rd = (app: App) => { dh?.redraw(); app.redraw(); };
 function openEdit(app: App, s: School | null): void {
-  Q.msg = ""; Q.more = false;
+  Q.msg = ""; Q.more = false; keys = lostKeys(sendKeys());
   Q.edit = s ? {
     id: s.id, ver: s.ver, name: s.school_name, year: s.school_year == null ? "" : String(s.school_year), spaces: s.include_spaces, old: s.questions.map((q) => q.label),
     qs: s.questions.map((q) => ({ label: q.label, content: q.content, limit: lim(q.limit_chars), details: q.details.map((d) => ({ title: d.title, limit: lim(d.limit_chars) })) })),
@@ -140,16 +143,18 @@ async function save(app: App): Promise<void> {
   if (hit && !await ask("글자 수 바꾸기", `${hit}\n이미 쓴 글은 그대로이고, 쓴 글자 수 · 넘음 표시 · AI 의견 받기 기준이 새 글자 수로 바뀝니다. 저장할까요?`, "저장")) return;
   const more = typedMore(() => [e.name, e.year, e.spaces, e.qs]);
   Q.busy = true; Q.msg = ""; Q.more = false; svSet("saving"); rd(app);
+  const k = keys, b = {
+    ...(e.id ? { id: e.id, ver: e.ver } : {}), school_name: e.name, school_year: e.year.trim() === "" ? null : Number(e.year), include_spaces: e.spaces,
+    questions: e.qs.map((q) => ({ label: q.label, content: q.content, limit_chars: num(q.limit), details: q.details.map((d) => ({ title: d.title, limit_chars: num(d.limit) })) })),
+  };
   try {
-    const r = await api<{ id: number; ver: number }>("admEssaySchoolSave", {
-      ...(e.id ? { id: e.id, ver: e.ver } : {}), school_name: e.name, school_year: e.year.trim() === "" ? null : Number(e.year), include_spaces: e.spaces,
-      questions: e.qs.map((q) => ({ label: q.label, content: q.content, limit_chars: num(q.limit), details: q.details.map((d) => ({ title: d.title, limit_chars: num(d.limit) })) })),
-    });
+    const r = await api<{ id: number; ver: number }>("admEssaySchoolSave", e.id ? b : { ...b, ...k.of(b) });
+    if (!e.id) k.done(b);
     Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다.");
     // 저장하는 동안 더 쓴 글이 있으면 창을 닫지 않는다: 새 판 번호로 이어 저장
     if (Q.edit === e && more()) { Object.assign(e, { id: r.id, ver: r.ver, old: labels }); Q.more = true; svSet(""); rd(app); } else dh?.close(); // 바쁨을 끈 뒤 닫기
     await load(app, true);
-  } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); if (moved(err)) await load(app); }
+  } catch (err) { if (!e.id) k.lost(b, refused(err)); Q.msg = errMsg(err); svSet("failed", Q.msg); if (moved(err)) await load(app); }
   Q.busy = false; rd(app);
 }
 /** 다른 분이 먼저 고쳤거나(409) 지운(404) 설정 — 목록을 새로 받는다(전에는 옛 판이 남아 새로 고칠 때까지 고치기 · 삭제가 계속 거절됐다, 저장 걷기 12-24) */
