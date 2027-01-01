@@ -53,7 +53,7 @@ test("한 주씩 쓰기: 탭 이름 · 태도 지적한 번수 · 수학은 오�
   expect(await cutHeads(page)).toEqual([]);
 });
 
-test("한 항목씩 쓰기: 교재 미지참 · 태도 지적 · 항목 점수(이번 학기) · 복습은 평균에서 뺌(저장되는 값은 그대로)", async ({ page, request }) => {
+test("한 항목씩 쓰기: 교재 미지참 · 태도 지적 · 항목 점수(이번 학기) · 복습은 점수만(비워 두면 안 본 것)", async ({ page, request }) => {
   // 복습 항목은 테스트를 '복습 테스트'로 세는 과정에만 있다(처음 값은 수업마다 테스트 칸)
   const { rules } = await call(request, S.owner, "rulesGet", { course_id: S.crs }, S.wsA);
   await call(request, S.owner, "rulesSave", { ...rules, course_id: S.crs, test_mode: "review" }, S.wsA);
@@ -64,9 +64,9 @@ test("한 항목씩 쓰기: 교재 미지참 · 태도 지적 · 항목 점수(�
   for (const n of ["교재 미지참", "태도 지적"]) await expect(item.locator("option").filter({ hasText: new RegExp(`^${n}$`) })).toHaveCount(1);
   await item.selectOption("review");
   await expect(page.getByRole("columnheader", { name: "복습 점수(이번 학기)" })).toBeVisible();
-  const st = page.locator(".main table select[aria-label$=' 응시']:not([disabled])").first();
-  await expect(st.locator("option")).toHaveText(["응시", "미응시", "평균에서 뺌"]);
-  await expect(st.locator("option").nth(2)).toHaveAttribute("value", "빼기");
+  await expect(page.locator(".main table input[aria-label$='회 점수']").first()).toBeVisible();
+  await expect(page.locator(".main table select")).toHaveCount(0); // 응시 고르기 없음 — 비워 두면 안 본 것(원장님 12-31)
+  await expect(page.locator(".main")).toContainText("비워 두면 안 본 것");
   await shot(page, "5_한항목씩_복습");
 });
 

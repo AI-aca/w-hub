@@ -59,7 +59,7 @@ export interface EvResp {
   cut: Cut; groups: string[]; schools: [string, number][];
   /** 모의 몫 셈 방식(avg = 회 환산 평균 · subject = 과목마다) */
   mock_mode: string; skips: EvSkip[];
-  /** 적극성(count = 발표 횟수 · grade = 등급) · 테스트(week = 위클리테스트 · review = 복습 테스트) 셈 방식 */
+  /** 발표(count = 횟수 · grade = 0~5점) · 테스트(week = 위클리테스트 · review = 복습 테스트와 함께) 셈 방식 */
   act_mode?: string; test_mode?: string;
   /** 감점 · 가점(0048): 결석 abs · 지각 late · 교재 book · 태도 beh · 발표 act. 옛 응답에는 없음 = 고정값 */
   points?: Points;
@@ -70,13 +70,13 @@ export interface EvResp {
 export interface Points { abs: number; late: number; book: number; beh: number; act: number }
 /** 정하지 않았을 때의 감점 · 가점. 서버 lib/weekly_eval.ts RULES_DEF.points 와 같은 값 */
 export const PT_DEF: Points = { abs: 5, late: 2, book: 5, beh: 3, act: 5 };
-/** 엑셀 기록표 방식(셈 방식 셋이 모두 기록표 꼴 — 빈 항목 0점)인가. 서버 lib/weekly_eval.ts sheetWay 와 같은 규칙 */
+/** 엑셀 기록표 방식(셈 방식 셋이 모두 기록표 꼴 — 빈 발표 · 모의 0점)인가. 서버 lib/weekly_eval.ts sheetWay 와 같은 규칙 */
 export const sheetWay = (r: { mock_mode?: string; act_mode?: string; test_mode?: string }): boolean => r.mock_mode !== "subject" && r.act_mode !== "count" && r.test_mode !== "week";
 
-/** 테스트 이름: 복습 테스트로 세는 과정만 '복습 테스트'. 서버 lib/weekly_eval.ts testWord 와 같은 규칙(값이 없는 옛 응답은 기본 셈 이름) */
-export const testWord = (r: { test_mode?: string }): string => r.test_mode === "review" ? "복습 테스트" : "위클리테스트";
-/** 발표 항목 이름: 등급으로 세는 과정만 '수업 참여 점수'(주간 기록 입력 칸 이름과 같음). 값이 없는 옛 응답은 기본 셈 이름 */
-export const actWord = (r: { act_mode?: string }): string => r.act_mode === "grade" ? "수업 참여 점수" : "발표 점수";
+/** 테스트 이름: 복습 테스트와 수업마다 점수를 함께 평균하는 학기는 '테스트'. 서버 lib/weekly_eval.ts testWord 와 같은 규칙(값이 없는 옛 응답은 기본 셈 이름) */
+export const testWord = (r: { test_mode?: string }): string => r.test_mode === "review" ? "테스트" : "위클리테스트";
+/** 발표 항목 이름(넣는 값이 횟수든 0~5점이든 하나) */
+export const ACT_WORD = "발표 점수";
 
 /** '안 본 과목 있음' 표(검수 M-2. 학부모께 나가는 종이는 word 로 옛 이름 '일부 과목' 그대로): 그 값에 안 본 과목을 0점으로 센 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
 export function partTag(rounds: number[] | null | undefined, trend?: Trend[], word = "안 본 과목 있음"): TemplateResult | typeof nothing {
@@ -115,7 +115,7 @@ export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act
   else if (r.note === 0 && st.note != null && st.note >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
   if (st.act != null) {
     const d = r.agg.act - st.act;
-    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `${actWord(m)} ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, m.act_mode === "grade" ? "수업 참여" : "수업 발표");
+    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `${ACT_WORD} ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, "수업 발표");
   }
   G.sort((a, b) => b.d - a.d); B.sort((a, b) => b.d - a.d);
   return { good: G.slice(0, 3), bad: B.slice(0, 3) };
