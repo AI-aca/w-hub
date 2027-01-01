@@ -172,5 +172,8 @@ export async function reset(app: App, kind: IqKind): Promise<void> {
       }
     }
     await load(app, d.track_id);
-  } catch (e) { toast(errMsg(e), "bad"); } finally { Q.busy = ""; app.redraw(); }
+  } catch (e) {
+    toast(errMsg(e), "bad");
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && Q.tid === d.track_id) await load(app, d.track_id); // 이미 삭제된 묶음이면 없는 질문이 남지 않게
+  } finally { Q.busy = ""; app.redraw(); }
 }
