@@ -159,10 +159,12 @@ test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전�
 
 test("지망 없음: 아무도 안 넣은 반 = 카드 값 자리에 '지망 없음 4명' · 칸에 가까운 학교와 차이 / 두 명만 넣은 반 = 넣은 2명 가운데 · 정렬하면 빈 값은 아래", async ({ page }) => {
   await open(page, `dash/${S.cls["가3반"]}`);
-  const card = page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" }), near = /^지망 없음 · \S.* \([+−-]?\d+(\.\d+)?\)/;
+  const card = page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" }), gapRe = /^(0\.0|[+−-]\d+(\.\d+)?|\d.* (모자람|넘음))$/;
+  /** 1지망이 없는 학생의 세 칸: 지망 없음 · 가까운 학교 · 차이(칸마다 한 가지) */
+  const noHope3 = (c: Record<string, string>, n: string) => { expect(c["1지망"], n).toBe("지망 없음"); expect(c["1지망 판단"], n).toMatch(/^\S+(학교|과학고)\S*$/); expect(c["합격선과 차이"], n).toMatch(gapRe); };
   await expect(card.locator(".v")).toHaveText("지망 없음 4명", LOAD);
   for (const [n, c] of await table(page)) {
-    expect(c["1지망 판단"], n).toMatch(near);
+    noHope3(c, n);
     const avg = parseFloat(Object.entries(c).find(([h]) => h.startsWith("최근 모의고사"))![1]), hi = avg - 158, lo = avg - 136; // 합격선 둘(158 · 136) 가운데 차이가 작은 쪽
     expect(c["1지망 판단"], `${n} 평균 ${avg}`).toContain(Math.abs(hi) < Math.abs(lo) ? "서울과학고" : "인천과학예술");
   }
@@ -171,7 +173,7 @@ test("지망 없음: 아무도 안 넣은 반 = 카드 값 자리에 '지망 없
   await fits(page, "반하나");
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls["가2반"]}`);
   await expect(card).toContainText(/1지망 넣은 2명 가운데 · 10점 안쪽으로 모자란 학생 \d명 · 지망 없음 4명/, LOAD);
-  for (const [n, c] of await table(page)) if (HOPE.includes(n)) expect(c["1지망 판단"], n).toContain("서울과학고"); else expect(c["1지망 판단"], n).toMatch(near);
+  for (const [n, c] of await table(page)) if (HOPE.includes(n)) { expect(c["1지망"], n).toBe("서울과학고"); expect(c["1지망 판단"], n).toMatch(/^(안전|근접|소신|도전)$/); expect(c["합격선과 차이"], n).toMatch(gapRe); } else noHope3(c, n);
   await snap(page, "roster-some-hope");
   await snap(page, "roster-some-hope-1280", 1280);
   const th = ev(page).locator("thead th", { hasText: "1지망 판단" });

@@ -134,8 +134,9 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await page.getByLabel("2지망").selectOption({ label: "대구과학고" });
   const row = rows.filter({ hasText: "이준호" });
-  await expect(row.locator("td").last()).toContainText("서울과학고");
-  await expect(row.locator("td").last().locator(".chip")).toHaveText("근접");
+  await expect(row.locator("td").nth(-3)).toHaveText("서울과학고"); // 1지망 · 1지망 판단 · 합격선과 차이 = 한 칸에 한 가지
+  await expect(row.locator("td").nth(-2)).toHaveText("근접");
+  await expect(row.locator("td").last()).toHaveText(/^[−-]\d+(\.\d+)?$/);
   await expect(page.locator(".rec")).toContainText("인천과학예술영재학교");
   await expect(page.locator(".rec")).toContainText("1지망 서울과학고 → 근접");
   await expect(page.locator(".rec")).toContainText("2지망 대구과학고 → 안전");
@@ -145,7 +146,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await rows.filter({ hasText: "강나래" }).locator('[data-act="detail"]').click();
   await expect(sheet.locator(".dh .note")).toContainText("강나래"); // 상세가 바뀐 뒤에 고른다
   await page.getByLabel("1지망").selectOption({ label: "경기과학고" });
-  await expect(rows.filter({ hasText: "강나래" }).locator("td").last().locator(".chip")).toHaveText("안전");
+  await expect(rows.filter({ hasText: "강나래" }).locator("td").nth(-2)).toHaveText("안전");
   await expect(page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" })).toContainText(/1명.*1지망 넣은 \d+명 가운데/s);
   await expect(sheet.locator("table.t", { hasText: "영재학교" })).toContainText("합격선 없음"); // 줄이 없는 학교
   await page.locator(".content").evaluate((el) => { el.scrollTop = 0; });
@@ -164,7 +165,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   for (const mark of ["▼", "▲"]) {
     await h1.click();
     await expect(h1.locator(".sort-ar")).toHaveText(mark);
-    const on = await rows.evaluateAll((L) => L.map((r) => Number(!!r.querySelector("td:last-child .chip"))));
+    const on = await rows.evaluateAll((L) => L.map((r) => Number(!!r.querySelector("td:nth-last-child(2) .chip"))));
     expect(on, `${mark}: 판단이 있는 학생이 먼저`).toEqual([1, 1, 0, 0, 0, 0]);
   }
 });
