@@ -8,7 +8,6 @@ import { defineAction } from "../../lib/registry.ts";
 import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
 import { Fail, fail, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { EV } from "../../lib/class_words.ts";
 import { ruleKo, ruleSet, rulesSent, usedBy } from "../../lib/weekly_rules_used.ts";
 import { logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { pointsOf, RULES_DEF } from "../../lib/weekly_eval.ts";
