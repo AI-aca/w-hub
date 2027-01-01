@@ -18,7 +18,7 @@ import { refused } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
-import { calcOf, GRADES, isPast, type Item, labelOf, layTakers, loadList, M, nameIn, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
+import { calcOf, GRADES, isPast, type Item, labelOf, layTakers, loadList, M, nameIn, ownItem, qOf, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { badOf, D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, roundOf, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { addedText, addTakers, stopText } from "./taker_add";
 import { mockHref } from "./cond";
@@ -230,7 +230,7 @@ function addDialog(app: App): void {
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         const ids = [...st.pick];
         st.busy = true; st.err = "";
-        const r = await addTakers(ids, (student_ids) => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids }), refused, (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
+        const r = await addTakers(ids, (student_ids) => saving(app, () => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids })), refused, (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
         if (r.sheet && M.id === id) layTakers(r.sheet);
         if (!r.stop) { toast(addedText(r), "ok"); close(); await loadList(app); return; }
         // 멈춤: 들어간 학생은 목록과 고른 것에서 빼고, 남은 학생은 고른 채로 둔다

@@ -16,7 +16,7 @@ import { refused } from "../../shared/ui/save_state";
 import { quietly, unbound } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { listSync, busy, calcOf, type ExamRow, loadList, M, nameIn, type Sheet, visible } from "./state";
+import { listSync, busy, calcOf, type ExamRow, loadList, M, nameIn, saving, type Sheet, visible } from "./state";
 import { normCenter, type OddCell, readTool, type ToolExam, toolSheets } from "./tool";
 import { mockHref } from "./cond";
 import { yearText } from "./year_text";
@@ -168,7 +168,7 @@ async function run(app: App): Promise<void> {
     for (const x of ok) {
       const c = x.check!, b = { ...sendBody(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } };
       try {
-        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", b);
+        const r = await saving(app, () => api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", b)); // 넣는 사이 그 시험을 열어 보아도 내가 넣은 것을 다른 분 것으로 알리지 않게
         x.done = `넣음: 바뀐 칸 ${r.changed}개`; x.about = r.about;
       } catch (e) {
         if (refused(e)) throw e;

@@ -7,7 +7,7 @@ import { type HistoryRow, openHistoryDrawer } from "../../shared/ui/history_draw
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { M, syncSheet } from "./state";
+import { M, saving, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
 
 interface Row {
@@ -80,7 +80,7 @@ export function openMockLog(app: App, seen: number): void {
     onUndo: async (row, send) => {
       if (!(await ask("칸 되돌리기", `${row.target} ${josa(row.field, "을")} ${josa(row.diff.split(" → ").reverse().join(" → "), "으로")} 되돌릴까요?`, "되돌리기"))) return false;
       try {
-        await send(() => api("mockRevert", { id, log_id: row.id }));
+        await send(() => saving(app, () => api("mockRevert", { id, log_id: row.id }))); // 답이 늦어 5초 확인이 먼저 알아채도 내가 한 일을 다른 분 것으로 알리지 않게
         toast("되돌렸습니다.", "ok");
         if (M.id === id) await syncSheet(app, id);
         return true;

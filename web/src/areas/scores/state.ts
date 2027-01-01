@@ -167,7 +167,8 @@ export async function syncSheet(app: App, id: number, tell = false): Promise<voi
  *  put = 부른 쪽이 답의 값을 곧바로 화면 자료에 얹는 저장(점수 · 학년 · 붙여넣기). 아니면 다음에 받는 자료에 내 것이 섞인다(owed) */
 export async function saving<T>(app: App, fn: () => Promise<T>, put = false): Promise<T> {
   if (!put) owed = true;
-  return await G.saving(fn, () => { if (M.id) void syncSheet(app, M.id, true); });
+  try { return await G.saving(fn, () => { if (M.id) void syncSheet(app, M.id, true); }); }
+  finally { if (!put) owed = true; } // 보내는 사이 시험을 새로 열면 위의 표시가 지워진다(엑셀 가져오기 도중에 그 시험을 엶)
 }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴) 새로 받고 다시 켠다 */
