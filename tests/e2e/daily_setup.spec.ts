@@ -298,6 +298,39 @@ test("기준값 삭제가 그사이 바뀜에 걸리면(PR #147 검수 낮음 1)
   expect((await settings(request)).baselines).toHaveLength(1);
 });
 
+test("다른 분이 먼저 삭제 · 추가 · 마감 풀기, 또는 답만 잃음(틀244): 목록을 새로 받아 그 화면에서 이어 할 수 있음", async ({ page, request }) => {
+  const add = async (n = 101) => (await call(request, "dailyBaselineSave", { day: FIX, regular: n, special: 10, separate: 5, memo: "가상 보정" }, S.owner)).baselines.find((x: J) => x.day === FIX);
+  const drop = (b: J) => call(request, "dailyBaselineDelete", { id: b.id, ver: b.ver }, S.owner);
+  const rows = page.getByTestId("daily-base-row"), memo = () => baseRow(page, 1).getByLabel("2026-03-09 (월) 기준값 까닭");
+  const fixes = async () => (await settings(request)).baselines.filter((x: J) => x.day === FIX).map((x: J) => x.regular);
+  // 고치기: 줄이 이미 삭제됨 → 까닭과 쓴 글을 알리고 줄은 사라짐
+  let b = await add(); await openAs(page, "ds-ad@test.kr", SET); await expect(rows).toHaveCount(2); await drop(b);
+  await memo().fill("가상 쓰던 까닭"); await memo().press("Tab");
+  await expect(toasts(page).filter({ hasText: "그사이 다른 분이 삭제한 기준값입니다. 목록을 다시 불러왔습니다. 쓴 값: 가상 쓰던 까닭" })).toBeVisible();
+  await expect(rows).toHaveCount(1); await shot(page, "setup_gone");
+  // 삭제: 이미 삭제됨 → 하려던 대로 됐으므로 그대로 끝남
+  b = await add(); await page.reload(); await expect(rows).toHaveCount(2); await drop(b);
+  await baseRow(page, 1).getByRole("button", { name: "2026-03-09 (월) 학생수 보정 삭제" }).click(); await dlg(page, "학생수 보정 삭제").getByRole("button", { name: "삭제" }).click();
+  await expect(toasts(page).filter({ hasText: "학생수 보정을 삭제했습니다." })).toBeVisible(); await expect(rows).toHaveCount(1);
+  // 넣기: 그날 것을 다른 분이 먼저 넣음 → 그 줄이 목록에 보이고 창에도 까닭
+  const d = dlg(page, "학생수 보정 넣기"), put = d.getByRole("button", { name: "넣기", exact: true });
+  const fill = async (n: string) => { await page.locator(".head .btn.pri").click(); await d.getByLabel("학생수 보정 날짜(그 날 끝)").fill(FIX); await expect(d.getByTestId("daily-base-now")).toContainText("지금 센 이 날 끝 학생수"); await d.getByLabel("정규 학생수").fill(n); };
+  await fill("77"); b = await add(); await put.click();
+  await expect(toasts(page).filter({ hasText: "기준값이 이미 있습니다. 목록에서 그 줄을 고치세요. 목록을 다시 불러왔습니다." })).toBeVisible();
+  await expect(rows).toHaveCount(2); await expect(d.getByRole("alert")).toHaveText("2026-03-09 (월) 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요."); await shot(page, "setup_taken"); expect(await fixes()).toEqual([101]);
+  await d.getByRole("button", { name: "취소" }).click(); await drop(b); await page.reload(); await expect(rows).toHaveCount(1);
+  // 넣기: 서버에는 들어갔는데 답만 잃음 → 다시 누르면 한 줄로 끝남
+  let lost = 0; await page.route("**/*", async (r) => { if (r.request().postData()?.includes("dailyBaselineSave")) { await r.fetch(); lost++; return r.abort(); } return r.fallback(); });
+  await fill("78"); await put.click(); await expect.poll(() => lost).toBe(1); await expect(page.locator(".savest")).toHaveText("저장 안 됨"); await page.unroute("**/*");
+  await put.click(); await expect(d).toHaveCount(0); await saved(page); await expect(rows).toHaveCount(2); expect(await fixes()).toEqual([78]);
+  await drop((await settings(request)).baselines.find((x: J) => x.day === FIX));
+  // 마감 풀기: 다른 분이 먼저 품
+  await call(request, "dailyMonthClose", { month: "2026-02" }, S.owner); await page.reload(); const closed = page.getByTestId("daily-closed-list");
+  await expect(closed.getByRole("button", { name: "2026년 2월 마감 풀기" })).toBeVisible(); await call(request, "dailyMonthOpen", { month: "2026-02" }, S.owner);
+  await closed.getByRole("button", { name: "2026년 2월 마감 풀기" }).click(); await dlg(page, "마감 풀기").getByRole("button", { name: "마감 풀기" }).click();
+  await expect(toasts(page).filter({ hasText: "2026년 2월 마감을 풀었습니다." })).toBeVisible(); await expect(closed).toContainText("마감한 달이 없습니다.");
+});
+
 test("내 저장 둘이 겹쳐도(PR #147 검수 낮음 2): 차례로 보내 둘 다 저장 · '다른 분' 창이 뜨지 않음", async ({ page, request }) => {
   await call(request, "dailySettingsSave", { ver: (await settings(request)).settings.ver, expense_methods: ["가상A", "가상B"] }, S.ad);
   await openAs(page, "ds-ad@test.kr", SET);

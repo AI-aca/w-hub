@@ -103,7 +103,7 @@ export function baseDialog(app: App): void {
     const v = C3.map(([k]) => num(f.n[k]));
     const ok3 = v.every((n) => n != null && !Number.isNaN(n) && n <= 9999);
     const total = ok3 ? (v as number[]).reduce((a, b) => a + b, 0) : null;
-    const dup = s.baselines.some((b) => b.day === f.day);
+    const dup = !f.busy && (ST.data ?? s).baselines.some((b) => b.day === f.day); // 거절된 뒤 새로 받은 목록으로(다른 분이 먼저 넣은 날)
     const lock = f.day ? closedWhy(f.day, closedMonths()) : "";
     const diff = f.now && total != null ? total - f.now.total : null;
     const submit = async () => {

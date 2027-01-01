@@ -168,6 +168,20 @@ Deno.test({ name: "⑤ 빈 값 · 한도의 앞뒤 · 같은 날 두 번: 틀리
   eq(rep((await month(LAST)).report), [[100, 10, 5, 115], [3, 1, 1, 5], [2, 1, 0, 3], [1, 0, 1, 2], [101, 10, 6, 117], 2, 20000, 1, 17500], "모두 지운 뒤 12월은 ①과 같음");
 }});
 
+Deno.test({ name: "⑤-2 설정이 옛 목록으로 한 일: 삭제된 기준값 고치기 · 삭제 404, 이미 있는 날 · 이미 푼 달 409 → 다시 받은 설정에 지금 것이 다 있고 바뀐 것은 없음", ...opts, fn: async () => {
+  const D = "2026-12-10", v = { day: D, regular: 90, special: 9, separate: 3, memo: "가상 보정" };
+  const get = async () => { const r = ok200(await W("ad", "dailySettingsGet")); return { base: r.baselines.map((b: J) => [b.day, b.total, b.memo]), closed: r.closed.map((c: J) => c.month) }; };
+  const g0 = await get(), one = ok200(await W("ad", "dailyBaselineSave", v)), b = one.baselines.find((x: J) => x.id === one.id);
+  eq(no(await W("ad", "dailyBaselineSave", { ...v, regular: 1 }), 409).code, "exists", "같은 날 다시 넣기(답만 잃은 뒤 · 다른 분이 먼저)");
+  eq((await get()).base.filter((x: J) => x[0] === D), [[D, 102, "가상 보정"]], "한 줄 · 먼저 넣은 값 그대로");
+  ok200(await W("ad", "dailyBaselineDelete", { id: b.id, ver: b.ver }));
+  eq(no(await W("ad", "dailyBaselineSave", { ...v, id: b.id, ver: b.ver, memo: "늦게 고침" }), 404).code, "not_found", "삭제된 줄 고치기");
+  eq(no(await W("ad", "dailyBaselineDelete", { id: b.id, ver: b.ver }), 404).code, "not_found", "삭제된 줄 다시 삭제");
+  ok200(await W("ad", "dailyMonthClose", { month: "2026-12" })); eq((await get()).closed, ["2026-12-01", ...g0.closed], "마감한 달");
+  ok200(await W("ad", "dailyMonthOpen", { month: "2026-12" })); eq(no(await W("ad", "dailyMonthOpen", { month: "2026-12" }), 409).code, "not_closed", "이미 푼 달 다시 풀기");
+  eq(await get(), g0, "다시 받은 설정 = 처음과 같음");
+}});
+
 Deno.test({ name: "⑥ 홈의 오늘 일일보고 = 하루 보기 = 달 보기 · 마감 글은 이번 달 것", ...opts, fn: async () => {
   const base = TODAY === FIRST ? 5 : 0; // 오늘이 1월 1일이면 위에서 넣은 다섯 줄이 이미 있음
   const card = async (who = "ed") => ok200(await W(who, "homeData")).cards.find((c: J) => c.key === "daily") as J;
