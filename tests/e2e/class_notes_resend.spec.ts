@@ -71,11 +71,13 @@ const EDITS: Edit[] = [
     put: (d, n) => d.getByLabel("제목").fill(`가상고침 ${n}`), now: async (rq) => (await notes(rq)).requests.find((r: J) => r.title.startsWith("가상고침")), val: (r) => r.title, of: (n) => `가상고침 ${n}`, other: (r) => ({ id: r.id, ver: r.ver, on_date: r.on_date, kind: r.kind, title: "가상고침 9", body: "" }) },
   { name: "회차", scr: "detail", dlg: "회차 고치기", action: "sessionSave", add: { on_date: on, start_t: "10:00", end_t: hm(0), week_label: "1주차", note: "", cells: [] }, open: (p) => p.locator("table.g.tt tbody tr", { hasText: on }).getByRole("button", { name: /날짜·시간 고치기/ }).click(LOAD),
     put: (d, n) => d.getByLabel("끝").fill(hm(n)), now: async (rq) => (await rowOf(rq)).sessions.find((r: J) => r.on_date === on), val: (r) => r.end_t, of: hm, other: (r) => ({ id: r.id, ver: r.ver, on_date: on, start_t: "10:00", end_t: "13:00", week_label: "1주차", note: "" }) },
+  { name: "일정", scr: "calendar/2026-06", dlg: "일정 고치기", action: "eventSave", add: { on_date: on, title: "가상고침 0", note: "" }, open: (p) => p.locator('.cal-day [data-kind="event"]', { hasText: "가상고침" }).click(LOAD),
+    put: (d, n) => d.getByLabel("일정 제목").fill(`가상고침 ${n}`), now: async (rq) => (await rowOf(rq)).events[0], val: (r) => r.title, of: (n) => `가상고침 ${n}`, other: (r) => ({ id: r.id, ver: r.ver, on_date: on, title: "가상고침 9", note: "가상 메모" }) },
   { name: "시간대", scr: "summary", dlg: "시간대 고치기", action: "slotSave", add: { weekday: 6, start_t: "10:00", end_t: hm(0), cells: [] }, open: (p) => p.getByRole("button", { name: /시간 고치기$/ }).click(LOAD),
     put: (d, n) => d.getByLabel("끝").fill(hm(n)), now: async (rq) => (await rowOf(rq)).slots[0], val: (r) => r.end_t, of: hm, other: (r) => ({ id: r.id, ver: r.ver, weekday: 6, start_t: "10:00", end_t: "13:00" }) },
 ];
 for (const c of EDITS) test(`${c.name} 고치기: 답만 잃은 뒤 그대로 · 더 고쳐 다시 저장 → 알림 없이 저장 · 정말 다른 곳에서 바뀌었으면 알림`, async ({ page, request }) => {
-  const tt = /session|slot/.test(c.action) ? { term_id: S.term } : {}, val = async () => c.val(await c.now(request));
+  const tt = /session|slot|event/.test(c.action) ? { term_id: S.term } : {}, val = async () => c.val(await c.now(request));
   await call(request, c.action, { ...(tt.term_id ? tt : { course_id: S.course }), ...c.add });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/${c.scr}`, 45_000);
   const d = page.getByRole("dialog", { name: c.dlg, exact: true }), save = d.getByRole("button", { name: "저장", exact: true }), clash = page.getByText("다른 분이 먼저 고쳤습니다");
@@ -89,6 +91,42 @@ for (const c of EDITS) test(`${c.name} 고치기: 답만 잃은 뒤 그대로 ·
   await page.reload(); await expect(page.locator(".loading")).toHaveCount(0, LOAD); expect(await val()).toBe(c.of(4));
   // 그 뒤 정말 다른 곳에서 바뀜 → 덮지 않고 알림, 쓴 값은 창에
   await lose(5); await call(request, c.action, { ...tt, ...c.other(await c.now(request)) }); const moved = await val();
-  await c.put(d, 2); await save.click(); await expect(clash.first()).toBeVisible(LOAD); await expect(d).toHaveCount(1); await shot(page, `고치기_${c.name}_다른곳에서바뀜`);
+  await c.put(d, 2); await save.click(); await expect(clash.first()).toBeVisible(LOAD); await expect(d).toHaveCount(1); for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `고치기_${c.name}_다른곳에서바뀜_${w}`); }
   expect(await val(), "덮지 않음").toBe(moved); await shut();
+});
+
+// 일정은 막힌 창에서 그대로 한 번 더 누르면 풀린다(창이 옛 판 번호를 계속 보내 닫고 다시 열어야 했던 것)
+test("일정 고치기: 다른 분이 먼저 고쳐 막힌 창에서 지금 값을 보고 다시 [저장] → 저장 · 손대지 않은 메모는 다른 분 것", async ({ page, request }) => {
+  const now = async () => (await rowOf(request)).events[0] as J, d = page.getByRole("dialog", { name: "일정 고치기", exact: true }), save = d.getByRole("button", { name: "저장", exact: true });
+  const e0 = await now(); if (e0) await call(request, "eventSave", { term_id: S.term, id: e0.id, remove: true });
+  await call(request, "eventSave", { term_id: S.term, on_date: on, title: "가상 일정", note: "" });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/calendar/2026-06`, 45_000);
+  await page.locator('.cal-day [data-kind="event"]').click(LOAD); const e = await now();
+  await call(request, "eventSave", { term_id: S.term, id: e.id, ver: e.ver, on_date: on, title: "가상 일정", note: "가상 다른 분 메모" });
+  await d.getByLabel("일정 제목").fill("가상 일정(나)"); await save.click();
+  await expect(d.getByTestId("tt-clash")).toContainText("지금 값: 2026-06-13", LOAD); await expect(d.getByLabel("일정 메모")).toHaveValue("가상 다른 분 메모");
+  await sent(page, "eventSave", () => save.click()); await expect(d).toHaveCount(0, LOAD);
+  expect([(await now()).title, (await now()).note]).toEqual(["가상 일정(나)", "가상 다른 분 메모"]);
+});
+test("진도 주차 추가: 이름을 비운 채 답만 잃고 다시 눌러도 하나 · 일부러 하나 더면 둘 · 이름을 고쳐 다시면 앞 이름이 남지 않음 / 삭제의 답만 잃고 다시 누르면 줄이 사라짐", async ({ page, request }) => {
+  const weeks = async () => ((await rowOf(request)).weeks as J[]).filter((w) => w.category === "수학").map((w) => w.label as string);
+  for (const w of (await rowOf(request)).weeks as J[]) await call(request, "weekSave", { term_id: S.term, category: w.category, id: w.id, remove: true });
+  await call(request, "weekSave", { term_id: S.term, category: "수학", label: "1주차" });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/math`, 45_000);
+  const add = page.getByRole("button", { name: "+ 주차 추가" }), d = page.getByRole("dialog", { name: "주차 추가", exact: true }), save = d.getByRole("button", { name: "저장", exact: true });
+  const lose = async (name: string) => { await add.click(LOAD); if (name) await d.getByLabel("주차 이름").fill(name); const x = await lostReply(page, "weekSave"); await save.click(); await expect.poll(() => x.n, LOAD).toBe(1); await expect(save).toBeEnabled(LOAD); };
+  const again = async () => { await sent(page, "weekSave", () => save.click()); await expect(d).toHaveCount(0, LOAD); };
+  await lose(""); expect(await weeks(), "서버에는 이미 들어감").toEqual(["1주차", "2주차"]);
+  for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `주차추가_답을잃음_${w}`); }
+  await again(); expect(await weeks(), "다시 눌러도 하나").toEqual(["1주차", "2주차"]);
+  await expect(page.getByRole("button", { name: "2주차 이름 바꾸기 · 삭제" })).toHaveCount(1, LOAD);
+  for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `주차추가_하나만_${w}`); }
+  await add.click(); await again(); expect(await weeks(), "일부러 하나 더").toEqual(["1주차", "2주차", "3주차"]);
+  await lose("9주차"); await d.getByLabel("주차 이름").fill("4주차"); await again(); expect(await weeks(), "앞 이름이 남지 않음").toEqual(["1주차", "2주차", "3주차", "4주차"]);
+  // 삭제: 서버에서는 지워졌는데 답만 잃음 → 다시 누르면 '없는 주차입니다', 줄은 사라짐
+  const row = page.getByRole("button", { name: "4주차 이름 바꾸기 · 삭제" }), e = page.getByRole("dialog", { name: "주차 이름 바꾸기", exact: true }), ask = page.getByRole("dialog", { name: "주차 삭제" });
+  const del = async () => { await e.getByRole("button", { name: "삭제", exact: true }).click(); await ask.getByRole("button", { name: "삭제", exact: true }).click(); };
+  await row.click(LOAD); const x = await lostReply(page, "weekSave"); await del(); await expect.poll(() => x.n, LOAD).toBe(1); await expect(e.getByRole("button", { name: "삭제", exact: true })).toBeEnabled(LOAD);
+  expect(await weeks()).toEqual(["1주차", "2주차", "3주차"]); await expect(row).toHaveCount(1);
+  await del(); await expect(page.getByText("없는 주차입니다").first()).toBeVisible(LOAD); await expect(row, "지운 줄이 남아 보이지 않음").toHaveCount(0, LOAD);
 });

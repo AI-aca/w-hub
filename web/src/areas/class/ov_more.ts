@@ -12,6 +12,7 @@ import { refused } from "../../shared/ui/save_state";
 import { longCells } from "../../shared/ui/long_cells";
 import { type App, can } from "../../shell/app";
 import { termGo } from "./cond";
+import { rowBase } from "./rowbase";
 import { classes, dlabel, type Ev, loadRoster, S, type Session, subjName, termCall, today, WD } from "./state";
 import { type MockDay, mockMarks } from "./tt_more";
 import "./timetable.css";
@@ -69,10 +70,10 @@ export function dayMarks(app: App, date: string, days: MockDay[]): TemplateResul
 const KEYS = sendKeys();
 export function editEvent(app: App, e: Ev | null, date = ""): void {
   const f = { on_date: e?.on_date ?? date, title: e?.title ?? "", note: e?.note ?? "", important: e?.important ?? false };
-  const sv = busyFlag(), keys = lostKeys(KEYS), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
+  const sv = busyFlag(), keys = lostKeys(KEYS), base = rowBase(e, f, (id) => S.term?.events?.find((x) => x.id === id)), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
   let tried = false; // 날짜나 제목을 비운 채 [저장]을 눌렀음
   const need = () => (!f.on_date ? "날짜를 넣으세요." : !f.title.trim() ? "제목을 넣으세요." : "");
-  openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db"><div class="form">
+  openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${dlabel(x.on_date)} ${x.title}${x.note ? ` · ${x.note}` : ""}`)}<div class="form">
     <label class="fld"><span>날짜</span><input type="date" aria-label="일정 날짜" .value=${live(f.on_date)} @input=${(ev: Event) => { f.on_date = (ev.target as HTMLInputElement).value; if (tried) redraw(); }}></label>
     <label class="fld"><span>제목</span><input aria-invalid=${L.bad("title")} aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; L.input("title", f.title, redraw); if (tried) redraw(); }}>${L.why("title")}</label>
     <label class="fld full"><span>메모</span><input aria-invalid=${L.bad("note")} aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
@@ -84,8 +85,10 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (need()) { tried = true; redraw(); return; }
       if (L.stop()) return;
-      const b = { id: e?.id, ver: e?.ver, ...f, title: f.title.trim(), status: e?.status ?? "todo" };
-      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? b : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, (er) => { if (!e) keys.lost(b, refused(er)); return false; }))) { if (!e) keys.done(b); close(); }
+      const b = { id: e?.id, ver: base.row()?.ver, ...f, title: f.title.trim(), status: base.row()?.status ?? "todo" };
+      const told = (er: unknown) => { if (!e) keys.lost(b, refused(er)); const h = base.hit(er); if (h) redraw(); return h; };
+      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, told))) { if (!e) keys.done(b); close(); }
+      else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 

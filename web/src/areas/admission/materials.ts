@@ -82,7 +82,7 @@ export function materialsMain(app: App): TemplateResult {
     <div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 목록`}><div class="cb">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-          <option value="">전체 연도</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
+          <option value="">모든 연도</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" style="width:auto" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; app.redraw(); }}>
           <option value="">전체 학교</option>${schoolOpts(M.school)}<option value="기타">기타</option></select>
         <span class="note">${M.archived ? "숨긴 파일" : "파일"} ${list.length}개</span>
