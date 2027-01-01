@@ -330,7 +330,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td class="l"><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">0</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
     <p class="note" style="margin:4px 0 0">노트 미흡으로 적힌 횟수입니다. 기록을 쓰지 않은 주도 0으로 보입니다.</p>
-    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표 · 테스트${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다.` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트 · ${EV}는 빼고 남은 비율로 셈합니다.`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
+    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다. 테스트를 한 번도 안 본 과목은 테스트를 빼고 남은 비율로 셈합니다.` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트 · ${EV}는 빼고 남은 비율로 셈합니다.`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
     ${mockFromScores(app, r.student_id, r.name)}`;
 }
 

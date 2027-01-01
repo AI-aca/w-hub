@@ -73,7 +73,7 @@ export interface EvResp {
 export interface Points { abs: number; late: number; book: number; beh: number; act: number }
 /** 정하지 않았을 때의 감점 · 가점. 서버 lib/weekly_eval.ts RULES_DEF.points 와 같은 값 */
 export const PT_DEF: Points = { abs: 5, late: 2, book: 5, beh: 3, act: 5 };
-/** 엑셀 기록표 방식(셈 방식 셋이 모두 기록표 꼴 — 빈 항목 0점)인가. 서버 lib/weekly_eval.ts sheetWay 와 같은 규칙 */
+/** 엑셀 기록표 방식(셈 방식 셋이 모두 기록표 꼴 — 빈 발표 · 모의 0점)인가. 서버 lib/weekly_eval.ts sheetWay 와 같은 규칙 */
 export const sheetWay = (r: { mock_mode?: string; act_mode?: string; test_mode?: string }): boolean => r.mock_mode !== "subject" && r.act_mode !== "count" && r.test_mode !== "week";
 
 /** 테스트 이름: 복습 테스트와 수업마다 점수를 함께 평균하는 학기는 '테스트'. 서버 lib/weekly_eval.ts testWord 와 같은 규칙(값이 없는 옛 응답은 기본 셈 이름) */

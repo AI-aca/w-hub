@@ -228,7 +228,7 @@ export function rulesMain(app: App): TemplateResult {
 </div>`;
 }
 
-/** 셈 방식(짜임 글 4-8): 과정 공통 또는 학기마다 고른다. 맨 위 것이 기본(구성 정리 방식, 항목 186), 셋을 모두 아래 것으로 두면 엑셀 기록표 방식(빈 항목 0점). 위 [저장]으로 다른 기준과 한 번에 적용 */
+/** 셈 방식(짜임 글 4-8): 과정 공통 또는 학기마다 고른다. 맨 위 것이 기본(구성 정리 방식, 항목 186), 셋을 모두 아래 것으로 두면 엑셀 기록표 방식(빈 발표 · 모의 0점). 위 [저장]으로 다른 기준과 한 번에 적용 */
 function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
   const sel = (k: "mock_mode" | "act_mode" | "test_mode", label: string, opts: [string, string][]) => html`<label style=${COL}><span style="white-space:nowrap">${label}</span><select class="sel" style="width:100%;max-width:none" ?disabled=${!ad} aria-label=${label}
     @change=${(e: Event) => { f[k] = (e.target as HTMLSelectElement).value; app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(f[k] === v)}>${l}</option>`)}</select></label>`;
@@ -238,7 +238,7 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     ${sel("test_mode", "테스트", [["week", "위클리테스트(수업마다 점수 칸)"], ["review", "복습 테스트와 주간 테스트를 함께 평균"]])}
     ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 테스트 횟수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
       @input=${(e: Event) => { if (badNum(e)) return; f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}
-    <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 0점으로 셈(엑셀 기록표 방식)" : "빈 항목: 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
+    <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 발표 · 모의고사는 0점으로 셈(엑셀 기록표 방식), 안 본 테스트는 빼고 남은 비율로 셈" : "빈 항목: 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
 }
 
 /** 평가 · 리포트에 드는 모의고사: 시험 목록과 석차 기준(점수·커트라인은 모의고사에서 넣음) */

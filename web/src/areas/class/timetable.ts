@@ -20,6 +20,7 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
 import { saveCell } from "./tt_cell";
+import { marksHeld } from "./tt_marks";
 import { rowBase } from "./rowbase";
 import { clearOk, delWhat, moveOk } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
@@ -99,7 +100,7 @@ function editCell(app: App, title: string, cur: Cell | undefined, classId: numbe
  *  그때는 창을 닫고 새로 받은 표를 보이며 까닭을 알린다 — 창은 옛 줄을 보이고 있어 남겨 두면 못 본 채 다시 누르게 됨 */
 async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
   const stale = (e: unknown): boolean => {
-    if (!isCode(e, "conflict")) return false;
+    if (!isCode(e, "conflict")) return marksHeld(app, e, { session_id: id }); // 전에 둔 미응시 · 빼기 표시가 막음
     close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
     return true;
   };

@@ -12,7 +12,7 @@ import { GROUPS, isSchool, SCHOOL_NAMES } from "../../lib/weekly_admit.ts";
 import { K_MAX } from "../../lib/report_periods.ts";
 import { pctOf, sumPct } from "../../lib/weekly_report.ts";
 import { hwOf } from "../../lib/week_default.ts";
-import { actPoint, seenScore } from "../../lib/week_score.ts";
+import { actPoint, leftOut } from "../../lib/week_score.ts";
 import { round1 } from "../../lib/round1.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import reportSets from "./report_set.ts";
@@ -231,7 +231,7 @@ export default [
           ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, nm(r.student_id, r.student), schOf(r.student_id), subj.get(r.subject_id as number) ?? "",
             r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", hwOf(r.hw, r.att), num(actPoint(r.act_g, five ? r.act : null)), five ? "" : num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음 — 0~5점의 0 은 0), 테스트 0점은 0 — 빈칸은 안 본 것
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "학교", "점수", "응시"],
-          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", nm(v.student_id, v.student), schOf(v.student_id), num(seenScore({ score: v.score == null ? null : Number(v.score), state: v.state })), v.state === "응시" && v.score != null ? "응시" : "안 봄"])] },
+          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", nm(v.student_id, v.student), schOf(v.student_id), num(v.score), v.score == null ? "안 봄" : leftOut({ score: Number(v.score), state: v.state as string }) ? "평균에서 뺌" : "응시"])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", "학교", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "조치 기록", rows: [["날짜", "반", "학생", "학교", "과목", "유형", "선생님", "내용"],
           ...follows.map((f) => [f.on_date, W.sciIds.has(f.subject_id as number) ? cname.get(W.track.sciOn(f.student_id as string, today)!) ?? "" : who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? nm(f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), schOf(f.student_id), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },

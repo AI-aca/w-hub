@@ -132,7 +132,7 @@ Deno.test({ name: "내 칸 · 고칠 수 있음: 담당 강사 · 원장 · 열�
 
 Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반이었는가 · 휴회 · 학기 점수 = 평가 계산 · 복습 차수", ...opts, fn: async () => {
   eq((await sheet("viewer", I.A, I.w1)).modes, { act: "count", test: "week", hw_scale: { A: 100, B: 60, C: 20, D: 0 }, act_pt: 5, own: false }, "규칙 줄이 없는 과정의 기본 = 발표 횟수 · 위클리테스트(항목 186)");
-  // 아래는 등급 · 복습 테스트 칸의 시험 — 과정 설정에 엑셀 기록표 방식을 적어 둔다(빈 항목 0점)
+  // 아래는 등급 · 복습 테스트 칸의 시험 — 과정 설정에 엑셀 기록표 방식을 적어 둔다(빈 발표 · 모의 0점)
   const d0 = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
   ok200(await W("owner", "rulesSave", { course_id: I.course, ...d0, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
   const g = await grid("act_g");
@@ -386,6 +386,45 @@ Deno.test({ name: "학기 도중 선생님이 바뀜(3주차부터 새 강사): 
   eq((a.alerts as J[]).filter((x) => x.class_id === I.A && x.subject_id === I.alg && (x.st === "wait" || x.st === "over") && x.staff_id === I.staff), [], "남은 경보가 앞 선생님에게 없음");
   const home = ok200(await W("tch", "homeData", {}));
   eq(JSON.stringify(home).includes('"error"'), false);
+}});
+
+Deno.test({ name: "넣었다가 모두 비운 학생 = 아무것도 안 넣은 학생: 기록 없음 · 점수와 석차가 넣기 전 그대로(같은 수업에 다른 학생 기록이 있어도 과제 B 를 채우지 않음) — 두 셈 방식", ...opts, fn: async () => {
+  const join = async (name: string) => {
+    const id = ok200(await W("owner", "studentSave", { name })).id as string;
+    ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [id] }));
+    const r = ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === id);
+    ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: id, ver: r.ver, class_id: I.B }));
+    return id;
+  };
+  const id = await join("가상비움"), side = await join("가상옆자리");
+  ok200(await rec("owner", I.s1, I.B, side, "att", "출석")); // 같은 수업에 다른 학생의 기록 = 빈 과제가 B 로 읽히는 수업
+  const put = async (field: string, value: unknown) => ok200(await rec("owner", I.s1, I.B, id, field, value));
+  const me = async () => { const x = ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.B, on_date: "2026-09-20" })).rows.find((y: J) => y.student_id === id); return { nrec: x.nrec, rank: x.rank, comp: x.comp[I.alg] ?? null, final: x.final }; };
+  const d0 = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
+  const ways = [{ mock_mode: "subject", act_mode: "count", test_mode: "week" }, { mock_mode: "avg", act_mode: "grade", test_mode: "review" }];
+  const use = async (way: J) => { ok200(await W("owner", "rulesSave", { course_id: I.course, ...d0, ...way })); return me(); };
+  const before = [await use(ways[0]), await use(ways[1])];
+  deepStrictEqual(before.map((x) => [x.nrec, x.rank]), [[0, 0], [0, 0]], "넣기 전 = 기록 없음 · 석차 없음");
+  deepStrictEqual([before[0].comp, before[0].final], [null, null], "기본 방식은 점수도 없음");
+  // 복습 80점만 있는 학생(총괄 결정 01-01): 복습으로 세는 학기에서는 석차에 드니 빈 과제도 B — 최종이 출석 하나를 더 넣은 뒤와 같다. 수업마다의 테스트로 세는 학기에서는 석차에 들지 않아 채우지 않는다
+  const rv = async (score: number | null) => ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: id, no: 1, score, state: "응시", session_id: I.s1 }));
+  await rv(80);
+  deepStrictEqual(await use(ways[0]), before[0], "week: 복습 점수만으로는 기록 없음");
+  const only = await use(ways[1]);
+  deepStrictEqual([only.rank > 0, only.comp.homework, only.comp.test, Math.round(only.final * 10) / 10], [true, d0.hw_scale.B, 80, 73.9], "review: 대수 49 ÷ 65 = 75.4 · 테스트를 안 본 기하 29 ÷ 40 = 72.5");
+  ok200(await rec("owner", I.s1, I.B, side, "att", ""));
+  deepStrictEqual((await me()).final, only.final, "그 반에 주간 기록이 한 수업도 없어도 과제 B 한 번으로 셈");
+  ok200(await rec("owner", I.s1, I.B, side, "att", "출석"));
+  await put("att", "출석");
+  deepStrictEqual((await me()).final, only.final, "출석 하나를 더 넣어도 같은 점수(빈 출결은 이미 출석)");
+  await rv(null); await put("att", "");
+  deepStrictEqual([await use(ways[0]), await use(ways[1])], before, "복습 점수도 지우면 넣기 전과 같음(점수 없이 응시로 남은 줄은 기록이 아님)");
+  await put("att", "출석");
+  for (const way of ways) { const x = await use(way); deepStrictEqual([x.nrec, x.rank > 0, x.comp.homework], [1, true, d0.hw_scale.B], way.test_mode + ": 하나라도 있으면 빈 과제는 B"); }
+  await put("hw", "C"); await put("att", ""); await put("hw", "");
+  const [left] = await sql`select count(*)::int as n from class.records where student_id = ${id}`;
+  deepStrictEqual(left.n, 1, "빈 줄은 남아 있다");
+  for (const [k, way] of ways.entries()) deepStrictEqual(await use(way), before[k], way.test_mode + ": 모두 비우면 넣기 전과 같음");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

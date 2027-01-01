@@ -21,7 +21,7 @@ export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test";
 /** 이 학기 셈 방식(평가·경보 기준). 칸은 어느 학기나 같고(원장님 답 12-31) 발표에 넣는 값만 다름: count = 횟수 · grade = 0~5점(전에 든 A · B · C 는 서버가 5 · 3 · 1 로 읽어 줌).
  *  test = review 면 테스트 점수를 복습 테스트와 함께 평균 · act_pt = 발표 1회 점수(count) · 과제 환산 */
 export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number>; act_pt?: number; /** 이 학기에 따로 정한 기준인가 */ own?: boolean }
-export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; ver: number;
+export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; ver: number; /** 테스트 칸이 평균에서 뺀 복습 점수 */ test_cut?: boolean;
   /** 반을 옮겼지만 새 반에 그날 이 과목 수업이 없어 이 장에 남은 기록이 있는 학생 */ moved_out?: boolean }
 export interface Mark { student_id: string; score: number | null; state: string; ver: number }
 export interface Sheet {
@@ -33,7 +33,7 @@ export interface Sheet {
 }
 export type Item = Field | "review";
 /** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */
-export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean; /** 그 수업에 결석(과제 항목에서만 — 과제를 D 로 셈) */ abs?: boolean }
+export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean; /** 그 수업에 결석(과제 항목에서만 — 과제를 D 로 셈) */ abs?: boolean; /** 평균에서 뺀 복습 점수(테스트 항목에서만) */ cut?: boolean }
 export interface GRow { student: St; /** 옮긴 뒤에도 이 장에 남은 기록이 있음 */ moved_out?: boolean; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][];
   /** 옮겨 온 횟수(날짜 없음 — 출결 · 교재 · 태도 항목에서만, 0 이 아닐 때만) */
   car?: { abs?: number; late?: number; book?: number; beh?: number } }

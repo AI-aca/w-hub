@@ -81,8 +81,8 @@ const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "발
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
 /** 관리 대상의 까닭 글: '복습 테스트' → '테스트'(칸 하나로, 12-31)도 옛 이름으로 */
 const oldTest = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/(?<!복습 |위클리)테스트/g, "복습 테스트"));
-/** 복습 테스트 시트의 '빼기' 줄: 이제 점수 칸을 비우고 '안 봄'으로 적는다(저장된 값은 그대로) — 두 꼴을 같은 것으로 본다 */
-const unseen = (r: unknown[]) => { const i = r.findIndex((v) => v === "빼기" || v === "안 봄"); return i > 0 ? r.map((v, k) => (k === i ? "안 봄" : k === i - 1 ? "" : v)) : r; };
+/** 복습 테스트 시트의 '빼기' 줄: 기준값은 점수를 비우고 '안 봄'으로 적은 꼴로 만들었다 — 지금은 점수를 남기고 '평균에서 뺌'으로 적으므로 그 꼴로 바꿔 견준다(점수가 남는지는 weekly_report_test 가 봄) */
+const unseen = (r: unknown[]) => { const i = r.findIndex((v) => v === "빼기" || v === "평균에서 뺌" || v === "안 봄"); return i > 0 ? r.map((v, k) => (k === i ? "안 봄" : k === i - 1 ? "" : v)) : r; };
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
   rows: oldHead(s.name === "성적기록" ? noSchool(s).map((r) => r.slice(0, 11).map((v, i) => (i === 10 ? ({ 5: "A", 3: "B", 1: "C" } as J)[v as number] ?? v : v))) : noSchool(s).map(unseen)) })) });
 // 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
@@ -123,6 +123,14 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
   // 12-31 기준값을 이 자료로 다시 만듦(원장님 답 12-31 — 빈 과제는 B · 결석이면 D · '미응시'는 0점이 아니라 안 본 것): 그 기본값을 자료에 글자로 넣고, 기준값은 고치기 전 코드(38d1aae36)가 이 자료에서 낸 응답으로 만들었다.
   //   통과하면 기본값 말고는 어떤 셈도 달라지지 않은 것이다. 빈칸 그대로의 셈이 글자로 넣은 것과 같은지는 weekly_eval_test · class_week_test 가 지킨다
   await sql`delete from class.review_scores where state = '미응시'`;
+  // 01-01 기준값을 이 자료로 다시 만듦(원장님 말씀 12-31 — 본 점수가 하나도 없는 테스트는 0점이 아니라 그 몫을 뺌): 학생 × 과목마다 본 복습 점수가 하나는 있게 채우고, 기준값은 고치기 전 코드(42719ab2a)가 이 자료에서 낸 응답으로 만들었다.
+  //   통과하면 테스트가 하나라도 있는 학생의 셈은 한 글자도 달라지지 않은 것이다. 하나도 없는 학생의 셈은 weekly_eval_test · class_review_test 가 지킨다
+  await sql`update class.review_scores v set score = coalesce(v.score, 55), state = '응시' from class.terms t left join class.rules u on u.course_id = t.course_id where t.id = v.term_id and coalesce(u.test_mode, 'week') = 'review'
+    and v.no = (select min(x.no) from class.review_scores x where x.term_id = v.term_id and x.subject_id = v.subject_id and x.student_id = v.student_id)
+    and not exists (select 1 from class.review_scores x where x.term_id = v.term_id and x.subject_id = v.subject_id and x.student_id = v.student_id and x.state = '응시' and x.score is not null)`;
+  await sql`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, updated_by) select t.id, b.id, e.student_id, 1, 55, '응시', e.class_id, '' from class.terms t join class.subjects b on b.course_id = t.course_id
+    join class.enrollments e on e.course_id = t.course_id left join class.rules u on u.course_id = t.course_id where coalesce(u.test_mode, 'week') = 'review'
+    and not exists (select 1 from class.review_scores x where x.term_id = t.id and x.subject_id = b.id and x.student_id = e.student_id)`;
   for (const [i, course] of w.courses.entries()) {
     const mem = await sql.begin(async (tx) => await membersOf(tx as never, course));
     const cells = await sql`select s.id::int as s, s.on_date::text as d, c.class_id::int as c from class.sessions s join class.session_cells c on c.session_id = s.id where s.term_id = ${w.terms[i]} and exists (select 1 from class.records r where r.session_id = s.id and r.class_id = c.class_id) order by 1, 3`;

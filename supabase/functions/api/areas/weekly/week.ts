@@ -13,9 +13,10 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { stayed, subjectDays } from "../../lib/class_follow.ts";
 import { classFor, joinedFor, lostKid, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { sciSubjects } from "../../lib/class_sci.ts";
-import { FILLED, fillRows, pendingSessions, REV_FILLED } from "../../lib/week_fill.ts";
+import { fillRows, pendingSessions } from "../../lib/week_fill.ts";
+import { FILLED, REV_FILLED } from "../../lib/week_has.ts";
 import { teacherScope } from "../../lib/class_change.ts";
-import { kstToday, seenScore } from "../../lib/week_score.ts";
+import { kstToday, leftOut } from "../../lib/week_score.ts";
 import { evalOf, termPre } from "./dashboard.ts";
 import { meStaff } from "./focus.ts";
 import { subjectAndN } from "./review.ts";
@@ -120,7 +121,7 @@ export default [
           att: (r?.att as string | null) ?? null, book: (r?.book as boolean | null) ?? null, beh: r?.beh == null ? null : Number(r.beh),
           nt: r?.nt == null ? null : Number(r.nt), hw: (r?.hw as string | null) ?? null, act_g: (r?.act_g as string | null) ?? null,
           act: cellVal("act", { v: r?.act, act_g: r?.act_g }, five) as number | null, test: k ? k.score : r?.test == null ? null : Number(r.test),
-          ver: (r?.ver as number | undefined) ?? 0, ...(was.has(sid) ? {} : { moved_out: true }),
+          ver: (r?.ver as number | undefined) ?? 0, ...(k && leftOut(k) ? { test_cut: true } : {}), ...(was.has(sid) ? {} : { moved_out: true }),
         };
       });
       // 복습: 이 수업 칸이 본 날로 적힌 차수만(입력한 학생 셈 · 화면은 위 test 칸 하나로 보임)
@@ -128,7 +129,7 @@ export default [
                                   from class.review_scores v where v.term_id = ${t.id} and v.subject_id = ${sub} and v.session_id = ${c0.session_id}
                                   order by v.no, v.student_id` : [];
       const nos = [...new Set(marks.map((x) => x.no as number))];
-      const review = nos.map((no) => ({ no, rows: marks.filter((x) => x.no === no).map(({ student_id, score, state, ver }) => ({ student_id, score: seenScore({ score, state }), state, ver })) }));
+      const review = nos.map((no) => ({ no, rows: marks.filter((x) => x.no === no).map(({ student_id, score, state, ver }) => ({ student_id, score, state, ver })) }));
       const live = rows.filter((r) => !r.paused && !("moved_out" in r));
       const revDone = new Set(marks.filter(REV_FILLED).map((x) => x.student_id as string));
       const done = live.filter((r) => { const x = rec.get(r.student.id); return (!!x && FILLED(x)) || revDone.has(r.student.id); }).length;
@@ -149,7 +150,7 @@ export default [
 
   /** 항목별: { term_id, class_id, subject_id, item: att|book|beh|hw|act_g|act|test|review } → 부록 A2 모양.
    *  줄 = 학기 중 한 주라도 이 반이던 학생(그만둔 날부터는 빼고). member[i] = 그 주 수업 날 이 반이었는가, 수업이 없는 주는 주차 첫날로 본다.
-   *  item = review: 열 = 1..review_n 회(values = 점수 — 전에 빼기 · 미응시로 둔 칸은 null, sessions = 본 수업 칸. states 는 응시 표시를 고르던 옛 화면용). 줄 = 오늘(학기 끝 뒤면 마지막 주 끝날) 이 반 학생 + 이 반에서 본 점수가 있는 학생. */
+   *  item = review: 열 = 1..review_n 회(values = 저장된 점수, states = 응시 표시 — 점수가 있는데 응시가 아니면 화면이 '평균에서 뺌', sessions = 본 수업 칸). 줄 = 오늘(학기 끝 뒤면 마지막 주 끝날) 이 반 학생 + 이 반에서 본 점수가 있는 학생. */
   defineAction({
     name: "weekItemGrid", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
@@ -178,7 +179,7 @@ export default [
           const m = mem.get(sid), xs = ns.map((no) => mk.get(`${sid}|${no}`));
           return {
             member: xs.map((x) => (x ? x.class_id === cls : !!m && inClass(m, cls, ref, sci))), paused: ns.map(() => !!m && pausedOn(m.e, m.moves, ref)),
-            values: xs.map((x) => (x ? seenScore(x as unknown as { score: number | null; state: string }) : null)), vers: xs.map((x) => (x?.ver as number | undefined) ?? 0),
+            values: xs.map((x) => (x?.score as number | null | undefined) ?? null), vers: xs.map((x) => (x?.ver as number | undefined) ?? 0),
             states: xs.map((x) => (x?.state as string | undefined) ?? "응시"), sessions: xs.map((x) => (x?.session_id as number | null | undefined) ?? null),
           };
         };
@@ -189,7 +190,7 @@ export default [
                                             from class.records where class_id = ${cls} and session_id = any(${sess}::bigint[])` : [];
         const rk = new Map(recs.map((r) => [`${r.session_id}|${r.student_id}`, r]));
         // 날짜 붙은 복습 점수도 그 수업의 테스트 칸에(주간 입력과 같음). cls = 본 반(같은 회차에 이 과목이 두 반이면 남은 기록을 그 반 장에만 보이게)
-        if (item === "test" && modes.test === "review") for (const ses of sess) for (const [k, m] of await marksOn(tx, { session_id: ses, class_id: cls, term_id: t.id })) rk.set(`${ses}|${k}`, { session_id: ses, student_id: k, v: m.score, ver: m.ver, cls: m.class_id });
+        if (item === "test" && modes.test === "review") for (const ses of sess) for (const [k, m] of await marksOn(tx, { session_id: ses, class_id: cls, term_id: t.id })) rk.set(`${ses}|${k}`, { session_id: ses, student_id: k, v: m.score, ver: m.ver, cls: m.class_id, cut: leftOut(m) });
         // 이 반 장이 다루는 학생 = 한 주라도 이 반이던 학생 + 반을 옮겼지만 새 반에 그날 이 과목 수업이 없어 이 칸에 값이 남은 학생(moved_out — 그 칸은 member 로 쳐 보이고 고친다)
         const val = (r: Record<string, unknown> | undefined) => cellVal(item, r, five);
         const days = await subjectDays(tx, t.id, sub), dayOf = new Map(cells.map((c) => [c.session_id, c.on_date]));
@@ -206,7 +207,7 @@ export default [
             // 주마다 그 주 수업 칸 모두(한 주 2회면 둘 — 화면이 한 칸 안에 회차마다 값을 따로 보임). 첫 칸은 values · vers · member · paused 와 같음
             cells: cols.map((c) => c.all.map((x) => {
               const r = rk.get(`${x.session_id}|${sid}`);
-              return { session_id: x.session_id, v: val(r), ver: (r?.ver as number | undefined) ?? 0, member: over(sid, x.session_id) || inClass(m, cls, x.on_date, sci), paused: pausedOn(m.e, m.moves, x.on_date), ...(item === "hw" && r?.att === "결석" ? { abs: true } : {}) };
+              return { session_id: x.session_id, v: val(r), ver: (r?.ver as number | undefined) ?? 0, member: over(sid, x.session_id) || inClass(m, cls, x.on_date, sci), paused: pausedOn(m.e, m.moves, x.on_date), ...(item === "hw" && r?.att === "결석" ? { abs: true } : {}), ...(r?.cut === true ? { cut: true } : {}) };
             })),
           };
         };
