@@ -102,7 +102,7 @@ const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoff
  *  저장이 끝난 뒤 한 번 더 받는다. 더 나중에 시작한 받기가 있으면 앞 응답도 버린다.
  *  keep 은 지금 연 시험을 다시 받는 것이다: 늦은 답(5초 확인 · 저장)이 그사이 옮긴 앞 시험을 부르면 하지 않는다(전에는 새로 연 시험의 표가 앞 시험으로 바뀌었다 비워지고, 치던 점수가 없어졌다) */
 export async function loadSheet(app: App, id: number, keep = false): Promise<void> {
-  if (keep && M.loadingId !== id) return;
+  if (keep && M.loadingId && M.loadingId !== id) return; // 0 = [다시 시도]를 누른 뒤(지금 연 시험 그대로)
   M.loadingId = id;
   const t = G.begin();
   if (!keep) { M.sheet = null; M.sheetErr = ""; M.fresh = ""; } // 앞 시험의 '다른 분이 …'가 다른 시험에 남아 보이지 않게
@@ -182,7 +182,7 @@ function watch(app: App, id: number): void {
   M.stop = every(5000, async () => {
     if (M.id !== id || parseRoute().menu !== "mock") { if (M.watchId === id) M.watchId = 0; return false; }
     const r = await api<{ ver: number; revs: Record<Subj, number>; viewers: string[] }>("mockRev", { id, ping: true });
-    if (M.loadingId !== id) return true; // 답을 기다리는 사이 다른 시험을 엶: 새 시험의 것과 견주지 않는다(멈출지는 다음 차례에 위에서 정함)
+    if (M.loadingId && M.loadingId !== id) return true; // 답을 기다리는 사이 다른 시험을 엶: 새 시험의 것과 견주지 않는다(멈출지는 다음 차례에 위에서 정함)
     const s = M.sheet;
     const changed = !!s && (r.ver !== s.exam.ver || r.revs.math !== s.exam.revs.math || r.revs.sci !== s.exam.revs.sci);
     const vChanged = r.viewers.join() !== M.viewers.join();
