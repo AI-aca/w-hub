@@ -131,7 +131,7 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     expect.soft((await row(t, 0, S.kid[N[2]]))!.test, "안 본 테스트").toBe(null);
     await everywhere(page, t, { [N[0]]: ["출석", "A", "90"], [N[1]]: ["출석", "C", "0"], [N[2]]: ["결석", "D", ""], [N[3]]: ["출석", "B", "77.5"] }, `${ko}_1넣음`);
     expect.soft((await evalOf(t, S.kid[N[1]])).comp[S.math].test, "0점은 평균에 듦").toBe(0);
-    expect.soft((await evalOf(t, S.kid[N[2]])).comp[S.math].test ?? null, "안 본 테스트").toBe(k === "t1" ? 0 : null);
+    expect.soft((await evalOf(t, S.kid[N[2]])).comp[S.math].test ?? null, "안 본 테스트").toBe(null);
     // 고치기: 보기를 오가며(새로 고치지 않고)
     await hash(page, now(t, 0));
     await expect(cell(page, N[0], "테스트")).toHaveValue("90", LOAD);
@@ -169,7 +169,7 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     await expect.soft(cell(page, N[0], "테스트")).toHaveValue("", LOAD);
     await expect.soft(cell(page, N[1], "교재 미지참")).not.toBeChecked();
     expect.soft((await row(t, 0, S.kid[N[0]]))!.test).toBe(null);
-    expect.soft((await evalOf(t, S.kid[N[0]])).comp[S.math].test ?? null, "지운 점수는 안 본 것").toBe(k === "t1" ? 0 : null);
+    expect.soft((await evalOf(t, S.kid[N[0]])).comp[S.math].test ?? null, "지운 점수는 안 본 것").toBe(null);
   });
 
   test(`${ko}: 빈칸 낀 붙여넣기 · 줄 차례를 뒤집은 표 · 같은 이름 둘 · 바뀐 내역에서 되돌리기 · 안 쓴 곳`, async ({ page }) => {
