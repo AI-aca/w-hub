@@ -88,7 +88,7 @@ Deno.test({ name: "제출을 다시 보내도 AI 는 한 번만: 채점이 끝�
     const first = ok200(await submit(a.session));
     await aiIdle();
     eq(grades(), 1, "첫 제출은 AI 를 한 번 부름");
-    for (let i = 0; i < 3; i++) eq(ok200(await submit(a.session)), first);
+    for (let i = 0; i < 3; i++) eq(ok200(await submit(a.session)), { ...first, again: true }, "앞 답에 again 만 더함");
     await aiIdle();
     eq(grades(), 1, "채점이 끝난 뒤 다시 보냄");
     // 채점하는 동안

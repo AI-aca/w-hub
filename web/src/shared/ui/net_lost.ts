@@ -42,14 +42,21 @@ type Row = Record<string, unknown>;
 const plain = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 /** 앞에 보낸 값의 칸을 이번 것이 모두 다시 보냈는가. 여러 줄을 담은 칸(배열)은 일부만 보낸 것인지 알 수 없어 똑같을 때만 */
 const covers = (old: Row, now: Row): boolean => Object.keys(old).every((k) => k === "ver" || k === "from" || k in now && (plain(old[k]) && plain(now[k]) ? covers(old[k], now[k]) : !Array.isArray(old[k]) || JSON.stringify(old[k]) === JSON.stringify(now[k])));
+/** 줄이 하나뿐인 글을 통째로 바꾸는 저장(학생 링크의 학생 메모 — 쓰는 사람이 그 학생뿐): 뒤의 것이 되면 남는 글은 뒤의 것이다. 글이 든 칸 이름 */
+const WHOLE: Record<string, string> = { stuMemoSave: "memo" };
+/** 앞 저장이 보낸 글까지 저장하고 이어 가는 저장(자소서 최종 제출 = 고친 글 저장 + 제출) → 그 앞 저장. 거꾸로는 아니다 — 제출의 답을 잃었으면 저장이 되어도 제출됐는지는 모른다 */
+const AFTER: Record<string, string> = { stuEssaySubmit: "stuEssaySave" };
 /** 여러 칸의 글을 한 번에 저장하며 답을 못 받은 앞 글을 함께 보낸 저장(was — 학생 링크의 자소서 · 공통과제 · 예상질문)이, 앞 저장을 이어받은 것인가. 서버는 was 로 내 앞 글을 알아보고 이번 글로 바꾼다.
  *  앞에 보낸 칸마다 이번에도 그 칸을 보냈고 앞 글이 was 에 들어 있을 때만 — 이번에 빠진 칸이 있으면 그 칸에 앞 글이 들어갔는지 여전히 모른다 */
 function tookOver(old: string, now: string): boolean {
   if (!old.startsWith("[")) return false;
   const [a, w, o] = JSON.parse(old) as [string, unknown, Row], [b, x, n] = JSON.parse(now) as [string, unknown, Row];
-  if (a !== b || w !== x || !plain(o) || !plain(n) || !Array.isArray(o.items) || !Array.isArray(n.items) || !o.items.length) return false;
+  if (a !== b && a !== AFTER[b] || w !== x || !plain(o) || !plain(n)) return false;
   const but = (r: Row, skip: string[]) => JSON.stringify(Object.entries(r).filter(([k]) => !skip.includes(k)).sort(([p], [q]) => (p < q ? -1 : 1)));
-  const top = ["items", "was", "base", "base_at", "force"], cell = (r: Row) => but(r, ["content", "answer", "ver", "was"]), text = (r: Row) => r.content ?? r.answer; // base · base_at · ver = 화면이 본 판
+  if (WHOLE[a]) return but(o, [WHOLE[a]]) === but(n, [WHOLE[a]]);
+  if (!Array.isArray(o.items) || !Array.isArray(n.items) || !o.items.length) return false;
+  const top = ["items", "was", "base", "base_at", "force", ...(a === b ? [] : ["school"])], // school = 제출에만 있는 칸(고른 학교)
+    cell = (r: Row) => but(r, ["content", "answer", "ver", "was"]), text = (r: Row) => r.content ?? r.answer; // base · base_at · ver = 화면이 본 판
   if (but(o, top) !== but(n, top)) return false;
   const all = (Array.isArray(n.was) ? n.was : []) as Row[], next = n.items as Row[];
   return (o.items as Row[]).every((i) => typeof text(i) === "string" && next.some((j) => cell(j) === cell(i) && (Array.isArray(j.was) && j.was.includes(text(i)) || all.some((y) => cell(y) === cell(i) && text(y) === text(i)))));
@@ -71,7 +78,7 @@ function sameRow(old: string, now: string): boolean {
 /** 저장 하나가 성공함 · 또는 앞 것이 어떻게 됐는지 아는 답이 옴(at = 그 요청을 시작한 때). 풀린(뺀) 것들의 id 를 돌려준다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다.
  *  푸는 것: ① 모르던 바로 그 저장 ② 값을 고쳐 다시 보내며 '답을 못 받은 앞 것'이라고 열쇠를 함께 보낸 앞 저장(총괄 2027-01-01) — 서버가 앞에 들어간 줄을 찾아 이번 값으로 고쳤거나
  *  안 들어간 것을 확인했으므로 이제 안다. 앞 저장이 여러 줄이었으면 그 줄 열쇠가 모두 들어 있을 때만. past_keys(여러 명 등록) = 고치지 않고 들어갔는지만 묻는 앞 열쇠 — 답(past)을 화면이 알린다
- *  ③ 같은 줄을 고치는 저장을 값만 바꿔 다시 보낸 것(sameRow) ④ 답을 못 받은 앞 글을 함께 보낸 저장(tookOver) */
+ *  ③ 같은 줄을 고치는 저장을 값만 바꿔 다시 보낸 것(sameRow) ④ 답을 못 받은 앞 글을 함께 보낸 저장 · 학생 메모를 고쳐 다시 저장한 것(tookOver) */
 export function gotSave(id: string, at: number): string[] {
   if (!id.startsWith("[")) return [];
   const { own: mine, was: olds } = keysOf(id), was = new Set(olds.length ? [...olds, ...mine] : []), out: string[] = []; // 여러 줄 가운데 안 고친 줄은 앞 열쇠 그대로(mine)

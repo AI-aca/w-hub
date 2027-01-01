@@ -223,4 +223,5 @@ export function examPayload(a: {
 }
 
 /** diagSubmit 응답: 점수·채점 결과 없이 이것만(Q-03·Q-13). not_saved = 시간이 끝난 뒤에 닿아 쓰지 않은 답의 문항 번호(있을 때만 — 화면이 학생에게 알림) */
-export const submitReply = (submitted_at: Date, not_saved: number[] = []) => ({ ok: true as const, submitted_at: submitted_at.toISOString(), ...(not_saved.length ? { not_saved } : {}) });
+/** again = 앞서 이미 제출된 것이라 이번에 보낸 답은 쓰지 않았음(화면이 그 사실을 알린다 — 틀245) */
+export const submitReply = (submitted_at: Date, not_saved: number[] = [], again = false) => ({ ok: true as const, submitted_at: submitted_at.toISOString(), ...(not_saved.length ? { not_saved } : {}), ...(again ? { again } : {}) });

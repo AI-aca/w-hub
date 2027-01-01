@@ -6,9 +6,10 @@
 //   서버: diagSessions · diagSessionIssue · diagSessionRevoke · diagSessionResume · diagSessionClose(supabase/functions/api/areas/diag/sessions.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api, token } from "../../shared/core/api";
+import { api, ApiError, token } from "../../shared/core/api";
 import { googleSignOut } from "../../shared/core/google";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { refused } from "../../shared/ui/save_state";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { ask, busyFlag, dtcell, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -137,7 +138,7 @@ async function thisPc(): Promise<void> {
 /** 입장 코드 발급 창(응시 관리 머리 · 왼쪽 위 칸 단추) */
 export function issueDialog(app: App): void {
   const f = { taker_name: "", grade: S.papers?.find((p) => p.id === S.pid)?.target_grade ?? "", class_name: "", hours: "2" };
-  const sv = busyFlag();
+  const sv = busyFlag(), keys = lostKeys(KEYS); // 답을 못 받고 값을 고쳐 다시 누르면 앞서 들어간 발급 줄이 고쳐지고 새 코드가 온다
   let err = "", rd: (() => void) | null = null;
   void loadClasses(app.ws, () => rd?.(), true); // 등록 학급 — 받으면 창을 다시 그림
   openDialog("입장 코드 발급", (close, redraw) => { rd = redraw; return html`<div class="db"><div class="form">
@@ -152,11 +153,11 @@ export function issueDialog(app: App): void {
       const v = { paper_id: S.pid, taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), hours: Number(f.hours) || 2 };
       err = "";
       try {
-        const r = await sv.run(redraw, () => api<{ rows: Row[]; code?: string; expires_at?: string; again?: boolean }>("diagSessionIssue", { ...v, client_key: KEYS.of(v) }));
+        const r = await sv.run(redraw, () => api<{ rows: Row[]; code?: string; expires_at?: string; again?: boolean }>("diagSessionIssue", { ...v, ...keys.of(v) }));
         if (!r) return;
-        KEYS.done(v); took(app, v.paper_id, r.rows); close();
+        keys.done(v); took(app, v.paper_id, r.rows); close();
         if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "");
         else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 그 코드를 못 쓰게 한 뒤 새로 발급하세요.", "bad");
-      } catch (e) { err = errMsg(e); redraw(); }
+      } catch (e) { err = errMsg(e); keys.lost(v, refused(e)); if (e instanceof ApiError && e.sent) void load(app); redraw(); }
     }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

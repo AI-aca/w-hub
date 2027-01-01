@@ -465,6 +465,37 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     eq(b.logs.actions, { "수정→edit": 4, "되돌리기→undo": 1, "추가→": 1 });
   });
 
+  await t.step("건너뛸 단위에서 사람이 고친 바로 그 줄이 옛 사이트에서도 바뀌면 센다(old_changed_rows) · 값이 그대로면 세지 않음", async () => {
+    const ara = { ...(await row(13)), status: (await sql`select status from assess.attempts where legacy_ref = ${"naesin.results:" + rid(13)}`)[0].status as string }, n = async () => ((await preview(results, URL, await extract(results, URL), {})) as J).kept_units.map((k: J) => k.old_changed_rows);
+    const [was] = await sql`select to_jsonb(r) as j from naesin.results r where id = ${rid(13)}`;
+    const back = () => sql`update naesin.results set score = ${was.j.score}, memo = ${was.j.memo}, teacher = ${was.j.teacher}, status = ${was.j.status}, deleted = ${was.j.deleted}, updated_at = ${was.j.updated_at} where id = ${rid(13)}`;
+    eq(await n(), [1], "자람 줄 하나");
+    for (const [set, want, what] of [["score = 70", 2, "고친 그 칸을 옛 쪽도 다르게"], ["score = 55", 2, "옛 쪽도 같은 값으로(옮길 때와는 다름)"], ["score = null", 2, "옛 쪽이 점수를 비움"],
+      ["memo = '옛 글'", 2, "고치지 않은 다른 칸을 옛 쪽이"], ["deleted = true", 2, "옛 쪽이 삭제"], ["memo = memo", 1, "옛 쪽이 저장만 다시 하고 값은 그대로"]] as [string, number, string][]) {
+      await sql.unsafe(`update naesin.results set ${set}, updated_at = '2026-12-23 10:00+09' where id = '${rid(13)}'`);
+      eq(await n(), [want], what);
+      await back();
+    }
+    // 두 번 고쳐도 옮길 때의 값(첫 기록의 앞 값)과 견준다 · 점수를 비운 줄 · 삭제한 줄도
+    const edit = async (set: string, field: string, before: unknown, after: unknown, action = "edit") => {
+      await sql.unsafe(`update assess.attempts set ${set}, ver = ver + 1, updated_by = '${A}', updated_at = now() where id = ${ara.id}`);
+      await sql`insert into assess.attempt_log (assessment_id, attempt_id, field, before, after, email, action) values (${ara.aid}, ${ara.id}, ${field}, ${sql.json(before as never)}, ${sql.json(after as never)}, ${A}, ${action})`;
+    };
+    await edit("score = null", "score", 55, null);
+    await edit("status = '미응시'", "status", "정상", "미응시");
+    await edit("deleted_at = now()", "", { deleted: false }, { deleted: true }, "delete");
+    eq(await n(), [1], "여러 번 고쳐도 옛 쪽이 그대로면 세지 않음");
+    await sql`update naesin.results set score = 70, updated_at = '2026-12-23 10:00+09' where id = ${rid(13)}`;
+    eq(await n(), [2], "삭제한 줄도 옛 쪽이 바뀌면 셈");
+    await back();
+    // 이름만 바뀐 것은 값으로 알 수 없어 옛 변경 기록 수로 안다
+    await sql`insert into naesin.results_log (result_id, region, exam_key, action, field, before, after, by_name, at) values (${rid(13)}, '', '2025|1|중간|영어', '수정', 'student_name', '옛', '새', '나', '2026-12-23 10:00+09')`;
+    eq(await n(), [2], "옛 변경 기록이 늘어남");
+    await sql`delete from naesin.results_log where result_id = ${rid(13)} and field = 'student_name' and at = '2026-12-23 10:00+09'`;
+    await edit("deleted_at = null", "", { deleted: true }, { deleted: false }, "undo");
+    await sql`update assess.attempts set score = 55, status = ${ara.status} where id = ${ara.id}`;
+  });
+
   await t.step("다시 옮기기: 멈추지 않음 · 이은 학생과 응시 줄 번호 그대로 · 새 줄은 답한 학생에게 · 고친 단위만 건너뜀 · 전수 대조 차이 0 · 한 번 더 돌리면 same", async () => {
     const was = await Promise.all([5, 6, 10].map(row)), st = (await C()).students;
     const a = await load(papers, URL, px, { apply: true, runBy: "test" }) as J;

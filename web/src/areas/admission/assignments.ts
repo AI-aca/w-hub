@@ -23,7 +23,7 @@ import { menuPrint } from "../../shared/ui/paper";
 import type { Home } from "./studentpage";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
-import { retryable, stuFail } from "./stufail";
+import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
 import "./iq.css";
 
@@ -212,12 +212,12 @@ async function stuSave(sapi: Sapi, redraw: () => void): Promise<void> {
     const r = await sapi<Answers & { saved: number }>("stuAsgSave", { school_year: d.school_year, items: ch.map((x) => ({ label: x.label, answer: draftOf(x), ver: x.ver, ...(P.lost[x.label] ? { was: P.lost[x.label] } : {}) })) });
     P.lost = {};
     for (const x of ch) if (P.drafts[x.label] === sent[x.label]) delete P.drafts[x.label];
-    P.data = r; P.st = "saved"; toast("답을 저장했습니다.", "ok");
+    P.data = r; P.st = "saved"; saveDone("asg"); toast("답을 저장했습니다.", "ok");
   } catch (e) {
     if (retryable(e)) for (const x of ch) P.lost[x.label] = [...(P.lost[x.label] ?? []), sent[x.label] ?? x.answer].slice(-20);
     P.st = "failed"; P.msg = errMsg(e);
     const code = e instanceof ApiError ? e.code : "";
     if (code === "conflict") P.conflict = true;
-    else toast(code === "year_mismatch" ? "입시 학년도가 바뀌었습니다. 쓰던 답을 따로 옮겨 적은 뒤 화면을 다시 불러와 주세요." : P.msg, "bad");
+    else saveFailed("asg", code === "year_mismatch" ? "입시 학년도가 바뀌었습니다. 쓰던 답을 따로 옮겨 적은 뒤 화면을 다시 불러와 주세요." : P.msg);
   } finally { P.busy = false; redraw(); }
 }
