@@ -93,6 +93,7 @@ test("1 한 주씩: 치는 사이 앞줄에 새 학생이 들어옴 → 이어 �
   await saved(page);
   await expect.poll(async () => [await val(1, A[0], "test"), await val(1, N, "test"), await val(1, A[1], "test"), await val(1, A[2], "test")], LOAD).toEqual([91, null, 85, null]);
   await quiet(page, "부딪힘 글 없음");
+  await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "1_저장된_뒤_1280");
 });
 
 test("2 한 주씩: 치는 사이 앞줄 학생이 다른 반으로 옮겨 감 → 이어 친 점수는 치던 학생에게, 아래 학생은 빈 채", async ({ page }) => {
@@ -113,6 +114,7 @@ test("3 한 항목씩: 치는 사이 앞줄에 새 학생이 들어옴 → 이�
   await page.keyboard.press("Tab"); await saved(page);
   await expect.poll(async () => [await at(A[0]), await at(N), await at(A[1]), await at(A[2])], LOAD).toEqual([93, null, 85, null]);
   await quiet(page, "부딪힘 글 없음");
+  await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "3_저장된_뒤_1280");
 });
 
 test("4 복습: 치는 사이 앞줄에 새 학생이 들어옴 → 이어 친 점수는 치던 학생에게", async ({ page }) => {
@@ -123,6 +125,7 @@ test("4 복습: 치는 사이 앞줄에 새 학생이 들어옴 → 이어 친 �
   await page.keyboard.press("Tab"); await saved(page);
   await expect.poll(async () => [await rev(A[0]), await rev(N), await rev(A[1]), await rev(A[2])], LOAD).toEqual([94, null, 85, null]);
   await quiet(page, "부딪힘 글 없음");
+  await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "4_저장된_뒤_1280");
 });
 
 test("5 휴대폰 폭의 학생 카드: 치는 사이 새 학생이 들어옴 → 이어 친 점수는 치던 학생에게", async ({ page }) => {
