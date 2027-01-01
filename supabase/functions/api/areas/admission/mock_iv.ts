@@ -18,7 +18,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { sameVer } from "../../lib/scope.ts";
+import { sameVer, yearOk } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { seenRows } from "../../lib/seen.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
@@ -57,6 +57,7 @@ function dayIn(b: Record<string, unknown>): DayIn {
   const t = Date.parse(day_date + "T00:00:00Z");
   // 2028-02-30 같은 없는 날은 다음 달로 넘어가므로 달력 날짜가 그대로인지 다시 본다(검수 L-2)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day_date) || isNaN(t) || new Date(t).toISOString().slice(0, 10) !== day_date) fail("날짜를 고르세요.");
+  yearOk(day_date);
   const start_time = str(b.start_time, 5), end_time = str(b.end_time, 5);
   if (!TIME_RE.test(start_time) || !TIME_RE.test(end_time)) fail("시작·끝 시각을 HH:MM 으로 넣으세요.");
   if (toMin(start_time) >= toMin(end_time)) fail("끝 시각은 시작 시각보다 뒤여야 합니다.");
