@@ -9,7 +9,7 @@
 //   학생 연락처(student_phone, 원본 script.js 3763 '연락처:')는 [연락처] 표를 볼 수 있는 권한(입력 이상)에게만 — 그 밖에는 칸이 아예 오지 않는다.
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
-import { admStudent, AREA, onlyWeizAdm, seesContact } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, contactOf, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { missingTermsOf } from "../../lib/admission_score.ts";
 import { emptyBasis, noBasis, recordBasis, sciBasis } from "../../lib/admission_scicards.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
@@ -28,7 +28,7 @@ export default [
       // 새 진단은 저장된 성적으로 그때그때 가린다(알림이 생기기 전 진단도 보이게). 옛 과학고 채점은 옮겨 온 표시 그대로
       const list = rows.map(({ grades, ...x }) => { const no_terms = x.engine === "record" ? missingTermsOf(grades, x.stage) : []; return { ...x, id: x.id as number, engine: x.engine as string, no_terms, missing_terms: x.engine === "record" ? no_terms.length > 0 : x.missing_terms === true }; });
       if (!list.length) return { ok: true, list: [], basis: null };
-      const contact = seesContact(access!) ? (await tx`select coalesce(student_phone, '') as student_phone from people.students where id = ${s.id}`)[0] : {};
+      const contact = await contactOf(tx, access!, s.id as string);
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : list[0].id;
       if (!list.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다(숨겼거나 없는 진단). 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at, extracted_json, scores_json, advice_json, report_md, record_file_id

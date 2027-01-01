@@ -49,9 +49,12 @@ export function admWideOnly(a: AreaAccess, what: string): void {
   if (a.center_ids) fail(`${josa(what, "은")} 전체 센터가 같이 쓰므로 원장님이나 전체 센터를 맡은 관리 권한만 바꿀 수 있습니다.`, 403, "forbidden");
 }
 
-/** 학생 · 학부모 연락처를 볼 수 있는 가장 낮은 권한 — [연락처] 표(contacts.ts)와 점수 근거 머리(scibasis.ts)가 같이 쓴다 */
+/** 학생 · 학부모 연락처를 볼 수 있는 가장 낮은 권한 — [연락처] 표(contacts.ts)와 점수 근거(scibasis.ts · foreign.ts)가 같이 쓴다 */
 export const CONTACT_NEED = "editor";
-export const seesContact = (a: AreaAccess): boolean => ROLE_RANK[a.role] >= ROLE_RANK[CONTACT_NEED];
+const seesContact = (a: AreaAccess): boolean => ROLE_RANK[a.role] >= ROLE_RANK[CONTACT_NEED];
+/** 점수 근거 머리에 적는 학생 연락처. 볼 수 없는 권한이면 빈 묶음(칸이 아예 가지 않는다) */
+export const contactOf = async (tx: Tx, a: AreaAccess, studentId: string): Promise<{ student_phone?: string }> =>
+  seesContact(a) ? { student_phone: String((await tx`select student_phone from people.students where id = ${studentId}`)[0]?.student_phone ?? "") } : {};
 
 /** 센터 조건(SQL 조각용): null = 전체 */
 export const centerIds = (a: AreaAccess): number[] | null => a.center_ids;

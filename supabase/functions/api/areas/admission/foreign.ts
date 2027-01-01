@@ -8,13 +8,14 @@
 //     총평(report_md)·성적 누락 표시(missing_terms)는 열람 이상 모두(원본과 같음 — 7-D 검수 M-2, 원본 보고서 머리 경고 642~651줄).
 //     총평은 누구에게나 다듬은 글(lib/admission_reporttext.ts cleanReport — 관리자 전용 구역·SYSTEM_DATA·이름 제목·마크다운 기호 지움, PR #132 검수 M-A).
 //   AI 자동 채점(7-D, 작업 단계 fo_score — lib/admission_foai.ts)도 같은 줄 모양으로 쌓인다(model 이 있으면 AI 채점 — 이력의 ai 표시).
+//   학생 연락처(student_phone, 옛 외고 사이트 script.js 4043 점수 근거 창 머리 '연락처:')는 [연락처] 표와 같은 권한(입력 이상)에게만 보낸다.
 //   작업공간 B 만(onlyForeignAdm). 400점 진단·진단지(작업공간 A)는 쓰지 않는다(54번 E-1·E-12).
 import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, strIn } from "../../lib/util.ts";
-import { admStudent, AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, contactOf, onlyForeignAdm } from "../../lib/admission_scope.ts";
 import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, plainTie, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
 import { cleanReport, type ReportOpt } from "../../lib/admission_reporttext.ts";
 import { askCol, ownerAsk } from "../../lib/admission_owner.ts";
@@ -115,7 +116,7 @@ export default [
       const cards = none ? [] : plainTie(tieBlank(generateScoreCardsData(data, sc), sc.tbSequence));
       const admin = ROLE_RANK[access!.role] >= ROLE_RANK.admin; // 원장(owner) 포함
       return {
-        ok: true, list: rows, admin,
+        ok: true, list: rows, admin, ...await contactOf(tx, access!, s.id as string),
         basis: {
           id: d.id, created_at: d.created_at, ...(none ? { total: null, tb_string: "", alert: false } : foreignColumns(sc)),
           // 성적 누락: AI 채점(옮겨 온 옛 채점 포함)이 2-1·2-2·3-1 성적 칸을 못 찾음(원본 보고서 머리 경고 — admission_foai.ts missingTerms). 손 채점 줄은 늘 false

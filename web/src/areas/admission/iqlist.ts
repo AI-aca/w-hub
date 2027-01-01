@@ -1,6 +1,6 @@
 // 입시 › 학생 목록 › [예상질문] 표 보기(원본 과학고 사이트 '면접 연습' 칸: 생기부 기반 연습 · 자소서 기반 연습 = '미생성' / '답 확인'). 6-10.
 //   목록은 하나(6-8) — 같은 학생 줄에 예상질문 칸만 바꿔 보인다. 칸 값은 admIqList 를 따로 받아 등록 줄 번호로 붙인다.
-//   원본의 목록 [생성] 단추처럼 처음 만들기 · 다시 만들기를 목록에서 바로 한다(작업공간 A — 까닭이 있으면 알리고 멈춤 → 확인 창 → 만드는 중, 52번 4-10 I-2). 학생 화면에서도 됨.
+//   원본의 목록 [생성] 단추처럼 처음 만들기 · 다시 만들기를 목록에서 바로 한다(까닭이 있으면 알리고 멈춤 → 확인 창 → 만드는 중, 52번 4-10 I-2 · 작업공간 B 는 처음 만들기만). 학생 화면에서도 됨.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
@@ -87,16 +87,18 @@ function sliceCell(app: App, r: Row, part: "q" | "n" | "an" | "a"): TemplateResu
   return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? (set ? html`<span class="note" data-act="iq-made">만듦</span>` : html`<span class="note" data-act="iq-none" title="예상질문은 입시 관리 권한이 있는 분이 만듭니다">${others.length ? `${IQ_KO[SL.iq || "record"]} 질문만 없음` : "아직 없음 · 관리가 만듦"}</span>`)
     : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note" data-act="iq-redo-blocked">학생 답이 있어 원장님만 다시 만들 수 있습니다</span>`
     : set ? html`<button class="btn sm" data-act="iq-redo" ?disabled=${busy === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`
-    // 생기부 파일이 없으면 들어가도 [질문 만들기]가 꺼져 있으므로 목록에서 까닭을 먼저 적는다(찾기 시험 A33). 줄 · 글을 누르면 그 학생 면접 화면
-    : SL.iq === "record" && !r.files ? html`<a class="note" data-act="iq-need-rec" href=${go} @click=${open} title="생기부를 올리면 질문을 만들 수 있습니다">생기부 필요</a>`
-    : html`<button class="btn sm" data-act="iq-make" ?disabled=${busy === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void make(app, r); }}>질문 만들기</button>`;
+    : makeCell(app, r, SL.iq || "record", sliceKey(r).b, open);
 }
+/** 아직 없는 묶음 칸(관리): [질문 만들기]. 생기부 파일이 없으면 들어가도 만들 수 없으므로 까닭을 먼저 적는다(찾기 시험 A33). 그 글을 누르면 그 학생 면접 화면 */
+const makeCell = (app: App, r: Row, k: IqKind, b: IqBasis | null, open: (e: Event) => void): TemplateResult => (k === "record" && !r.files
+  ? html`<a class="note" data-act="iq-need-rec" data-kind=${k} href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${open} title="생기부를 올리면 질문을 만들 수 있습니다">생기부 필요</a>`
+  : html`<button class="btn sm" data-act="iq-make" data-kind=${k} ?disabled=${busy === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void make(app, r, k, b); }}>질문 만들기</button>`);
 let busy = 0;
 /** [질문 만들기](원본 runSingleAIQuestions): 만들 수 없는 까닭이 있으면 그 글만 알리고 멈춤 → 학생 화면과 같은 확인 창 → 만들기 → 목록에 '만드는 중'.
  *  까닭 · 기준 · 학교 이름은 누를 때 서버에서 새로 받는다(admIqGet) — 목록 자료는 연 지 오래되었을 수 있다 */
-async function make(app: App, r: Row): Promise<void> {
-  const k = SL.iq, { b } = sliceKey(r), ws = app.ws;
-  if (!k || busy) return;
+async function make(app: App, r: Row, k: IqKind, b: IqBasis | null): Promise<void> {
+  const ws = app.ws;
+  if (busy) return;
   busy = r.track_id; app.redraw();
   try {
     const d = await api<IqResp>("admIqGet", { track_id: r.track_id });
@@ -138,18 +140,19 @@ async function redo(app: App, r: Row): Promise<void> {
 }
 const DASH = html``; // 해당 없는 칸은 빈칸(12-30)
 
-/** 종류 하나(생기부 기반 · 자소서 기반)를 세 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 질문 수(없으면 빈칸, 만드는 중이면 그 표시) ·
- *  part "n" = 답 수(없으면 빈칸) · part "a" = [답 확인](없으면 빈칸). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
+/** 종류 하나(생기부 기반 · 자소서 기반)를 세 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 질문 수(없으면 관리에게 [질문 만들기] — 옛 외고 script.js 998 ~ 1000, 그 밖은 빈칸 · 만드는 중이면 그 표시) ·
+ *  part "n" = 답 수(없으면 빈칸) · part "a" = [답 확인](없으면 빈칸). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 다시 만들기는 그 학생 면접 화면에서 */
 function cell(app: App, r: Row, k: IqKind, part: "q" | "n" | "a"): TemplateResult {
   // 칸 자료를 받기 전·받지 못했을 때 모든 줄이 '미생성'으로 보이지 않게(#161)
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), run = keysOf(k).some((y) => x?.running?.includes(`iq_${y.key}`));
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   const split = app.ws !== "yonsei" && (k === "record" || twoSchools(app, r) || !!x?.sets?.ps_gifted);
+  const open = (b: IqBasis | null) => (e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, b); };
   const sets = keysOf(k).filter((y) => !!x?.sets?.[y.key]);
-  if (!sets.length) return part === "q" && run ? html`<span class="chip info">만드는 중</span>` : DASH;
+  if (!sets.length) return part !== "q" ? DASH : run ? html`<span class="chip info">만드는 중</span>` : app.ws === "yonsei" && can(app, "admission", "admin") ? makeCell(app, r, k, null, open(null)) : DASH;
   return html`<span style="display:inline-flex;flex-direction:column;gap:4px;white-space:nowrap">${sets.map((y) => (part === "a"
-    ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>${x?.answered?.[y.key] ? "답 확인" : "질문 보기"}</a>`
+    ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open(split ? y.b : null)}>${x?.answered?.[y.key] ? "답 확인" : "질문 보기"}</a>`
     : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}${part === "n" ? x?.answered?.[y.key] ?? 0 : x!.sets![y.key]!.count}개</span>`))}</span>`;
 }
 

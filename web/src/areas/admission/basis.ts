@@ -25,6 +25,7 @@ import { noPicText } from "./nopic";
 import { dgHead, dgStu } from "./dgframe";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { askNote } from "./owner";
+import { telLine } from "./tel";
 
 interface Card { title: string; range?: string; quote: unknown[]; /** 점수 · 배점은 입시 관리 권한에만 옴 */ max?: number; score?: number; desc?: string; remaining?: number }
 interface BasisResp {
@@ -80,8 +81,6 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   const sel = d.list.length > 1 ? html`<span class="note">채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
         @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
         ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select>` : nothing;
-  // 옛 화면 머리의 '연락처:' 줄. 화면에만(종이 · 저장한 PDF 는 학부모께 갈 수 있어 빼 둔다)
-  const tel = d.student_phone === undefined ? nothing : html`<span class="note bs-tel" data-act="basis-tel">연락처: ${d.student_phone || "없음"}</span>`;
   const cn = paper ? centersOf(app).find((c) => c.id === s?.center_id)?.name ?? "" : "";
   const sum = paper ? html`<section class="dg-page" aria-label="진단 요약">${dgHead(app, "점수 근거", s?.center_id ?? null, cn)}
       <div class="bs-sum">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
@@ -89,7 +88,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
         <div class="bs-tot"><b>${ptText(b.total)}</b>${b.missing_terms ? html` <span class="chip warn">성적 없는 학기 있음(만점으로 침)</span>` : nothing}
           ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
           ${b.recomputed && b.total != null ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div></div>
-      ${tel === nothing ? nothing : html`<div>${tel}</div>`}
+      ${telLine(d.student_phone)}
       ${sel === nothing ? nothing : html`<div class="bs-pick">${sel}</div>`}</section>` : nothing;
   return box(html`<div class=${paper ? "bs-paper" : ""}>
     ${b.owner_ask ? askNote() : nothing}
@@ -99,7 +98,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       <h3 style="margin:0;font-size:var(--fs-l)">${s ? sch(s.school_name) || "학교 미입력" : ""} · 지원: ${target || "미정"}</h3><div class="sp"></div>
       ${sel}</div>
       <div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px">${tel === nothing ? nothing : html`<div>${tel}</div>`}<span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
+      <div style="flex:1;min-width:220px">${telLine(d.student_phone)}<span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
       <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--p-me)">${ptText(b.total)}</b>${b.missing_terms ? html` <span class="chip warn">성적 없는 학기 있음(만점으로 침)</span>` : nothing}
         ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
         ${b.recomputed && b.total != null ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div>
