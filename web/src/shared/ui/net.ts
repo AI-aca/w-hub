@@ -194,10 +194,10 @@ export function done(r: Req | null, unsaved = false): void {
 }
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
- *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]) */
-export function fail(r: Req | null, msg: string, code = "", status = 0): void {
+ *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]). sent = 거절이지만 '답을 못 받은 앞 저장'이 들어간 것은 서버가 확인함(resend.ts sameAsSent) — 그 앞 저장의 띠만 거둔다. 다른 저장의 띠는 둔다 */
+export function fail(r: Req | null, msg: string, code = "", status = 0, sent = false): void {
   if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
-  release(r);
+  release(r); if (sent && !r.read && gotSave(r.id ?? "", r.at).includes(bandId)) settle();
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";

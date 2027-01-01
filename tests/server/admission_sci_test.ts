@@ -9,6 +9,7 @@ import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
+import { lastDay } from "../../web/src/shared/core/kst.ts";
 import { essayLink, NEW_LINK_RE, smsText } from "../../supabase/functions/api/lib/admission_sci.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
@@ -196,6 +197,7 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   eq(l1.notice, "", "학생에게 보낼 문자 글 없음");
   const acc = await sql`select token_hash, expires_at from people.student_access where student_id = ${S.A} and purpose = 'essay'`;
   eq([acc.length, acc[0].token_hash, new Date(acc[0].expires_at).toISOString()], [1, await hex(l1.token), "2028-02-29T15:00:00.000Z"], "지문만 · 만료 = 입시 학년도 3월 1일(한국 시간)");
+  eq([l1.expires_at, "2027-02-28T15:00:00.000Z", "2027-01-31T05:20:00.000Z"].map(lastDay), ["2028-02-29", "2027-02-28", "2027-01-31"], "복사 알림의 '○○까지 열립니다' = 끝나는 때 바로 앞 날(윤년 29일 · 보통 해 28일 · 30일짜리는 끝나는 그날)");
   eq((await sql`select count(*)::int as n from people.student_access where token_hash = ${l1.token}`)[0].n, 0, "링크 값 자체는 DB 에 없음");
   const l2 = ok200(await W(T.ad, "admLink", { track_id: K.A, sms: true }));
   eq(l2.token, l1.token, "다시 복사하면 같은 링크");

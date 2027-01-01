@@ -406,6 +406,18 @@ test("빠진 것 점검 결과(작업공간 A): 상태 글은 완료 · 보완 �
   }
 });
 
+test("처음 저장하면 탭 이름 아래 한 줄이 새로 고침 없이 '저장 월.일'로 바뀜", async ({ page }) => {
+  await open(page, "es-ad@test.kr", edUrl("B"));
+  const under = page.locator(".head .tabs a[data-tab=essay] small");
+  await expect(under).toHaveText("기록 없음");
+  await page.getByRole("textbox", { name: "자소서 글" }).fill("가상 첫 글입니다.");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await okAsk(page, "자소서 저장", "저장");
+  await expect(page.locator(".toast").last()).toContainText("저장했습니다.");
+  await expect(under).toHaveText(/^저장 \d{1,2}\.\d{1,2}$/);
+  await db`delete from admission.essays where track_id = ${S.tB}`; // 앞뒤 시험이 보던 상태 그대로
+});
+
 test("좁은 화면(390px): 편집창 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "es-ad@test.kr", edUrl());
