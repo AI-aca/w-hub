@@ -154,11 +154,11 @@ test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", a
 // 답을 잃은 추가를 그사이 누가 지웠으면 말없이 되살리지 않는다: 알리고 창은 그대로, 알림대로 한 번 더 누르면 들어감(2027-01-01)
 const GONE = "앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요.";
 async function goneThenAgain(page: Page, d: Locator, name: string, rows: () => Promise<number>, del: () => Promise<unknown>): Promise<void> {
-  const band = page.locator("#net .net-band"), save = d.getByRole("button", { name: "저장", exact: true });
+  const band = page.locator("#net .net-band"), save = d.getByRole("button", { name: "저장", exact: true }), green = page.locator("#toasts .toast.ok");
   await expect(band).toContainText("저장됐는지 알 수 없습니다", long); expect(await rows(), "서버에는 들어감").toBe(1);
-  await del(); expect(await rows(), "그사이 지움").toBe(0);
+  await del(); expect(await rows(), "그사이 지움").toBe(0); await expect(green, "앞 저장의 초록 알림이 사라진 뒤에 누름").toHaveCount(0, long);
   await save.click(); await expect(failShown(page).filter({ hasText: GONE }).first()).toBeVisible(long);
-  await expect(d, "창과 쓴 글은 그대로").toHaveCount(1); expect(await rows(), "되살아나지 않음").toBe(0); await expect(band, "앞 저장이 어떻게 됐는지 알았으므로 내림").toHaveCount(0, long);
+  await expect(d, "창과 쓴 글은 그대로").toHaveCount(1); expect(await rows(), "되살아나지 않음").toBe(0); await expect(band, "앞 저장이 어떻게 됐는지 알았으므로 내림").toHaveCount(0, long); await expect(green, "막힌 저장은 초록 알림을 내지 않음").toHaveCount(0);
   for (const [w, h] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width: w!, height: h! }); await shot(page, `지운뒤_${name}_${w}`); }
   await save.click(); await expect(d).toHaveCount(0, long); expect(await rows(), "한 번 더 누르면 하나").toBe(1);
 }
