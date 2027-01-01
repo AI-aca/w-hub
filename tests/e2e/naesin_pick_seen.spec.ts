@@ -30,6 +30,14 @@ for (const [what, field, seen, theirs, mine, left] of [["학년", "grade_at", "�
   });
 }
 
+test("한 칸을 고른 바로 뒤 마우스로 다른 칸을 펼쳐도, 둘째 칸에서 본 값과 학생을 잊지 않는다", async ({ page }) => {
+  const w = await walk({ [E]: { 가하나: 71, 가두리: 82 } }); await open(page, w); const a = cellOf(page, "가하나", "상태"), b = cellOf(page, "가두리", "상태");
+  await unfold(a); await a.selectOption("특강신청"); await b.dispatchEvent("mousedown"); await b.focus(); await idle(page); await edit(w, "가두리", "status", "휴회", "정상"); await expect(b).toHaveValue("휴회"); await b.selectOption("미응시"); // 둘째 칸의 누름이 첫 칸의 떠남보다 먼저 온다
+  await expect(clash(page)).toContainText("휴회"); await clash(page).getByRole("button", { name: /그대로 두기/ }).click(); await idle(page); expect([(await rowOf(w, "가하나")).status, (await rowOf(w, "가두리")).status]).toEqual(["특강신청", "휴회"]);
+  await unfold(a); await a.selectOption("기타"); await b.dispatchEvent("mousedown"); await b.focus(); await idle(page); await edit(w, "가두리", "student_id", S.kids.가세나.id, S.kids.가두리.id); await expect(cellOf(page, "가세나")).toBeVisible();
+  await cellOf(page, "가세나", "상태").selectOption("미응시"); await expect(kid(page)).toContainText("가두리"); await kid(page).getByRole("button", { name: "넣지 않기" }).click(); await idle(page); expect((await rowOf(w, "가세나")).status).toBe("휴회");
+});
+
 test("학교 칸을 펼쳐 둔 사이 다른 분이 바꾸면, 고른 학교로 덮기 전에 묻는다", async ({ page }) => {
   const w = await walk({ [E]: { 가두리: 82 } }); await open(page, w); const c = cellOf(page, "가두리", "학교"), now = async () => (await rowOf(w, "가두리")).school_id;
   await unfold(c); await edit(w, "가두리", "school_id", S.near, S.sch.가상길중); await expect(c).toHaveValue(String(S.near)); await c.selectOption(String(S.sch.가상길고));

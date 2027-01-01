@@ -18,6 +18,7 @@ import { type App, can } from "../../../shell/app";
 import { askOther, fillRow } from "./new_ask"; import { askKid, kidLeft, kidOpened, kidTyped, kidWas } from "./hold_cell";
 import { seenPick, seePick } from "../../../shared/ui/pick_seen";
 import { leftName } from "./pick";
+import { goBad, tellHidden } from "./hidden";
 import { cellAt, rowSel, stayed, stayVal, unstay, whole } from "./stay";
 import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving } from "./state";
 import { josa } from "../../../shared/core/josa";
@@ -94,10 +95,9 @@ export async function retryNow(app: App): Promise<void> { await RQ.retryNow(); s
 export function naesinSave(app: App) {
   const wait = UI.pend > 0 || waits();
   const bad = wait || RQ.size ? [] : badRows();
-  if (bad.length) return saveState("failed", { detail: `틀린 점수라 저장하지 않은 칸 ${bad.length}개 · 누르면 그 칸으로 갑니다`, retry: () => { // 보이는 칸 가운데 첫 칸으로(화면은 거른 줄만 그린다)
-    const el = document.querySelector<HTMLInputElement>('[data-bad-score] input[aria-invalid="true"]'); el?.scrollIntoView({ block: "center" }); el?.focus(); el?.select(); } });
+  if (bad.length) return saveState("failed", { detail: `틀린 점수라 저장하지 않은 칸 ${bad.length}개 · 누르면 그 칸으로 갑니다`, retry: () => void goBad(app, '[data-bad-score] input[aria-invalid="true"]', (r) => !!badScore(r)) });
   const kept = wait || RQ.size ? [] : NK.list(`${examId()}:`);
-  if (kept.length) return saveState("failed", { detail: keptDetail(kept), retry: toBadCell });
+  if (kept.length) return saveState("failed", { detail: keptDetail(kept), retry: () => void goBad(app, 'main [aria-invalid="true"]', (r) => TEXT_F.some((f) => NK.get(cellKey(r.id, f)))) });
   const news = wait || RQ.size ? [] : newRows(), open = news.filter((n) => !n.student && leftName(`n${n.lk}`, false)), lost = news.filter((n) => n.err && n.student); // 서버에 못 넣은 새 줄이 남아 있으면 '저장됨'이라 하지 않는다
   if (lost.length) return saveState("failed", { detail: `저장하지 못한 새 줄 ${lost.length}개 · 누르면 다시 보냅니다`, retry: () => { for (const n of lost) void commitNew(app, n); } });
   if (open.length) return saveState("failed", { detail: `학생을 고르지 않아 저장하지 않은 새 줄 ${open.length}개 · 누르면 그 칸으로 갑니다`, retry: toBadCell });
@@ -298,6 +298,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
       if (r.exists) { void merge(app, nr, r.row, more); return; }
       myRev(r.rev);
       if (!more.length) UI.saved = `자동 저장됨 ${hm()}`;
+      tellHidden(r.row.id);
       app.redraw(); // 저장된 줄을 그린 뒤 커서와 치던 글을 옮긴다(같은 차례 안이라 그사이 친 글자가 새지 않는다)
       const typing = cur && more.includes(cur.f as NF) && cur.f !== "status" ? cur.f as NF : null;
       const el = cur && cursorTo(rowSel(r.row.id), cur, typing ? nr.f[typing] : undefined);
