@@ -345,7 +345,8 @@ export function setupMain(app: App): TemplateResult {
     <div class="card"><div class="ch"><h3>선생님</h3><span class="chip">${m.staff.filter((s) => s.active).length}</span><div class="sp"></div>
       ${app.me.user.is_owner ? html`<a class="btn sm" href=${href(app.ws, "admin", "org")}>관리에서 고치기</a>` : nothing}</div>
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
-        : html`<div class="note">선생님은 원장님이 관리 › 센터·학교·선생님에서 넣습니다.</div>`}</div></div>
+        : html`<div class="note">선생님은 원장님이 관리 › 센터·학교·선생님에서 넣습니다.</div>`}
+        ${m.staff.length && !app.me.user.is_owner ? html`<div class="note">선생님 추가 · 고치기는 원장님이 관리 › 센터·학교·선생님에서 합니다.</div>` : nothing}</div></div>
     ${letterTextsCard(app)}
     ${guideTextsCard(app)}
     ${linksCard(app)}
