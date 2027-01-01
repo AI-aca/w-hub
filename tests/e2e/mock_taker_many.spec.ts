@@ -8,7 +8,7 @@ import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 import { API } from "./urls";
 
-const PR = 0;
+const PR = 1068;
 test.use({ viewport: { width: 1707, height: 897 } });
 class Refuse extends Error {}
 const no = (e: unknown) => e instanceof Refuse;
