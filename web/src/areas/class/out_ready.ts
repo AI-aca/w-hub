@@ -1,4 +1,4 @@
-// 종이 · 파일로 내보내기 전에(학생 리포트 인쇄 · PDF, 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀) 내가 친 값이 말없이 빠지지 않게 한다(목록 95번).
+// 종이 · 파일 · 글로 내보내기 전에(학생 리포트 인쇄 · PDF, 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀, 관리 대상의 요약 복사) 내가 친 값이 말없이 빠지지 않게 한다(목록 95번).
 //   값을 친 직후, 저장은 됐는데 새 자료를 받는 중, 보내지 못해 보관 중에 누르면 앞 값으로 나갔다 → 가는 저장과 새로 받기가 끝난 뒤의 자료로 내보내고, 남은 칸이 있으면 몇 칸이 빠지는지 먼저 묻는다.
 import { mySaves } from "../../shared/ui/cell_queue";
 import { ask, toast } from "../../shared/ui/ui";
@@ -6,9 +6,9 @@ import { saving } from "./busy";
 import { leftCells } from "./log";
 import { RQ } from "./week_state";
 
-export type OutWhat = "인쇄" | "저장" | "내보내기";
+export type OutWhat = "인쇄" | "저장" | "내보내기" | "복사";
 /** 할 때 · 하면 · 하지 않음 */
-const WORD: Record<OutWhat, [string, string, string]> = { 인쇄: ["인쇄합니다", "인쇄하면", "인쇄하지"], 저장: ["PDF로 저장합니다", "저장하면", "저장하지"], 내보내기: ["내보냅니다", "내보내면", "내보내지"] };
+const WORD: Record<OutWhat, [string, string, string]> = { 인쇄: ["인쇄합니다", "인쇄하면", "인쇄하지"], 저장: ["PDF로 저장합니다", "저장하면", "저장하지"], 내보내기: ["내보냅니다", "내보내면", "내보내지"], 복사: ["복사합니다", "복사하면", "복사하지"] };
 /** 화면이 받아 둔 자료. seq = 마지막으로 보낸 번호, got = 답(오류도)을 받은 번호, wait = 그 받기, again = 같은 것을 다시 받기 */
 export interface Kept { err: string; seq: number; got: number; wait: Promise<void>; again: () => Promise<void> }
 

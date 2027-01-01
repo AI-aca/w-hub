@@ -1,4 +1,4 @@
-// 실전특강에서 밖으로 나가는 종이 · 파일에 방금 친 값이 들어 있는지: 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀, 학생 리포트의 인쇄(반 전체 · 리포트 전체) · PDF.
+// 실전특강에서 밖으로 나가는 종이 · 파일에 방금 친 값이 들어 있는지: 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀, 학생 리포트의 인쇄(반 전체 · 리포트 전체) · PDF, 관리 대상의 요약 복사.
 //   값을 친 뒤 답이 오기 전에 · 저장은 됐는데 새 자료를 받는 중에 · 보내지 못해 보관 중에 · 기다리는 사이 다른 반으로 옮겨서 · 새 자료를 받지 못한 채로 누른다. 자료는 모두 가상.
 import { readFileSync } from "node:fs";
 import { expect as base, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -13,7 +13,7 @@ test.describe.configure({ timeout: 90_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 15_000 });
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
-type Kind = "dash" | "rank" | "backup" | "class" | "all";
+type Kind = "dash" | "rank" | "backup" | "class" | "all" | "care";
 /** at = 그 화면의 주소(반 차례), btn = 누르는 단추, read = 그 화면이 값을 받는 곳, said = 알림 · 물음의 말 */
 const OUT: Record<Kind, { name: string; at: (c: number) => string; btn: string | RegExp; read: string; said: string }> = {
   dash: { name: "평가 기록 대시보드 엑셀", at: (c) => `#/weiz/class/${S.t}/dash/${S.cls[c]}`, btn: "엑셀로 내보내기", read: "evalClass", said: "내보내" },
@@ -21,8 +21,9 @@ const OUT: Record<Kind, { name: string; at: (c: number) => string; btn: string |
   backup: { name: "학기 기록 전체 엑셀", at: (c) => `#/weiz/class/${S.t}/week/fill/${S.cls[c]}/${S.sub}`, btn: "학기 기록 전체 엑셀로 내보내기", read: "weeklyBackup", said: "내보내" },
   class: { name: "학생 리포트 반 전체 인쇄", at: (c) => `#/weiz/class/${S.t}/report/${S.cls[c]}/1`, btn: /^반 전체 인쇄/, read: "reportData", said: "인쇄" },
   all: { name: "학생 리포트 전체 인쇄", at: (c) => `#/weiz/class/${S.t}/report/${S.cls[c]}/1`, btn: /^리포트 전체 인쇄/, read: "reportData", said: "인쇄" },
+  care: { name: "관리 대상 요약 복사", at: (c) => `#/weiz/class/${S.t}/care/class/${S.cls[c]}`, btn: "요약 복사", read: "alertsTerm", said: "복사" },
 };
-const KINDS = Object.keys(OUT) as Kind[], SEEN = ["dash", "rank", "class"] as const; // SEEN = 화면이 받아 둔 자료로 만드는 것(나머지 둘은 누를 때 받음)
+const KINDS = ["dash", "rank", "backup", "class", "all"] as const, SEEN = ["dash", "rank", "class"] as const; // SEEN = 화면이 받아 둔 자료로 만드는 것(나머지 둘은 누를 때 받음)
 
 const mark = (v: string) => call(S.rq, "recordsPaste", { session_id: S.ses, class_id: S.cls[0], field: "hw", rows: [{ student_id: S.stu[0], value: v }] });
 test.beforeAll(async ({ playwright }) => {
@@ -60,8 +61,9 @@ async function outs(p: Page): Promise<() => Promise<string[]>> {
     const rows = b.flatMap((s) => s.rows.map((r) => r.map((c) => String(c ?? "")))), kid = rows.filter((r) => r.includes(KIDS[0]));
     return d.suggestedFilename().includes("백업") ? say("backup", kid.map((r) => r.join(",")).join("\n")) : say("file", kid.map((r) => r[rows[0].findIndex((h) => ["총점", "최종"].includes(h))]).join("\n")); // 총점 칸만
   })()));
-  await p.evaluate(() => { const w = window as unknown as { __pr: string[] }; w.__pr = []; window.print = () => { w.__pr.push([...document.querySelectorAll<HTMLElement>("#paper-print .rp-sheet")[0]?.querySelectorAll<HTMLElement>(".rp-kpi > div") ?? []].find((x) => x.innerText.includes("최종 종합점수"))?.innerText ?? ""); dispatchEvent(new Event("afterprint")); }; });
-  return async () => [...await Promise.all(files), ...(await p.evaluate(() => (window as unknown as { __pr: string[] }).__pr)).map((t) => say("paper", t))];
+  await p.evaluate(() => { const w = window as unknown as { __pr: string[]; __cp: string[] }; w.__pr = []; w.__cp = []; window.print = () => { w.__pr.push([...document.querySelectorAll<HTMLElement>("#paper-print .rp-sheet")[0]?.querySelectorAll<HTMLElement>(".rp-kpi > div") ?? []].find((x) => x.innerText.includes("최종 종합점수"))?.innerText ?? ""); dispatchEvent(new Event("afterprint")); }; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t: string) => { w.__cp.push(t); return Promise.resolve(); } } }); });
+  return async () => [...await Promise.all(files), ...(await p.evaluate(() => (window as unknown as { __pr: string[] }).__pr)).map((t) => say("paper", t)),
+    ...(await p.evaluate(() => (window as unknown as { __cp: string[] }).__cp)).map((t) => (!t.includes(KIDS[0]) ? `모름: ${t}` : t.includes("경보") ? "앞 값" : "새 값"))]; // 과제가 두 번 이어 D 면 경보 줄이 있고, 앞의 것을 A 로 고치면 없다
 }
 /** action 을 붙듦: 서버에 닿기 전부터 늦음(느린 연결). bad = 풀 때 보낼 잘못된 답, n = 몇 번째부터 */
 async function hold(p: Page, action: string, bad?: { status: number; json: J }) {
@@ -76,7 +78,7 @@ async function typed(p: Page, k: Kind): Promise<() => Promise<string[]>> {
 }
 const back = async (p: Page, k: Kind, c = 0) => { await go(p, OUT[k].at(c)); await expect(btn(p, k)).toBeVisible(); };
 
-for (const k of KINDS) {
+const both = (k: Kind): void => {
   test(`${OUT[k].name}: 친 값의 답이 오기 전에 (두 번) 눌러도 친 값이 든 것 하나만 나감`, async ({ page: p }) => {
     const h = await hold(p, "recordSave"); const got = await typed(p, k); await expect.poll(h.sent).toBe(1);
     await back(p, k); await btn(p, k).click(); await wait(p); const first = await got(); await shot(p, `1_${k}_기다림`);
@@ -94,8 +96,8 @@ for (const k of KINDS) {
     const got = await typed(p, k); await expect(p.locator(".savest")).toContainText("저장됨"); await back(p, k); await expect(p.locator(".progress,[role=progressbar]")).toHaveCount(0); await wait(p);
     await btn(p, k).click(); await expect.poll(got).toEqual(["새 값"]); await expect(ask(p)).toHaveCount(0); await expect(toasts(p)).not.toContainText("저장한 뒤");
   });
-}
-for (const k of SEEN) {
+};
+const seen = (k: Kind): void => {
   test(`${OUT[k].name}: 저장은 끝났는데 새 자료를 받는 중에 눌러도 친 값이 든 것이 나감`, async ({ page: p }) => {
     const s = await hold(p, "recordSave"); const got = await typed(p, k); await expect.poll(s.sent).toBe(1); await back(p, k); await expect(p.locator("[role=progressbar]")).toBeVisible(); await wait(p);
     const h = await hold(p, OUT[k].read); s.free(); await expect.poll(h.sent).toBeGreaterThan(0); await btn(p, k).click(); await wait(p); const first = await got(); h.free();
@@ -111,10 +113,18 @@ for (const k of SEEN) {
     await expect(toasts(p)).toContainText("새 값을 받지 못해"); await wait(p); await shot(p, `4_${k}_못받음`); expect(await got()).toEqual([]);
     await p.unrouteAll({ behavior: "ignoreErrors" }); if (await btn(p, k).count()) await btn(p, k).click(); else { await p.getByRole("button", { name: "다시 시도" }).click(); await btn(p, k).click(); } await expect.poll(got, "다시 누르면 새 값").toEqual(["새 값"]);
   });
-}
+};
+KINDS.forEach(both); SEEN.forEach(seen);
 test("보기 창의 [PDF로 저장]도 친 값의 답을 기다렸다 받음", async ({ page: p }) => {
   const files: string[] = []; const h = await hold(p, "recordSave"); await typed(p, "class"); await expect.poll(h.sent).toBe(1); await back(p, "class");
   p.removeAllListeners("download"); p.on("download", (d) => files.push(d.suggestedFilename())); await p.getByRole("button", { name: `${KIDS[0]} 리포트 보기` }).click(); const v = p.getByRole("dialog", { name: "학생 리포트" });
   await v.getByRole("button", { name: "PDF로 저장", exact: true }).click(); await p.waitForTimeout(4000); const first = [...files]; await shot(p, "5_PDF_기다림"); h.free();
   await expect.poll(() => files.length).toBeGreaterThan(0); expect([first, files.length], "답이 오기 전 · 온 뒤에 받은 파일").toEqual([[], 1]); await expect(v.locator(".rp-sheet").first()).toContainText(S.A);
+});
+test.describe("관리 대상", () => {
+  test.beforeAll(async () => { // 다음 주 과제도 D — 두 번 이어진 D 로 경보가 뜬다
+    const on = "2026-03-14", x = await call(S.rq, "sessionSave", { term_id: S.t, on_date: on, start_t: "10:00", end_t: "12:00", week_label: "2주차", cells: [{ class_id: S.cls[0], subject_id: S.sub, staff_id: null, note: "" }] });
+    await call(S.rq, "recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === on)!.id, class_id: S.cls[0], field: "hw", rows: [{ student_id: S.stu[0], value: "D" }] });
+  });
+  both("care"); seen("care");
 });
