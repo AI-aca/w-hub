@@ -81,7 +81,7 @@ test("시행일: 숫자 여덟 개를 이어 치면 저장되고, 덜 채우고 
   await expect(c).toHaveValue("", LOAD);
   const k = await digits(p, "2026", "1212"); // 앞 네 자리만 치면 어느 차례든 덜 채운 날짜
   await c.focus(); await p.keyboard.type(k.slice(0, 4)); await p.keyboard.press("Tab"); await p.getByLabel("시험 이름", { exact: true }).focus();
-  await expect(p.locator("#toasts")).toContainText("시행일: 날짜가 덜 채워져 저장하지 않았습니다", LOAD);
+  await expect(p.locator("#toasts")).toContainText("시행일: 연 · 월 · 일을 다 채우지 않아 넣지 않았습니다", LOAD);
   await c.fill(""); await c.focus(); await p.keyboard.type(k); await p.getByLabel("시험 이름", { exact: true }).focus();
   await expect(savest(p)).toHaveText("저장됨", LOAD);
   await p.reload();
