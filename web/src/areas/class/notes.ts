@@ -91,6 +91,9 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
   return null;
 }
 
+/** 거름으로 줄이 가려졌으면 표 위에 몇 건 가운데 몇 건인지(위 숫자 칸은 늘 모든 기록을 센다) */
+const shownLine = (all: number, n: number): TemplateResult | typeof nothing => all === n ? nothing : html`<p class="note" role="status" data-testid="notes-shown" style="margin:0 0 var(--sp-2)">모두 ${all}건 중 고른 조건에 맞는 ${n}건만 보입니다. 위의 수는 모두 센 것입니다.</p>`;
+
 // ── 특이사항 ────────────────────────────────────────────────────────────────
 export function incidentsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
@@ -132,7 +135,7 @@ export function incidentsMain(app: App): TemplateResult {
   const open = d.incidents.filter((i) => !i.checked_at).length, urgent = d.incidents.filter((i) => !i.checked_at && i.level === "urgent").length;
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">확인 전</div><div class="v">${open}건</div></div><div class="kpi"><div class="k">확인 전 긴급</div><div class="v">${urgent}건</div></div></div>
-    ${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true, rowCls: (i) => (i.id === N.here ? "here" : "") })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
+    ${shownLine(d.incidents.length, rows.length)}${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true, rowCls: (i) => (i.id === N.here ? "here" : "") })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
       : html`<div class="card"><div class="empty">${d.incidents.length ? "조건에 맞는 기록이 없습니다." : `특이사항이 없습니다.${ed ? " ‘+ 특이사항 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }
@@ -220,7 +223,7 @@ export function requestsMain(app: App): TemplateResult {
   const todo = d.requests.filter((q) => q.status !== "done").length;
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">끝나지 않음</div><div class="v">${todo}건</div></div><div class="kpi"><div class="k">끝남</div><div class="v">${d.requests.length - todo}건</div></div></div>
-    ${rows.length ? html`<div class="card">${table(rows, cols, RST, { redraw: () => app.redraw(), narrow: ["title", "st"], wide: true })}</div>`
+    ${shownLine(d.requests.length, rows.length)}${rows.length ? html`<div class="card">${table(rows, cols, RST, { redraw: () => app.redraw(), narrow: ["title", "st"], wide: true })}</div>`
       : html`<div class="card"><div class="empty">${d.requests.length ? "조건에 맞는 요청이 없습니다." : `요청·건의가 없습니다.${ed ? " ‘+ 요청 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }

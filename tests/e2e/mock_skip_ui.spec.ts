@@ -144,8 +144,8 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   const rt = sh.getByRole("table", { name: "가상회차병 모의고사 회차" });
   const row = (no: number) => rt.locator(`tbody tr[data-round="${no}"]`);
   await expect(row(1)).toContainText("넣음");
-  await expect(row(1).locator("td").nth(2)).toHaveText(comp(STU[2][1]).toFixed(1));
-  await expect(row(2).locator("td").nth(2)).toHaveText(comp(STU[2][2]!).toFixed(1));
+  await expect(row(1).locator("td").nth(3)).toHaveText(comp(STU[2][1]).toFixed(1));
+  await expect(row(2).locator("td").nth(3)).toHaveText(comp(STU[2][2]!).toFixed(1));
   await expect(sh.locator("th", { hasText: /^모의고사\s*\(전체의 \d+%\)$/ })).toHaveAttribute("title", /회마다 환산 총점 ÷ 그 회 만점 × 100 의 평균/);
   await shot(page, "학생상세_회차표", rt);
 
@@ -157,9 +157,10 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   expect((await (await saved).json()).ok, "빼기 저장").toBe(true);
   const H1 = hand([["가상회차병", 0]]);
   await expect(row(1)).toHaveAttribute("data-skip", "1");
-  await expect(row(1)).toContainText(`까닭: ${WHY}`);
-  await expect(row(1)).toContainText("원장");
-  await expect(row(1).locator("td").nth(2)).toHaveText("-");
+  await expect(row(1).locator("td").nth(5), "뺀 까닭").toHaveText(WHY);
+  await expect(row(1).locator("td").nth(6), "뺀 사람").toContainText("원장");
+  await expect(row(1).locator("td").nth(7), "뺀 날").toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(row(1).locator("td").nth(3)).toHaveText("-");
   await expect(row(1).getByRole("button", { name: "1회 다시 넣기" })).toBeVisible();
   await expect(sh.locator(".mini4")).toContainText(H1["가상회차병"].final.toFixed(1));
   await expect(sh.locator(".dh"), "석차 다시 셈").toContainText(`${H1["가상회차병"].rank}위 / 3명`);
@@ -208,7 +209,7 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   sh = await openDetail(page, "가상회차갑");
   const r2 = sh.getByRole("table", { name: "가상회차갑 모의고사 회차" }).locator('tbody tr[data-round="2"]');
   await expect(r2).toHaveAttribute("data-skip", "1");
-  await expect(r2).toContainText("까닭: 적지 않음");
+  await expect(r2.locator("td").nth(5)).toHaveText("적지 않음");
   await shot(page, "학생상세_옛기록_까닭없음", r2);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "바뀐 내역" }).click();

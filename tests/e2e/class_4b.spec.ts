@@ -148,7 +148,7 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
   const t = page.getByLabel("가상가일 과제");
   await expect(t).toHaveValue("A");
   // 평가 › 반 명단 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
-  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(5); // 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 대수
+  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(6); // 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 경보 · 대수
   const toDash = async () => { await side(page).getByRole("link", { name: "평가 기록 대시보드", exact: true }).click(); await expect(dashCell).toBeVisible(); };
   const back = async () => { await page.goBack(); await expect(t).toBeVisible(); };
   await toDash();
@@ -227,11 +227,11 @@ test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 
   await expect(cond.getByLabel("누구 수업", { exact: true })).toHaveValue("mine");
   const table = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(table).toBeVisible();
-  await expect(table.locator("thead th")).toHaveText(["주", "가반 대수"]);
-  await expect(table.locator("thead th").nth(1)).toHaveAttribute("title", "가상강사일");
+  await expect(table.locator("thead th")).toHaveText(["주차", "시작 날짜", "때", "가반 대수"]);
+  await expect(table.locator("thead th").nth(3)).toHaveAttribute("title", "가상강사일");
   await expect(table.locator("tbody tr")).toHaveCount(3);
   await cond.getByLabel("누구 수업", { exact: true }).selectOption("all");
-  await expect(table.locator("thead th")).toHaveCount(5); // 주 + 가반·나반 × 대수·물리
+  await expect(table.locator("thead th")).toHaveCount(7); // 주차 · 시작 날짜 · 때 + 가반·나반 × 대수·물리
   await prShot(page, "week-status");
   await expect(page.getByRole("button", { name: "학기 기록 전체 엑셀로 내보내기", exact: true })).toHaveCount(0); // 백업은 관리 권한만
   await table.locator("tbody tr").first().getByRole("link").first().click();

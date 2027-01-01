@@ -2,7 +2,7 @@
 //   자료는 모두 가상. 사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, sql } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -39,7 +39,9 @@ test("요일별 시간표: 탭 이름 · [시간 고치기] · 수업 시각 · 
   await expect(page.locator("table.tt").getByRole("button", { name: /시간 고치기$/ }).first()).toHaveText("시간 고치기");
   await expect(page.getByTestId("tt-periods").locator("h3")).toHaveText("수업 시각");
   await expect(page.getByTestId("tt-weekkinds")).toContainText("모의고사 보는 주 시간표");
-  await expect(page.getByTestId("tt-teachers")).toContainText(/· 수업 \d+번/);
+  const tea = page.getByTestId("tt-teachers");
+  await expect(tea.locator("thead th"), "한 칸에 값 하나").toHaveText(["반", "과목", "선생님", "맡은 수업"]);
+  await expect(tea.locator("tbody tr").first().locator("td").last()).toHaveText(/^\d+번$/);
   await expect(page.locator(".main")).not.toContainText(/요일 틀|날짜별 회차|정상주|교시 구성|주차 한꺼번에/);
 });
 
@@ -51,11 +53,14 @@ test("날짜별 수업: 모의고사 칸과 해설 칸 · 시험 안 정함 · �
   await page.getByLabel(/^지난 .* 숨기기$/).uncheck();
   await shot(page, "3_날짜별수업");
   const heads = (await page.locator("table.tt thead th").allInnerTexts()).map((h) => h.trim());
-  expect(heads.at(-4), "시험 칸과 해설 칸은 따로").toBe("모의고사");
-  expect(heads.slice(-3)).toEqual(["해설 수업 날", "구분", "날짜·시간 고치기"]);
+  expect(heads.slice(-3), "시험 칸과 해설 칸은 따로 · '중요' 회차가 없으면 빈 구분 칸도 없음").toEqual(["모의고사", "해설 수업 날", "날짜·시간 고치기"]);
   const body = page.locator("table.tt tbody");
   await expect(body).toContainText("모의고사 1회 시험");
   await expect(page.locator(`tr[data-ses="${x.id}"]`)).toContainText("모의고사(시험 안 정함)");
+  sql(`update class.sessions set important = true where id = ${x.id}`);
+  await page.reload();
+  await expect(page.locator("table.tt thead th").nth(-2)).toHaveText("구분");
+  await expect(page.locator(`tr[data-ses="${x.id}"] td`).nth(-2)).toHaveText("중요");
   await expect(page.locator(".head button").filter({ hasText: /바뀐 내역|한꺼번에|휴강 추가|회차 추가/ }).first()).toHaveText("바뀐 내역");
   await body.getByRole("button", { name: /날짜·시간 고치기$/ }).first().click();
   await expect(page.getByLabel("모의고사 보는 날", { exact: true })).toBeVisible();

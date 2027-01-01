@@ -276,3 +276,12 @@ export function careCount(app: App, cls: string): { n: number; open: number } | 
   const L = pickRows(allRows(d), "class", cls);
   return { n: L.length, open: L.filter(open).length };
 }
+
+/** 학생마다 경보 건수(반별 성적 표의 '경보' 칸과 엑셀) — 표 위 한 줄(careCount)이 세는 줄 가운데 경보만. 자료를 받기 전이면 null */
+export function careAlerts(app: App, cls: string): Map<string, number> | null {
+  const d = careData(app);
+  if (!d) return null;
+  const by = new Map<string, number>();
+  for (const r of pickRows(allRows(d), "class", cls)) if (r.kind === "alert") by.set(r.student_id, (by.get(r.student_id) ?? 0) + 1);
+  return by;
+}

@@ -122,6 +122,22 @@ test("확인한 특이사항을 고치기: 글이나 중요도가 바뀌면 저�
   await page.goto("/#/weiz/admin/logs"); await expect(page.locator("main")).toContainText("확인을 풀었음", { timeout: 45_000 });
 });
 
+test("특이사항을 거르면 모두 몇 건 가운데 몇 건인지 적힘 · 거르지 않으면 없음", async ({ page, request }) => {
+  await call(request, "incidentSave", { course_id: S.course, kind: "기타", level: "normal", body: "가상 거름용 특이사항" });
+  const one = ((await notes(request)).incidents as J[]).find((x) => !x.checked_at)!;
+  await call(request, "incidentCheck", { id: one.id, ver: one.ver });
+  const L = (await notes(request)).incidents as J[], open = L.filter((x) => !x.checked_at).length;
+  expect([open > 0, open < L.length], "확인 전과 확인함이 섞여 있음").toEqual([true, true]);
+  await openAs(page, "owner@test.kr", url("incidents"));
+  const st = page.locator("main").getByLabel("상태", { exact: true }), line = page.getByTestId("notes-shown");
+  await st.selectOption("all");
+  await expect(rows(page)).toHaveCount(L.length, { timeout: 30_000 });
+  await expect(line).toHaveCount(0);
+  await st.selectOption("open");
+  await expect(rows(page)).toHaveCount(open);
+  await expect(line).toContainText(`모두 ${L.length}건 중 고른 조건에 맞는 ${open}건만 보입니다`);
+});
+
 test("요청 쓰기 · 고치기: 답이 끊긴 뒤 다시 눌러도 하나 · 두 창 — 늦은 창은 덮지 않음 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", url("requests"));
   await page.getByRole("button", { name: "+ 요청 쓰기" }).click();

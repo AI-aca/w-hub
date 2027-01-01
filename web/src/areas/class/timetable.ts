@@ -299,28 +299,28 @@ export function detailMain(app: App): TemplateResult {
   const clsSel = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { TV.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
     <option value="0" .selected=${live(!TV.cls)}>모든 반</option>${all.map((c) => html`<option value=${String(c.id)} .selected=${live(TV.cls === c.id)}>${c.name}</option>`)}</select>`);
   const past = cf(pastBox(app, hide));
+  // 구분 칸은 '중요' 회차가 있는 학기에만(휴강은 그 줄에 적혀 있음). 칸이 없는 학기에는 그 폭을 바로 왼쪽 칸이 가져 다른 칸의 자리가 학기마다 흔들리지 않는다
+  const star = S.term!.sessions.some((s) => s.important), RV = 120, KIND_W = 64;
   const cond = classCond(app, { summary: [TV.cls ? className(TV.cls) : "모든 반", hide ? "지난 회차 숨김" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "timetable", "detail"), body: condRow(html`${clsSel}${past}`) }); // 왼쪽에 붙임(총괄 12-20)
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" ?disabled=${noBase()} title=${noBase() ? BASE_WHY : ""} @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : undefined,
     actions: html`${logBtn(app)}${ed ? html`${batchBtn(app)}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}` })}
   <div class="content">${noneWhy(app, "class", "시간표를")}${batchWhy(app, "detail")}${pick.todo ? todoLine(app, rows.length) : nothing}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
-    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th>해설 수업 날</th><th>구분</th>${ed ? html`<th>날짜·시간 고치기</th>` : nothing}</tr></thead>
+    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th style=${`width:${star ? RV : RV + KIND_W}px`}>해설 수업 날</th>${star ? html`<th style=${`width:${KIND_W}px`}>구분</th>` : nothing}${ed ? html`<th>날짜·시간 고치기</th>` : nothing}</tr></thead>
     <tbody>${rows.map((s) => {
       const day = html`<span class="nw">${dlabel(s.on_date)}</span>`;
-      // 구분 칸: 휴강 · 모의 회차 · 중요 표시(글자로 — 기호만 쓰지 않음, 총괄 12-20). 날짜 칸은 날짜 하나
-      const kind = [s.kind === "holiday" ? "휴강" : "", s.important ? "중요" : ""].filter(Boolean).join(", ");
       const mis = missing(s);
       return html`<tr class=${`${s.kind === "holiday" ? "hol" : s.on_date < today ? "past" : ""}${s.id === pick.id ? " here" : ""}`} data-ses=${s.id}>
         <td class="fx c" style="left:0">${weekCell(s, mis)}</td>
         <td class="c">${day}</td>
         <td class="c">${s.kind === "holiday" ? "-" : html`<span class="nw">${s.start_t}~${s.end_t}</span>${badTimes(s.start_t, s.end_t) ? BAD_T : nothing}`}</td>
-        ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote c">${s.note || "휴강"}</td>`
+        ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote c">${s.note ? (s.note.includes("휴강") ? s.note : `휴강 · ${s.note}`) : "휴강"}</td>`
           : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); const v0 = cellView(cur, nth.get(`${s.id}:${c.id}`), ed ? "넣기" : "-"), v = mis?.cls.has(c.id) ? html`${noSubject}${cur?.staff_id || cur?.note ? html` ${v0}` : nothing}` : v0;
             return html`<td class="c">${ed ? cellBtn(`${dlabel(s.on_date)} ${s.start_t} ${c.name} 칸 고치기`,
               () => editCell(app, `${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
               : cur && score ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "week", "now", String(c.id), String(cur.subject_id ?? 0), `s${s.id}`)}>${v}</a>` : v}</td>`; })}
         <td class="c nw">${mockCell(mk, s)}</td><td class="c nw">${reviewCell(app, mk, s.id)}</td>
-        <td class="c">${kind}</td>
+        ${star ? html`<td class="c">${s.important ? "중요" : ""}</td>` : nothing}
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 날짜·시간 고치기`} @click=${() => editSession(app, s, s.kind)}>날짜·시간 고치기</button></td>` : nothing}
       </tr>`;
     })}</tbody></table></div>${looseLine(app, mk)}` : pick.todo ? nothing : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : hide && S.term!.sessions.length ? NO_LEFT : html`회차가 없습니다. ${ed ? "‘여러 주 수업 한꺼번에 만들기’로 요일별 시간표를 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}

@@ -16,7 +16,7 @@ import { classCond } from "./cond";
 import { carText } from "./evaltext";
 import { track } from "./busy";
 import { NOT_MINE, saveErr } from "./log";
-import { className, classes, myStaff, noneHere, ownCells, S, subjName } from "./state";
+import { className, classes, myStaff, noneHere, ownCells, S, subjName, today } from "./state";
 import { noneWhy } from "./own_ask";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
@@ -127,9 +127,9 @@ export function fillView(app: App, st: Status, p: Pick): TemplateResult {
   const nw = nowWeek(st.weeks), now = nw?.id, nowWord = nw ? weekWord(nw) : "";
   const cell = (w: Wk, c: (typeof cols)[number]) => st.cells.find((x) => x.week_id === w.id && x.class_id === c.class_id && x.subject_id === c.subject_id);
   return html`<div class="tbox"><table class="t" aria-label="주간 기록 안 쓴 곳">
-    <thead><tr><th class="l">주</th>${cols.map((c) => html`<th title=${staffNames(termStaff(st, c.class_id, c.subject_id))}>${className(c.class_id)} ${subjName(c.subject_id)}</th>`)}</tr></thead>
+    <thead><tr><th class="l">주차</th><th>시작 날짜</th><th>때</th>${cols.map((c) => html`<th title=${staffNames(termStaff(st, c.class_id, c.subject_id))}>${className(c.class_id)} ${subjName(c.subject_id)}</th>`)}</tr></thead>
     <tbody>${st.weeks.map((w) => html`<tr class=${w.id === now ? "pick" : ""}>
-      <td class="l">${w.label}${w.from ? html` <span class="note">${mdw(w.from)}</span>` : nothing}${w.id === now && nowWord ? html` <span class="chip info">${nowWord}</span>` : nothing}</td>
+      <td class="l">${w.label}</td><td class="nw">${w.from ? mdw(w.from) : "-"}</td><td class="nw">${w.id === now && nowWord ? html`<span class="chip info">${nowWord}</span>` : html`<span class="note">${!w.from ? "-" : w.from <= today() ? "지남" : "앞으로"}</span>`}</td>
       ${cols.map((c) => {
         const x = cell(w, c);
         if (!x || !x.session_id) return html`<td class="note">-</td>`;
