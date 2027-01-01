@@ -27,6 +27,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, className, dupName, type Enr, loadRoster, type Rosters, rosterSaving, S, setRoster, splitOn, staffName } from "./state";
+import { unseen } from "./unseen";
 import { kidCol, kidView, withTag } from "./kid_name";
 import { openQuit } from "./quit";
 import { classCond } from "./cond";
@@ -186,13 +187,16 @@ function addDialog(app: App): void {
   const st = { q: "", rows: [] as Cand[], pick: new Set<string>(), busy: false,
     paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0, left: "", cut: "", none: false };
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
+  let asked = 0; // 늦게 온 앞 찾기의 답은 버린다(창을 열 때의 첫 찾기가 내가 찾은 것보다 늦게 오기도 함)
   const search = async (redraw: () => void) => {
-    try { const r = await api<{ rows: Cand[]; total?: number }>("rosterCandidates", { course_id: S.courseId, q: st.q }); st.rows = pickedFirst(st.rows, r.rows, (x) => st.pick.has(x.id)); st.none = !r.rows.length; st.cut = addCut(r.total, r.rows.length); } catch (e) { toast(errMsg(e), "bad"); }
+    const me = ++asked;
+    try { const r = await api<{ rows: Cand[]; total?: number }>("rosterCandidates", { course_id: S.courseId, q: st.q }); if (me !== asked) return; st.rows = pickedFirst(st.rows, r.rows, (x) => st.pick.has(x.id)); st.none = !r.rows.length; st.cut = addCut(r.total, r.rows.length); } catch (e) { if (me !== asked) return; toast(errMsg(e), "bad"); }
     redraw();
   };
   const findPasted = async (redraw: () => void) => {
     const names = pasteNames(st.paste);
     if (!names.length) return;
+    asked++;
     Object.assign(st, { finding: true, done: 0, total: names.length, miss: [], dup: [], found: 0 });
     st.dupIds = new Set();
     const got = new Map<string, Cand>();
@@ -240,7 +244,7 @@ function addDialog(app: App): void {
         setRoster(r);
         // 고른 수가 아니라 서버가 넣은 수로 말한다. 명단에 없는 학생(한 번에 넣는 수를 넘음)은 고른 표시를 남긴다(틀107)
         const inn = new Set(r.rows.map((x) => x.student_id)), left = [...st.pick].filter((x) => !inn.has(x)), n = r.added ?? st.pick.size - left.length;
-        const had = st.pick.size - left.length - n, more = had > 0 ? ` ${had}명은 이미 들어 있었습니다.` : "";
+        const had = st.pick.size - left.length - n, more = (had > 0 ? ` ${had}명은 이미 들어 있었습니다.` : "") + addedNote(app, r.rows.filter((x) => st.pick.has(x.student_id)));
         st.busy = false; app.redraw();
         if (!left.length) { toast(`${n}명을 넣었습니다.${more}`, "ok"); close(); return; }
         st.pick = new Set(left); st.rows = st.rows.filter((x) => !inn.has(x.id));
@@ -274,6 +278,16 @@ function kpis(rows: Enr[]): TemplateResult {
     <div class="k">${c.name}</div><div class="v">${L.length}<small>명</small></div><div class="s">반편성 시험 평균 ${avg(L)}${pt(L)}${(({ up, down }) => [...cand("up", up), ...cand("down", down)])(promo(rows, ids, c.id))}</div></div>`; })}
     <div class="kpi" title="미배정" data-cls="none"><div class="k">미배정</div><div class="v" style=${un.length ? "color:var(--warn)" : ""}>${un.length}<small>명</small></div><div class="s">반편성 시험 평균 ${avg(un)}${pt(un)}</div></div></div>`;
 }
+
+/** 반 조건에 맞는 학생인가 · 센터와 검색에 걸려 안 보이는 까닭(없으면 빈 목록). 표와 [학생 넣기] 알림이 같이 쓴다 */
+const inCls = (r: Enr): boolean => V.cls === "all" || (V.cls === "none" ? !r.dropped && !classes().some((c) => c.id === r.class_id) : V.cls === "drop" ? !!r.dropped : String(r.class_id) === V.cls);
+const outRest = (app: App, r: Enr): string[] => { const q = V.q.trim(); return [V.center && r.center_id !== V.center ? centersOf(app).find((c) => c.id === V.center)?.name ?? "고른 센터" : "",
+  q && !r.name.includes(q) && !(r.school_name ?? "").includes(q) ? `'${q}' 검색 결과` : ""].filter(Boolean); };
+/** 방금 넣은 학생이 지금 고른 조건에 가려지면 알림 뒤에 붙이는 말 */
+const addedNote = (app: App, L: Enr[]): string => {
+  const out = L.map((r) => [...(inCls(r) ? [] : [V.cls === "none" ? "미배정" : V.cls === "drop" ? DROP_KO : className(Number(V.cls))]), ...outRest(app, r)]).filter((x) => x.length);
+  return unseen(out.flat(), "표", out.length < L.length ? out.length : 0);
+};
 
 export function rosterMain(app: App): TemplateResult {
   if (app.route.parts[2] === "homeroom") return homeroomMain(app);
@@ -309,10 +323,7 @@ export function rosterMain(app: App): TemplateResult {
     if (r) { Object.assign(V, { q: r.name, cls: "all", center: 0, showLeft: V.showLeft || r.status === "left" }); queueMicrotask(() => app.redraw()); }
   }
   const act = S.roster.filter((r) => V.showLeft || r.status !== "left"); // 휴회 학생은 명단에 남고 휴회 표시(짜임 5절 · D9)
-  const q = V.q.trim();
-  const inCls = (r: Enr) => V.cls === "all" || (V.cls === "none" ? !r.dropped && !cls0.some((c) => c.id === r.class_id) : V.cls === "drop" ? !!r.dropped : String(r.class_id) === V.cls);
-  const all = act.filter((r) => (inCls(r) || STAY.has(r.student_id))
-    && (!V.center || r.center_id === V.center) && (!q || r.name.includes(q) || (r.school_name ?? "").includes(q)));
+  const all = act.filter((r) => (inCls(r) || STAY.has(r.student_id)) && !outRest(app, r).length);
   const stays = all.filter((r) => !inCls(r)).length;
   const val = (r: Enr): string | number | null => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id) : V.sort === "sci" ? className(sciOf(r))
     : V.sort === "grade" ? (r.entry_year == null ? null : -r.entry_year) : V.sort === "prev" ? r.prev_class ?? "" : V.sort === "home" ? staffName(r.homeroom_staff_id) : (r.scores[V.sort] ?? null);

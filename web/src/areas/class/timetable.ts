@@ -18,6 +18,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, noneHere, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
+import { unseen } from "./unseen";
 import { saveCell } from "./tt_cell";
 import { marksHeld } from "./tt_marks";
 import { lostOr, rowBase } from "./rowbase";
@@ -129,10 +130,12 @@ function editSlot(app: App, s: Slot | null): void {
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
       if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
-      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, (t) => `저장했습니다.${wdNote(t.slots, f.weekday)}`, sent, told(redraw, b)))) { keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
+/** 한 요일만 보는 채 다른 요일로 저장했을 때(그 요일 줄이 남아 있어 거름이 그대로일 때만) */
+const wdNote = (slots: Slot[], wd: number): string => unseen(TV.wd >= 0 && wd !== TV.wd && slots.some((x) => x.weekday === TV.wd) ? [`${WD[TV.wd]}요일`] : [], "위 표");
 
 /** 새 시간대·새 회차의 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 눌러도 같은 내용이면 서버가 또 만들지 않는다 */
 const KEYS = sendKeys();

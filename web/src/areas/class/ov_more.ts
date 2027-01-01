@@ -7,13 +7,15 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { EV } from "../../shared/core/class_words";
-import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
+import { href } from "../../shared/core/route";
+import { ask, busyFlag, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { type App, can } from "../../shell/app";
 import { termGo } from "./cond";
 import { lostOr, rowBase } from "./rowbase";
 import { classes, dlabel, type Ev, loadRoster, S, type Session, subjName, termCall, today, WD } from "./state";
 import { type MockDay, mockMarks } from "./tt_more";
+import { unseen } from "./unseen";
 import "./timetable.css";
 
 const mins = (a: string, b: string) => { const f = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + (m || 0); }; const v = f(b) - f(a); return Number.isFinite(v) && v > 0 ? v : 0; };
@@ -67,6 +69,14 @@ export function dayMarks(app: App, date: string, days: MockDay[]): TemplateResul
 }
 /** 고른 달에 이미 수업이 있으면 그 달의 날짜를 처음 값으로 */
 const KEYS = sendKeys();
+/** 지금 보는 달력의 달('YYYY-MM') · 모의고사 일정 탭이면 'mock'. 저장한 뒤의 자료로 다시 세게 함수로 둔다(overview.ts 가 그릴 때마다 넣음) */
+export const CAL = { shown: (): string => "" };
+/** 저장한 일정이 지금 화면에 없으면 그렇다고 알리고, 그 달의 달력으로 가는 단추를 붙인다 */
+function savedEvent(app: App, on: string, term: number): void {
+  const at = S.term && S.termId === term ? CAL.shown() : "", ym = on.slice(0, 7), ko = (x: string) => `${Number(x.slice(0, 4))}년 ${Number(x.slice(5, 7))}월`;
+  const go = { label: at === "mock" ? "달력 탭으로" : `${Number(ym.slice(5))}월 달력으로`, run: () => { location.hash = href(app.ws, "class", String(term), "calendar", ym); } };
+  toast(`저장했습니다.${at === "mock" ? " 달력 탭에서 보입니다." : at && at !== ym ? unseen([ko(at)], "달력") : ""}`, "ok", at && at !== ym ? { act: go } : {});
+}
 export function editEvent(app: App, e: Ev | null, date = ""): void {
   const f = { on_date: e?.on_date ?? date, title: e?.title ?? "", note: e?.note ?? "", important: e?.important ?? false };
   const sv = busyFlag(), keys = lostKeys(KEYS), base = rowBase(e, f, (id) => S.term?.events?.find((x) => x.id === id)), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
@@ -84,9 +94,10 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (need()) { tried = true; redraw(); return; }
       if (L.stop()) return;
+      const term = S.termId;
       const b = { id: e?.id, ver: base.row()?.ver, ...f, title: f.title.trim(), status: base.row()?.status ?? "todo" };
       const told = (er: unknown) => { if (!e) lostOr(keys, b, er); const h = base.hit(er); if (h) redraw(); return h; };
-      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, told))) { if (!e) keys.done(b); close(); }
+      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "", undefined, sent, told))) { savedEvent(app, b.on_date, term); if (!e) keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
