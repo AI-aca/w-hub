@@ -6,9 +6,10 @@ import { toolSheets } from "../../web/src/areas/scores/tool";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { API } from "./urls";
 
-const LOAD = { timeout: 30_000 }, S: J = {}, ME = "hw-me@test.kr", NAMES = ["가상가", "가상나", "가상다", "가상라"];
+const PR = 0, LOAD = { timeout: 30_000 }, S: J = {}, ME = "hw-me@test.kr", NAMES = ["가상가", "가상나", "가상다", "가상라"];
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 30_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
@@ -134,7 +135,7 @@ for (const [what, q, tab] of [["다른 과목 탭", "", "과학만"], ["다른 �
     await go(p); await cell(p, "가상가").fill("99"); await p.keyboard.press("Tab"); await expect(p.getByText("저장된 점수 빈칸")).toBeVisible(LOAD);
     if (tab) await p.getByRole("tab", { name: tab }).click(); else await p.evaluate((x) => { location.hash += `?${x}`; }, q === "c" ? `c=${encodeURIComponent(S.c2)}` : "g=none");
     await expect(cell(p, "가상가")).toHaveCount(0, LOAD);
-    await p.getByRole("button", { name: /^저장 안 됨/ }).click(); await expect(cell(p, "가상가")).toBeFocused(LOAD); await expect(cell(p, "가상가")).toHaveValue("99");
+    await p.getByRole("button", { name: /^저장 안 됨/ }).click(); await expect(cell(p, "가상가")).toBeFocused(LOAD); await expect(cell(p, "가상가")).toHaveValue("99"); if (tab) { await prShot(p, PR, "red_cell_shown"); await prShot(p, PR, "red_cell_shown_1280", 1280); }
   });
 }
 
