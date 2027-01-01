@@ -79,7 +79,7 @@ test("3·4 학생·반편성 반 칸(1440·390) · 주간 기록 출결 칸(390)
   const att = page.locator("main select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   const b = await fits(att);
-  expect(["-", "출석(안 넣음)", "출석", "지각", "결석"]).toContain(b.text);
+  expect(["출석", "지각", "결석"]).toContain(b.text);
   expect(b.need, `출결 칸 '${b.text}'`).toBeLessThanOrEqual(b.have);
 });
 
@@ -208,10 +208,10 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/#/${WS}/class/${S.tA2}/input`);
   await calm(page);
-  // 옛 성적 입력 주소는 주간 기록으로(319). 표 위 안내는 입력 수 · 빈 출결 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
+  // 옛 성적 입력 주소는 주간 기록으로(319). 표 아래 안내는 입력 수 · 넣지 않은 칸의 기본값 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
   await expect(page.locator("main h1")).toHaveText("주간 기록");
   const note = page.getByTestId("week-note");
-  await expect(note).toContainText("명 입력 · ‘출석(안 넣음)’은 아직 넣지 않은 칸이고 출석으로 셉니다");
+  await expect(note).toContainText("명 입력 · 흐린 글은 넣지 않은 칸의 기본값: 출석");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");
   expect(await linesAbove(page), "주간 기록").toBeLessThanOrEqual(3);
   for (const k of ["focus", "alerts"]) {
