@@ -175,10 +175,10 @@ for (const [tab, name] of [["stats", "성적 통계"], ["school", "학교별 점
     const h = await hold(page, "naesinQuery", (b) => b.subject === "수학");
     await hash(page, url(tab, "2-기말", tab === "student" ? { sc: String(S.sch["가상길중"]) } : {})); await held(h);
     await page.getByLabel("과목", { exact: true }).selectOption("과학"); await idle(page);
-    const main = page.locator(".content"), want = await main.innerText();
+    const main = page.locator(".content"), want = (await main.textContent())!; // 받는 중에는 빈 안내가 가려져 innerText 로는 달라 보인다
     expect(want.length, "과학 화면이 떠 있음").toBeGreaterThan(20);
     h.go(); await page.waitForTimeout(800);
-    expect(await main.innerText()).toBe(want);
+    expect(await main.textContent()).toBe(want);
   });
 }
 
