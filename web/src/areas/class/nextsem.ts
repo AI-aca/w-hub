@@ -27,7 +27,7 @@ import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { SAME, twoClass } from "../../shared/core/two_class";
 import { classCols, classes, className, dupName, S, splitOn, subjects, type Term } from "./state";
-import { kidOrder, kidView } from "./kid_name";
+import { kidCol, kidOrder, kidView, schoolTd } from "./kid_name";
 import { nextWaitLine } from "./next_wait";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
@@ -36,7 +36,7 @@ interface Row { student: { id: string; name: string; name_no: number; center_id:
   paused: boolean; next_class: number | null; next_paused: boolean; next_note: string; applied: boolean;
   /** 과학 반(비면 수학 반과 같음) — 이번 학기 · 다음 학기 예정 */ now_sci_class?: number | null; next_sci_class?: number | null }
 interface KBox { id: number; name: string; cap: number | null; count: number }
-interface Board { from: string; target: { course_id: number; term_id: number; classes: KBox[]; /** 다음 학기 과정이 수학 반과 과학 반을 따로 두는가 */ split_sci?: boolean }; rows: Row[] }
+interface Board { from: string; target: { course_id: number; term_id: number; classes: KBox[]; /** 다음 학기 과정이 수학 반과 과학 반을 따로 두는가 */ split_sci?: boolean }; rows: Row[]; /** 수강생 모두(서버가 아직 안 보내면 없음) */ total?: number }
 interface Plan { cls: number | null; paused: boolean; sci: number | null }
 interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string; from_sci?: number | null; to_sci?: number | null; /** 예정이 있지만 그만둔 학생 */ quit?: boolean; /** 반이 바뀌는데 새 학기 기록이 이미 있음 */ has?: true }
 /** 예정이 없는 학생: drop 적용하면 새 학기에서 빠짐 · keep 그대로 둠 · out 다른 과정이라 바꾸는 것 없음 · quit 예정이 있지만 그만둬서 넣지 않음(서버 lib/class_drop.ts) */
@@ -54,6 +54,8 @@ guardLeave({
 
 const nameOf = (r: Row) => dupName({ ...r.student, student_id: r.student.id });
 const kidOf = (r: Row, to?: string | null) => kidView({ ...r.student, student_id: r.student.id }, to);
+/** 표의 이름 칸(학교는 바로 옆 칸 — 원장님 12-29) */
+const kidIn = (r: Row, to: string | null) => kidCol({ ...r.student, student_id: r.student.id }, to);
 const saved = (r: Row): Plan => ({ cls: r.next_class, paused: r.next_paused, sci: r.next_sci_class ?? null });
 const planOf = (r: Row): Plan => N.edit.get(r.student.id) ?? saved(r);
 function setPlan(r: Row, p0: Plan): void {
@@ -211,19 +213,19 @@ function table(app: App, d: Board, ed: boolean): TemplateResult {
   const subs = subjects().filter((s) => d.rows.some((r) => r.sub[s.id] != null)), toStudent = can(app, "students", "viewer");
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const sp = d.target.split_sci === true, NW = "white-space:nowrap", { rows, name: grp } = byGroup(d);
-  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "같이 석차 낼 반마다 석차순" : "석차순"}</span></div>
-    <div class="tbox"><table class=${subs.length + (sp ? 2 : 0) > 5 ? "t nx-t nx-many" : "t nx-t"} aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>센터</th><th>${sp ? "수학 반" : "새 학기 반"}</th>${sp ? html`<th>과학 반</th>` : nothing}<th>쉬면서 시작</th>${classCols().map((c) => html`<th>지금 ${c.label}</th>`)}${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">${EV} 과학 평균</th><th class="num">최종</th></tr></thead>
+  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note" data-testid="next-count">${d.total == null ? `${d.rows.length}명` : d.total > d.rows.length ? `수강생 ${d.total}명 중 반이 있는 ${d.rows.length}명` : `수강생 ${d.rows.length}명 모두`} · ${grp ? "같이 석차 낼 반마다 석차순" : "석차순"}</span></div>
+    <div class="tbox"><table class=${subs.length + (sp ? 2 : 0) > 4 ? "t nx-t nx-many" : "t nx-t"} aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>학교</th><th>센터</th><th>${sp ? "수학 반" : "새 학기 반"}</th>${sp ? html`<th>과학 반</th>` : nothing}<th>쉬면서 시작</th>${classCols().map((c) => html`<th>지금 ${c.label}</th>`)}<th>휴회</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">${EV} 과학 평균</th><th class="num">최종</th></tr></thead>
     <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;
       return html`<tr data-sid=${id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""} @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", id); }}>
-        ${grp ? html`<td style=${NW}>${grp(r)}</td>` : nothing}<td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${kidOf(r, toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null)}</b>${r.paused ? html` <span class="chip">휴회</span>` : nothing}</td><td style=${NW}>${cn(r.student.center_id)}</td>
+        ${grp ? html`<td style=${NW}>${grp(r)}</td>` : nothing}<td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${kidIn(r, toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null)}</b></td>${schoolTd(id)}<td style=${NW}>${cn(r.student.center_id)}</td>
         <td><select class="sel" style=${`${BOX_SEL};min-width:96px${N.edit.has(id) ? ";border-color:var(--brand)" : ""}`} aria-label=${`${nameOf(r)} ${sp ? "수학 반" : "새 학기 반"}`} ?disabled=${!ed || N.busy} .value=${live(p.cls == null ? "" : String(p.cls))}
           @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; setPlan(r, { ...p, cls: v ? Number(v) : null }); app.redraw(); }}>
           <option value="" ?selected=${p.cls == null}>미배정</option>${d.target.classes.map((k) => html`<option value=${String(k.id)} ?selected=${k.id === p.cls}>${k.name}</option>`)}</select></td>${sp ? html`<td><select class="sel" style=${`${BOX_SEL};min-width:96px${N.edit.has(id) && p.sci !== saved(r).sci ? ";border-color:var(--brand)" : ""}`} aria-label=${`${nameOf(r)} 과학 반`} ?disabled=${!ed || N.busy || p.cls == null} title=${p.cls == null ? "수학 반을 먼저 정하세요" : nothing} .value=${live(p.sci == null ? "" : String(p.sci))}
           @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; setPlan(r, { ...p, sci: v ? Number(v) : null }); app.redraw(); }}>
           <option value="" ?selected=${p.sci == null}>${SAME}</option>${d.target.classes.filter((k) => k.id !== p.cls).map((k) => html`<option value=${String(k.id)} ?selected=${k.id === p.sci}>${k.name}</option>`)}</select></td>` : nothing}
         <td><input type="checkbox" aria-label=${`${nameOf(r)} 쉬면서 시작`} ?disabled=${!ed || N.busy} .checked=${live(p.paused)} @change=${(e: Event) => { setPlan(r, { ...p, paused: (e.target as HTMLInputElement).checked }); app.redraw(); }}></td>
-        ${classCols().map((c) => html`<td style=${NW}>${c.text({ class_id: r.now_class, sci_class_id: r.now_sci_class }) || "-"}</td>`)}${subs.map((s) => html`<td class="num">${f1(r.sub[s.id])}</td>`)}<td class="num">${f1(r.sci100)}</td><td class="num"><b>${f1(r.final)}</b></td></tr>`;
+        ${classCols().map((c) => html`<td style=${NW}>${c.text({ class_id: r.now_class, sci_class_id: r.now_sci_class }) || "-"}</td>`)}<td>${r.paused ? html`<span class="chip">휴회</span>` : "-"}</td>${subs.map((s) => html`<td class="num">${f1(r.sub[s.id])}</td>`)}<td class="num">${f1(r.sci100)}</td><td class="num"><b>${f1(r.final)}</b></td></tr>`;
     })}</tbody></table></div></div>`;
 }
 

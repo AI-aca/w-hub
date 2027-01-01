@@ -312,6 +312,16 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29 · 12-31): 과정의 
   ok200(await set(2031, null));
   eq(await at(t1).then((x) => [x.year, x.rounds, x.list]), [2031, [[51, m1]], [[m1, true, 51, true], [m2, true, null, true], [m3, true, null, false]]], "1차 = 1차가 끝나는 날까지 본 시험만");
   eq((await at(t2)).rounds, [[52, m2]], "2차 = 2차 기간에 본 시험만(1차에 본 1회는 안 들어감)");
+  // 몇 명 중 몇 명: [지금 수강생, 그 가운데 응시, 그 가운데 점수 있음, 특강 밖까지 응시]. 특강 밖 응시자와 그만둔 학생은 앞의 셋에 세지 않음
+  const cnt = async () => (await at(t1)).raw.map((x) => [x.of, x.took, x.scored, x.takers]);
+  eq(await cnt(), [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 0, 1]], "수강생 한 명: 셋 다 응시, 3회는 점수 없음");
+  await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${c}, ${I.나}, ${cls}, 'active')`;
+  await sql`insert into assess.attempts (assessment_id, center_id, student_id) select ${m1}::bigint, min(id), ${I.밖}::uuid from org.centers where workspace_id = 'weiz'`;
+  eq((await cnt())[0], [2, 1, 1, 2], "수강생이 늘면 앞의 수만, 특강 밖 응시자는 끝의 수만");
+  await sql`update class.enrollments set status = 'left' where course_id = ${c} and student_id = ${I.나}`;
+  eq((await cnt())[0], [1, 1, 1, 2], "그만둔 학생은 세지 않음");
+  await sql`delete from class.enrollments where course_id = ${c} and student_id = ${I.나}`;
+  await sql`delete from assess.attempts where assessment_id = ${m1} and student_id = ${I.밖}`;
   const early = async (term_id: number) => (await at(term_id)).raw.map((r) => r.early);
   eq([await early(t1), await early(t2)], [[null, null, null], [{ starts_on: "2030-07-01", next: "1차" }, null, null]], "시작 전에 본 시험은 어느 학기 것인지");
   // 이 학기가 끝난 뒤 시험(late): 1차에서 2회 = 2차에 들어감 · 2차에서는 없음. 어느 학기보다 뒤면 들어갈 학기가 없음(null). 손으로 이은 시험도 같음
