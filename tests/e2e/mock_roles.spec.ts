@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -11,6 +12,7 @@ test.use({ viewport: { width: 1707, height: 897 } });
 test.beforeAll(resetDb);
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {}, LOAD = { timeout: 20_000 };
+const PR = 1073;
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/mock_roles`;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 async function raw(rq: APIRequestContext, token: string, action: string, body: J = {}): Promise<J> {
@@ -64,6 +66,8 @@ test("입력 권한: 설정 고치기 → 새로 고쳐도 그대로 · 칸 되�
   await enter(page, "editor", "가상입력샘", `mock/${S.e}/manage`);
   await expect(page.locator("main")).toContainText("가상 권한 모의", LOAD);
   await shot(page, "1_입력_시험목록");
+  await expect(page.getByTestId("who-makes"), "목록에 시험이 있어도 누가 지우는지 보임").toHaveText("시험 삭제는 관리 권한이 있는 분이 합니다.");
+  await prPhoto(page, PR, "list_editor_1707"); await prPhoto(page, PR, "list_editor_1280", 1280);
   await page.goto(`/#/weiz/mock/${S.e}/settings`);
   await page.waitForTimeout(800);
   await expect(page.getByRole("button", { name: "+ 커트라인" })).toBeVisible(LOAD);
@@ -113,6 +117,8 @@ test("열람 권한: 만들기 · 설정 · 바뀐 내역이 없고 서버도 �
   await expect(page.getByRole("link", { name: "2026학년도 1차 설정" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "바뀐 내역", exact: true })).toHaveCount(0);
   await shot(page, "5_열람_시험목록");
+  await expect(page.getByTestId("who-makes"), "목록에 시험이 있어도 누가 만들고 지우는지 보임").toHaveText("보기 전용입니다. 시험은 입력 권한이 있는 분이 만들고, 삭제는 관리 권한이 있는 분이 합니다.");
+  await prPhoto(page, PR, "list_viewer_1707"); await prPhoto(page, PR, "list_viewer_1280", 1280);
   const vw = await token(request, "mr-viewer@test.kr");
   for (const a of ["mockCreate", "mockConfigSave", "mockExamCell", "mockItemCell", "mockItemAdd", "mockItemDelete", "mockItemMove", "mockCutoffCell", "mockCutoffAdd", "mockCutoffDelete", "mockCutoffMove", "mockSetupPaste", "mockRevert", "mockDelete", "mockImport"]) {
     expect((await raw(request, vw, a, { id: S.e })).code, a).toBe("forbidden");
@@ -124,6 +130,7 @@ test("관리 권한: 전과 같이 설정 · 가져오기 · 시험 삭제까지
   await expect(page.locator(".mk-imp")).toBeVisible(LOAD);
   await expect(page.getByRole("link", { name: "2026학년도 1차 설정" })).toBeVisible();
   await expect(page.getByRole("button", { name: "삭제", exact: true })).toHaveCount(2);
+  await expect(page.getByTestId("who-makes")).toHaveCount(0);
   await shot(page, "6_관리_시험목록");
   await page.goto(`/#/weiz/mock/${S.e}/settings`);
   await expect(page.getByRole("button", { name: "시험 삭제", exact: true })).toBeVisible(LOAD);

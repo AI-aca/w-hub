@@ -12,6 +12,7 @@ import { api } from "../../shared/core/api";
 import { normGrade } from "../../shared/core/diag_calc";
 import { refused } from "../../shared/ui/save_state";
 import { sortRows, table, type Col, type TableState } from "../../shared/ui/table";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -120,7 +121,7 @@ function batchCard(app: App, rows: AttemptRow[]): TemplateResult {
       const x = await bulk.run(app.redraw, () => api<Resp>("diagAttemptDelete", { id: r.id, ver: r.ver, restore: true }));
       if (!x) return;
       take(x); C.sel.clear();
-      if (x.conflict) toast(CONFLICT, "bad"); else toast(`${r.taker_name} 학생의 기록을 되살렸습니다.`, "ok");
+      if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(`${r.taker_name} 학생의 기록을 되살렸습니다.`, "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };
@@ -165,7 +166,7 @@ async function bulkGo(app: App, picked: AttemptRow[]): Promise<void> {
     const x = await bulk.run(app.redraw, () => api<Resp>("diagAttemptDelete", { items: picked.map((r) => ({ id: r.id, ver: r.ver })), restore }));
     if (!x) return;
     take(x); C.sel.clear();
-    if (x.conflict) toast(CONFLICT, "bad"); else toast(restore ? `${x.done ?? n}건 되살렸습니다.` : `${x.done ?? n}건 삭제했습니다.`, "ok");
+    if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(restore ? `${x.done ?? n}건 되살렸습니다.` : `${x.done ?? n}건 삭제했습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
@@ -196,7 +197,7 @@ function editDialog(app: App, r: AttemptRow): void {
   const took = (x: Resp, msg: string, close: () => void) => {
     take(x); C.sel.clear();
     app.redraw();
-    if (x.conflict) toast(CONFLICT, "bad"); else toast(msg, "ok");
+    if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(msg, "ok");
     close();
   };
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string) => {
