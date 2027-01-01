@@ -16,10 +16,11 @@ export async function marksOn(tx: Tx, c: Cell, sid: string | null = null, lock =
   for (const r of rows) if (!out.has(r.student_id)) out.set(r.student_id, r);
   return out;
 }
-/** 그 복습 점수를 고친다. 평균에서 뺀 칸에 다른 점수가 오면 응시로(reviewSave 와 같음 — 같은 점수면 뺀 채로), 비어 있던 칸에 빈 값이 오면 그대로 */
-export async function putMark(tx: Tx, ws: string, email: string, c: Cell, m: Mark, score: number | null): Promise<number> {
+/** 그 복습 점수를 고친다. 평균에서 뺀 칸에 다른 점수가 오면 응시로(reviewSave 와 같음 — 같은 점수면 뺀 채로), 비어 있던 칸에 빈 값이 오면 그대로.
+ *  keep = 되돌리기: 뺀 점수를 비운 것을 되돌리면 뺀 채로 돌아온다(표시는 비운 줄에 남아 있음) */
+export async function putMark(tx: Tx, ws: string, email: string, c: Cell, m: Mark, score: number | null, keep = false): Promise<number> {
   if (score == null && m.score == null) return m.ver;
-  const [r] = await tx`update class.review_scores set score = ${score}, state = case when ${score}::numeric is distinct from score and ${score}::numeric is not null then '응시' else state end,
+  const [r] = await tx`update class.review_scores set score = ${score}, state = case when not ${keep && m.score == null} and ${score}::numeric is distinct from score and ${score}::numeric is not null then '응시' else state end,
       ver = ver + 1, updated_at = now(), updated_by = ${email}
     where term_id = ${c.term_id} and student_id = ${m.student_id} and no = ${m.no} and session_id = ${c.session_id}
       and subject_id = (select subject_id from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id}) returning ver::int as ver`;

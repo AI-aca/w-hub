@@ -142,13 +142,23 @@ Deno.test({ name: "일괄 올리기: via_bulk·'일괄 올리기' 기록, 이름
 
 Deno.test({ name: "진단 대상(admPending): 글자로 바꿨고 진단 안 된 것·관리 중 등록 학생·맡은 센터만", ...opts, fn: async () => {
   const p = (await pending(T.ad));
-  eq(p.map((x: J) => [x.record_file_id, x.name, x.stage, x.via_bulk, x.job_id]), [[F.A, "일괄가", "B", true, null], [F.E, "일괄마", "B", true, null], [F.B, "일괄나", "B", true, null]]);
+  eq(p.map((x: J) => [x.record_file_id, x.name, x.stage, x.via_bulk, x.job_id]), [[F.B, "일괄나", "B", true, null], [F.E, "일괄마", "B", true, null], [F.A, "일괄가", "B", true, null]], "최근 올린 것부터");
   eq(Object.keys(p[0]).includes("parsed_text"), false, "글자는 보내지 않음");
-  eq((await pending(T.sad)).map((x: J) => x.name), ["일괄가", "일괄마"], "소라만");
+  eq((await pending(T.sad)).map((x: J) => x.name), ["일괄마", "일괄가"], "소라만");
   // 등록을 끝낸 학생·보관한 학생은 빠짐
   await sql`update people.student_tracks set status = 'done' where student_id = ${S.B}`;
-  eq((await pending(T.ad)).map((x: J) => x.name), ["일괄가", "일괄마"]);
+  eq((await pending(T.ad)).map((x: J) => x.name), ["일괄마", "일괄가"]);
   await sql`update people.student_tracks set status = 'active' where student_id = ${S.B}`;
+}});
+
+Deno.test({ name: "진단 대상(admPending): 1,000개를 넘으면 오래된 것이 빠지고 방금 올린 것은 남는다(옛 서버와 같음)", ...opts, fn: async () => {
+  // 가상 생기부 1,001개: 1분 간격으로 먼저 올린 것부터(1 = 가장 오래됨, 1001 = 방금). 모두 앞 시험의 파일보다 뒤에 올린 것
+  const made = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, uploaded_at)
+    select ${S.E}::uuid, 'B', 'many/' || g || '.pdf', '가상 많음 ' || g || '.pdf', '가상 글', now() + g * interval '1 minute' from generate_series(1, 1001) g returning id::int as id`;
+  try {
+    const items = ok200(await W(T.ad, "admPending")).items as J[];
+    eq([items.length, items[0].file_name, items.at(-1)!.file_name], [1000, "가상 많음 1001.pdf", "가상 많음 2.pdf"]);
+  } finally { await sql`delete from admission.record_files where id = any(${made.map((r) => r.id)}::bigint[])`; }
 }});
 
 Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 → 저장 → 다음 진단부터 새 구간", ...opts, fn: async () => {
@@ -164,8 +174,14 @@ Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 →
   await bad({ target: 300, cutoffs: [{ min: 200, label: "" }, two[1]] }, "1번째 구간의 문구를 넣으세요.");
   await bad({ target: 300, cutoffs: [{ min: 200, label: "가".repeat(41) }, two[1]] }, "1번째 구간의 문구는 40자까지입니다.");
   await bad({ target: 300, cutoffs: [{ min: "", label: "가상" }, two[1]] }, "1번째 구간의 점수를 -999~400 사이 숫자로 넣으세요.");
-  await bad({ target: 300, cutoffs: [{ min: 200, label: "가상" }, { min: 200, label: "가상2" }, two[1]] }, "구간 점수는 위에서 아래로 높은 점수부터 넣으세요(같은 점수는 안 됩니다).");
+  await bad({ target: 300, cutoffs: [{ min: 200, label: "가상" }, { min: 200, label: "가상2" }, two[1]] }, "200점 구간이 두 줄입니다. 점수를 서로 다르게 넣으세요.");
+  await bad({ target: 300, cutoffs: [{ min: 200, label: "가상" }, { min: 250, label: "가상2" }, { min: 200, label: "가상3" }, two[1]] }, "200점 구간이 두 줄입니다. 점수를 서로 다르게 넣으세요."); // 떨어져 있어도 막음
   eq((await sql`select count(*)::int as n from core.settings where key = 'admission_scoring'`)[0].n, 0, "막힌 저장은 남지 않음");
+  // 차례가 뒤섞여 있으면 원본(setScoring)처럼 높은 점수부터 세워 저장하고, 세운 차례를 바로 돌려준다. 문구는 점수를 따라가고 '나머지' 줄은 늘 맨 아래
+  const mix = ok200(await W(T.ad, "admScoringSave", { target: 300, cutoffs: [{ min: 250, label: "가상 셋째" }, { min: 310, label: "가상 첫째" }, { min: -5, label: "가상 넷째" }, { min: 290.5, label: "가상 둘째" }, { min: null, label: "가상 나머지" }] }));
+  const want = [[310, "가상 첫째"], [290.5, "가상 둘째"], [250, "가상 셋째"], [-5, "가상 넷째"], [null, "가상 나머지"]];
+  eq(mix.scoring.cutoffs.map((c: J) => [c.min, c.label]), want);
+  eq(ok200(await W(T.ad, "admSettings")).scoring.cutoffs.map((c: J) => [c.min, c.label]), want, "다시 열어도 같은 차례");
   const sv = ok200(await W(T.ad, "admScoringSave", { target: 100, cutoffs: [{ min: -999, label: "가상 모두 위" }, { min: 5, label: "가상 나머지" }] }));
   eq(sv.scoring, { target: 100, cutoffs: [{ min: -999, label: "가상 모두 위" }, { min: null, label: "가상 나머지" }] });
   const [row] = await sql`select value from core.settings where key = 'admission_scoring'`;
@@ -177,11 +193,11 @@ Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 →
   const [d] = await sql`select scores_json from admission.diagnoses where record_file_id = ${F.A}`;
   eq(d.scores_json.currentBand, "가상 모두 위");
   const logs = await sql`select detail from core.audit_log where action = '생기부 점수 기준 저장'`;
-  eq(logs.map((x) => x.detail), [{ target: 100, cutoffs: 2 }]);
+  eq(logs.map((x) => x.detail), [{ target: 300, cutoffs: 5 }, { target: 100, cutoffs: 2 }]);
 }});
 
 Deno.test({ name: "일괄 진단: 학생마다 따로 — 한 명이 실패해도 다른 학생 진단은 남고, 실패한 학생은 다시 진단 대상", ...opts, fn: async () => {
-  eq((await pending(T.ad)).map((x: J) => x.name), ["일괄마", "일괄나"], "진단한 학생은 빠짐");
+  eq((await pending(T.ad)).map((x: J) => x.name), ["일괄나", "일괄마"], "진단한 학생은 빠짐");
   const hold = await W(T.ad, "admDiagStart", { record_file_id: F.B }); // 일괄나는 학교만 없음 → [맞음] 뒤에야 진단
   eq([hold.status, hold.json.code], [409, "name_check"]);
   ok200(await W(T.ad, "admRecordOwnerOk", { record_file_id: F.B }));
@@ -268,7 +284,7 @@ Deno.test({ name: "이름 확인(틀49): 학생 이름이 글에 없으면 진�
   const o = await bulkUpload(T.ed, S.O, "학교생활기록부\n성명 가빈준 성별 남\n가상중학교\n담임 다하늘"), p = await bulkUpload(T.ed, S.P, "학교생활기록부 담임 성명 다하늘 나무중학교");
   eq(ok200(await W(T.ad, "admRecordCheck", { record_file_id: o.record_file_id })), { ok: true, ready: true, name_ok: false, school_ok: true, has_school: true, read_name: "가빈준", check: "ask" });
   eq([(await file(S.O)).check, (await file(S.O)).read_name, (await file(S.O)).check_why, (await file(S.P)).check, (await file(S.P)).check_why], ["ask", "가빈준", "name", "ask", "name,school"]);
-  eq((await pending(T.ad)).filter((x: J) => [S.O, S.P].includes(x.student_id)).map((x: J) => [x.check, x.read_name]), [["ask", "가빈준"], ["ask", ""]]);
+  eq((await pending(T.ad)).filter((x: J) => [S.O, S.P].includes(x.student_id)).map((x: J) => [x.check, x.read_name]), [["ask", ""], ["ask", "가빈준"]], "최근 올린 것부터");
   for (const redo of [false, true]) {
     const d = await W(T.ad, "admDiagStart", { record_file_id: o.record_file_id, redo });
     eq([d.status, d.json.code, /읽은 이름 가빈준 \/ 학생 이름 가민준/.test(d.json.error)], [409, "name_check", true]);

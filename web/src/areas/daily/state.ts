@@ -41,7 +41,8 @@ export interface DayResp {
   /** edit = 이 날 줄을 고칠 수 있음 · pre = 가등록 '오지 않음'(마감과 상관없음) */
   can: { edit: boolean; admin: boolean; future: boolean; pre: boolean };
   rows: EntryOut[]; expenses: ExpOut[]; deleted_rows: EntryOut[]; deleted_expenses: ExpOut[];
-  pending: { rows: EntryOut[]; more: boolean };
+  /** closed = 오지 않음으로 둔 가등록(나중에 둔 것부터. 옛 서버에는 없음) */
+  pending: { rows: EntryOut[]; more: boolean; closed?: EntryOut[] };
   settings: { diag_fee: number; expense_methods: string[]; type_help: string };
 }
 
@@ -143,8 +144,10 @@ export const D = {
   rows: [] as ERow[], exps: [] as XRow[],
   help: null as Help | null, helpQ: "",
   /** 방금 한 일을 되돌리는 한 줄(등록으로 바꾸기·오지 않음) */
-  undo: null as null | { msg: string; run: () => Promise<void> },
+  undo: null as null | { pre: number; msg: string; run: () => Promise<void> },
   showDeleted: false,
+  /** 오지 않음으로 둔 학생 목록을 펼쳤는지 */
+  showClosed: false,
 };
 let seq = 0;
 /** 일일보고 설정 주소(관리만, 아니면 빈 글) — 안내 글에서 바로 가게. 화면을 그릴 때마다 view.ts 가 채운다 */
@@ -189,7 +192,7 @@ export async function loadDay(app: App, day = D.day): Promise<void> {
     // 다른 날로 옮겨도 아직 서버가 받지 않은 내 고침이 있는 줄은 남긴다(돌아오면 그대로 보이고 이어서 고침 · 끊겨 보관 중이면 연결되면 들어감)
     D.rows = D.ws !== app.ws ? [] : D.rows.filter((r) => keepE(r) || (r.id == null && r.day === day));
     D.exps = D.ws !== app.ws ? [] : D.exps.filter((r) => keepX(r) || (r.id == null && r.day === day));
-    D.data = null; D.undo = null; D.showDeleted = false;
+    D.data = null; D.undo = null; D.showDeleted = D.showClosed = false;
   }
   D.day = day; D.ws = app.ws; D.err = ""; D.loading = true;
   const g = guard.begin();

@@ -19,7 +19,8 @@ import { ask, dt, errMsg, mdw, nw, openDialog, savingLeave, toast } from "../../
 import { refused } from "../../shared/ui/save_state";
 import { type App, can, wsName } from "../../shell/app";
 import { chainWhy, mko, sideOf, unlockMsg } from "./period";
-import { closePre, convertPre, onceBusy, restoreEntry, restoreExpense } from "./save";
+import { closePre, convertPre, reopenPre } from "./pre";
+import { onceBusy, restoreEntry, restoreExpense } from "./save";
 import { sendKeys } from "../../shared/core/resend";
 import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
 
@@ -121,7 +122,18 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
         <thead><tr><th>학생</th>${pe ? html`<th>등록으로 바꾸기</th><th>오지 않음</th>` : nothing}<th>가등록한 날</th><th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
         <tbody>${rows.map(line)}</tbody></table></div>` : html`<div class="note">등록 대기 중인 가등록 학생이 없습니다.</div>`}
       ${d.pending.more ? html`<div class="note" style="margin-top:8px">먼저 가등록한 500명까지 보입니다.</div>` : nothing}
+      ${pe ? closedPre(app, d.pending.closed ?? []) : nothing}
     </div></div>`;
+}
+/** 오지 않음으로 둔 학생(접혀 있음) — 새로 고친 뒤에도 여기서 되돌린다 */
+function closedPre(app: App, rows: EntryOut[]): TemplateResult | typeof nothing {
+  if (!rows.length) return nothing;
+  return html`<div data-testid="daily-pre-closed" style="margin-top:8px"><span class="note">오지 않음으로 둔 학생 ${rows.length}명</span>
+      <button class="btn sm" aria-expanded=${D.showClosed ? "true" : "false"} @click=${() => { D.showClosed = !D.showClosed; app.redraw(); }}>${D.showClosed ? "접기" : "펼치기"}</button>
+    ${D.showClosed ? html`<div class="tbox" style="margin-top:8px"><table class="t daily-pend" aria-label="오지 않음으로 둔 학생">
+      <thead><tr><th>학생</th><th>되돌리기</th><th>가등록한 날</th><th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
+      <tbody>${rows.map((p) => html`<tr><td>${p.student_name}</td><td class="act"><button class="btn sm" ?disabled=${onceBusy()} aria-label=${`${p.student_name} 되돌리기`} @click=${() => void reopenPre(app, p)}>되돌리기</button></td>
+        <td>${nw(mdw(p.day))}</td><td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td></tr>`)}</tbody></table></div>` : nothing}</div>`;
 }
 
 /** 삭제한 줄(이 날) — 되살리기 */
