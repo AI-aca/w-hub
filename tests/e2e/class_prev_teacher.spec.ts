@@ -10,7 +10,7 @@ import { SHEET_RULES } from "./sheet_rules";
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
 test.beforeAll(resetDb);
-const PR = 0, S: J = {}, long = { timeout: 30_000 }, OLD = "prev1@test.kr", FREE = "prev2@test.kr";
+const PR = 1015, S: J = {}, long = { timeout: 30_000 }, OLD = "prev1@test.kr", FREE = "prev2@test.kr";
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const url = (term: number, scr: string) => `/#/weiz/class/${term}/${scr}`;
 const why = (p: Page) => p.getByTestId("none-here");
