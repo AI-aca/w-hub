@@ -24,7 +24,7 @@ import { EXAM_KO, FIELD_KO, idsOf, isText, labelOfCell, MOVED, sameRows, toValue
 export const SD = drafts();
 /** 서버가 받지 않은 글(시험 이름 · 메모 · 영역 이름 · 커트라인 이름) */
 export const SK = keptTexts("mock");
-const UI = { pend: 0, saved: "", failed: false };
+const UI = { pend: 0, /** 저장이 끝난 뒤 표를 새로 받는 중 */ re: 0, saved: "", failed: false };
 const hm = () => new Date().toTimeString().slice(0, 5);
 /** 저장 중인 칸(td.inp.saving) */
 export const SSAVING = new Set<string>();
@@ -196,7 +196,7 @@ async function whole<T>(app: App, fn: () => Promise<T>, done: string, o: { unsur
   UI.pend++; app.redraw();
   try { const r = await saving(app, fn); if ((r as { conflict?: boolean } | null)?.conflict) UI.saved = ""; else ok(); if (done) toast(done, "ok"); return r; }
   catch (e) { const no = refused(e); if (!no) o.unsure?.(); if (!no || !o.quiet) toast(errMsg(e), "bad"); return null; }
-  finally { UI.pend--; await loadSheet(app, M.id, true); }
+  finally { UI.pend--; UI.re++; await loadSheet(app, M.id, true).finally(() => { UI.re--; }); }
 }
 /** 줄 더하기는 다시 보내기 열쇠를 붙인다(항목 128, shared/core/resend): 같은 내용을 다시 보내면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다.
  *  전에는 누를 때마다 새 열쇠라 다시 누른 줄을 막지 못했다(L9). 성공하면 열쇠를 버린다 */
@@ -262,7 +262,7 @@ async function delItemOnce(app: App, it: Item, sb: Subj): Promise<void> {
         told = n;
       }
     }
-  } finally { UI.pend--; await loadSheet(app, M.id, true); }
+  } finally { UI.pend--; UI.re++; await loadSheet(app, M.id, true).finally(() => { UI.re--; }); }
 }
 /** ↑·↓ : over = 화면에서 바로 위·아래에 보이던 줄 */
 export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir: "up" | "down", over: number): Promise<void> {
@@ -350,7 +350,7 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (!lines) return;
   e.preventDefault();
   const id = M.id, ws = app.ws, was = idsOf(M.sheet, table, sb); // 붙여넣은 때의 시험과 줄 차례: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
-  await mySaves(() => UI.pend);
+  await mySaves(() => UI.pend + UI.re); // 삭제 · 옮기기는 표를 새로 받은 뒤의 줄과 견준다
   if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
   const s = M.sheet; if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
