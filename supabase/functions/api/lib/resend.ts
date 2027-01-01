@@ -38,6 +38,17 @@ export async function keyLock(tx: Tx, scope: string, ws: string, ck: string): Pr
   await tx`select pg_advisory_xact_lock(hashtext(${`${scope}|${ws}|${ck}`}))`;
 }
 
+/** 앞에 보내고 답을 못 받은 열쇠들(고치지 않고 묻기만)로 이미 들어간 것의 번호 — 여러 명 등록에서 고치거나 뺀 줄이 앞서 들어갔는지 화면이 알리게(내가 보낸 것만).
+ *  앞 요청이 아직 도는 중이면 끝날 때까지 기다린다. 자기 줄들의 열쇠를 모두 잡은 뒤(저장 끝에) 부른다 */
+export async function landedOf(tx: Tx, ws: string, action: string, raw: unknown, by: string): Promise<string[]> {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > 500) fail("화면 열쇠가 올바르지 않습니다. 새로 고침한 뒤 다시 해 주세요.");
+  const ks = [...new Set((raw as unknown[]).map(clientKeyIn).filter((k): k is string => k != null))];
+  for (const k of ks) await keyLock(tx, `resend|${action}`, ws, k);
+  const rows = ks.length ? await tx`select distinct ref from core.resends where workspace_id = ${ws} and action = ${action} and client_key = any(${ks}) and created_by = ${by}` : [];
+  return [...new Set(rows.map((r) => String(r.ref).split("@v")[0]!))];
+}
+
 export interface Resend {
   /** 앞서 만든 것의 번호(없으면 null) */
   had: string | null;
