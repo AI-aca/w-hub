@@ -69,6 +69,18 @@ test("28 표 상자: 768 학생 목록 표가 넘치면 오른쪽 끝 흐림 · 
   await shot(page, "03_1280_학생목록표");
 });
 
+test("28 오른쪽에 숨은 칸이 없는 표는 굴려도 굴린 거리를 쓰지 않음(쓸 때마다 표 안 모든 칸의 모양을 다시 셈함) · 숨은 칸이 생기면 그때부터 씀", async ({ page }) => {
+  await open(page, `/#/${WS}/students?k=all`, 1280);
+  await calm(page);
+  const box = page.locator(".main .tbox").first();
+  const wrote = () => box.evaluate((el) => { el.dispatchEvent(new Event("scroll")); return [el.style.getPropertyValue("--more-l"), el.style.getPropertyValue("--more-t")]; });
+  await expect(box).not.toHaveAttribute("data-more", /./);
+  expect(await wrote()).toEqual(["", ""]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(box).toHaveAttribute("data-more", "r");
+  expect(await wrote()).toEqual(["0px", "0px"]);
+});
+
 test("27 좁은 위 띠의 메뉴 줄(입시 보조 줄 대신 — 원장님 12-19 접지 않음): 넘치면 표시 · 끝까지 밀면 바뀜(390)", async ({ page }) => {
   await open(page, `/#/${WS}/record`, 390);
   await calm(page);
