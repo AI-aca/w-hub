@@ -3,10 +3,19 @@
 //   ① 브라우저에 PDF 보기가 꺼져 있으면(크롬 설정 'PDF 를 다운로드' · navigator.pdfViewerEnabled 거짓) ② 파일 응답이 틀 안 보이기를 막으면(X-Frame-Options·frame-ancestors)
 //   대체 글만 보인다(로컬 Chromium 확인: 화면 있는 크롬은 ②에서, 화면 없는 크롬은 늘 대체 글). pdf.js 는 파일을 받아(저장소는 CORS 허용) 직접 그리므로 둘 다 상관없다.
 //   pdf.js·worker 는 처음 열 때만 불러온다(import()) — 첫 화면 묶음에 넣지 않는다. 쪽은 화면에 들어올 때 그린다(큰 생기부도 메모리를 한꺼번에 쓰지 않음).
+//   legacy 묶음을 쓴다: 기본 묶음은 나온 지 얼마 안 된 브라우저 기능(Promise.try · Map.getOrInsertComputed · Uint8Array.toHex …)에 기대어, 그것이 없는 브라우저에서
+//   '원본 여는 중…'에 멈췄다. 같은 꾸러미의 legacy 는 그 기능을 스스로 채운다. 글꼴을 넣지 않은 한글 PDF 는 글자표(pdf_cmaps.ts)를 그때만 받아 그린다(없으면 빈 쪽).
 //   pdf.js(Apache-2.0) 고지: web/public/third-party-licenses.txt.
 import { html, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 
+/** pdf.js 가 글자표를 찾을 때 부른다(글꼴을 넣지 않은 한글 PDF 만). 다른 것(표준 글꼴 · wasm)은 전처럼 주지 않는다 */
+class Tables {
+  fetch = async ({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> => {
+    if (kind !== "cMapUrl") throw new Error(`싣지 않은 자료: ${filename}`);
+    return (await import("./pdf_cmaps")).cmapBytes(filename);
+  };
+}
 const drawn = new WeakMap<Element, string>(); // 상자마다 그리고 있는 주소(주소가 바뀌면 새로)
 
 /** url = 서명된 파일 주소, label = 화면 읽기 이름, open = 그리지 못했을 때 [새 창으로 열기] 주소 */
@@ -19,9 +28,9 @@ export function pdfView(url: string, label: string, open = url): TemplateResult 
 async function draw(box: HTMLElement, url: string, open: string): Promise<void> {
   const still = () => drawn.get(box) === url && box.isConnected;
   try {
-    const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
+    const [pdfjs, worker] = await Promise.all([import("pdfjs-dist/legacy/build/pdf.mjs"), import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")]);
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-    const task = pdfjs.getDocument({ url });
+    const task = pdfjs.getDocument({ url, BinaryDataFactory: Tables });
     const doc = await task.promise;
     if (!still()) { void task.destroy(); return; }
     const width = Math.max(320, box.clientWidth || 800);

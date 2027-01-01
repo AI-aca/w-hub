@@ -6,11 +6,13 @@ import { areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import aiModels from "./ai_models.ts"; // 관리 설정의 AI 기능별 모델(같은 묶음으로 나감)
+import schools from "./schools.ts"; // 학교 삭제(같은 묶음으로 나감)
 
 const AREA_CHANGED = "area_changed";
 
 export default [
   ...aiModels,
+  ...schools,
   /** 영역 목록: 작업공간 · 영역 · 이름 · 열림 + 그 영역 권한이 있는 원장 아닌 승인 계정 수(닫기 확인 창의 '가려지는 사람 수') */
   defineAction({
     name: "areaList", who: "owner",
