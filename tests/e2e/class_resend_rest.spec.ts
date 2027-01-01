@@ -115,8 +115,8 @@ test("평가·경보 기준: 답을 잃은 뒤 쓸 곳을 바꿔 저장해도 �
   await to(0, false); await box.fill("3"); const x = await lostReply(page, "rulesSave"); await press(); await expect.poll(() => x.n, LOAD).toBe(1); await expect(band(page)).toContainText("저장됐는지 알 수 없습니다", LOAD);
   await to(S.term, true); await box.fill("2"); await sent(page, "rulesSave", press); await expect(page.locator("#toasts")).toContainText("저장했습니다", LOAD); await page.waitForTimeout(800);
   await expect(band(page), "과정 공통 저장은 아직 모름").toHaveCount(1); await shot(page, "기준_쓸곳바꿈_앞줄남음");
-  // 과정 공통으로 돌아가면 들어간 값(3)이 보임 → 고쳐 다시 저장
-  await to(0, false); await expect(box).toHaveValue("3", LOAD); await box.fill("4"); await sent(page, "rulesSave", press); await expect(band(page)).toHaveCount(0, LOAD); await expect(other(page)).toHaveCount(0);
+  // 과정 공통으로 돌아가면 들어간 값(3)이 보임 → 고쳐 다시 저장(학기가 하나뿐이고 그 학기가 따로 정했으므로 다시 계산되는 기록이 없어 묻지 않음)
+  await to(0, false); await expect(box).toHaveValue("3", LOAD); await box.fill("4"); await sent(page, "rulesSave", () => save.click(LOAD)); await expect(band(page)).toHaveCount(0, LOAD); await expect(other(page)).toHaveCount(0);
 });
 
 test("그만둠 · 다시 수강: 답만 잃고 날짜를 고쳐 다시 → 고친 날짜로", async ({ page, request }) => {
