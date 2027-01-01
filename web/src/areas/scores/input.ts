@@ -190,10 +190,12 @@ function addDialog(app: App): void {
     st.rows = [...add, ...(st.rows ?? []).filter((r) => !add.some((c) => c.id === r.id))];
     d.redraw();
     // 새 학생과 이름이 같은 학생이 이미 있으면 구별 글이 붙는다(번호는 서버가 센다)
-    for (const name of new Set(add.map((c) => c.name))) void api<{ rows: Cand[] }>("mockStudents", { id, q: name }).then((r) => {
+    const names = [...new Set(add.map((c) => c.name))]; // 여러 명을 한꺼번에 등록하면 이름이 수백 개 — 넷씩 차례로 묻는다
+    const next = (): void => { const name = names.shift(); if (name) void api<{ rows: Cand[] }>("mockStudents", { id, q: name }).then((r) => {
       for (const c of [...add, ...(st.rows ?? [])]) { const x = r.rows.find((y) => y.id === c.id); if (x) c.tag = x.tag; }
       d.redraw();
-    }, () => {});
+    }, () => {}).then(next); };
+    for (let n = 0; n < 4; n++) next();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
       <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 검색" placeholder="이름으로 검색(명부 전체)" .value=${st.q}
