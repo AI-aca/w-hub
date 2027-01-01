@@ -46,7 +46,7 @@ test.beforeEach(async ({ request: rq }) => {
 
 
 const see = async (p: Page, tab: string, id = S.e): Promise<void> => { const u = `#/weiz/mock/${id}/${tab}`; if (p.url().includes("#/")) await p.evaluate((x) => { location.hash = x; }, u); else await openAs(p, ME, `/${u}`, 60_000); };
-const pick = async (p: Page, id: number) => { const s = p.getByLabel("시험", { exact: true }); await s.selectOption(String(id)); await expect(s).toHaveValue(String(id)); };
+const pick = async (p: Page, id: number) => { const s = p.getByLabel("시험", { exact: true }); await s.selectOption(String(id)); await expect(s).toHaveValue(String(id)); await expect(p.getByRole("link", { name: "종합성적", exact: true })).toHaveAttribute("href", new RegExp(`/mock/${id}/`), LOAD); }; // 왼쪽 목록도 그 시험의 것이 된 뒤
 const exam = (rq: APIRequestContext, id: number): Promise<J> => call(rq, "mockGet", { id });
 const nos = async (rq: APIRequestContext, id: number) => (await exam(rq, id)).items.math.map((x: J) => x.no).join();
 const cuts = async (rq: APIRequestContext, id: number) => (await exam(rq, id)).cutoffs.map((x: J) => x.name) as string[];
