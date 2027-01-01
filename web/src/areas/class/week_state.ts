@@ -141,8 +141,10 @@ export const qKey = (t: string, a: number | string, cid: number, st: string, f: 
 /** 복습 테스트 칸의 자리: 학기 · 과목 · 차수(같은 반 · 같은 학생의 다른 학기 · 다른 과목 칸과 섞이지 않게 — 저장을 기다리는 값이 그쪽 표에 보이고 서로 덮던 것, 틀110) */
 export const revAt = (sub: number, no: number, term = S.termId): string => `${term}-${sub}-${no}`;
 export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : raw === "" ? null : f === "beh" || f === "act" || f === "test" ? Number(raw) : raw);
+/** 답을 잃은 저장이 넣었을 값(다음 저장의 from): 복습은 점수만 견준다(reviewSave — 안 본 칸에 점수를 넣으면 서버가 응시로 바꿈) */
+const putAs = (q: Q): unknown => (q.t === "rec" ? recValue(q.f, q.raw) : { score: q.raw === "" ? null : Number(q.raw) });
 export const RQ = cellQueue<Q>({
-  what: "주간 기록",
+  what: "주간 기록", was: putAs,
   put: async (q) => {
     if (q.t === "rec") {
       const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: recValue(q.f, q.raw), from: q.before });
