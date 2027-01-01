@@ -49,8 +49,8 @@ test.beforeEach(async ({ request: rq }) => {
 });
 
 const see = async (p: Page, tab: string, id = S.e): Promise<void> => { const u = `#/weiz/mock/${id}/${tab}`; if (p.url().includes("#/")) await p.evaluate((x) => { location.hash = x; }, u); else await openAs(p, ME, `/${u}`, 60_000); };
-/** 표의 줄: "이름:대수(종합성적) · 수학(순위별 정리) 점수" */
-const rows = (p: Page) => p.locator("table.mkr tbody tr").evaluateAll((l) => l.map((r) => `${r.querySelector("td.stk")?.textContent?.trim()}:${(r as HTMLTableRowElement).cells[6]?.textContent?.trim()}`));
+/** 표의 줄: "이름:첫 점수"(문항이 있는 첫 영역 · 수학) */
+const rows = (p: Page) => p.locator("table.mkr tbody tr").evaluateAll((l) => l.map((r) => `${r.querySelector("td.stk")?.textContent?.trim()}:${[...(r as HTMLTableRowElement).cells].map((c) => c.textContent?.trim() ?? "").find((x) => /^\d+\.\d$/.test(x))}`));
 const show = (p: Page, want: string[]) => expect.poll(() => rows(p), LOAD).toEqual(want);
 /** 조건 칸을 한꺼번에(사이에 기다림 없이) 바꾼다 */
 const quick = (p: Page, l: [string, string | number][]) => p.evaluate((a) => { for (const [n, v] of a) { const s = document.querySelector<HTMLSelectElement>(`select[aria-label="${n}"]`)!; s.value = String(v); s.dispatchEvent(new Event("change", { bubbles: true })); } }, l);
