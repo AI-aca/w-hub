@@ -23,8 +23,11 @@ export async function outReady(what: OutWhat, here: () => boolean, kept?: Kept, 
     if (!here()) return moved();
     const n = RQ.size + leftCells();
     if (n && !(await ask("저장하지 못한 칸", `저장하지 못한 칸 ${n}개가 있습니다(실전특강의 모든 반을 합친 수). 그대로 ${if1} 그 값은 빠집니다. 그 칸을 쓴 화면에서 먼저 저장해 주세요.`, `그대로 ${what}`))) return false;
-    while (kept && (stale() || kept.got !== kept.seq)) {
-      await (stale() ? kept.again() : kept.wait);
+    let failed = !!kept?.err; // 앞서 받지 못한 채면 다시 받는다
+    while (kept && (failed || stale() || kept.got !== kept.seq)) {
+      const again = failed || stale();
+      failed = false;
+      await (again ? kept.again() : kept.wait);
       if (!here()) return moved();
     }
     return kept?.err ? no(`새 값을 받지 못해 ${not} 않았습니다. 다시 눌러 주세요. ${kept.err}`) : true;

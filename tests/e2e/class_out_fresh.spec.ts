@@ -109,6 +109,7 @@ for (const k of SEEN) {
     const s = await hold(p, "recordSave"); const got = await typed(p, k); await expect.poll(s.sent).toBe(1); await back(p, k); await wait(p);
     const h = await hold(p, OUT[k].read, { status: 500, json: { ok: false, error: "가상 서버 오류" } }); await btn(p, k).click(); s.free(); await expect.poll(h.sent).toBeGreaterThan(0); h.free();
     await expect(toasts(p)).toContainText("새 값을 받지 못해"); await wait(p); await shot(p, `4_${k}_못받음`); expect(await got()).toEqual([]);
+    await p.unrouteAll({ behavior: "ignoreErrors" }); if (await btn(p, k).count()) await btn(p, k).click(); else { await p.getByRole("button", { name: "다시 시도" }).click(); await btn(p, k).click(); } await expect.poll(got, "다시 누르면 새 값").toEqual(["새 값"]);
   });
 }
 test("보기 창의 [PDF로 저장]도 친 값의 답을 기다렸다 받음", async ({ page: p }) => {
