@@ -103,6 +103,106 @@ for (const cs of CASES) {
   }
 }
 
+// 옛 과학고 사이트 자소서 창(2027SCI index.html 625~)처럼 체크리스트를 보면서 의견을 쓴다: 폭 1600 부터 세 칸, 그보다 좁으면 오른쪽 탭
+const CK = JSON.stringify({ exclusions: { found: false, detail: "" }, checklist: ["지원 동기가 드러나는지", "스스로 한 탐구 과정", "협력한 경험", "앞으로의 계획", "문항이 묻는 것에 답했는지", "맞춤법 · 띄어쓰기", "같은 말 되풀이"]
+  .map((category, i) => ({ category, status: ["완료", "보완", "위기"][i % 3], feedback: "가상 확인: 이 항목에 해당하는 문장이 한 군데뿐입니다. 무엇을 왜 했는지 한두 문장을 더 쓰면 좋겠습니다." })) });
+test("넓은 창(1707): 빠진 것 점검을 왼쪽에 두고 의견을 씀 · 1280 은 탭 그대로 · 폭을 바꿔도 쓰던 의견이 남음", async ({ page }) => {
+  sql(`update admission.profiles set essay_status = '작성중', gifted_school = '', student_memo = '${MEMO}' where track_id = ${S.tid}`);
+  sql(`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tid}, 'checklist', '${SCI}', '가상 동기', '${CK}', 'test-model')`);
+  await openEssay(page, 897);
+  const left = page.locator(".ps-chk"), tabs = page.getByRole("tablist", { name: "오른쪽 칸" }), fb = page.getByRole("textbox", { name: "문항별 선생님 의견" });
+  await expect(left.locator(".ck-st")).toHaveCount(7);
+  await expect(tabs.getByRole("tab")).toHaveText(["선생님 의견", "AI 의견 받기", "문장 표시"]);
+  await fb.fill("가상 의견: 탐구 과정을 한 문장 더 쓰세요.");
+  const box = async (s: string) => (await page.locator(s).boundingBox())!;
+  const [a, b, c] = [await box(".ps-chk"), await box(".ps-main"), await box(".ps-side")];
+  expect(a.x + a.width <= b.x && b.x + b.width <= c.x, "점검 · 쓰는 칸 · 의견 차례로 옆에").toBe(true);
+  await expect(left).toBeVisible();
+  const m = await measure(page, ".ps-chk");
+  expect(m.sideBottom, "왼쪽 칸 아래 끝이 창 안").toBeLessThanOrEqual(m.view);
+  expect(m.scroll, "본문 전체 굴림 없음").toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "옆으로 밀리지 않음").toBe(true);
+  await shot(page, "자소서_세칸_1707");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(left).toHaveCount(0);
+  await expect(fb, "쓰던 의견이 남음").toHaveValue("가상 의견: 탐구 과정을 한 문장 더 쓰세요.");
+  await shot(page, "자소서_두칸_1280_의견");
+  await tabs.getByRole("tab", { name: "빠진 것 점검" }).click();
+  await expect(page.locator(".ps-side .ck-st")).toHaveCount(7);
+  await shot(page, "자소서_두칸_1280_점검");
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await expect(left.locator(".ck-st")).toHaveCount(7);
+  await expect(page.locator(".ps-side .ck-st"), "같은 결과가 두 번 나오지 않음").toHaveCount(0);
+  await expect(fb).toHaveValue("가상 의견: 탐구 과정을 한 문장 더 쓰세요.");
+});
+
+// 총괄 2027-01-01: 가운데 칸이 좁아지므로 긴 글(800자 가까이)과 작은 문항이 여럿인 문항에서도 쓰는 칸이 창 높이 안에 있고 아래가 비지 않는지. 작업공간 B 도 같이
+/** 작업공간 B 의 점검 결과 꼴(범주 안에 항목) */
+const CKB = JSON.stringify({ exclusions: { items: [] }, checklist: [["가상 지원 동기", ["학교를 고른 까닭", "관심이 생긴 때"]], ["가상 학습 과정", ["스스로 세운 계획", "어려움을 넘긴 방법", "배운 것을 쓴 일"]], ["가상 인성", ["함께 한 일", "느낀 점"]]]
+  .flatMap(([category, its]) => (its as string[]).map((item, i) => ({ category, item, status: ["완료", "보완 필요"][i % 2], feedback: "가상 확인: 한두 문장을 더 쓰면 좋겠습니다." }))), summary: "가상 총평" });
+const PART = "가상 학생은 물이 식는 빠르기를 재는 탐구를 하며 온도를 일정하게 맞추는 일이 가장 어렵다는 것을 알았습니다. 그래서 그릇의 크기와 물의 양을 똑같이 하고 다섯 번씩 되풀이해 재었습니다. ";
+const BODY = (n: number) => PART.repeat(Math.ceil(n / PART.length)).slice(0, n).trim();
+test("긴 자소서 · 작은 문항 넷: 1707 세 칸은 쓰는 칸이 창 안에서 굴러가고 아래가 비지 않음 · 1280 · 작업공간 B 1707", async ({ page, request }) => {
+  const call = (a: string, b: J = {}, ws = WS) => apiCall(request, a, b, S.owner, ws);
+  const names = ["탐구 동기", "탐구 과정", "협력한 경험", "배운 점"], ONE = "가상 한 글", MANY = "가상 작은 문항";
+  const questions = [{ label: ONE, content: "가상 지원 동기와 노력을 쓰세요.", limit_chars: 800, details: [] },
+    { label: MANY, content: "가상 탐구 경험을 아래 작은 문항에 맞춰 쓰세요.", limit_chars: 800, details: names.map((title) => ({ title, limit_chars: 200 })) }];
+  const YS = "가상국제고";
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`);
+  const yc = ((await call("me")).centers as J[]).find((c) => c.workspace_id === "yonsei").id;
+  const ysid = (await call("studentSave", { name: "가상국제갑", center_id: yc, school_name: "가상맞춤중학교" }, "yonsei")).id;
+  await call("studentTrackSave", { student_id: ysid, school_year: calYear + 2 }, "yonsei");
+  const ytid = ((await call("admList", {}, "yonsei")).rows as J[]).find((r) => r.student_id === ysid).track_id;
+  const LONGS = "가상긴글과고";
+  for (const [ws, school, sid, tid] of [[WS, LONGS, S.sid, S.tid], ["yonsei", YS, ysid, ytid]] as const) {
+    await call("admEssaySchoolSave", { school_name: school, school_year: ws === WS ? null : "", include_spaces: true, questions }, ws);
+    const { ver } = ((await call("admList", {}, ws)).rows as J[]).find((r) => r.track_id === tid)!;
+    await call("admProfileSave", { track_id: tid, ver, target_school: school }, ws);
+    sql(`update admission.profiles set gifted_school = '', student_memo = '가상 학생 메모 한 줄입니다.' where track_id = ${tid}`);
+    const g = await call("admEssayGet", { track_id: tid }, ws);
+    await call("admEssaySave", { track_id: tid, base: g.base, items: [{ school, label: ONE, content: BODY(790) }, { school, label: MANY, content: names.map(() => BODY(195)).join("[상세분할]") }] }, ws);
+    for (const label of [ONE, MANY]) sql(`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${tid}, 'checklist', '${school}', '${label}', '${ws === WS ? CK : CKB}', 'test-model')`);
+    await prepare(page);
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await page.goto("/");
+    if (ws === WS) await loginAs(page, "owner@test.kr", "원장");
+    await page.goto(`/#/${ws}/essay/${sid}/${tid}`);
+    const q = page.getByLabel("문항", { exact: true }), cb = page.locator(".ps-main>.cb"), areas = page.locator(".ps-main .ps-body");
+    await expect(q).toBeVisible({ timeout: 30_000 });
+    const look = () => cb.evaluate((e) => {
+      const view = document.querySelector("main.main>.content")!.getBoundingClientRect(), r = e.getBoundingClientRect(), chk = document.querySelector(".ps-chk")?.getBoundingClientRect(), side = document.querySelector(".ps-side")!.getBoundingClientRect();
+      const ta = e.querySelector(".ps-body") as HTMLTextAreaElement, kids = [...e.children].map((x) => x.getBoundingClientRect().bottom);
+      return { bottom: Math.round(r.bottom), view: Math.round(view.bottom), chk: chk ? Math.round(chk.bottom) : null, side: Math.round(side.bottom), blank: Math.round(r.bottom - Math.max(...kids)),
+        taH: Math.round(ta.getBoundingClientRect().height), taRoll: ta.scrollHeight - ta.clientHeight, roll: e.scrollHeight - e.clientHeight, page: document.querySelector("main.main>.content")!.scrollHeight - document.querySelector("main.main>.content")!.clientHeight };
+    });
+    for (const [label, file] of [[ONE, "긴글"], [MANY, "작은문항"]]) {
+      await q.selectOption({ label: `${school} · ${label}` });
+      await expect(areas).toHaveCount(label === ONE ? 1 : 4);
+      await expect(page.locator(".ps-chk .ck-st")).toHaveCount(7);
+      await page.waitForTimeout(300);
+      const m = await look();
+      console.log(`[잰 값] ${ws} ${file} 1707 ${JSON.stringify(m)}`);
+      expect(m.bottom, "쓰는 칸 아래 끝이 창 안").toBeLessThanOrEqual(m.view);
+      expect(Math.abs(m.bottom - m.chk!), "왼쪽 칸과 아래가 나란함").toBeLessThanOrEqual(2);
+      expect(Math.abs(m.bottom - m.side), "오른쪽 칸과 아래가 나란함").toBeLessThanOrEqual(2);
+      expect(m.blank, "아래가 크게 비지 않음").toBeLessThanOrEqual(60);
+      expect(m.page, "본문 전체 굴림 없음").toBeLessThanOrEqual(0);
+      if (ws !== WS) { await shot(page, `작업공간B_${file}_1707`); continue; }
+      await shot(page, `자소서_${file}_1707`);
+      if (label === MANY) {
+        await cb.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+        await expect(page.locator(".ps-main .ps-cnt").last(), "끝까지 굴리면 글자 수 줄까지 보임").toBeInViewport();
+        await shot(page, `자소서_${file}_1707_끝까지`);
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(page.locator(".ps-chk")).toHaveCount(0);
+      await shot(page, `자소서_${file}_1280`);
+      console.log(`[잰 값] ${ws} ${file} 1280 ${JSON.stringify(await look())}`);
+      await page.setViewportSize({ width: 1707, height: 897 });
+    }
+  }
+});
+
 for (const h of [897, 1000]) {
   test(`면접 예상질문(질문 20개 · 긴 답) 높이 ${h}: 질문 목록 · 고른 질문 칸 아래 끝이 창 안`, async ({ page }) => {
     sql(`update admission.profiles set essay_status = '작성중', gifted_school = '' where track_id = ${S.tid}`);
