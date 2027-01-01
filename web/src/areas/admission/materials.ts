@@ -15,6 +15,7 @@ import { head } from "../../shell/layout";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
 import { openMat } from "./matview";
 import { admWide, wideNote } from "./wide";
+import { GONE } from "./state";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 
@@ -64,6 +65,7 @@ async function load(app: App): Promise<void> {
 const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void load(app); };
 
 const MS: TableState = { sort: "", desc: false };
+const inCond = (m: Mat) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school);
 export function materialsMain(app: App): TemplateResult {
   const fo = app.ws === "yonsei"; // 작업공간 B: 입학요강만(기출문제 없음, 54번 E-12) — 화면 이름도 '입학요강'
   const hd = head({ title: fo ? "입학요강" : "입학요강·지난 입학시험" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
@@ -76,7 +78,7 @@ export function materialsMain(app: App): TemplateResult {
     html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; if (!M.busy) M.ups = M.ups.filter((u) => u.state === "fail"); reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div></div>`;
   const all = M.rows ?? [];
   const years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
-  const th = sortTh(MS, app.redraw), list = sortRows(all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school)),
+  const th = sortTh(MS, app.redraw), list = sortRows(all.filter(inCond),
     [{ key: "n", label: "", value: (m) => m.file_name }, { key: "s", label: "", value: (m) => schoolOf(m) || null }, { key: "z", label: "", value: (m) => m.file_size }, { key: "at", label: "", value: (m) => m.created_at }, { key: "by", label: "", value: (m) => m.by_name || null }], MS);
   return html`${hd}<div class="content">
     ${fo ? nothing : kinds}
@@ -136,7 +138,7 @@ function editDialog(app: App, m: Mat): void {
     <div class="df"><button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       const more = typedMore(() => [f.name, f.school]);
       sv.busy = true; f.kept = false; redraw();
-      try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); f.kept = more(); if (!f.kept) close(); void load(app); } catch (e) { f.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+      try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); f.kept = more(); if (!f.kept) close(); void load(app).then(() => { const x = M.rows?.find((y) => y.id === m.id); if (x && !inCond(x)) toast(GONE, "ok", { away: true }); }); } catch (e) { f.err = errMsg(e); } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 

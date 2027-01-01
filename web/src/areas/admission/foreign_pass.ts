@@ -13,7 +13,7 @@ import type { Col } from "../../shared/ui/table";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
+import { L, label, loadList, regSaved, reloadAfter, type Row, sch, shownIn } from "./state";
 import { askSwap, copyLink, copySms, copyRenewed, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, savePass } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
 import { classCell, targetCell } from "./foreign_list";
@@ -128,7 +128,7 @@ export function foEditDialog(app: App, r: Row): void {
       regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
       if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
-      reload();
+      void reloadAfter(app, r.track_id);
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });
 }

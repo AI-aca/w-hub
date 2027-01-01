@@ -166,7 +166,7 @@ export async function reset(app: App, kind: IqKind): Promise<void> {
     for (;;) {
       try {
         const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, answers: n, ...(split(kind) ? { basis: b } : {}) });
-        toast(`${on() ? "" : `${label(d.student)} 학생의 `}${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok");
+        toast(`${on() ? "" : `${label(d.student)} 학생의 `}${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok", { away: !on() });
         if (!on()) return; // 그사이 다른 학생을 엶: 그 학생이 고른 질문 · 화면은 그대로
         Q.sel = "";
         break;

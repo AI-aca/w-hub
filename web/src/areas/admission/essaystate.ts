@@ -256,7 +256,7 @@ export async function startAi(app: App, kind: AiKind, it: Item): Promise<void> {
     let r: { job_id: string };
     try { r = await api("admEssayAi", { ...body, req: crypto.randomUUID() }); } catch (e) {
       if ((e as { code?: string }).code !== "same_text") throw e;
-      if (!openIs(tid)) { toast(`${who} 학생은 같은 글로 이미 받은 결과가 있어 새로 받지 않았습니다.`, "warn"); return; } // 옮긴 화면에 앞 학생의 물음을 띄우지 않음
+      if (!openIs(tid)) { toast(`${who} 학생은 같은 글로 이미 받은 결과가 있어 새로 받지 않았습니다.`, "warn", { away: true }); return; } // 옮긴 화면에 앞 학생의 물음을 띄우지 않음
       if (!(await ask("같은 글로 이미 받은 결과가 있습니다", `${errMsg(e)} 그래도 다시 받으시겠습니까?`, "다시 받기"))) return;
       r = await api("admEssayAi", { ...body, req: crypto.randomUUID(), redo: true });
     }

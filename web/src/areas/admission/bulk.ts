@@ -277,6 +277,7 @@ function diagCard(app: App): TemplateResult {
   const selN = list.filter((i) => i.check !== "ask" && G.sel.has(i.record_file_id)).length;
   // 머리 체크 = 고를 수 있는 줄 모두(진행 중·완료 줄은 줄 체크도 꺼져 있어 뺌 — 모의고사 성적표와 같은 꼴)
   const pickable = list.filter((i) => { const x = G.st[i.record_file_id]?.state; return i.check !== "ask" && x !== "run" && x !== "done"; });
+  const again = list.filter((i) => { const x = G.st[i.record_file_id]; return i.check !== "ask" && (x?.state === "fail" || !!x?.stopped); }); // 보이는 줄만 — 안 보이는 학기의 것이 골라진 채 남거나, 눌러도 아무 일이 없지 않게(틀315)
   const allOn = pickable.length > 0 && pickable.every((i) => G.sel.has(i.record_file_id));
   const SST: Record<DgState, [string, string]> = { wait: ["run", "하는 중"], run: ["run", "하는 중"], done: ["done", "끝남"], fail: ["fail", "다시 해야 함"], skip: ["skip", "안 함"] };
   return html`<div class="card" id="diagTop" style="margin-top:16px" aria-label="올린 생기부 진단"><div class="ch"><h3>② 진단하기</h3></div><div class="cb">
@@ -297,7 +298,7 @@ function diagCard(app: App): TemplateResult {
       }) : html`<tr><td colspan=${oneC ? 9 : 10} class="empty" data-wrap>진단할 생기부가 없습니다. 위 [① 올리기]가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `고른 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>고른 ${selN}명 진단</button>
-      <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped) || !!diagBlock()} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
+      <button class="btn" ?disabled=${run || !again.length || !!diagBlock()} @click=${() => { for (const i of again) G.sel.add(i.record_file_id); void diagStart(); }}>실패·중지된 것 다시 진단</button>
       ${run ? html`<button class="btn" ?disabled=${G.stopping} @click=${() => stopFlow("일괄 진단", diagInfo(), () => { G.stop = true; G.stopping = true; }, G.logs)}>${G.stopping ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note" role="status">${G.phase === "idle" && !G.watching.size ? `표시 ${list.length}건` : `끝남 ${c.done} · 다시 해야 함 ${c.fail} · 하는 중 ${c.busy} · 안 함 ${c.skip}`}</span>
     </div>

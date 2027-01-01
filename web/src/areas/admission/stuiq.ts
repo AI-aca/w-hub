@@ -188,7 +188,7 @@ async function save(): Promise<void> {
     const r = await sapi<SaveResp>("stuIqSave", { kind: k, basis: b, items, ...(at ? { base_at: at[key] ?? "" } : {}), ...(Q.lost[key] ? { was: Q.lost[key] } : {}) });
     delete Q.lost[key];
     if (Q.data !== was) { // 기다리는 사이 연습 창을 닫음(또는 다른 묶음을 엶): 저장된 것을 알리고, 그 묶음의 칸은 건드리지 않음(틀304)
-      saveDone("iq"); toast("작성하신 답을 저장했습니다.", "ok");
+      saveDone("iq"); toast("작성하신 답을 저장했습니다.", "ok", { away: true });
       if (Q.data && Q.kind === k && Q.basis === b) await refresh(); // 같은 묶음을 다시 연 것: 저장 앞의 답이 남지 않게
       return;
     }
