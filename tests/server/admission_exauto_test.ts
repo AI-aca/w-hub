@@ -203,7 +203,7 @@ Deno.test({ name: "생기부 없이 합격 → 목록 '생기부 없음' · 생�
 Deno.test({ name: "이미 합격한 학생 채우기: 세기 → 등록(뽑기 안 함) · 다시 돌려도 같음 · 보기: 센터 제한 관리는 이름 없음·다른 센터 원본 막음", ...opts, fn: async () => {
   // 이 기능 전에 합격이 들어간 학생(합불 저장을 거치지 않은 값)
   await sql`insert into admission.profiles (track_id, result_1st, result_2nd, result_final) values (${K.P2}, '합', '합', '합')`;
-  eq(ok200(await W(T.ad, "admExAutoFill", { dry: true })), { ok: true, can: 1, missing: 0 });
+  eq(ok200(await W(T.ad, "admExAutoFill", { dry: true })), { ok: true, need_ack: true, can: 1, missing: 0 }, "세기만 한 답은 저장 안 됨 표시(need_ack)");
   eq(ok200(await W(T.ad, "admExView")).fill, 1, "보기의 채우기 수 = 세기와 같음(0 이면 화면이 단추를 그리지 않음)");
   eq(await autoOf("P2"), undefined, "세기만 하면 등록 안 함");
   eq(ok200(await W(T.ad, "admExAutoFill")), { ok: true, added: 1, shared: 0, missing: 0 });

@@ -206,7 +206,7 @@ Deno.test({ name: "⑧ 시작 기록은 숨기기와 같은 거래 · 옛 열쇠
   await sql`update admission.record_files set legacy_key = ${`가상옛:${f.id}`}, owner_read = '가상다른학생', src_name = '가상다른학생.pdf' where id = ${f.id}`;
   await sql`update admission.diagnoses set status = 'archived' where id = ${f.diag!}`;
   const dry = ok200(await W(T.ad, "admRecordPurge", { record_file_id: f.id, dry: true }));
-  eq([dry.diagnoses, dry.ex_files, dry.ex_cases], [1, 0, 0], "숨긴 진단도 셈");
+  eq([dry.diagnoses, dry.ex_files, dry.ex_cases, dry.need_ack], [1, 0, 0, true], "숨긴 진단도 셈 · 세기만 한 답은 저장 안 됨 표시(need_ack)");
   eq([(await sql`select status from admission.record_files where id = ${f.id}`)[0].status, (await logs("record_file_id", f.id)).length, store.files.has(f.key)], ["active", 0, true], "세기만");
   await storeDown(() => W(T.ad, "admRecordPurge", { record_file_id: f.id }));
   const one = await logs("record_file_id", f.id);
@@ -218,7 +218,8 @@ Deno.test({ name: "⑧ 시작 기록은 숨기기와 같은 거래 · 옛 열쇠
   ok(!JSON.stringify(xl).includes("가상합격"), "사례 기록에 이름 없음");
   eq((await logs("id", m.id)).map((l) => l.action), ["입시 자료 완전히 삭제 시작", "입시 자료 완전히 삭제"]);
   const n0 = (await logs("record_file_id", f.id)).length;
-  ok200(await W(T.ad, "admRecordPurge", { record_file_id: f.id })); ok200(await W(T.ad, "admExFilePurge", { file_id: x.id }));
+  eq(ok200(await W(T.ad, "admRecordPurge", { record_file_id: f.id, dry: true })), { ok: true, need_ack: true }, "이미 끝난 줄을 세기만 해도 저장 안 됨 표시");
+  eq(ok200(await W(T.ad, "admRecordPurge", { record_file_id: f.id })), { ok: true }, "이미 끝난 줄의 삭제 답에는 표시 없음"); ok200(await W(T.ad, "admExFilePurge", { file_id: x.id }));
   eq([(await logs("record_file_id", f.id)).length, (await logs("file_id", x.id)).length], [n0, 2], "이미 끝난 줄: 기록이 늘지 않음");
 }});
 
