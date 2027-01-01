@@ -159,3 +159,34 @@ test("133 리포트 뒤 반을 옮긴 학생도 그 리포트의 발송 기록�
     for (const [n, to] of [["가상학생12", S.c1], ["가상학생21", c2]] as const) await move(n, to, "바로잡음");
   }
 });
+
+test("두 반을 따로 둔 과정의 발송 기록: [수학 반] · [과학 반] 두 칸, 그 뒤 과학 반만 옮기면 [지금 과학 반] 칸만 더함", async ({ page }) => {
+  const q = (action: string, body: J = {}) => call(page.request, S.owner, action, body, S.wsA), tb = page.locator("main table.t.wide");
+  const split = (value: boolean) => q("setupCell", { kind: "course", id: S.course, field: "split_sci", value, from: !value });
+  const move = async (what: string, to: number | null) => { const r = (await q("rosterList", { course_id: S.course })).rows.find((x: J) => x.name === "가상학생12"); await q("classMove", { course_id: S.course, student_id: r.student_id, what, to_class: to, kind: "기타", note: "", from_ver: r.ver }); };
+  const over = () => tb.evaluate((t) => { const b = t.closest<HTMLElement>(".tbox")!; return Math.max(0, b.scrollWidth - b.clientWidth - 1); });
+  const heads = async () => (await tb.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim()).filter((x) => x.endsWith("반"));
+  const c2 = (await q("classMeta")).classes[1].id;
+  await split(true);
+  try {
+    await open(page, sends());
+    await expect(row(page)).toBeVisible();
+    expect(await heads()).toEqual(["수학 반", "과학 반"]);
+    await move("sci", c2);
+    await page.reload();
+    await expect(row(page)).toBeVisible();
+    expect(await heads(), "옮긴 쪽만").toEqual(["수학 반", "과학 반", "지금 과학 반"]);
+    const at = (await tb.locator("thead th").allInnerTexts()).findIndex((x) => x.includes("수학 반")), got = tb.locator("tbody tr", { hasText: "가상학생12" });
+    for (const [j, x] of ["가1반", "가1반", "가2반"].entries()) await expect(got.locator("td").nth(at + j)).toHaveText(x);
+    await expect(tb.locator("[data-now-class]")).toHaveCount(1);
+    await shot(page, "5_두반_과학만옮긴뒤");
+    // 수학 반도 옮기면 [지금 수학 반]도. 1280 에서도 [글 복사]까지 밀지 않고 보임
+    await move("math", c2);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    await expect(row(page)).toBeVisible();
+    expect(await heads()).toEqual(["수학 반", "과학 반", "지금 수학 반", "지금 과학 반"]);
+    await shot(page, "6_두반_둘다옮긴뒤");
+    for (const width of [1280, 1707]) { await page.setViewportSize({ width, height: 897 }); await expect.poll(over, { message: `${width} 에서 표가 옆으로 넘친 px` }).toBe(0); }
+  } finally { await move("math", S.c1).catch(() => {}); await move("sci", null).catch(() => {}); await split(false); }
+});

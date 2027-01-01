@@ -27,6 +27,9 @@
 @media screen and (max-width:1599px){
   .snd-guide{min-width:140px}
   .snd-rep>.tbox{overflow-x:auto;max-width:100%}
+  /* 반 칸이 둘 이상(수학 반 · 과학 반 · 지금 반)이면 [글 복사]까지 들어오게 여백을 더 줄이고 머리 글을 두 줄로 */
+  .snd-many table.t :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
+  .snd-many table.t thead th{white-space:normal;word-break:keep-all}
 }
 /* 1280 안팎: 글꼴이 넓은 컴퓨터(글자 폭이 약 1할 더 넓음)에서도 [문구 복사]까지 들어오게 연락처는 번호 아래에 [복사], 메모 · 안내 문구는 조금 좁게 */
 @media screen and (max-width:1399px){
