@@ -31,12 +31,12 @@ const STU: [string, Sc[]][] = [
 ];
 const WHY: Record<string, Record<number, string>> = { 가상휴회갑: { 5: "미응시" }, 가상휴회병: {}, 가상휴회정: { 4: "휴회", 5: "휴회" } };
 
-// ---- 손 계산: 환산 = 수학 × 3 + 과학 × 8/3. 기록 없음 → 과목 = 20 + 0.35 × (본 회 환산 평균 ÷ 2), 최종 = 과목(대수 0.6 + 물리 0.4). 휴회 · 결시 회는 셈에서 뺌 ----
+// ---- 손 계산: 환산 = 수학 × 3 + 과학 × 8/3. 기록 없음 → 과목 = (20 + 넣지 않은 과제 B 60 × 0.15 + 0.35 × (본 회 환산 평균 ÷ 2)) ÷ 0.75(한 번도 안 본 테스트 25% 를 뺌), 최종 = 과목(대수 0.6 + 물리 0.4). 휴회 · 결시 회는 셈에서 뺌 ----
 const comp = ([m, s]: [number, number]) => m * 3 + s * 8 / 3;
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10) / 10).toFixed(1));
 const took = (sc: Sc[], m: number) => sc[m - 1];
-const finalOf = (sc: Sc[], upto: number) => { const c = sc.slice(0, upto).filter((x): x is [number, number] => !!x).map(comp); return 20 + 0.35 * (c.length ? mean(c)! / 2 : 0); };
+const finalOf = (sc: Sc[], upto: number) => { const c = sc.slice(0, upto).filter((x): x is [number, number] => !!x).map(comp); return (20 + 9 + 0.35 * (c.length ? mean(c)! / 2 : 0)) / 0.75; };
 const rAvg = (m: number) => mean(STU.map(([, sc]) => took(sc, m)).filter((x): x is [number, number] => !!x).map(comp))!;
 /** 2차(1~6회를 넣은 리포트) 첫 쪽 환산 칸: 학생 본 회 평균 · 본 회차 반 평균 */
 const k2 = (sc: Sc[]) => { const R = [1, 2, 3, 4, 5, 6].filter((m) => took(sc, m)); return [mean(R.map((m) => comp(took(sc, m)!))), mean(R.map(rAvg))]; };

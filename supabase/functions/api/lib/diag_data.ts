@@ -3,6 +3,7 @@
 //     원본과 일부러 다름: 원본은 채점 전 응시도 총점 0 으로 평균에 넣었다. 점수 빈 문항이 남은 응시의 부분 점수가 평균을 끌어내려 뺀다.
 import type { Tx } from "./db.ts";
 import { fail, numIn } from "./util.ts";
+import { yearOk } from "./scope.ts";
 import { isDay } from "./daily_calc.ts";
 import {
   allAvg, AVG_KEY, type ClassCtx, classAvg, type DiagClass, DIFFS, levelOf, lowestClassAvg, normGrade, pctLabel, recommendClass, SECTION_KO, SECTIONS, shifts, upperPct,
@@ -38,7 +39,7 @@ export function testDateIn(v: unknown): string | null {
   if (v == null || v === "") return null;
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) fail("응시일은 2026-12-17 꼴로 넣으세요.");
   if (!isDay(v)) fail(`달력에 없는 응시일입니다: ${v}`);
-  return v as string;
+  return yearOk(v as string);
 }
 
 /** 점수 칸(0.5 단위, 0~만점). 빈 값은 null. what 은 '점수'로 끝나게 준다(예: '4번 점수' — 뒤에 는 · 가 를 붙임) */

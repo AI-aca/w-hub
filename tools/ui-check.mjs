@@ -281,7 +281,7 @@ if (process.argv.includes("--self")) {
     ["supabase/functions/api/areas/a.ts", 'fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.");', "word", 1], ["supabase/functions/api/areas/a.ts", 'fail("원장님께 요청하세요.");', "word", 1],
     ["supabase/functions/api/areas/a.ts", 'const c = { title: "집중관리 미조치" };', "word", 1], ["supabase/functions/api/areas/a.ts", 'const c = { title: "처리할 과목 경보" };', "word", 1],
     ["supabase/functions/api/areas/a.ts", 'const h = ["과제", "적극성"];', "word", 1], ["supabase/functions/api/areas/a.ts", 'const t = "결시";', "word", 1],
-    ["supabase/functions/api/areas/a.ts", 'const h = ["관리 대상 미조치", "처리할 경보", "수업 참여", "미응시"];', "word", 0], ["supabase/functions/api/areas/a.ts", 'fail("학교를 선택하세요.");', "word", 1],
+    ["supabase/functions/api/areas/a.ts", 'const h = ["관리 대상 미조치", "처리할 경보", "발표", "미응시"];', "word", 0], ["supabase/functions/api/areas/a.ts", 'fail("학교를 선택하세요.");', "word", 1],
     ["supabase/functions/api/areas/mock/a.ts", 'fail("없는 회차입니다.");', "word", 1], ["supabase/functions/api/areas/class/a.ts", 'fail("없는 회차입니다.");', "word", 0],
     ["supabase/functions/api/areas/a.ts", 'await log(tx, by, "강사 변경", {}); if (st === "최종제출") x = "최종제출"; // 새로 불러온 뒤', "word", 0],
     ["supabase/functions/api/areas/a.ts", 'const p = `[생활기록부 글자]\\n${t}`; fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.");', "word", 0],
