@@ -128,10 +128,11 @@ test("점수 한꺼번에 되돌리기: 센터로 거른 채 해도 안 보이�
   await d.getByRole("button", { name: "되돌리기", exact: true }).click(); await expect(d).toHaveCount(0, LOAD); expect(await got(rq)).toBe(""); await expect(cell(p, "가상가")).toHaveValue(""); await notOthers(p);
 });
 
-for (const [what, q, tab] of [["다른 과목 탭", "", "과학만"], ["다른 센터", "c", ""]] as const) {
-  test(`빨간 칸이 ${what}에 가려져 있어도 머리의 [저장 안 됨]을 누르면 그 칸으로`, async ({ page: p }) => {
+for (const [what, q, tab] of [["다른 과목 탭", "", "과학만"], ["다른 센터", "c", ""], ["다른 학년", "g", ""]] as const) {
+  test(`빨간 칸이 ${what}에 가려져 있어도 머리의 [저장 안 됨]을 누르면 그 칸으로`, async ({ page: p, request: rq }) => {
+    if (q === "g") { const t = (await takers(rq)).find((x) => x.name === "가상가")!; await call(rq, "mockTakerSave", { id: S.e, attempt_id: t.id, ver: t.ver, grade: "중1" }); }
     await go(p); await cell(p, "가상가").fill("99"); await p.keyboard.press("Tab"); await expect(p.getByText("저장된 점수 빈칸")).toBeVisible(LOAD);
-    if (tab) await p.getByRole("tab", { name: tab }).click(); else if (q) await p.evaluate((c) => { location.hash += `?c=${encodeURIComponent(c)}`; }, S.c2);
+    if (tab) await p.getByRole("tab", { name: tab }).click(); else await p.evaluate((x) => { location.hash += `?${x}`; }, q === "c" ? `c=${encodeURIComponent(S.c2)}` : "g=none");
     await expect(cell(p, "가상가")).toHaveCount(0, LOAD);
     await p.getByRole("button", { name: /^저장 안 됨/ }).click(); await expect(cell(p, "가상가")).toBeFocused(LOAD); await expect(cell(p, "가상가")).toHaveValue("99");
   });
@@ -161,7 +162,9 @@ test("엑셀 가져오기: [넣을 과목]을 바꾸고 답이 오기 전에 또
   await p.locator("input[type=file]").setInputFiles({ name: "가상 가져오기.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer });
   const row = p.locator("tr", { hasText: "가상 가져오기.xlsx" }); await expect(row).toContainText("넣을 점수 12개", LOAD);
   const h = await late(p, "mockImportCheck"); await row.getByLabel("넣을 과목").selectOption("math"); await h.got; await row.getByLabel("넣을 과목").selectOption("sci"); await expect(row).toContainText("넣을 점수 4개", LOAD);
-  h.open(); await h.done; await p.waitForTimeout(500); await expect(row, "과학만의 수").toContainText("넣을 점수 4개");
+  h.open(); await h.done; await p.waitForTimeout(500); await expect.soft(row, "과학만의 수").toContainText("넣을 점수 4개");
+  const h2 = await late(p, "mockImportCheck"); await row.getByLabel("넣을 센터").selectOption({ label: S.c1 }); await h2.got; await row.getByLabel("넣을 센터").selectOption(""); await expect(row).toContainText("넣을 점수 4개", LOAD);
+  h2.open(); await h2.done; await p.waitForTimeout(500); await expect(row, "전체 센터의 수").toContainText("넣을 점수 4개");
 });
 
 test("함께 보는 분의 이름은 시험을 바꾸면 곧바로 사라지고, 늦게 온 앞 시험의 답으로 다시 뜨지 않음", async ({ page: p, request: rq }) => {
