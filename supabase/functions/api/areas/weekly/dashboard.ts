@@ -3,7 +3,7 @@
 // 시험 = 모의고사(점수는 모의고사 영역 assess.*, 학기 회차 = 보기 class.term_rounds — lib/class_mock.ts, examWorld). 회차 번호 = term_rounds.no(커트라인 round 와 같은 번호).
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { termOf, ymdDate } from "../../lib/scope.ts";
+import { termOf, ymdRead } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import type { SciSplit } from "../../lib/class_sci.ts";
@@ -13,6 +13,8 @@ import { FULL, fullOf } from "../../lib/mock_full.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { keepOf, lostKid, membersOf } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
+import { withDefaults } from "../../lib/week_default.ts";
+import { otherHas } from "../../lib/week_has.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
 import { sameSubj } from "../../lib/subject_name.ts";
@@ -155,10 +157,14 @@ export async function termRows(tx: Tx, termId: number) {
   return { sessions, records, reviews, cells, carried };
 }
 
+/** 학기 기록에 과제 기본값을 채운 것(lib/week_default.ts — 빈 과제 B · 결석 D). 셈에 드는 기록은 모두 이것을 거친다 */
+export const defaulted = (rows: Awaited<ReturnType<typeof termRows>>, world: World) =>
+  withDefaults(rows.records, rows.cells as unknown as { session_id: number; class_id: number; subject_id: number | null; on_date: string }[], [...world.course], world.track, world.sciIds, otherHas(world.rules.test_mode, rows.reviews as unknown as { student_id: string }[], rows.carried));
+
 /** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
 export async function termPre(tx: Tx, t: { id: number; course_id: number }, given?: MockData, keep?: Set<string>) {
   const [world, rows, cut] = await Promise.all([examWorld(tx, t, given, keep), termRows(tx, t.id), cutOf(tx, t.id, given)]);
-  return { r: world.rules, subjects: world.subjects, students: world.enr, cut, world, ...rows } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; world: World;
+  return { r: world.rules, subjects: world.subjects, students: world.enr, cut, world, ...rows, records: defaulted(rows, world) } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; world: World;
     /** 고른 범위의 자료(weekly/report_range.ts): 넣은 시험을 날짜로 다시 거르지 않는다 */ picked?: boolean } & Awaited<ReturnType<typeof termRows>>;
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
@@ -276,18 +282,30 @@ export async function groupRank(tx: Tx, t: { id: number; course_id: number }, gr
   return { on: ds[0]?.on ?? on ?? todayKST(), classes: cls.map((k) => k.id as number), rows, subjects: ds[0]?.subjects ?? [] };
 }
 
+/** 반 명단 '전체'(원장님 12-31): 과정의 보이는 반마다 evalData 를 그대로 돌려 한 줄로 잇는다. rank = 모두 가운데 석차, crank = 반 석차(반 하나를 볼 때와 같은 값), st = 모두의 평균, class_st = 반마다의 평균(학생 상세의 '반 평균') */
+export async function evalAll(tx: Tx, t: { id: number; course_id: number }, on?: string) {
+  const [P, vis] = await Promise.all([termPre(tx, t), tx`select id::int as id from class.classes where course_id = ${t.course_id} and active order by sort, id`]);
+  if (!vis.length) fail("이 과정에 보이는 반이 없습니다.");
+  const ds: { id: number; d: EvalD }[] = [];
+  for (const k of vis) ds.push({ id: k.id as number, d: await evalData(tx, t.id, t.course_id, k.id as number, { on, pre: P }) });
+  const rows0 = ds.flatMap((x) => x.d.rows), ids = new Set(rows0.map((r) => r.student_id));
+  const all = evalOf(P, P.world.enr.filter((e) => ids.has(e.student_id as string))), rank = new Map(all.rows.map((r) => [r.student_id, r.rank]));
+  return { ...ds[0].d, rows: rows0.map((r) => ({ ...r, crank: r.rank, rank: rank.get(r.student_id) ?? 0 })), st: all.st, subjects: all.subjects, mockMiss: [...new Set(ds.flatMap((x) => x.d.mockMiss))],
+    class_st: Object.fromEntries(ds.map((x) => [x.id, x.d.st])) as Record<number, EvalD["st"]> };
+}
+
 export default [
   defineAction({
     name: "evalClass", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
-      const on = body.on_date == null || body.on_date === "" ? undefined : ymdDate(body.on_date);
-      const d = await evalData(tx, t.id, t.course_id, classId, { on });
+      const on = body.on_date == null || body.on_date === "" ? undefined : ymdRead(body.on_date);
+      const all = body.class_id === "all" ? await evalAll(tx, t, on) : null; // 반 명단 '전체'
+      const d = all ?? await evalData(tx, t.id, t.course_id, numMsg(body.class_id, "반을 골라 주세요."), { on }); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
       // skips = 이 반 학생들의 모의고사 빼기와 까닭(학생 상세의 회차 표 — 뺀 회는 흐리게 · 까닭 한 줄). mock_mode = 학생 상세 머리글 안내를 셈 방식에 맞춤
       const skips = await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id));
       return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights,
-        mock_mode: d.rules.mock_mode, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, points: d.rules.points, mock_miss: d.mockMiss, skips }; // 셈 방식 셋 = 항목 이름 · 계산식 글을 맞춤
+        mock_mode: d.rules.mock_mode, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, points: d.rules.points, mock_miss: d.mockMiss, skips, ...(all ? { class_st: all.class_st } : {}) }; // 셈 방식 셋 = 항목 이름 · 계산식 글을 맞춤
     },
   }),
 ];

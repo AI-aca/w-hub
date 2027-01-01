@@ -16,7 +16,9 @@ import { type MockData, oddFulls, termMocks } from "../../lib/class_mock.ts";
 import type { Carried, Session } from "../../lib/weekly_eval.ts";
 import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
-import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
+import { defaulted, evalData, type TermPre, termPre, termRows, type World, type XRow } from "./dashboard.ts";
+import { rules } from "./actions.ts";
+import { ruleSet } from "../../lib/weekly_rules_used.ts";
 import { sciMarkOf } from "../../lib/class_sci.ts";
 import { followsOf } from "./focus.ts";
 import { noneOf, badRounds, reportsOf, tchOf } from "../../lib/report_calc.ts";
@@ -27,6 +29,11 @@ type T = { id: number; course_id: number };
 
 interface RangePre { pre: TermPre; /** 날짜 없는 자료를 뺀 학생 */ cutCar: Set<string>; cutRev: Set<string>; /** 과목 → 범위 안에 그 수업이 있던 학기 이름 */ subTerms: Map<number, string[]>; /** 범위 안에 수업이 있던 학기 이름 */ terms: string[] }
 
+/** 이어 붙이는 다른 학기의 자료. 발표 셈 방식이 다르면 그 학기의 발표 숫자를 뺀다 — 횟수를 0~5점으로, 0~5점을 횟수로 세게 된다 */
+async function otherRows(tx: Tx, x: { id: number; course_id: number }, mode: string, world: World): Promise<Awaited<ReturnType<typeof termRows>>> {
+  const [R, r] = await Promise.all([termRows(tx, x.id), rules(tx, x.course_id, x.id)]), records = defaulted(R, world);
+  return ruleSet(r).act_mode === mode ? { ...R, records } : { ...R, records: records.map((z) => ({ ...z, act: null })) };
+}
 /** 범위의 평가 바탕 자료. 한 학기 처음 ~ 끝을 고르면 그 학기 평가와 같은 자료가 된다 */
 async function rangePre(tx: Tx, t: { id: number; course_id: number }, s: RSet, terms: TermWeeks[], mocks: MockData, keep?: Set<string>): Promise<RangePre> {
   const end = terms.findIndex((x) => x.id === t.id), a = terms.findIndex((x) => x.id === s.from_term_id), from = s.from_on!, to = s.to_on!;
@@ -35,7 +42,7 @@ async function rangePre(tx: Tx, t: { id: number; course_id: number }, s: RSet, t
   const cutCar = new Set<string>(), cutRev = new Set<string>(), subTerms = new Map<number, string[]>(), active: string[] = [];
   const sessions: Session[] = [], records = [], reviews = [], cells = [], car = new Map<string, Carried>();
   for (const x of span) {
-    const R = x.id === t.id ? base : await termRows(tx, x.id), inr = (d: string) => d >= from && d <= to;
+    const R = x.id === t.id ? base : await otherRows(tx, { id: x.id, course_id: t.course_id }, base.r.act_mode, base.world), inr = (d: string) => d >= from && d <= to;
     const S = R.sessions.filter((z) => inr(z.on_date)), ids = new Set(S.map((z) => z.id));
     const whole = !R.records.some((r) => !ids.has(r.session_id));
     sessions.push(...S.map((z) => (span.length > 1 && z.week_label.trim() ? { ...z, week_label: `${x.name} ${z.week_label}` } : z))); // 학기마다 같은 주 이름이 한 주로 섞이지 않게
@@ -107,8 +114,8 @@ async function listOf(tx: Tx, ws: string, t: T) {
     tx`select s.id::text as id, s.name, s.name_no from people.students s join class.enrollments e on e.student_id = s.id where e.course_id = ${t.course_id} order by s.name, s.name_no`,
     courseYear(tx, t.course_id), termMocks(tx, t.id)]);
   const tags = await sameNames(tx, t.course_id), nameOf = new Map(names.map((x) => [x.id as string, tagged(tags, x.id as string, x.name as string)]));
-  const all = await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true }))), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
-  const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
+  const all = (await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date })))).filter((m) => m.has), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
+  const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: true, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
   // 리포트에 이미 든 시험 가운데 위 목록에 없는 것(학년도를 고친 시험 등): 이름을 알 수 있게 other 로 같이 준다. 삭제한 시험은 여기에도 없다(화면이 '삭제한 시험 n개'로 보임)
   const known = new Set(mocks.map((m) => m.id)), extra = [...new Set(sets.flatMap((s) => s.mock_ids))].filter((id) => !known.has(id));
   const others = extra.length ? await tx`select id::int as id, school_year::int as year, round::int as round, title as name, date::text as date from assess.assessments where id = any(${extra}::bigint[]) and workspace_id = ${ws} and kind = 'mock' and status = 'active' order by school_year, round, id` : [];
@@ -176,9 +183,9 @@ export default [
       const cur = no0 == null ? null : await setOf(tx, t.id, no0);
       if (no0 != null && !cur) return { ok: true, gone: true, ...(await listOf(tx, ws, t)) };
       if (cur && cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
-      // 고를 수 있는 시험 = 목록(listOf)에 보이는 것 + 이 리포트에 이미 든 것(삭제한 시험도 그대로 둘 수 있게 — 빼지 않으면 이름도 못 고치던 것)
-      const okM = new Set([...(await yearMocks(tx, ws, t, await courseYear(tx, t.course_id), [])), ...(await termMocks(tx, t.id))].map((m) => m.assessment_id).concat(cur?.mock_ids ?? []));
-      if (mock_ids.some((id) => !okM.has(id))) fail(`이 과정 학년도의 ${EV}만 고를 수 있습니다. 다시 불러온 뒤 골라 주세요.`);
+      // 고를 수 있는 시험 = 목록(listOf)에 보이는 것(과정 학년도의 모의고사 가운데 과정 학생이 한 명이라도 점수가 있는 것) + 이 리포트에 이미 든 것(삭제한 시험도 그대로 둘 수 있게 — 빼지 않으면 이름도 못 고치던 것)
+      const okM = new Set([...(await yearMocks(tx, ws, t, await courseYear(tx, t.course_id), [])).filter((m) => m.has), ...(await termMocks(tx, t.id))].map((m) => m.assessment_id).concat(cur?.mock_ids ?? []));
+      if (mock_ids.some((id) => !okM.has(id))) fail(`이 과정 학생의 점수가 있는 ${EV}만 고를 수 있습니다. 다시 불러온 뒤 골라 주세요.`);
       const row = { term_id: end, name, mocks_only: only, from_term_id: a ? terms[a.i].id : null, from_on: a?.from ?? null, to_on: b?.to ?? null, from_week: a?.label ?? null, to_week: b?.label ?? null, mock_ids, target, class_ids, student_ids, class_on: null as string | null };
       const kidsAt = await kidsOf(tx, t.course_id), termAt = (id: number) => terms.find((x) => x.id === id)!;
       const roster = (s: RSet) => kidsAt.of(s, dayOf(s, termAt(s.term_id))).map((k) => k.sid);

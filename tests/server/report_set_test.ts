@@ -75,6 +75,13 @@ Deno.test({ name: "준비: 가상 자료 · 계정", ...opts, fn: async () => {
   await sql`insert into class.carried_counts (term_id, student_id, subject_id, abs, late, book, beh, updated_by) values (${I.t1}, ${kid(1)}, ${I.ma}, 3, 0, 0, 0, '')`;
   for (const n of [1, 2]) I[`m${n}`] = await one(sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config) values ('weiz', 'mock', 2077, ${n}, ${`가상 회차 ${n}`}, ${n === 1 ? "2026-09-12" : "2026-10-10"},
     ${sql.json({ conv: { math: "1.2", sci: "2/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id` as unknown as Promise<J[]>);
+  // 과정 학생 한 명(B반)이 두 회를 봄 — 과정 학생의 점수가 있어야 리포트에 고를 수 있음(0064). A반 학생은 안 봄
+  for (const n of [1, 2]) {
+    const sec = await one(sql`insert into assess.sections (assessment_id, key, name, sort) values (${I[`m${n}`]}, 'math', '수학', 0) returning id::int as id` as unknown as Promise<J[]>);
+    const item = await one(sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${I[`m${n}`]}, ${sec}, '1', '대수', 100, 0) returning id::int as id` as unknown as Promise<J[]>);
+    const at = await one(sql`insert into assess.attempts (assessment_id, center_id, student_id) values (${I[`m${n}`]}, ${center}, ${kid(3)}) returning id::int as id` as unknown as Promise<J[]>);
+    await sql`insert into assess.item_scores (attempt_id, item_id, score, updated_by) values (${at}, ${item}, 70, '')`;
+  }
 }});
 
 Deno.test({ name: "두 학기 모의고사의 회차 번호: 학기마다 1회부터 세어 겹치면 학년도 회차 번호로, 그것도 겹치면 시험 날 차례로(종이의 흐름 글이 시험 본 차례대로)", ...opts, fn: async () => {
@@ -124,7 +131,7 @@ Deno.test({ name: "한 학기 첫 주 ~ 3회 시험 주 · 모의고사 1~3회 =
 
 const range = (a: string, ta: string, b: string, tb: string) => ({ from: { term_id: I[ta], on: a }, to: { term_id: I[tb], on: b } });
 const rep = async (no: number, cls = "A", term = "t2") => { const d = await ok(W("viewer", "reportData", { term_id: I[term], class_id: I[cls], k: no })); return { d, r: d.reports.find((x: J) => x.student_id === kid(cls === "A" ? 1 : 3)) as J }; };
-Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈 71.75 · 옮겨 온 횟수는 빼고 알림 · 1차에만 있던 과목 알림 · 처음 ~ 끝이면 옮겨 온 횟수도(65.5)", ...opts, fn: async () => {
+Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈 61.17 · 옮겨 온 횟수는 빼고 알림 · 1차에만 있던 과목 알림 · 처음 ~ 끝이면 옮겨 온 횟수도(55.67)", ...opts, fn: async () => {
   const first = (await ok(W("viewer", "reportSets", { term_id: I.t1 }))).next;
   eq(first, { name: "1번째 리포트", range: { from: { term_id: I.t1, on: "2026-09-05", week: "1주차" }, to: { term_id: I.t1, on: "2026-09-19", week: "3주차" } } }, "앞 리포트가 없으면 학기 첫 주 ~ 그 학기에서 기록이 있는 마지막 주(2차에 기록이 있어도)");
   // 앞 리포트가 1차 끝까지면 시작 · 끝 모두 2차
@@ -149,9 +156,9 @@ Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈
   const m = await ok(W("mgr", "reportSetSave", { term_id: I.t1, name: "가상 9월", mocks_only: false, ...range("2026-09-12", "t1", "2026-10-03", "t2"), mock_ids: [], ...all }));
   eq([m.made, m.sets[0].label, m.sets[0].term_id], [{ term_id: I.t2, no: 1 }, "1차 2주차 ~ 2차 1주차", I.t2], "끝 주의 학기에 저장");
   const { d, r } = await rep(1);
-  // 대수: 결석 1(10/3) · 지각 1(9/12) · 태도 지적 2 → 출결 93 · 교재 100 · 태도 94 · 발표 0 (비율 5:5:5:5, 과제 · 테스트 · 모의 없음)
+  // 대수: 결석 1(10/3) · 지각 1(9/12) · 태도 지적 2 → 출결 93 · 교재 100 · 태도 94 · 발표 0 · 과제 40(안 넣은 두 번은 B 3점, 결석한 날은 D 0점 → 평균 2 × 20) (비율 5:5:5:5:10, 테스트 · 모의 없음)
   const v = Object.fromEntries(r.bars.map((x: J) => [x.name, Math.round(x.v * 1e6) / 1e6]));
-  eq([v.대수, v.물리], [(93 + 100 + 94 + 0) / 4, (100 + 95 + 100 + 0) / 4]);
+  eq([v.대수, v.물리], [(93 * 5 + 100 * 5 + 94 * 5 + 0 + 40 * 10) / 30, (100 * 5 + 95 * 5 + 100 * 5 + 0 + 60 * 10) / 30].map((x) => Math.round(x * 1e6) / 1e6));
   eq(r.notes, ["옮겨 온 횟수는 이 기간에 넣지 않았습니다.", "물리 수업은 1차에만 있어 그 기록으로 계산했습니다."]);
   eq(d.reports.find((x: J) => x.student_id === kid(2)).notes, ["물리 수업은 1차에만 있어 그 기록으로 계산했습니다."]);
   eq([r.kpi[0].v, r.mock, r.chart.rounds, r.chartNote], [null, [], [], "이 리포트에는 모의고사를 넣지 않았습니다."]);
@@ -160,8 +167,8 @@ Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈
   eq(next.range, { from: { term_id: I.t2, on: "2026-10-10", week: "2주차" }, to: { term_id: I.t2, on: "2026-10-10", week: "2주차" } }, "앞 리포트의 끝 다음 주부터");
   await ok(W("mgr", "reportSetSave", { term_id: I.t2, name: "가상 전체", mocks_only: false, ...range("2026-09-05", "t1", "2026-10-10", "t2"), mock_ids: [], ...all }));
   const w2 = (await rep(2)).r;
-  // 대수: 결석 2 + 옮겨 온 3 · 지각 1 · 교재 1 · 태도 2 → 출결 73 · 교재 95 · 태도 94 · 발표 0
-  eq([Math.round(w2.bars.find((x: J) => x.name === "대수").v * 1e6) / 1e6, w2.carried, w2.notes], [(73 + 95 + 94 + 0) / 4, [{ name: "대수", abs: 3, late: 0, book: 0, beh: 0 }], ["물리 수업은 1차에만 있어 그 기록으로 계산했습니다."]]);
+  // 대수: 결석 2 + 옮겨 온 3 · 지각 1 · 교재 1 · 태도 2 → 출결 73 · 교재 95 · 태도 94 · 발표 0 · 과제 36(다섯 번 가운데 결석 2번 D, 셋은 B)
+  eq([Math.round(w2.bars.find((x: J) => x.name === "대수").v * 1e6) / 1e6, w2.carried, w2.notes], [Math.round((73 * 5 + 95 * 5 + 94 * 5 + 0 + 36 * 10) / 30 * 1e6) / 1e6, [{ name: "대수", abs: 3, late: 0, book: 0, beh: 0 }], ["물리 수업은 1차에만 있어 그 기록으로 계산했습니다."]]);
 }});
 
 Deno.test({ name: "리포트의 선생님 = 고른 범위 안에서 맡은 분: 범위 밖 선생님은 붙지 않음 · 범위 안에서 바뀌면 두 분 · 1차에만 있던 과목도 그 선생님", ...opts, fn: async () => {
@@ -594,6 +601,11 @@ Deno.test({ name: "주차 이름을 바꾸면 리포트도 새 이름을 따라�
 
 Deno.test({ name: "지운 시험이 든 리포트: 이름을 고칠 수 있고 지운 시험을 그대로 두거나 뺄 수 있음 · 다른 리포트에 새로 넣는 것은 막힘 · 학년도를 고친 시험은 이름이 보임", ...opts, fn: async () => {
   const wk = { from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차") };
+  // 과정 학생의 점수가 있어야 새로 고를 수 있음(0064)
+  for (const m of [Y.m1, Y.m2]) await sql`with sec as (insert into assess.sections (assessment_id, key, name, sort) values (${m}, 'math', '수학', 0) returning id),
+      item as (insert into assess.items (assessment_id, section_id, no, area, max, sort) select ${m}, id, '1', '대수', 100, 0 from sec returning id),
+      att as (insert into assess.attempts (assessment_id, center_id, student_id) select ${m}, center_id, id from people.students where id = ${kid(11)} returning id)
+    insert into assess.item_scores (attempt_id, item_id, score, updated_by) select att.id, item.id, 70, '' from att, item`;
   await ok(mkY({ name: "가상 지운 시험", ...wk, mock_ids: [Y.m1, Y.m2] }));
   await sql`update assess.assessments set status = 'deleted' where id = ${Y.m1}`; await sql`update assess.assessments set school_year = 2050 where id = ${Y.m2}`;
   const L = await ok(W("viewer", "reportSets", { term_id: Y.t1 })), s = (L.sets as J[]).find((x) => x.name === "가상 지운 시험")!;

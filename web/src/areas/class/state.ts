@@ -4,7 +4,7 @@ import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { kstDay, kstYear } from "../../shared/core/kst";
-import { twoClass } from "../../shared/core/two_class";
+import { sciOf, twoClass } from "../../shared/core/two_class";
 
 export interface Course { id: number; name: string; sort: number; active: boolean; /** 수학 반과 과학 반을 따로 둔다(0060). 꺼져 있으면 화면은 전과 같다 */ split_sci?: boolean }
 export interface Term { id: number; course_id: number; name: string; starts_on: string | null; ends_on: string | null; sort: number }
@@ -27,7 +27,8 @@ export interface Ev { id: number; on_date: string; title: string; status: "todo"
 export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[];
   /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string>;
   /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string>;
-  /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number }
+  /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number;
+  /** 이 과정의 다른 학기 시간표에 내가 맡은 칸이 있음(classTerm 만 준다) — 이 학기에 맡은 칸이 없으면 고칠 수 없는지 안다 */ own_else?: true }
 export interface Enr {
   student_id: string; class_id: number | null; /** 과학 반(0060) — 비면 지금 반을 따름 */ sci_class_id?: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -86,13 +87,13 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
   try {
     const d = await api<TermData>("classTerm", { term_id: termId });
-    if (S.termId === termId) { setTerm(d); S.term!.next_wait = d.next_wait; S.termErr = ""; }
+    if (S.termId === termId) { setTerm(d); S.term!.next_wait = d.next_wait; S.term!.own_else = d.own_else; S.termErr = ""; }
   } catch (e) { if (S.termId === termId) S.termErr = errMsg(e); }
   if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [], /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait };
+  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [], /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait, own_else: d.own_else ?? S.term?.own_else };
   if (d.same) S.same = d.same;
   if (d.schools) S.schools = d.schools;
   termDirty.n++;
@@ -142,13 +143,13 @@ export async function termCall(app: App, action: string, body: Record<string, un
   } catch (e) {
     sent?.();
     if (!told?.(e)) toast(errMsg(e), "bad");
-    if ((e as { code?: string }).code === "conflict") await loadTerm(app, S.termId);
+    if (["conflict", "not_found"].includes((e as { code?: string }).code ?? "")) await loadTerm(app, S.termId); // not_found = 이미 지워진 줄(삭제의 답만 잃고 다시 누름 · 다른 분이 지움)이 화면에 남지 않게
     return false;
   }
 }
 
 /** 담당 선생님 범위(서버 lib/class_change.ts teacherScope 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만): 이 학기에 내가 맡은 '반:과목'.
- *  null = 제한 없음(실전특강 관리 이상 · 강사로 이어지지 않은 계정 · 이 학기에 맡은 칸이 없음) */
+ *  null = 제한 없음(실전특강 관리 이상 · 강사로 이어지지 않은 계정 · 이 과정의 어느 학기에도 맡은 칸이 없음) */
 export function myCells(app: App): Set<string> | null {
   const cells = ownCells(app, "class");
   return cells ? new Set(cells.filter((c) => c.subject_id != null).map((c) => `${c.class_id}:${c.subject_id}`)) : null;
@@ -160,13 +161,16 @@ export function myClasses(app: App, area: "class" | "scores_weekly"): Set<number
 }
 /** 내 계정이 이어진 선생님 이름(없으면 빈 묶음) */
 export const myStaff = (app: App): Set<string> => new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === app.me.user.email).map((x) => x.id));
-/** 이 학기에 내가 맡은 칸. null = 가리지 않음(관리 권한 · 이어진 선생님이 없음 · 맡은 칸이 없음 — 서버 teacherScope 와 같음) */
+/** 이 학기에 내가 맡은 칸. null = 가리지 않음(관리 권한 · 이어진 선생님이 없음 · 이 과정의 어느 학기에도 맡은 칸이 없음 — 서버 teacherScope 와 같음).
+ *  다른 학기에만 맡은 칸이 있으면 빈 목록(총괄 결정 12-31). 이 학기 시간표에 선생님이 아직 하나도 없으면(새 학기 준비) 전처럼 가리지 않는다 */
 export function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | null {
   if (can(app, area, "admin")) return null;
   const ids = myStaff(app);
   const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
-  return cells.length ? cells : null;
+  return cells.length || (S.term?.own_else && termCells().some((c) => c.staff_id)) ? cells : null;
 }
+/** 다른 학기에만 맡은 칸이 있는 선생님(총괄 결정 12-31): 이 학기의 시간표 · 복습 점수 · 회차 빼기를 고칠 수 없다(서버 mustTeach 와 같음) */
+export const noneHere = (app: App, area: "class" | "scores_weekly"): boolean => ownCells(app, area)?.length === 0;
 /** 이 학기의 수업 칸 모두(날짜별 수업 — 휴강 빼고 · 요일별 시간표) */
 const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];
 /** 이 반 이 과목을 맡은 선생님 이름(여럿이면 모두, 없으면 "") */
@@ -190,6 +194,11 @@ export const classes = (all = false): Klass[] => {
 export const splitOn = (courseId = S.courseId): boolean => S.meta?.courses.find((c) => c.id === courseId)?.split_sci === true;
 /** 학생의 반을 글로: 켜진 과정에서 둘이 다를 때만 '수학 W1 · 과학 W2' */
 export const classText = (r: { class_id: number | null; sci_class_id?: number | null }): string => twoClass(className(r.class_id), splitOn() ? className(r.sci_class_id ?? null) : "");
+type Two = { class_id: number | null; sci_class_id?: number | null };
+/** 표의 반 칸: 두 반을 따로 둔 과정은 [수학 반] · [과학 반] 두 칸(한 칸에 둘을 적지 않는다), 아니면 [반] 한 칸. 과학 반이 비면 수학 반과 같은 반. at = 정렬 값(설정의 반 차례) */
+export const classCols = (): { by: string; label: string; id: (r: Two) => number | null; text: (r: Two) => string; at: (r: Two) => number | null }[] =>
+  (splitOn() ? [["class", "수학 반", (r: Two) => r.class_id], ["sci", "과학 반", sciOf]] as const : [["class", "반", (r: Two) => r.class_id]] as const).map(([by, label, id]) => ({ by, label, id, text: (r) => className(id(r)),
+    at: (r) => { const i = classes().findIndex((c) => c.id === id(r)); return i < 0 ? null : i; } }));
 export const termName = (id: number): string => S.meta?.terms.find((t) => t.id === id)?.name ?? "";
 export const terms = () => (S.meta?.terms ?? []).filter((t) => t.course_id === S.courseId);
 export const subjName = (id: number | null) => (S.meta?.subjects.find((s) => s.id === id)?.name ?? "");

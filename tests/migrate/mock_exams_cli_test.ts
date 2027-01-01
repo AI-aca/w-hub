@@ -25,7 +25,7 @@ const ROOT = new globalThis.URL("../../", import.meta.url);
 const LOG = await Deno.makeTempFile({ prefix: "whub-fake-cli-" });
 const env = {
   WHUB_SUPABASE_CLI: new globalThis.URL("fake_supabase_cli.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
-  FAKE_SRC_URL: URL, FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: PASS, FAKE_CLI_LOG: LOG, WHUB_TEST_TARGET_REF: REF,
+  FAKE_SRC_URL: URL, FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_DB: u.pathname.slice(1), FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: PASS, FAKE_CLI_LOG: LOG, WHUB_TEST_TARGET_REF: REF,
 };
 for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
 const NAMES = ["가온", "나린", "다올", "보람", "새봄"];

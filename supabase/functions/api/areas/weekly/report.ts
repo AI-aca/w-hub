@@ -11,6 +11,8 @@ import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util
 import { GROUPS, isSchool, SCHOOL_NAMES } from "../../lib/weekly_admit.ts";
 import { K_MAX } from "../../lib/report_periods.ts";
 import { pctOf, sumPct } from "../../lib/weekly_report.ts";
+import { hwOf } from "../../lib/week_default.ts";
+import { actPoint, leftOut } from "../../lib/week_score.ts";
 import { round1 } from "../../lib/round1.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import reportSets from "./report_set.ts";
@@ -95,7 +97,7 @@ export default [
       const round = numIn(body.round, "회차"), grp = numIn(body.grp, "커트라인 그룹", 0);
       // 회차 = 이 학기 시험 회차 번호. 시험 표에 번호가 고정이라(시간표를 바꿔도 밀리지 않음) 예전의 week_from 확인은 필요 없다(보내도 무시).
       //   회차 줄을 함께 잠가(for share) 저장 도중 회차가 지워지지 않게 한다
-      if (!Number.isInteger(round) || !(await tx`select 1 from class.term_rounds where term_id = ${t.id} and no = ${round}`).length) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
+      if (!Number.isInteger(round) || !(await tx`select 1 from class.term_mock_plan where term_id = ${t.id} and no = ${round}`).length) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
       if (!Number.isInteger(grp) || grp < 0 || grp >= GROUPS.length) fail("커트라인 그룹이 올바르지 않습니다.");
       const v = body.value == null || body.value === "" ? null : numVal(body.value, "커트라인은 0~200점 사이로 입력하세요.");
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");
@@ -207,6 +209,7 @@ export default [
       const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, v.student_id::text as student_id, st.name as student, v.score::float as score, v.state, v.class_id::int as class_id
                                from class.review_scores v join people.students st on st.id = v.student_id
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;
+      const five = W.rules.act_mode !== "count"; // 발표를 0~5점으로 넣는 학기
       const today = kstToday(), num = (v: unknown) => v == null ? "" : Number(v);
       const tags = await sameNames(tx, t.course_id); // 같은 이름의 구별 글은 화면 표와 같게
       const schools = await schoolNames(tx, t.course_id), schOf = (sid: unknown) => schools[String(sid)] ?? ""; // 학교는 따로 칸 — 이름에는 센터 · 번호만
@@ -224,11 +227,11 @@ export default [
       const sheets = [
         { name: "학생", rows: [["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"],
           ...stu.map((s) => [nm(s.student_id, s.name), s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
-        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "학교", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"],
+        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "학교", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "발표(0~5점)", "발표 횟수", "테스트"],
           ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, nm(r.student_id, r.student), schOf(r.student_id), subj.get(r.subject_id as number) ?? "",
-            r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", r.act_g ?? "", num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음), 테스트 0점은 0 — 빈칸은 안 본 것
+            r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", hwOf(r.hw, r.att), num(actPoint(r.act_g, five ? r.act : null)), five ? "" : num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음 — 0~5점의 0 은 0), 테스트 0점은 0 — 빈칸은 안 본 것
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "학교", "점수", "응시"],
-          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", nm(v.student_id, v.student), schOf(v.student_id), num(v.score), v.state])] },
+          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", nm(v.student_id, v.student), schOf(v.student_id), num(v.score), v.score == null ? "안 봄" : leftOut({ score: Number(v.score), state: v.state as string }) ? "평균에서 뺌" : "응시"])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", "학교", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "조치 기록", rows: [["날짜", "반", "학생", "학교", "과목", "유형", "선생님", "내용"],
           ...follows.map((f) => [f.on_date, W.sciIds.has(f.subject_id as number) ? cname.get(W.track.sciOn(f.student_id as string, today)!) ?? "" : who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? nm(f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), schOf(f.student_id), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },

@@ -327,7 +327,7 @@ Deno.test({ name: "문서 61: 모의고사는 성적 › 모의고사 한 곳에
   //   수업 권한만 있는 분(wk — 성적·모의고사 권한 없음)도 평가 셈에는 모의 몫이 들어간다(서버 안에서 권한 검사 없는 lib 로 읽음). 모의고사 영역 자료는 건드리지 않는다.
   const fp = async () => (await sql`select coalesce(string_agg(attempt_id || ':' || item_id || ':' || score, ',' order by attempt_id, item_id), '') as v from assess.item_scores`)[0].v;
   const fp0 = await fp();
-  ok200(await W(wk, "termMockSave", { term_id: I.term, assessment_id: I.e, on_date: "2026-11-07" }));
+  await sql`insert into class.term_mocks (term_id, no, assessment_id, on_date) values (${I.term}, 1, ${I.e}, '2026-11-07')`;
   const sheet = ok200(await W(wk, "weeklySheet", { session_id: I.s1, class_id: I.A }));
   ok(!("linked" in sheet.info), "입력표에 연결 표시 없음");
   const es = ok200(await W(wk, "evalScores", { term_id: I.term, round_no: 1 })).sheet;
@@ -656,7 +656,7 @@ Deno.test({ name: "모의고사 학년도 기간 글 · 받지 않는 세 가지
 Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 · 적힌 날 · 다른 학년도 · 다른 작업공간은 그대로 · 다시 실행해도 같음 · impact.sql 이 새로 들어올 학기를 미리 알려 줌", ...opts, fn: async () => {
   const file = (p: string) => Deno.readTextFile(new URL(`../../supabase/${p}`, import.meta.url));
   const run = async (p: string) => [...(await sql.unsafe(await file(p)))] as J[];
-  // 0056 은 0059(학기 시작 날 뒤에 본 시험만)보다 먼저 넣으므로, 그때의 보기(0055)로 돌려놓고 본 뒤 끝에서 0059 를 다시 넣는다
+  // 0056 은 0059(학기 시작 날 뒤에 본 시험만)보다 먼저 넣으므로, 그때의 보기(0055)로 돌려놓고 본 뒤 끝에서 0059 · 0064 를 다시 넣는다
   const v55 = (await file("migrations/0055_mock_total_default.sql")).split("\ncreate or replace view class.term_rounds ")[1].split(";\n")[0];
   await sql.unsafe(`create or replace view class.term_rounds ${v55}`);
   const mk = async (ws: string, year: number, round: number, ref: string, date: string | null) => Number((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, legacy_ref)
@@ -690,8 +690,39 @@ Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 
   eq((await run("checks/0056/impact.sql")).filter((r) => r.course === "가상 시행일 과정"), [], "넣은 뒤에는 알릴 것이 없음");
   await sql.unsafe(await file("migrations/0059_term_mock_range.sql"));
   eq(await rounds(), [[0, 0], [1, 1], [1, 2]], "0059 까지 넣으면 앞 학기에 본 회차는 뒤 학기에서 빠짐");
+  // 0064: 과정 학생의 점수가 없는 시험은 평가 회차(term_rounds)에서 빠지고, 아직 아무도 점수가 없으면 term_mock_plan 에는 남는다
+  await sql.unsafe(await file("migrations/0064_eval_mocks.sql"));
+  const plan = (await sql`select term_id::int as t, assessment_id::int as a, taken from class.term_mock_plan where term_id = any(${terms}::bigint[]) and assessment_id = any(${ids}::bigint[]) order by 1, 2`).map((r) => [terms.indexOf(r.t), ids.indexOf(r.a), r.taken]);
+  eq([await rounds(), plan], [[], [[0, 0, false], [1, 1, false], [1, 2, false]]], "0064 까지");
   await sql`delete from class.courses where id = ${c.id}`; // 다른 시험 파일이 과정 · 학년도 목록을 보므로 만든 것만 지운다
   await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
+} });
+
+Deno.test({ name: "시행일은 2000 ~ 2100년만(검수 2027-01-01): 0612년은 칸 저장 · 통째 저장 모두 막고 앞 값 그대로 · 이미 0612년으로 든 시험은 열리고 다른 칸도 고쳐짐", ...opts, fn: async () => {
+  const mk = async (round: number, more: J = {}) => ok200(await W(T.ed, "mockCreate", { school_year: 2031, round, title: `가상 시행일 ${round}`, ...more })).id as number;
+  const day = async (id: number) => (await sql`select date::text as d from assess.assessments where id = ${id}`)[0].d as string | null;
+  const cell = (id: number, value: unknown, from: unknown, field = "date", t = T.ed) => W(t, "mockExamCell", { id, field, value, from });
+  const no = (r: { status: number; json: J }, m: string) => { eq(r.status, 400, `${m} ${JSON.stringify(r.json)}`); ok(/2000년부터 2100년 사이만/.test(r.json.error), r.json.error); };
+  const id = await mk(1, { date: "0612-02-02" });
+  eq(await day(id), null, "새 시험 만들기는 시행일을 받지 않음(보내도 빈칸)");
+  for (const d of ["0612-02-02", "0027-01-09", "1999-12-31", "2101-01-01"]) no(await cell(id, d, ""), `빈칸에 ${d}`);
+  for (const d of ["2000-01-01", "2100-12-31", "2030-11-07"]) { const was = await day(id) ?? ""; eq(ok200(await cell(id, d, was)).value, d); }
+  no(await cell(id, "0612-02-02", "2030-11-07"), "있던 값을 고칠 때");
+  for (const t of [T.vw, T.wk]) eq((await cell(id, "2030-11-08", "2030-11-07", "date", t)).status, 403, "열람 · 모의고사 권한 없음");
+  eq(await day(id), "2030-11-07", "막힌 뒤 앞 값 그대로");
+  const all = async (date: string, title: string) => { const g = ok200(await W(T.ed, "mockGet", { id })); return await W(T.ed, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2031, round: 1, title, date, conv: g.exam.conv, areas: g.exam.areas, in_mock_total: true, cutoffs: g.cutoffs, items: g.items }); };
+  no(await all("0612-02-02", "가상 막힐 이름"), "통째 저장");
+  // 이미 잘못 든 시험(고침 앞에 저장된 것)
+  await sql`update assess.assessments set date = '0612-02-02' where id = ${id}`;
+  eq(ok200(await W(T.vw, "mockGet", { id })).exam.date, "0612-02-02", "열람도 열림");
+  ok(ok200(await W(T.vw, "mockList")).rows.some((x: J) => x.id === id), "목록에도 있음");
+  eq(ok200(await cell(id, "가상 새 이름", "가상 시행일 1", "title")).exam.title, "가상 새 이름", "다른 칸은 고쳐짐");
+  eq(ok200(await all("0612-02-02", "가상 통째 이름")).exam.title, "가상 통째 이름", "시행일을 건드리지 않은 통째 저장");
+  no(await cell(id, "0612-02-03", "0612-02-02"), "잘못된 해 안에서 날만 고치기");
+  eq(ok200(await cell(id, "2030-11-07", "0612-02-02")).value, "2030-11-07", "바른 날짜로 고침");
+  eq(ok200(await cell(id, "", "2030-11-07")).value, "", "비우기");
+  eq(await day(id), null);
+  await sql`delete from assess.assessments where id = ${id}`;
 } });
 
 Deno.test({ name: "답만 잃은 뒤 고친 표를 다시 붙임(틀193): 지금 값이 내가 보냈던 값(was)이면 넣음 · 다른 분이 바꾼 값이면 전처럼 통째로 거절 — 점수 표 · 설정 표", ...opts, fn: async () => {

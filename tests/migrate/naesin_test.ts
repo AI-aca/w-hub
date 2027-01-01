@@ -16,6 +16,7 @@ import papers from "../../tools/migrate/jobs/naesin_papers.ts";
 import results from "../../tools/migrate/jobs/naesin_results.ts";
 import { compareAll } from "../../tools/migrate/naesin_compare.ts";
 import { conflictsOf } from "../../tools/migrate/conflict.ts";
+import { LOGS } from "../../tools/migrate/removed.ts";
 import { decide, undo as undoDecision } from "../../supabase/functions/api/lib/merge_apply.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -460,9 +461,40 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     eq(b.unit_actions, { new: 1, refresh: 3, kept: 1 });
     eq(b.kept_units.map((k: J) => [k.year, k.subject, k.why, k.old_new_rows, k.old_changed_rows]), [[2025, "영어", "새 사이트에서 고친 줄 1", 0, 1]]);
     eq({ ...b.whub_changes, renamed_schools: b.whub_changes.renamed_schools.length },
-      { kept_units: 1, linked_rows: 3, linked_units: 3, answered_groups: 2, new_rows_following: 2, new_rows_not_linked: 0, renamed_students: 1, renamed_schools: 1 });
+      { kept_units: 1, linked_rows: 3, linked_units: 3, answered_groups: 2, relinked_groups: 0, new_rows_following: 2, new_rows_not_linked: 0, renamed_students: 1, renamed_schools: 1 });
     ok(b.warnings.some((w: string) => /건너뛸 시험 단위 1개/.test(w)), JSON.stringify(b.warnings));
     eq(b.logs.actions, { "수정→edit": 4, "되돌리기→undo": 1, "추가→": 1 });
+  });
+
+  await t.step("건너뛸 단위에서 사람이 고친 바로 그 줄이 옛 사이트에서도 바뀌면 센다(old_changed_rows) · 값이 그대로면 세지 않음", async () => {
+    const ara = { ...(await row(13)), status: (await sql`select status from assess.attempts where legacy_ref = ${"naesin.results:" + rid(13)}`)[0].status as string }, n = async () => ((await preview(results, URL, await extract(results, URL), {})) as J).kept_units.map((k: J) => k.old_changed_rows);
+    const [was] = await sql`select to_jsonb(r) as j from naesin.results r where id = ${rid(13)}`;
+    const back = () => sql`update naesin.results set score = ${was.j.score}, memo = ${was.j.memo}, teacher = ${was.j.teacher}, status = ${was.j.status}, deleted = ${was.j.deleted}, updated_at = ${was.j.updated_at} where id = ${rid(13)}`;
+    eq(await n(), [1], "자람 줄 하나");
+    for (const [set, want, what] of [["score = 70", 2, "고친 그 칸을 옛 쪽도 다르게"], ["score = 55", 2, "옛 쪽도 같은 값으로(옮길 때와는 다름)"], ["score = null", 2, "옛 쪽이 점수를 비움"],
+      ["memo = '옛 글'", 2, "고치지 않은 다른 칸을 옛 쪽이"], ["deleted = true", 2, "옛 쪽이 삭제"], ["memo = memo", 1, "옛 쪽이 저장만 다시 하고 값은 그대로"]] as [string, number, string][]) {
+      await sql.unsafe(`update naesin.results set ${set}, updated_at = '2026-12-23 10:00+09' where id = '${rid(13)}'`);
+      eq(await n(), [want], what);
+      await back();
+    }
+    // 두 번 고쳐도 옮길 때의 값(첫 기록의 앞 값)과 견준다 · 점수를 비운 줄 · 삭제한 줄도
+    const edit = async (set: string, field: string, before: unknown, after: unknown, action = "edit") => {
+      await sql.unsafe(`update assess.attempts set ${set}, ver = ver + 1, updated_by = '${A}', updated_at = now() where id = ${ara.id}`);
+      await sql`insert into assess.attempt_log (assessment_id, attempt_id, field, before, after, email, action) values (${ara.aid}, ${ara.id}, ${field}, ${sql.json(before as never)}, ${sql.json(after as never)}, ${A}, ${action})`;
+    };
+    await edit("score = null", "score", 55, null);
+    await edit("status = '미응시'", "status", "정상", "미응시");
+    await edit("deleted_at = now()", "", { deleted: false }, { deleted: true }, "delete");
+    eq(await n(), [1], "여러 번 고쳐도 옛 쪽이 그대로면 세지 않음");
+    await sql`update naesin.results set score = 70, updated_at = '2026-12-23 10:00+09' where id = ${rid(13)}`;
+    eq(await n(), [2], "삭제한 줄도 옛 쪽이 바뀌면 셈");
+    await back();
+    // 이름만 바뀐 것은 값으로 알 수 없어 옛 변경 기록 수로 안다
+    await sql`insert into naesin.results_log (result_id, region, exam_key, action, field, before, after, by_name, at) values (${rid(13)}, '', '2025|1|중간|영어', '수정', 'student_name', '옛', '새', '나', '2026-12-23 10:00+09')`;
+    eq(await n(), [2], "옛 변경 기록이 늘어남");
+    await sql`delete from naesin.results_log where result_id = ${rid(13)} and field = 'student_name' and at = '2026-12-23 10:00+09'`;
+    await edit("deleted_at = null", "", { deleted: true }, { deleted: false }, "undo");
+    await sql`update assess.attempts set score = 55, status = ${ara.status} where id = ${ara.id}`;
   });
 
   await t.step("다시 옮기기: 멈추지 않음 · 이은 학생과 응시 줄 번호 그대로 · 새 줄은 답한 학생에게 · 고친 단위만 건너뜀 · 전수 대조 차이 0 · 한 번 더 돌리면 same", async () => {
@@ -517,6 +549,109 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     const p = await preview(papers, URL, await extract(papers, URL), {}) as J;
     eq(p.kept_exams.map((k: J) => [k.ref, k.why, k.old_changed]), [["naesin.exams:102", "새 사이트에서 고침", true]]);
     ok(p.warnings.some((w: string) => /건너뛸 시험 1개/.test(w)));
+  });
+
+  // ── 저절로 이은 학생을 선생님이 바꾼 뒤 · 선생님이 지운 뒤 다시 옮기기 ──
+  const RG = (await sql`select name from naesin.regions order by sort`).map((x) => x.name as string);
+  const put = async (opt = {}) => { const d = await extract(results, URL); return [await load(results, URL, d, { apply: true, runBy: "test", ...opt }) as J, d] as const; };
+  const sidOf = async (...n: number[]) => (await Promise.all(n.map(row))).map((x) => x.sid);
+  const person = async (name: string) => (await sql`insert into people.students (workspace_id, name, center_id, entry_year, created_by) values ('weiz', ${name}, ${await centerId(RG[2])}, 2026, 'test') returning id::text as id`)[0].id as string;
+  /** 성적 화면에서 학생을 바꾼 모습(서버와 같은 기록) */
+  const relink = async (n: number, to: string) => {
+    const t = await row(n);
+    await sql`update assess.attempts set student_id = ${to}::uuid, ver = ver + 1, updated_by = ${A}, updated_at = now() where id = ${t.id}`;
+    await sql`insert into assess.attempt_log (assessment_id, attempt_id, field, before, after, email, action) values (${t.aid}, ${t.id}, 'student_id', ${sql.json({ id: t.sid })}, ${sql.json({ id: to })}, ${A}, 'edit')`;
+    await sql`update assess.assessments set rev = rev + 1, updated_by = ${A} where id = ${t.aid}`;
+  };
+  await t.step("도구가 저절로 이은 학생을 선생님이 모두 다른 학생으로 바꾸면: 옛 사이트의 새 성적도 바꾼 학생에게 · 처음 학생에게 가지 않음 · 대조 차이 0 · 한 번 더 돌리면 same", async () => {
+    await addOld(201, "하람", 1, "다래중", "중", 1, 2026, "중간", "과학", 80);
+    await addOld(202, "하람", 1, "다래중", "중", 1, 2026, "기말", "과학", 81);
+    await put();
+    const [h1, h2] = await sidOf(201, 202), to = await person("가상옮김");
+    ok(h1 && h1 === h2, "도구가 한 학생에 저절로 이음");
+    await relink(201, to);
+    await relink(202, to);
+    await put();
+    eq([await sidOf(201, 202), (await put())[0].report.attempts_written], [[to, to], 0], "바꾼 줄은 그대로");
+    await addOld(203, "하람", 1, "다래중", "중", 1, 2026, "중간", "수학", 82);
+    const p = await preview(results, URL, await extract(results, URL), {}) as J, was = p.whub_changes;
+    const [r, d] = await put();
+    eq(await sidOf(201, 202, 203), [to, to, to], "새 성적도 바꾼 학생에게");
+    eq([was.relinked_groups, r.report.students_new, r.report.attempts_added], [1, 0, 1]);
+    const cmp = await compareAll(sql, px, d);
+    eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+    eq((await put())[0].report.attempts_written, 0);
+  });
+  await t.step("저절로 이은 학생의 일부 줄만 바꾸면: 남은 줄은 처음 학생 그대로 · 새 성적은 같은 학교 줄의 학생에게 · 같은 학교에 둘이면 잇지 않고 보존용 줄 · 대조 차이 0", async () => {
+    await addOld(211, "파랑", 1, "다래중", "중", 3, 2025, "기말", "과학", 70); // 중3 → 고1 = 한 사람
+    await addOld(212, "파랑", 3, "다래고", "고", 1, 2026, "기말", "과학", 71);
+    await put();
+    const [a1, a2] = await sidOf(211, 212), to = await person("가상나눔");
+    ok(a1 && a1 === a2);
+    await relink(212, to);
+    await addOld(213, "파랑", 3, "다래고", "고", 1, 2026, "중간", "수학", 72);
+    await addOld(214, "파랑", 1, "다래중", "중", 3, 2025, "중간", "과학", 73);
+    let [, d] = await put();
+    eq(await sidOf(211, 212, 213, 214), [a1, to, to, a1], "학교가 같은 줄의 학생에게");
+    eq((await compareAll(sql, px, d)).diffs, {});
+    await relink(214, to); // 이제 다래중에 처음 학생과 바꾼 학생이 섞임
+    await addOld(215, "파랑", 1, "다래중", "중", 3, 2025, "기말", "수학", 74);
+    const p = await preview(results, URL, await extract(results, URL), {}) as J;
+    let r: J;
+    [r, d] = await put();
+    eq([await sidOf(211, 212, 213, 214, 215), (await row(215)).tn, r.report.students_new], [[a1, to, to, to, null], "파랑", 0], "정할 수 없으면 아무에게도 잇지 않음");
+    eq([p.whub_changes.relinked_groups, p.whub_changes.new_rows_not_linked], [2, 1]);
+    ok(p.warnings.some((w: string) => /정할 수 없어/.test(w)), JSON.stringify(p.warnings));
+    const cmp = await compareAll(sql, px, d);
+    eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+    eq((await put())[0].report.attempts_written, 0);
+  });
+
+  await t.step("선생님이 지운 시험 · 과목 · 선택 목록 줄은 다시 옮겨도 되살아나지 않음 · 미리 보기가 알림 · 옛 시험이 새로 쓰는 과목은 만듦 · 대조 차이 0", async () => {
+    // 도구가 읽는 기록 이름이 서버 코드와 같은지(서버에서 이름을 바꾸면 여기서 진다)
+    for (const [file, action] of [["naesin/exams.ts", LOGS.subject], ["analysis/settings.ts", LOGS.codes], ["admission/sciset.ts", LOGS.essay]]) {
+      ok((await Deno.readTextFile(new globalThis.URL(`../../supabase/functions/api/areas/${file}`, import.meta.url))).includes(`"${action}", {`), file);
+    }
+    const log = (action: string, detail: J, ws = "weiz") => sql`insert into core.audit_log (email, action, detail, workspace_id, area) values (${A}, ${action}, ${sql.json(detail)}, ${ws}, 'test')`;
+    await sql`insert into naesin.exams values (106, 2026, '과학', 9, 1, 1, '중간', '', '', '', '2026-12-01 10:00+09', '')`;
+    const d0 = await extract(papers, URL);
+    await load(papers, URL, d0, { apply: true, runBy: "test" });
+    const n0 = await C(), one = await centerId(RG[0]), three = await centerId(RG[2]);
+    // 시험 지우기 = 직전 저장본을 남기고 지움(서버 areas/analysis/papers.ts anaDelete). 101 은 옮긴 저장본이 이미 있어 덮인다
+    for (const ref of ["naesin.exams:101", "naesin.exams:106"]) {
+      const [p] = await sql`delete from exam_analysis.papers where legacy_ref = ${ref} returning school_id, school_year, subject, grade, semester, period`;
+      await sql`delete from exam_analysis.paper_backups where school_id = ${p.school_id} and school_year = ${p.school_year} and subject = ${p.subject} and grade = ${p.grade} and semester = ${p.semester} and period = ${p.period}`;
+      await sql`insert into exam_analysis.paper_backups (workspace_id, school_id, school_year, subject, grade, semester, period, data, backup_by) values ('weiz', ${p.school_id}, ${p.school_year}, ${p.subject}, ${p.grade}, ${p.semester}, ${p.period}, '{"questions":[]}', ${A})`;
+    }
+    // 과목: 두 센터의 영어를 지움. 셋째 센터에는 옛 사이트에 영어 시험이 새로 생김
+    for (const c of [one, three]) {
+      const [s] = await sql`delete from exam_analysis.subjects where center_id = ${c} and name = '영어' returning id::int as id`;
+      await log("내신 과목 저장", { center_id: Number(c), id: s.id, delete: true });
+    }
+    await sql`insert into naesin.exams values (107, 2026, '영어', 2, 1, 1, '중간', '', '', '', '2026-12-28 10:00+09', '')`;
+    // 선택 목록: 한 종류를 통째로 다시 저장하며 '서술형'을 뺌(서버는 지우고 다시 넣는다)
+    await sql`delete from exam_analysis.codes where workspace_id = 'weiz' and kind = 'form' and subject = '수학' and level = '중'`;
+    await sql`insert into exam_analysis.codes (workspace_id, kind, subject, level, name, sort) values ('weiz', 'form', '수학', '중', '객관식', 10)`;
+    await log("문항 분석 선택 목록 저장", { kind: "form", subject: "수학", level: "중", n: 1 });
+    const d = await extract(papers, URL), before = await C(), p = await preview(papers, URL, d, {}) as J;
+    const r = await load(papers, URL, d, { apply: true, runBy: "test" }) as J, n = await C();
+    eq([n.papers, n.subjects, n.codes], [n0.papers - 2 + 1, n0.subjects - 2 + 1, n0.codes - 1], "지운 것은 그대로 · 새 시험과 그 과목만 더함");
+    eq((await sql`select legacy_ref from exam_analysis.papers where legacy_ref in ('naesin.exams:101', 'naesin.exams:106', 'naesin.exams:107')`).map((x) => x.legacy_ref), ["naesin.exams:107"]);
+    eq((await sql`select center_id from exam_analysis.subjects where name = '영어' and center_id in (${one}, ${three})`).map((x) => x.center_id), [three]);
+    eq((await sql`select name from exam_analysis.codes where workspace_id = 'weiz' and kind = 'form' and subject = '수학' and level = '중'`).map((x) => x.name), ["객관식"]);
+    eq((await sql`select backup_by from exam_analysis.paper_backups where backup_by = ${A}`).length, 2, "선생님이 지울 때의 저장본은 그대로(되돌릴 수 있음)");
+    eq([p.exam_actions, r.report.exam_actions, before.papers], [{ new: 1, same: 2, kept: 1, removed: 2 }, { new: 1, same: 2, kept: 1, removed: 2 }, n0.papers - 2]);
+    eq(p.removed, { exams: ["naesin.exams:101", "naesin.exams:106"], subjects: [{ center: RG[0], name: "영어" }], codes: [{ workspace: "weiz", kind: "form", subject: "수학", level: "중", name: "서술형" }] });
+    ok(p.warnings.some((w: string) => /지운 .*다시 넣지 않음/.test(w)), JSON.stringify(p.warnings));
+    eq(p.stops, []);
+    const cmp = await compareAll(sql, d, await extract(results, URL));
+    eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+    // 되돌리기로 살리면(선생님이 다시 만든 시험) 옛 시험이 겹쳐 들어가지 않고 전처럼 막는다. 지운 기록이 없는 목록 · 센터는 전처럼 채운다
+    await sql`delete from exam_analysis.codes where workspace_id = 'weiz' and kind = 'qtype'`;
+    await sql`delete from exam_analysis.subjects where center_id = ${await centerId(RG[3])} and name = '영어'`;
+    eq(((await load(papers, URL, d, { apply: true, runBy: "test" })) as J).report.exam_actions, { same: 3, kept: 1, removed: 2 });
+    const m = await C();
+    eq([m.codes, m.subjects, m.papers], [n.codes, n.subjects, n.papers], "기록이 없으면 전처럼 다시 채움");
   });
 
   await t.step("--new-students 값 검사(검수 PR #30 낮음): 내신은 weiz·yonsei·none 만, 모의고사는 학년도 숫자만", () => {

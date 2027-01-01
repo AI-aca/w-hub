@@ -14,7 +14,8 @@ import { EV } from "../../shared/core/class_words";
 import type { App } from "../../shell/app";
 import { classes, dlabel, S, type Session, staffName, subjName, termDirty, WD } from "./state";
 
-export interface MockDay { no: number; date: string; review_on?: string }
+/** id · ver · assessment_id = 해설 날 고치기에 보내는 값. 아직 점수가 없는 시험도 온다(과정 밖 학생만 본 시험은 안 옴) */
+export interface MockDay { id: number; ver: number; assessment_id: number; no: number; date: string; review_on?: string }
 const MD = { key: "", days: [] as MockDay[] };
 /** 이 학기 모의고사 날짜(받기 전 · 실패 = 빈 목록 — 칸만 비고 화면은 그대로) */
 export function mockDays(app: App): MockDay[] {
@@ -154,9 +155,7 @@ function reviewDialog(app: App, no: number): void {
       if (busy) return;
       busy = true; err = ""; redraw();
       try {
-        const r = (await api<{ rounds: { id: number; no: number; ver: number; assessment_id: number }[] }>("evalRounds", { term_id: term })).rounds.find((x) => x.no === no);
-        if (!r) throw new Error("이 모의고사가 이 학기 평가에서 빠졌습니다. 화면을 다시 불러오세요.");
-        await api("termMockSave", { term_id: term, id: r.id, ver: r.ver, assessment_id: r.assessment_id, review_on: to });
+        await api("termMockSave", { term_id: term, id: day.id, ver: day.ver, assessment_id: day.assessment_id, review_on: to });
         MD.key = ""; toast(to ? "해설 날을 바꿨습니다." : "해설 날을 다음 수업 날로 되돌렸습니다.", "ok"); close(); app.redraw();
       } catch (e) { err = errMsg(e); busy = false; redraw(); }
     };

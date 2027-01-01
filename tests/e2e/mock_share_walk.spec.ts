@@ -31,9 +31,9 @@ const STU: [string, [number, number], [number, number] | null][] = [
 const comp = ([m, s]: [number, number]) => m * 120 / 40 + s * 80 / 30; // 환산(200)
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 const took = (r: (typeof STU)[number]) => [r[1], ...(r[2] ? [r[2]] : [])];
-/** 기본 비율(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35): 기록 없음 = 출결 · 교재 · 태도 100, 과제 · 적극성 · 복습 0 → 20 + 0.35 × 모의 */
+/** 기본 비율(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35): 기록 없음 = 출결 · 교재 · 태도 100, 과제 B 60, 적극성 0, 한 번도 안 본 복습은 뺌 → (20 + 9 + 0.35 × 모의) ÷ 0.75 */
 //   셈 방식을 과목마다로 바꾸면 빈 과제 · 적극성 · 복습은 빼고 남은 비율(5 + 5 + 10 + 35 = 55)로 나눈다(항목 186)
-const sub = (mock: number, mode: "avg" | "subject") => (20 + 0.35 * mock) / (mode === "avg" ? 1 : 0.55);
+const sub = (mock: number, mode: "avg" | "subject") => (mode === "avg" ? (29 + 0.35 * mock) / 0.75 : (20 + 0.35 * mock) / 0.55);
 function hand(mode: "avg" | "subject") {
   return Object.fromEntries(STU.map((r) => {
     const t = took(r);
@@ -164,29 +164,23 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   await shot(page, "모의_시험둘합계");
   done("2. 종합성적 [두 시험 합산 · 비교](2회 + 1회)", "-", `두 시험 본 ${both.length}명: ${both.map((x) => `${x.nm} ${f1(x.a)}+${f1(x.b)}=${f1(x.a + x.b)}`).join(" · ")} · 1회만 본 1명(가상몫을)은 뺌`);
 
-  // 3. 실전특강 설정 › 평가·경보 기준: 과정의 학년도를 정하면 두 회가 저절로 들어가 있음 → 빼고 다시 넣기(점수가 있어 묻는다)
+  // 3. 실전특강 설정 › 평가·경보 기준: 과정의 학년도를 정하면 과정 학생이 본 두 회가 저절로 평가에 들어가 있음(넣고 빼는 칸 없음, 원장님 12-31)
   await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2026, from: null });
   await page.goto("/");
   await press(page.locator(".top .menu").getByRole("link", { name: "실전특강", exact: true }));
   await idle(page);
   await press(side(page, "실전특강 화면", "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
-  const tbl = page.getByRole("table", { name: "평가에 넣는 모의고사 표" });
-  for (const [k, t] of MOCK.entries()) {
-    const tick = tbl.locator("tbody tr").filter({ hasText: t }).getByRole("checkbox");
-    await expect(tick).toBeChecked();
-    for (const [act, title, ok] of [["termMockDelete", "평가 · 리포트에서 뺄까요?", "빼기"], ["termMockSave", "평가 · 리포트에 넣을까요?", "넣기"]]) {
-      const sent = page.waitForRequest((q) => (q.postData() ?? "").includes(`"${act}"`) && (q.postData() ?? "").includes(`"assessment_id":${S.mock[k]}`), { timeout: 10_000 });
-      await press(tick);
-      await press(page.getByRole("dialog", { name: title }).getByRole("button", { name: ok, exact: true }));
-      await sent;
-      await expect(tick).toBeEnabled();
-    }
-    await expect(tick).toBeChecked();
+  const tbl = page.getByRole("table", { name: "평가에 드는 모의고사 표" });
+  for (const t of MOCK) {
+    const row = tbl.locator("tbody tr").filter({ hasText: t });
+    await expect(row.locator("td").nth(4)).toHaveText("있음");
+    await expect(row.locator("td").nth(5), "이 학기 평가의 회차 번호").toHaveText(/^\d+회$/);
   }
-  await expect(page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(2);
+  await expect(tbl.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "평가에 드는 모의고사 표" }).locator("tbody tr")).toHaveCount(2);
   await shot(page, "설정_학기모의고사_둘");
-  done("3. 평가에 넣는 모의고사 둘 빼고 다시 넣기", "-", "모의고사에 날짜가 있어 시험 날은 넣지 않음");
+  done("3. 평가에 드는 모의고사 둘 확인", "-", "모의고사에 날짜가 있어 시험 날은 넣지 않음");
 
   // 4. 평가 › 반 명단: 대수 · 물리 · 최종 · 최근 모의고사 2번 평균(200점) = 손 계산(엑셀 방식 = 회 환산 평균)
   const ev = page.locator("table.ev");
@@ -216,8 +210,8 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
     const v = async (s: string) => Number((await t.locator("tbody tr").filter({ hasText: s }).locator("td").allInnerTexts())[mi]);
     return { sh, alg: await v("대수"), phy: await v("물리"), head: hd[mi] };
   };
-  await press(side(page, "실전특강 화면", "평가"));
-  await expect(page.locator("main h1")).toHaveText("평가");
+  await press(side(page, "실전특강 화면", "평가 기록 대시보드"));
+  await expect(page.locator("main h1")).toHaveText("평가 기록 대시보드");
   await idle(page);
   const avgOut = await check("avg");
   await shot(page, "평가_반명단_회환산평균");
@@ -240,7 +234,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   await idle(page);
   await expect(page.getByLabel("모의고사 몫", { exact: true }), "새로 고친 뒤 과목마다").toHaveValue("subject");
   await shot(page, "설정_셈방식_과목마다");
-  await press(side(page, "실전특강 화면", "평가"));
+  await press(side(page, "실전특강 화면", "평가 기록 대시보드"));
   await idle(page);
   const subOut = await check("subject");
   d = await detailMock("가상몫을");

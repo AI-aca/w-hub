@@ -14,7 +14,8 @@ import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, pickedTerm, teacherScope }
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
 import { kstToday } from "../../lib/week_score.ts";
-import { fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
+import { type Resend, resendOf } from "../../lib/resend.ts";
+import { Fail, fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
 
 /** 무엇을 옮기나(수학 반과 과학 반을 따로 두는 과정 — 0060) */
 const WHAT = ["math", "sci", "both"] as const;
@@ -22,6 +23,23 @@ const WHAT = ["math", "sci", "both"] as const;
 export const withSci = (moves: MoveRow[], sci: MoveRow[]) => [...moves.map((m) => ({ ...m, track: "" })), ...sci.map((m) => ({ ...m, track: SCI }))].sort((a, b) => a.on_date.localeCompare(b.on_date) || a.id - b.id);
 
 const MOVE_KO: MoveKind[] = ["승급", "하락", "기타", "바로잡음"];
+
+/** 답만 잃고 다시 보낸 것(항목 128): 반 옮기기와 휴회는 같은 수강 줄의 판을 올리므로 열쇠를 함께 쓴다. 저장이 끝나면 열쇠에 그 판을 남긴다 */
+type Done = { ver: number } & Record<string, unknown>;
+async function once(tx: Tx, ws: string, email: string, body: Record<string, unknown>, run: (rs: Resend) => Promise<Done>): Promise<Done> {
+  const rs = await resendOf(tx, ws, "classMove", body.client_key, email, body.was_keys), r = await run(rs);
+  if (!("conflict" in r)) await rs.keep(String(body.student_id), r.ver);
+  return r;
+}
+/** 답을 못 받은 내 앞 저장이 이미 들어갔다는 거절 */
+export const mineIn = () => new Fail("앞서 보낸 것이 이미 들어갔습니다. 다시 불러왔으니 아래 내역을 확인하고, 고칠 것이 있으면 다시 하세요.", 409, "conflict", { sent_changed: true });
+/** 화면이 본 판과 지금 판이 다를 때의 답. 지금 판이 내 앞 저장이 남긴 그대로면 다른 분이 바꾼 것이 아니다:
+ *  같은 것을 다시 보냈으면 이미 끝난 것(again), 고쳐서 다시 보냈으면 앞 것이 들어갔다고 알린다(409 sent_changed — 화면이 '저장됐는지 알 수 없습니다' 줄을 거둔다. 고칠 것은 새로 읽은 내역을 보고 다시) */
+const stale = (b: Awaited<ReturnType<typeof begin>>, rs: Resend) => {
+  const now = { ok: true, ver: b.cur.ver, class_id: b.cur.class_id, status: b.cur.status, ...(b.split ? { sci_class_id: b.cur.sci_class_id } : {}) }, mine = rs.had === b.sid && rs.ver === b.cur.ver;
+  if (mine && rs.fix) throw mineIn();
+  return mine ? { ...now, again: true } : { ...now, conflict: true };
+};
 
 /** 공통 앞부분: 과정·학생·날짜·메모·잠근 수강 줄. 그만둔 학생은 막는다 */
 async function begin(tx: Tx, ws: string, body: Record<string, unknown>) {
@@ -48,14 +66,14 @@ export default [
    *  안 보내면 과학 반 칸이 빈 학생은 따라가고 값이 있으면 그대로. 응답에 sci_class_id · sci_move 를 더한다 */
   defineAction({
     name: "classMove", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me, access }) => {
+    run: ({ tx, ws, body, me, access }) => once(tx, ws, me.email, body, async (rs): Promise<Done> => {
       const kind = body.kind as MoveKind;
       if (!MOVE_KO.includes(kind)) fail("종류는 승급·하락·기타·바로잡음 중 하나입니다.");
       const what = body.what == null || body.what === "" ? null : body.what as typeof WHAT[number];
       if (what != null && !WHAT.includes(what)) fail("무엇을 옮길지는 수학 반 · 과학 반 · 둘 다 가운데 하나입니다.");
       const b = await begin(tx, ws, body);
       if (what === "sci" && !b.split) fail(NOT_SPLIT, 400, "not_split");
-      if (b.fromVer !== b.cur.ver) return { ok: true, conflict: true, ver: b.cur.ver, class_id: b.cur.class_id, status: b.cur.status, ...(b.split ? { sci_class_id: b.cur.sci_class_id } : {}) };
+      if (b.fromVer !== b.cur.ver) return stale(b, rs);
       const both = b.split && what === "both", up = async () => (await tx`update class.enrollments set ver = ver + 1, updated_at = now(), updated_by = ${me.email} where course_id = ${b.cid} and student_id = ${b.sid} returning ver::int as ver`)[0].ver as number;
       const was = await memberOf(tx, b.cid, b.sid), follow = async () => followed(await followRecords(tx, ws, me.email, b.cid, b.sid, was));
       if (both && kind === "바로잡음") fail("바로잡음은 수학 반이나 과학 반 가운데 하나만 됩니다.", 400, "no_fix");
@@ -105,7 +123,7 @@ export default [
       await enrollLog(tx, me.email, ws, { what: "반 이동", course_id: b.cid, course: b.course, student_id: b.sid,
         changes: { 반: [await classNameOf(tx, b.cur.class_id), await classNameOf(tx, to)], ...(sci_move ? { "과학 반": [await sciName(tx, sci0), await sciName(tx, sci)] } : {}), "날짜·종류": ["", `${b.date} ${k2}`] } });
       return { ok: true, ver: x.ver, class_id: to, move: { ...move, fixes }, ...(b.split ? { sci_class_id: sci, sci_move } : {}), ...(await follow()) };
-    },
+    }),
   }),
 
   /** 휴회·복귀: { course_id, student_id, paused, on_date(기본 오늘), note, from_ver } → { ok, ver, status, move }.
@@ -158,9 +176,9 @@ export default [
    *  수강 상태(paused/active)는 고친 뒤 마지막 기간이 열려 있는지로 다시 정한다 */
   defineAction({
     name: "classPauseSet", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me, access }) => {
+    run: ({ tx, ws, body, me, access }) => once(tx, ws, me.email, body, async (rs): Promise<Done> => {
       const b = await begin(tx, ws, body);
-      if (b.fromVer !== b.cur.ver) return { ok: true, conflict: true, ver: b.cur.ver, class_id: b.cur.class_id, status: b.cur.status };
+      if (b.fromVer !== b.cur.ver) return stale(b, rs);
       const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term });
       if (sc) mustOwn(b.cur.class_id != null && sc.classes.has(b.cur.class_id));
       const periods = pausePeriods(await movesOf(tx, b.cid, b.sid));
@@ -172,8 +190,8 @@ export default [
         if (!target) fail("거둘 휴회를 고르세요.");
         await tx`delete from class.class_moves where id = any(${[target!.id, ...(target!.endId != null ? [target!.endId] : [])]}) and course_id = ${b.cid} and student_id = ${b.sid}`;
       } else {
-        const start = ymdDate(body.start);
-        const end = body.end == null || body.end === "" ? null : ymdDate(body.end);
+        const start = ymdDate(body.start, target?.start);
+        const end = body.end == null || body.end === "" ? null : ymdDate(body.end, target?.end);
         const today = kstToday();
         if (start > today || (end != null && end > today)) fail("오늘 뒤 날짜로는 적을 수 없습니다. 복귀 날이 아직 오지 않았으면 비워 두고 그날 복귀를 넣으세요.");
         if (end != null && end <= start) fail("복귀 날은 휴회 시작 날 뒤여야 합니다.");
@@ -201,6 +219,6 @@ export default [
       if (status !== b.cur.status) changes["수강 상태"] = [b.cur.status === "paused" ? "휴회" : "수강 중", status === "paused" ? "휴회" : "수강 중"];
       await enrollLog(tx, me.email, ws, { what: body.drop === true ? "휴회 거둠" : target ? "휴회 고침" : "휴회", course_id: b.cid, course: b.course, student_id: b.sid, changes });
       return { ok: true, ver: x.ver, status, periods: now };
-    },
+    }),
   }),
 ];

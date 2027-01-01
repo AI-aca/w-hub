@@ -7,6 +7,8 @@ import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
 import { sameNames, sameNumbers } from "../../lib/same_name.ts";
 import { schoolNames } from "../../lib/school_names.ts";
 import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
+import { resendOf } from "../../lib/resend.ts";
+import { mineIn } from "./moves.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
 import { dropKidHome, homeCol, homeTermOf, inhCol, kidHome, ownKids, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
@@ -17,7 +19,7 @@ import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
 import { droppedIn, dropTexts } from "../../lib/class_drop.ts";
-import { lateCount, quitDay, quitMove, quitText, quitTexts, ready0061 } from "../../lib/class_quit.ts";
+import { backDay, lateCount, quitDay, quitMove, quitText, quitTexts, ready0061 } from "../../lib/class_quit.ts";
 import { fixesOf, type MoveRow, quitOf } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
@@ -82,7 +84,10 @@ function scores(raw: unknown): Record<string, number | null> {
 }
 
 /** rosterSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길로 쓴다 — kind "undo"). access = 수업 영역 권한 */
-export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit") {
+//   key = 이 학생에게 들어간 내 저장의 열쇠(ver = 들어가며 남긴 판). 값을 고쳐 다시 보낸 것(fix)이면 그 판이 지금 판과 같을 때 다른 분이 바꾼 것이 아니다(sent).
+//     이미 끝난 열쇠(fix 아님)면 쓰지 않는다 — 고쳐 저장한 것보다 늦게 닿은 첫 저장이 나중 것을 덮지 않게
+export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit", key: { fix: boolean; ver: number } | null = null) {
+    const sent = key?.fix ? key.ver : null;
     const cid = await courseOf(tx, ws, body.course_id);
     const sid = uuidIn(body.student_id, "학생");
     const cellMode = "field" in body;
@@ -132,10 +137,15 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       }
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
       pin = f === "homeroom_staff_id" && ht != null && !own && same(cur[f], val);
+      if (key && !key.fix) { // 이미 그 값이거나(그대로 다시) 그 뒤로 바뀐 것이 없으면 지금 값으로 답하고, 바뀌었으면 알린다
+        const on = f === "status" && e.status === "left" && await ready0061(tx) ? (await quitTexts(tx, cid, sid)).get(sid)?.on ?? null : null;
+        const done = same(cur[f], val) && (f !== "status" || !stDay || (val === "left" ? on === stDay : await backDay(tx, me.email, { course_id: cid, student_id: sid }, stDay, false) == null));
+        return resp(done || key.ver === Number(e.ver) ? { again: true, ...(on ? { left_on: on, left_text: quitText(on) } : {}) } : { conflict: true });
+      }
       if (f === "status" && val === "left" && e.status === "left" && stDay && await ready0061(tx)) { // 이미 그만둔 학생: 그만둔 날만 고친다
         // 보던 값(from · from_on)과 다르면 — 그사이 다른 분이 그만둠으로 바꿨거나 날짜를 고쳤으면 — 그 날짜를 덮지 않는다
         const had = (await quitTexts(tx, cid, sid)).get(sid)?.on ?? null;
-        if (had !== stDay && (("from" in body && body.from !== "left") || ("from_on" in body && (body.from_on || null) !== had))) return resp({ conflict: true });
+        if (had !== stDay && sent !== Number(e.ver) && (("from" in body && body.from !== "left") || ("from_on" in body && (body.from_on || null) !== had))) return resp({ conflict: true });
         const at = { course_id: cid, student_id: sid }, was0 = await memberOf(tx, cid, sid), old = await quitDay(tx, me.email, at, e.class_id as number | null, stDay);
         if (old === stDay) return resp({ left_on: stDay, left_text: quitText(stDay) });
         const [x] = await tx`update class.enrollments set ver = ver + 1, updated_at = now(), updated_by = ${me.email} where course_id = ${cid} and student_id = ${sid} returning ver`;
@@ -143,6 +153,17 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         const recs = followed(await followRecords(tx, ws, me.email, cid, sid, was0)), late = await lateCount(tx, at, stDay);
         return resp({ ver: x.ver, left_on: stDay, left_text: quitText(stDay), ...recs, ...(late ? { late } : {}) });
       }
+      // 다시 수강의 답만 잃고 날짜를 고쳐 다시: 앞서 적은 다시 듣는 날을 고친다. 다른 분이 이미 다른 날로 다시 수강시켰으면 그 날짜를 덮지도, 됐다고 하지도 않는다
+      if (f === "status" && val === "active" && e.status === "active" && body.from === "left" && stDay) {
+        const at = { course_id: cid, student_id: sid }, was0 = await memberOf(tx, cid, sid), old = await backDay(tx, me.email, at, stDay, sent === Number(e.ver));
+        if (old === false) return resp({ conflict: true });
+        if (old == null) return resp({});
+        const [x] = await tx`update class.enrollments set ver = ver + 1, updated_at = now(), updated_by = ${me.email} where course_id = ${cid} and student_id = ${sid} returning ver`;
+        await enrollLog(tx, me.email, ws, { what: "수강생 저장", course_id: cid, course: await courseName(tx, cid), student_id: sid, changes: { "다시 듣는 날": [old, stDay] } });
+        return resp({ ver: x.ver, ...followed(await followRecords(tx, ws, me.email, cid, sid, was0)) });
+      }
+      // 첫 반 넣기의 답만 잃고 반 · 날짜를 고쳐 다시: 이미 들어간 것을 알리고 다시 불러오게 한다(반이 있는 학생은 '반 옮기기'로 고친다)
+      if (f === "class_id" && sent === Number(e.ver)) throw mineIn();
       if (same(cur[f], val) && !pin) return resp({});
       if ("from" in body && !same(cur[f], body.from)) return resp({ conflict: true });
       const next = { ...cur, [f]: val };
@@ -298,7 +319,12 @@ export default [
    *   넣을 반은 맡지 않은 반이어도 된다 — 화면이 넣기 전에 한 번 묻는다(원장님 결정 12-29). */
   defineAction({
     name: "rosterSave", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me, access }) => await rosterWrite(tx, ws, me, access, body),
+    run: async ({ tx, ws, body, me, access }) => {
+      const rs = await resendOf(tx, ws, "rosterSave", body.client_key, me.email, body.was_keys);
+      const r = await rosterWrite(tx, ws, me, access, body, "edit", rs.had != null && rs.had === body.student_id ? rs : null);
+      if (!("conflict" in r)) await rs.keep(String(body.student_id), Number(r.ver));
+      return r;
+    },
   }),
   ...homeroom,
 ];

@@ -23,6 +23,11 @@ export async function splitOn(tx: Tx, courseId: number): Promise<boolean> {
 export async function sciSubjects(tx: Tx, courseId: number): Promise<Set<number>> {
   return new Set(!(await splitOn(tx, courseId)) ? [] : (await tx`select id::int as id from class.subjects where course_id = ${courseId} and category = '과학'`).map((r) => r.id as number));
 }
+/** 이 칸이 과학 과목인가(과학 반으로 볼 칸 — 0060, 켜지 않은 과정은 늘 거짓) */
+export async function sciCell(tx: Tx, c: { session_id: number; class_id: number; course_id: number }): Promise<boolean> {
+  const ids = await sciSubjects(tx, c.course_id);
+  return ids.size > 0 && ids.has((await tx`select subject_id::int as s from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id}`)[0]?.s as number);
+}
 
 /** 글로 적는 반 이름: 과학 반이 다를 때만 '수학 W1 · 과학 W2' */
 export const classText = (math: string, sci: string | null | undefined): string => (sci && sci !== math ? `수학 ${math} · 과학 ${sci}` : math);
