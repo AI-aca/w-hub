@@ -4,6 +4,8 @@
 const shift = (d: Date): Date => new Date(d.getTime() + 9 * 3600_000);
 /** 한국 날짜 'YYYY-MM-DD' */
 export const kstDay = (d: Date = new Date()): string => shift(d).toISOString().slice(0, 10);
+/** 끝나는 때(그 순간부터 닫힘) → 열려 있는 마지막 한국 날짜. 3월 1일 0시에 끝나면 2월 28일(윤년 29일) */
+export const lastDay = (end: string): string => kstDay(new Date(Date.parse(end) - 1));
 /** 한국 연도 */
 export const kstYear = (d: Date = new Date()): number => shift(d).getUTCFullYear();
 /** 한국 달(1~12) */
