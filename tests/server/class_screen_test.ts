@@ -284,7 +284,7 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   const ct = { term_id: I.term, round: 1, grp: 0 };
   eq(code(await W("adm", "cutSave", { ...ct, value: 150 })), [400, "bad_request"], "이은 모의고사 회차(class.term_mocks)가 없으면 커트라인을 쓰지 않음");
   const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date) values ('weiz', 'mock', 2093, 1, '가상 모의', '2025-03-15') returning id::int as id`;
-  ok200(await W("adm", "termMockSave", { term_id: I.term, assessment_id: aid }));
+  await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${I.term}, 1, ${aid})`;
   eq(Object.keys(ok200(await W("adm", "cutSave", { ...ct, value: 150 }))).sort(), ["cut", "ok"]);
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 140 })), { ok: true, conflict: true, value: 150, cut: { 1: { 0: 150 } } });
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 150 })).value, 160);
@@ -836,7 +836,6 @@ Deno.test({ name: "검수 중간-1 퍼징: 실전특강 전 동작(areas/class �
     ["evalClass", { class_id: I.A }, "term_id", FUZZ_NUM],
     ["evalClass", { term_id: I.term }, "class_id", FUZZ_NUM],
     ["focusData", {}, "term_id", FUZZ_NUM],
-    ["focusData", { term_id: I.term }, "k", FUZZ_OPT_ZERO],
     ["alertsTerm", {}, "term_id", FUZZ_NUM],
     ["alertsTerm", { term_id: I.term }, "session_id", FUZZ_NUM],
     ["alertsTerm", { term_id: I.term, session_id: I.s1 }, "class_id", FUZZ_NUM],

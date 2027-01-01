@@ -129,7 +129,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
   const mocks = d.mocks.filter((m) => !m.other || s?.mock_ids.includes(m.id)), gone = goneIds(d, s?.mock_ids ?? []), lost = s && !s.mocks_only ? [s.from_gone && ["시작 주", s.from_week], s.to_gone && ["끝 주", s.to_week]].filter(Boolean) as [string, string | null][] : [];
   const a0 = f.a, b0 = f.b, named = new Map([...d.roll.map((r) => [r.id, r.name] as const), ...(s?.target === "student" ? s.student_ids.map((id, i) => [id, s.who[i] ?? ""] as const) : [])]);
   let busy = false, err = "";
-  // 처음 고른 모의고사 = 범위 안에 본 시험 가운데 평가에 넣은 것. 손으로 바꾼 뒤에는 범위를 옮겨도 그대로 둔다
+  // 처음 고른 모의고사 = 범위 안에 본 시험 (모의 종합 반영을 끈 시험은 빼고 — 목록에는 있어 직접 고를 수 있음). 손으로 바꾼 뒤에는 범위를 옮겨도 그대로 둔다
   const auto = () => { if (f.touched) return; const lo = W[f.a]?.from ?? "", hi = W[f.b + 1]?.from ?? "9999"; f.mocks = new Set(d.mocks.filter((m) => m.on && (f.only ? m.has : m.date && m.date >= lo && m.date < hi)).map((m) => m.id)); };
   auto();
   openDialog(s ? "리포트 범위 고치기" : "리포트 만들기", (close, redraw) => {

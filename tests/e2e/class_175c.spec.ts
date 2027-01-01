@@ -5,6 +5,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { linkMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -52,7 +53,7 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 선생님 둘 · 토�
   }
   for (const [round, d] of [[1, "2026-11-14"], [2, "2026-12-05"]] as [number, string][]) {
     const mid = (await call(request, "mockCreate", { school_year: 2097, round, title: `가상 현황 모의 ${round}` })).id;
-    await call(request, "termMockSave", { term_id: S.term, assessment_id: mid, on_date: d });
+    linkMock(S.term, mid, round, d);
   }
 });
 

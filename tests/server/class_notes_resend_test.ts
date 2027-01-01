@@ -158,7 +158,7 @@ Deno.test({ name: "휴강 추가: 사유를 고쳐 다시 보내면 한 줄", ..
   eq((await sql`select kind, note from class.sessions where term_id = ${I.t}`).map((x) => [x.kind, x.note]), [["holiday", "가상 고친 사유"]]);
 }});
 // 있던 줄을 고치다 답만 잃음(총괄 2027-01-01): 앞 저장이 들어가 판이 올랐어도 내 앞 저장이면 이어 고치고, 그 뒤 누가 바꿨으면 전처럼 409
-Deno.test({ name: "고치기의 답만 잃은 뒤 다시: 내 앞 저장이면 그대로도 · 더 고쳐도 저장 · was 가 없거나 그 뒤 바뀌었으면 409 — 특이사항 · 요청 · 회차 · 시간대", ...opts, fn: async () => {
+Deno.test({ name: "고치기의 답만 잃은 뒤 다시: 내 앞 저장이면 그대로도 · 더 고쳐도 저장 · was 가 없거나 그 뒤 바뀌었으면 409 — 특이사항 · 요청 · 회차 · 일정 · 시간대", ...opts, fn: async () => {
   for (const q of ["incidents", "requests"]) await sql`delete from ${sql("class." + q)} where course_id = ${I.c}`; await sql`delete from class.sessions where term_id = ${I.t}`; await sql`delete from class.slots where term_id = ${I.t}`;
   const slot = (end_t: string) => ({ term_id: I.t, weekday: 6, start_t: "10:00", end_t }), ed = (end_t: string, more: J = {}) => ({ ...ses(end_t, more), cells: undefined });
   const last = (r: J) => r.sessions.at(-1), lastSlot = (r: J) => r.slots.at(-1);
@@ -167,6 +167,7 @@ Deno.test({ name: "고치기의 답만 잃은 뒤 다시: 내 앞 저장이면 �
     ["특이사항", "incidentSave", "ne", "", (v) => inc(`가상 ${v}`), (r) => r, async () => (await incs()).join()],
     ["요청", "requestSave", "ne", "", (v) => req(`가상 ${v}`), (r) => r, async () => (await reqs()).join()],
     ["회차", "sessionSave", "ne", "owner", (v) => ed(`12:${v}`, { kind: "class", important: false, mock: false }), last, async () => (await sess()).join()],
+    ["일정", "eventSave", "ne", "owner", (v) => ({ term_id: I.t, on_date: "2026-09-05", title: `가상 ${v}`, note: "", important: false }), (r) => r.events.at(-1), async () => (await sql`select title from calendar.events where term_id = ${I.t}`).map((x) => x.title).join()],
     ["시간대", "slotSave", "ne", "owner", (v) => slot(`12:${v}`), lastSlot, async () => (await sql`select end_t from class.slots where term_id = ${I.t}`).map((x) => x.end_t).join()],
   ];
   for (const [name, act, u, u2, v, pickRow, now] of T4) {
@@ -178,7 +179,7 @@ Deno.test({ name: "고치기의 답만 잃은 뒤 다시: 내 앞 저장이면 �
     ok200(await W(u, act, { ...v("20"), ...at, was: [v("20")] })); ok(/20/.test(await now()), `${name}: 그대로 다시`);
     ok200(await W(u, act, { ...v("30"), ...at, was: [v("20")] })); ok(/30/.test(await now()), `${name}: 더 고쳐 다시`);
     // 그 뒤 다른 값으로 바뀜(다른 창 · 다른 분)
-    const ver = (await sql`select ver from ${sql("class." + { incidentSave: "incidents", requestSave: "requests", sessionSave: "sessions", slotSave: "slots" }[act]!)} where id = ${a.id}`)[0].ver;
+    const ver = (await sql`select ver from ${sql({ incidentSave: "class.incidents", requestSave: "class.requests", sessionSave: "class.sessions", slotSave: "class.slots", eventSave: "calendar.events" }[act]!)} where id = ${a.id}`)[0].ver;
     ok200(await W(u2 || u, act, { ...v("40"), id: a.id, ver }));
     eq([(await W(u, act, { ...v("50"), ...at, was: [v("20"), v("30")] })).status, /40/.test(await now())], [409, true], `${name}: 그 뒤 바뀌었으면 덮지 않음`);
     // 값은 내 것 그대로인데 마지막으로 고친 사람이 다른 분이면(확인 · 반 칸) 409
@@ -196,5 +197,30 @@ Deno.test({ name: "고치기의 답만 잃은 뒤 다시: 내 앞 저장이면 �
   eq((await W("owner", "sessionSave", { ...a8, week_label: "9주차", ...s1, was: [a8], rename_week: true })).status, 409);
   ok200(await W("owner", "sessionSave", { ...a8, week_label: "9주차", ...s1, was: [a8], rename_week: false }));
   eq((await sess()).sort(), ["2026-09-05 10:00~12:00 9주차", "2026-09-12 10:00~12:00 8주차"], "그 주차의 다른 회차는 그대로");
+}});
+// 진도 [+ 주차 추가]: 이름을 비우면 다음 번호가 붙어, 답만 잃고 다시 누르면 주차가 둘 생기던 것
+Deno.test({ name: "주차 추가: 이름을 비운 채 답만 잃고 다시 눌러도 하나 · 새 열쇠면 하나 더 · 이름을 고쳐 다시면 앞 것 대신 · 다른 분이 이름을 바꿨거나 진도를 적었으면 409", ...opts, fn: async () => {
+  await sql`delete from class.sessions where term_id = ${I.t}`; await sql`delete from class.weeks where term_id = ${I.t}`;
+  const wk = async () => (await sql`select label from class.weeks where term_id = ${I.t} and category = '수학' order by no`).map((x) => x.label as string);
+  const add = (label: string, more: J = {}, u = "ne") => W(u, "weekSave", { term_id: I.t, category: "수학", label, ...more });
+  for (const n of ["1주차", "2주차", "3주차"]) ok200(await add(n, { client_key: key() }));
+  const k = key(); ok200(await add("", { client_key: k })); ok200(await add("", { client_key: k }));
+  eq(await wk(), ["1주차", "2주차", "3주차", "4주차"], "다시 눌러도 하나");
+  ok200(await add("", { client_key: key() })); eq((await wk()).at(-1), "5주차", "일부러 하나 더");
+  // 이름을 고쳐 다시: 앞 이름의 주차가 남지 않고 이름의 숫자 차례 자리에
+  const a = key(); ok200(await add("9주차", { client_key: a })); ok200(await add("2주차 보강", after(a)));
+  eq(await wk(), ["1주차", "2주차", "2주차 보강", "3주차", "4주차", "5주차"]);
+  ok200(await add("9주차", { client_key: a })); eq((await wk()).includes("9주차"), false, "늦게 온 앞 것은 만들지 않음");
+  // 그사이 다른 분이 이름을 바꿈 · 진도를 적음 → 덮지도 지우지도 않음
+  const at = async (label: string) => (await sql`select id::int as id from class.weeks where term_id = ${I.t} and label = ${label}`)[0].id as number;
+  const b = key(); ok200(await add("11주차", { client_key: b })); ok200(await add("12주차", { id: await at("11주차") }, "owner"));
+  eq([(await add("13주차", after(b))).status, (await wk()).at(-1)], [409, "12주차"]);
+  const c = key(); ok200(await add("14주차", { client_key: c }));
+  const sub = ok200(await W("owner", "classMeta")).subjects.find((x: J) => x.course_id === I.c).id;
+  ok200(await W("owner", "currSave", { week_id: await at("14주차"), subject_id: sub, class_id: I.P, field: "content", value: "가상 진도", from: "" }));
+  eq([(await add("15주차", after(c))).status, (await wk()).at(-1)], [409, "14주차"], "진도가 적힌 주차는 지우지 않음");
+  // 남의 열쇠로는 그분 주차를 지우지 못함 · 열쇠가 없는 옛 화면은 전처럼
+  const d = key(); ok200(await add("16주차", { client_key: d })); ok200(await add("17주차", after(d), "owner")); eq((await wk()).slice(-2), ["16주차", "17주차"]);
+  ok200(await add("")); eq((await wk()).length, 11);
 }});
 Deno.test({ name: "치우기", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); }});

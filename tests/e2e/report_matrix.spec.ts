@@ -84,6 +84,11 @@ function hand(s: Stu, k: K) {
 const LAST = { 1: "2026-03-21", 2: "2026-04-04" } as const;
 const inClass = (cls: string, k: K) => STU.filter((s) => s.cls(LAST[k]) === cls), nowClass = (cls: string) => STU.filter((s) => s.cls(END[2]) === cls);
 const rankIn = (cls: string, k: K, s: Stu, L = inClass(cls, k)) => 1 + L.filter((x) => hand(x, k).final > hand(s, k).final + 1e-9).length;
+/** 관리 대상(반 하위 5): 6명 이상 = 낮은 5명, 5명 이하 = 반 평균 아래만. 낮은 차례 */
+function lowFive(L: Stu[]): Stu[] {
+  const avg = mean(L.map((x) => hand(x, 2).final)), up = [...L].sort((a, b) => hand(a, 2).final - hand(b, 2).final);
+  return L.length > 5 ? up.slice(0, 5) : up.filter((x) => hand(x, 2).final < avg - 1e-9);
+}
 /** 첫 쪽 숫자 넷(값 · 반 평균, 1차 = 1~3회 · 2차 = 1~6회를 넣은 리포트): 환산 · 수학 · 과학 = 넣은 회 가운데 본 회 평균, 반 평균 = 본 회마다 그 반이 본 학생 평균을 다시 평균 */
 function kpi(cls: string, k: K, s: Stu): [string, string][] {
   const mine = Array.from({ length: 3 * k }, (_, i) => i).filter((i) => s.mock[i]);
@@ -223,9 +228,7 @@ for (const cls of [K1, K2]) {
     await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls[cls]}`, 60_000);
     await expect(page.locator("table.t.ev tbody tr")).toHaveCount(nowClass(cls).length);
     const got = await evalTable(page), L = nowClass(cls);
-    // 관리 대상: 6명 이상 = 낮은 5명, 5명 이하 = 반 평균 아래만
-    const avg = mean(L.map((x) => hand(x, 2).final));
-    const low = new Set((L.length > 5 ? [...L].sort((a, b) => hand(a, 2).final - hand(b, 2).final).slice(0, 5) : L.filter((x) => hand(x, 2).final < avg - 1e-9)).map((x) => x.n));
+    const low = new Set(lowFive(L).map((x) => x.n));
     for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["총점"], Object.values(got[s.n] ?? {}).includes(L.length > 5 ? "반에서 아래 5명" : "반 평균보다 낮음")], s.n).toEqual([String(rankIn(cls, 2, s, L)), f1(hand(s, 2).final), low.has(s.n)]);
     for (const s of L) {
       await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls[cls]}/${S.stu[s.n]}`);
@@ -242,11 +245,12 @@ for (const cls of [K1, K2]) {
   });
 }
 
-test("관리 대상 화면: 1차 — 8명 반의 하위 5명(손셈 차례) · 옮긴 학생은 1차에 옛 반", async ({ request }) => {
-  const d = await call(request, "focusData", { term_id: S.term, k: 1 });
-  const L = inClass(K1, 1);
-  expect(L.length).toBe(8);
-  expect((d.classes as J[]).find((c) => c.name === K1)!.focus.map((x: J) => [x.name, f1(x.score)])).toEqual([...L].sort((a, b) => hand(a, 1).final - hand(b, 1).final).slice(0, 5).map((x) => [x.n, f1(hand(x, 1).final)]));
+test("관리 대상 화면: 8명 반의 하위 5명(손셈 차례) = 반 명단에서 가장 낮은 5명 — 학기 처음 ~ 오늘, 지금 반(원장님 12-31)", async ({ request }) => {
+  const d = await call(request, "focusData", { term_id: S.term });
+  for (const c of [K1, K2]) {
+    const L = nowClass(c), got = (d.classes as J[]).find((x) => x.name === c)!.focus.map((x: J) => [x.name, f1(x.score)]);
+    expect(got, c).toEqual(lowFive(L).map((x) => [x.n, f1(hand(x, 2).final)]));
+  }
 });
 
 test("리포트를 고르지 않고 열면 만든 리포트 목록(나중에 만든 것이 위) → 이름을 누르면 그 리포트", async ({ page }) => {
@@ -292,8 +296,8 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
 test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) — 목록에는 앞 학기 리포트만 있고, 만들면 한 회로 열림 · 숫자 = 손셈 · 종이 3쪽", async ({ page, request }) => {
   test.setTimeout(180_000);
   const s = STU[0], sid = S.stu[s.n];
-  // 같은 과정의 앞 학기 시험은 새 학기에도 누적으로 들어온다 → 체크를 풀어 '한 회뿐'인 학기로 만든다(마지막 시험이라 앞 학기 값은 더 보지 않음)
-  for (const x of ((await call(request, "evalRounds", { term_id: S.term2 })).year_mocks as J[]).filter((y) => y.on)) await call(request, "termMockDelete", { term_id: S.term2, assessment_id: x.assessment_id, ver: x.ver });
+  // 앞 학기에 본 시험은 새 학기 평가에 들지 않는다(학기 기간 안에 본 시험만)
+  expect((await call(request, "evalRounds", { term_id: S.term2 })).rounds).toEqual([]);
   await seedTermMock((a, b) => call(request, a, b), { term_id: S.term2, school_year: 2027, round: 1, date: "2026-09-05", mathMax: 40, sciMax: 30, title: "가상 첫 주 모의", rows: [{ student_id: sid, m: 30, s: 18 }] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term2}/report/${S.cls[K1]}`, 60_000);
   // 만든 리포트 목록은 과정의 모든 학기 것을 함께 보인다(범위에 학기 이름이 붙음) — 새 학기 것은 아직 없음

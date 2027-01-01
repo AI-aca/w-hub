@@ -12,6 +12,7 @@ import { refused } from "../../shared/ui/save_state";
 import { longCells } from "../../shared/ui/long_cells";
 import { type App, can } from "../../shell/app";
 import { termGo } from "./cond";
+import { rowBase } from "./rowbase";
 import { classes, dlabel, type Ev, loadRoster, S, type Session, subjName, termCall, today, WD } from "./state";
 import { type MockDay, mockMarks } from "./tt_more";
 import "./timetable.css";
@@ -46,7 +47,7 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
       ${row("기간", cls.length ? html`${day(cls[0].on_date)} ~ ${day(cls[cls.length - 1].on_date)}` : none)}
       ${row("수업", cls.length ? `${cls.length}회${byWd.length ? ` (${byWd.map(([w, n]) => `${WD[w]} ${n}회`).join(" · ")})` : ""}` : none)}
       ${row("휴강", hol.length ? html`<span class="kvt-li"><b>${hol.length}일</b>${hol.map((s) => html`<span>${day(s.on_date)}${s.note ? ` ${s.note}` : ""}</span>`)}</span>` : "없음")}
-      ${row(EV, days.length ? html`${days.length}회 (${day(days[0].date)} ~ ${day(days[days.length - 1].date)})` : html`<span class="note">이 학기 평가에 넣은 회차 없음${can(app, "scores_weekly", "admin") ? html` — ${termGo(app, "rules", "실전특강 설정 › 평가·경보 기준")}에서 넣습니다.` : ""}</span>`)}
+      ${row(EV, days.length ? html`${days.length}회 (${day(days[0].date)} ~ ${day(days[days.length - 1].date)})` : html`<span class="note">이 학기 기간에 잡힌 회차 없음</span>`)}
       ${row("과목별 수업 시간 합계", subs.length ? html`${subs.map((s, i) => { const v = [...acc.get(s.id)!.values()]; const lo = Math.min(...v), hi = Math.max(...v);
         return html`${i ? " · " : ""}<span class="nw">${s.name} ${lo === hi ? hours(lo) : `${hours(lo)}~${hours(hi)}`}시간</span>`; })}` : none)}
       ${row("준비 현황", html`${ks.length ? nothing : "반 없음"}${ks.map((k, i) => html`${i ? " · " : ""}<span class="nw">${k.name} ${roster.filter((r) => r.class_id === k.id).length}명</span>`)}
@@ -69,10 +70,10 @@ export function dayMarks(app: App, date: string, days: MockDay[]): TemplateResul
 const KEYS = sendKeys();
 export function editEvent(app: App, e: Ev | null, date = ""): void {
   const f = { on_date: e?.on_date ?? date, title: e?.title ?? "", note: e?.note ?? "", important: e?.important ?? false };
-  const sv = busyFlag(), keys = lostKeys(KEYS), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
+  const sv = busyFlag(), keys = lostKeys(KEYS), base = rowBase(e, f, (id) => S.term?.events?.find((x) => x.id === id)), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
   let tried = false; // 날짜나 제목을 비운 채 [저장]을 눌렀음
   const need = () => (!f.on_date ? "날짜를 넣으세요." : !f.title.trim() ? "제목을 넣으세요." : "");
-  openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db"><div class="form">
+  openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${dlabel(x.on_date)} ${x.title}${x.note ? ` · ${x.note}` : ""}`)}<div class="form">
     <label class="fld"><span>날짜</span><input type="date" aria-label="일정 날짜" .value=${live(f.on_date)} @input=${(ev: Event) => { f.on_date = (ev.target as HTMLInputElement).value; if (tried) redraw(); }}></label>
     <label class="fld"><span>제목</span><input aria-invalid=${L.bad("title")} aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; L.input("title", f.title, redraw); if (tried) redraw(); }}>${L.why("title")}</label>
     <label class="fld full"><span>메모</span><input aria-invalid=${L.bad("note")} aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
@@ -84,15 +85,17 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (need()) { tried = true; redraw(); return; }
       if (L.stop()) return;
-      const b = { id: e?.id, ver: e?.ver, ...f, title: f.title.trim(), status: e?.status ?? "todo" };
-      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? b : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, (er) => { if (!e) keys.lost(b, refused(er)); return false; }))) { if (!e) keys.done(b); close(); }
+      const b = { id: e?.id, ver: base.row()?.ver, ...f, title: f.title.trim(), status: base.row()?.status ?? "todo" };
+      const told = (er: unknown) => { if (!e) keys.lost(b, refused(er)); const h = base.hit(er); if (h) redraw(); return h; };
+      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, told))) { if (!e) keys.done(b); close(); }
+      else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** '모의고사 일정' 보기: 회차 · 날짜 · 그날 수업 · 해설 회차 · 남은 날 */
 export function mockList(days: MockDay[]): TemplateResult {
   const t = S.term!;
-  if (!days.length) return html`<div class="card"><div class="empty">이 학기 평가에 넣은 ${EV}가 없습니다. 실전특강 설정 › 평가·경보 기준에서 넣습니다.</div></div>`;
+  if (!days.length) return html`<div class="card"><div class="empty">이 학기 기간에 잡힌 ${EV}가 없습니다. 모의고사 설정에서 시험 날(시행일)을 넣으면 보입니다.</div></div>`;
   const mk = mockMarks(t.sessions, days);
   const review = new Map<number, Session>(); // 회차 번호 → 해설하는 수업(글을 잘라 읽지 않음)
   for (const s of t.sessions) for (const no of mk.rno.get(s.id) ?? []) review.set(no, s);
