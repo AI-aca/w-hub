@@ -4,9 +4,10 @@ import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { API } from "./urls";
 
-const LOAD = { timeout: 30_000 }, S: J = {}, ME = "gk-me@test.kr", NAMES = ["가상가", "가상나", "가상다", "가상라", "가상마"];
+const PR = 0, LOAD = { timeout: 30_000 }, S: J = {}, ME = "gk-me@test.kr", NAMES = ["가상가", "가상나", "가상다", "가상라", "가상마"];
 test.use({ viewport: { width: 1707, height: 897 } });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
@@ -50,6 +51,7 @@ test("학년 미입력으로 거른 채 첫 학생의 학년을 고르고 둘째
   await gr(p, n[1]).focus(); h.open();
   await expect(gr(p, n[0])).toHaveCount(0, LOAD);
   expect.soft(await at(p), "열어 둔 칸은 그대로 둘째 학생").toBe(`${n[1]} 학년`);
+  await prShot(p, PR, "grade_row_kept"); await prShot(p, PR, "grade_row_kept_1280", 1280);
   await p.locator("select:focus").selectOption("중2");
   await expect.poll(async () => Object.keys(await grades(rq)).length, LOAD).toBe(2);
   expect(await grades(rq)).toEqual({ [n[0]]: "중1", [n[1]]: "중2" });
@@ -80,7 +82,7 @@ test("학생 넣기 창: 앞서 찾아 고른 학생이 안 보이면 몇 명인
   await expect(all).not.toBeChecked(); await expect(out).toContainText("안 보이는 고른 학생 1명"); await expect(out).toContainText("가상가"); await expect(go).toHaveText("1명 넣기");
   await all.click(); await expect(all).toBeChecked(); await expect(go).toHaveText("2명 넣기");
   await all.click(); await expect(all).not.toBeChecked(); await expect(go).toHaveText("1명 넣기"); await expect(out, "보이지 않는 학생은 말없이 풀지 않음").toContainText("1명");
-  await p.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results"}/mock_grade_keep/unseen.png` });
+  await prShot(p, PR, "taker_unseen"); await prShot(p, PR, "taker_unseen_1280", 1280);
   await go.click(); await expect(d).toHaveCount(0, LOAD);
   expect((await takers(rq)).map((t) => t.name).sort()).toEqual(["가상가", "가상마"]);
 });
