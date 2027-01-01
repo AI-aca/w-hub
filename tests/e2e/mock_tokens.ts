@@ -79,6 +79,40 @@ export function orgFree(t: string[]): string[] {
   return out;
 }
 
+// deno-lint-ignore no-explicit-any
+type Cfg = any;
+/** 문항이 하나도 없는 과목인지(시험 쪽에서 따로 셈 — 화면 코드의 hasItems 를 쓰지 않음) */
+const noItem = (c: Cfg, key: string): boolean => {
+  const n = (x: Cfg, areas: string[]) => x.items.filter((q: { area: string }) => areas.includes(q.area)).length;
+  const m = key[0] === "m" || key === "tot" || key === "conv", s = key[0] === "s" || key === "tot" || key === "conv", at = /\d/.test(key) ? Number(key.slice(1)) : -1;
+  return (m ? n(c.math, at < 0 ? c.math.areas : [c.math.areas[at]]) : 0) + (s ? n(c.sci, at < 0 ? c.sci.areas : [c.sci.areas[at]]) : 0) === 0;
+};
+/** 바꾼 자리(off) · 그대로 둔 미응시(kept)의 수 — 둘 다 견주어졌는지 시험이 확인한다 */
+export const SEEN = { off: 0, kept: 0 };
+/** 일부러 다름(총괄 결정 01-01, 대조표 51번 16-4 의 23): 문항이 하나도 없는 과목의 '미응시' 자리만 '-' 로 읽는다. 있는 과목을 안 본 '미응시'는 그대로 두어 원본과 같아야 한다.
+ *  원본 성적표(t = tokens 결과)에서 상위 % 줄의 칸 차례: 첫 표 = 영역 · 과목 계 · 총점, 둘째(환산 표) = 수학 · 과학 · 환산. 맨 위 '환산 상위 %' 칸도 */
+export function reportOff(t: string[], c: Cfg): string[] {
+  const all = [...c.math.areas.map((_: string, i: number) => "m" + i), "mt", ...c.sci.areas.map((_: string, i: number) => "s" + i), "st", "tot"], rows = [all, ["mt", "st", "conv"]], out = [...t];
+  const put = (i: number, key: string) => { if (out[i] !== "미응시") return; if (noItem(c, key)) { out[i] = "-"; SEEN.off++; } else SEEN.kept++; };
+  let row = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === "환산 상위 %") { let j = i + 1; while (j < t.length && !/^<div\.v/.test(t[j])) j++; put(j + 1, "conv"); }
+    if (t[i] !== "상위 %" || t[i - 1] !== "<th.rh" || row >= rows.length) continue;
+    const keys = rows[row++]; let n = -1;
+    for (let j = i + 1; t[j] !== "</tr"; j++) { if (t[j].startsWith("<td")) n++; else put(j, keys[n]); }
+  }
+  return out;
+}
+/** 원본 추이 표(t = tableTokens 결과)도 같게. cfgs = 줄마다 그 시험의 설정(칸 차례 = 환산 · 총점 · 수학 · 과학, 세 칸씩) */
+export function trendOff(t: string[], cfgs: Cfg[]): string[] {
+  const out = [...t]; let row = -1, n = 0;
+  for (let i = t.indexOf("<tbody"); i >= 0 && i < t.length; i++) {
+    if (t[i] === "<tr") { row++; n = -1; } else if (t[i].startsWith("<td")) n++;
+    else if (t[i] === "미응시") { const key = ["conv", "tot", "mt", "st"][Math.floor(n / 3)]; if (noItem(cfgs[row], key)) { out[i] = "-"; SEEN.off++; } else SEEN.kept++; }
+  }
+  return out;
+}
+
 /** 표 대조(성적 추이 표 전용): 글자·칸 합치기(cs·rs)·글 속 태그(b·span.muted)만 본다. W-HUB 는 결과 표를 목록 표(table.t, 화면_기준 4-3)로 바꿔
  *  표·줄·칸의 class 와 바깥 상자(div.card)가 원본(div.tw > table.v)과 다르다 — 일부러 다름(모양만, 숫자·글자·칸 짜임은 같음). */
 export const tableTokens = (src: string, orig = false): string[] =>

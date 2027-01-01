@@ -7,18 +7,20 @@ import { html, svg, type TemplateResult } from "lit-html";
 import { chartColor, chartMark, chartYAxis } from "../../shared/ui/chart";
 import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 import { round1 } from "../../shared/core/round1";
-import { convNa } from "./conv_bad";
+import { convNa, hasItems } from "./conv_bad";
+import { labelSpots, textW } from "./trend_label";
 
 export interface TExam { id: number; round: number; title: string; ex: MockExam; k: Calc; idx: Map<string, number> }
 /** na = 환산 칸이 빈 까닭(비율이 잘못된 시험이면 '비율 오류') */
-export interface TRow { round: number; k: Calc; i: number; na: string }
+/** off = 그 시험에 문항이 하나도 없는 칸(TG 의 이름) */
+export interface TRow { round: number; k: Calc; i: number; na: string; off: string[] }
 export const TG: [string, string, (k: Calc) => number][] = [["conv", "환산 총점", (k) => k.max.ct], ["tot", "총점", (k) => k.max.tot], ["mt", "수학", (k) => k.max.mt], ["st", "과학", (k) => k.max.st]];
 
 /** 한 학생(명부 학생 번호)의 시험별 줄 — 그 학년도 시험 중 응시한 시험만(원본 L1517) */
 export const trendRows = (data: TExam[], sid: string): TRow[] =>
-  data.map((d) => { const i = d.idx.get(sid) ?? -1; return i < 0 ? null : { round: d.round, k: d.k, i, na: convNa(d.ex.config, "") }; }).filter((x): x is TRow => !!x);
+  data.map((d) => { const i = d.idx.get(sid) ?? -1; return i < 0 ? null : { round: d.round, k: d.k, i, na: convNa(d.ex.config, ""), off: TG.map((x) => x[0]).filter((g) => !hasItems(d.ex.config, g)) }; }).filter((x): x is TRow => !!x);
 
-const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return g === "conv" && r.na && !isNum(c.v[r.i]) ? html`<td class="num muted">-</td><td class="num muted">${r.na}</td><td class="num muted">${r.na}</td>` : c.v[r.i] == null ? html`<td class="num muted">미응시</td><td class="num muted">-</td><td class="num muted">-</td>` : html`<td class="num big">${f1(c.v[r.i])}</td><td class="num">${c.rk[r.i]} <span class="muted">/ ${c.n}</span></td><td class="num">${fp(c.pct[r.i])}</td>`; };
+const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return g === "conv" && r.na && !isNum(c.v[r.i]) ? html`<td class="num muted">-</td><td class="num muted">${r.na}</td><td class="num muted">${r.na}</td>` : c.v[r.i] == null ? html`<td class="num muted">${r.off.includes(g) ? "-" : "미응시"}</td><td class="num muted">-</td><td class="num muted">-</td>` : html`<td class="num big">${f1(c.v[r.i])}</td><td class="num">${c.rk[r.i]} <span class="muted">/ ${c.n}</span></td><td class="num">${fp(c.pct[r.i])}</td>`; };
 /** 추이 표(원본 L1521~L1524) */
 export function trendTable(rows: TRow[]): TemplateResult {
   return html`<div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label="학생 성적 추이"><thead>
@@ -38,10 +40,19 @@ export function trendChart(rows: TRow[], g: string, t: string): { raw: Num[]; ma
 
 /** 값마다 차트 갈래 번호(차트 공용 부품 shared/ui/chart.ts — 색 --chart-n · 점 모양): 환산 1 남색 · 총점 3 중간 파랑 · 수학 4 구리 · 과학 6 회남색 */
 const IDX: Record<string, number> = { conv: 0, tot: 2, mt: 3, st: 5 };
+/** 값 글자(13px 굵게)의 폭: 글꼴이 넓은 PC 에서는 어림값보다 넓어 선이 글자에 닿았다 — 그 PC 의 글꼴로 재어 더 넓은 쪽을 쓴다(01-01) */
+let pen: CanvasRenderingContext2D | null = null;
+function valW(t: string): number {
+  pen ??= document.createElement("canvas").getContext("2d");
+  if (!pen) return textW(t);
+  pen.font = `700 13px ${getComputedStyle(document.body).fontFamily}`;
+  return Math.max(textW(t), pen.measureText(t).width);
+}
 /** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false). i = 갈래 번호(lineIdx) */
 export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, i: number): TemplateResult {
   const color = chartColor(i);
-  const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22, IN = 22; // IN = 첫 점을 눈금 줄 안쪽으로 띄우는 폭 — 첫 회차의 값 글자(100.0%)와 회차 이름이 왼쪽 눈금 숫자와 겹치지 않게
+  // IN = 첫 점을 눈금 줄 안쪽으로 띄우는 폭 — 첫 회차의 값 글자(100.0%)와 회차 이름이 왼쪽 눈금 숫자와 겹치지 않게. W = 폭 1280 의 카드 안쪽 폭(글자가 줄지 않게 — 화면의 가장 작은 글자 13px)
+  const W = 286, H = 190, L = 40, R = 26, T = 24, B = 22, IN = 22;
   const span = hi - lo || 1;
   const x = (j: number) => L + IN + (labels.length <= 1 ? (W - L - IN - R) / 2 : ((W - L - IN - R) * j) / (labels.length - 1));
   const y = (v: number) => { const f = (v - lo) / span; return T + (H - T - B) * (reverse ? f : 1 - f); };
@@ -50,11 +61,13 @@ export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, re
   raw.forEach((v, j) => { if (v == null) { if (cur) segs.push(cur); cur = ""; } else cur += `${cur ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; });
   if (cur) segs.push(cur);
   const ticks = [lo, lo + span / 2, hi];
+  const at = raw.map((v, j) => (v == null ? null : { x: x(j), y: y(v) })), text = raw.map((v) => (v == null ? "" : fmt(v)));
+  const spots = labelSpots(at, text, { x0: L - 2, x1: W - 1, y0: 1, y1: H - 17 }, valW); // 선이 값 글자를 지나가지 않는 자리(trend_label.ts)
   return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     ${chartYAxis(ticks, y, L + 1, W - R, (t) => String(Math.round(t * 10) / 10))}
     ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 6} text-anchor="middle" class="tr-lab">${l}</text>`)}
     ${segs.map((d) => svg`<path d=${d} fill="none" stroke-width="2" style=${`stroke:${color}`}/>`)}
-    ${raw.map((v, j) => (v == null ? null : svg`${chartMark(i, x(j), y(v), 4)}<text x=${x(j)} y=${y(v) - 9} text-anchor="middle" class="tr-val">${fmt(v)}</text>`))}
+    ${raw.map((v, j) => (v == null ? null : svg`${chartMark(i, x(j), y(v), 4)}<text x=${spots[j]!.x} y=${spots[j]!.y} text-anchor="middle" class="tr-val">${text[j]}</text>`))}
   </svg>`;
 }
 export const lineIdx = (g: string): number => IDX[g] ?? 0;

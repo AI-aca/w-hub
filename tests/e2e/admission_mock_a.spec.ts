@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { leavesQuietly, moveAsk, reloadAsks } from "./leave_kit";
 import { prPhoto } from "./pr_photo";
@@ -202,25 +202,40 @@ test("탭을 고르지 않고 열면 지원학교가 정해진 학생이 있는 
   } finally { await db`update admission.profiles set gifted_school = '가상영재고' where track_id in (select id from people.student_tracks where student_id = any(${[S.G, S.B]}::uuid[]) and school_year = ${YR})`; }
 });
 
-test("실제 면접일: 날짜를 고르고 옮기거나 창을 닫으면 물음 → 머무르면 고른 날짜 그대로(저장되지 않음) · [저장]한 뒤에는 묻지 않음", async ({ page }) => {
+test("실제 면접일: 날짜를 고르고 창을 닫으면 물음 · 주소를 옮기면 고른 날짜를 저장하고 옮김 · 저장이 거절되면 옮기지 않고 알림 · [저장]한 뒤에도 묻지 않음", async ({ page }) => {
   await open(page, "owner@test.kr", `/#/${WS}/interview/mock?kind=sci`);
   const iv = page.getByLabel("가상과고 실제 면접일"), save = page.getByRole("button", { name: "가상과고 면접일 저장" });
   const saved = async () => (await db`select actual_date from admission.mock_interview_schools where workspace_id = ${WS} and school_name = '가상과고'`)[0].actual_date;
+  const hash = () => page.evaluate(() => location.hash.split("?")[0]), away = (h: string) => page.evaluate((x) => { location.hash = x; }, h);
   await expect(iv).toHaveValue("2027-10-05");
   const before = await saved();
   await iv.click(); await iv.fill("2027-10-06");
   await expect(save).toBeVisible();
   expect(await reloadAsks(page)).toEqual(["beforeunload"]);
   await expect(iv, "창 닫기에서 머무르면 그대로").toHaveValue("2027-10-06");
-  await page.evaluate((h) => { location.hash = h; }, `/${WS}/essay`);
-  await expect(moveAsk(page)).toContainText("저장하지 않은 실제 면접일이 있습니다: 가상과고");
-  await prPhoto(page, 885, "move-interview-date");
-  await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
-  await expect(moveAsk(page)).toHaveCount(0);
-  await expect(iv, "옮기기에서 머무르면 그대로").toHaveValue("2027-10-06");
   expect(await saved(), "아직 저장되지 않음").toBe(before);
+  // 옮김: 메뉴를 눌러 옮길 때처럼 칸을 먼저 떠나 저장하고 옮긴다 — 고른 날짜가 말없이 사라지지 않음(DB)
+  await away(`#/${WS}/essay`);
+  await expect.poll(saved, { message: "옮긴 뒤 DB 의 면접일" }).toBe("10/6");
+  await expect.poll(hash).toBe(`#/${WS}/essay`);
+  await expect(moveAsk(page)).toHaveCount(0);
+  // 저장이 거절되면 옮기지 않고 까닭을 알림
+  await away(`#/${WS}/interview/mock?kind=sci`); await ready(page);
+  await expect(iv).toHaveValue("2027-10-06");
+  const no = (r: Route) => r.request().postDataJSON()?.action === "admMockSchoolSave" ? r.fulfill({ status: 400, json: { ok: false, error: "가상으로 거절함" } }) : r.fallback();
+  await page.route(API, no);
+  await iv.click(); await iv.fill("2027-10-07");
+  await away(`#/${WS}/essay`);
+  await expect(page.locator("#toasts")).toContainText("가상으로 거절함");
+  await expect.poll(hash, { message: "거절되면 머무름" }).toBe(`#/${WS}/interview/mock`);
+  await expect(iv).toBeVisible();
+  expect(await saved(), "거절된 날짜는 저장되지 않음").toBe("10/6");
+  await page.unroute(API, no);
+  // [저장]을 누른 뒤에는 묻지 않음
+  await expect(iv).toBeEnabled();
+  await iv.click(); await iv.fill("2027-10-08");
   await save.click();
-  await expect.poll(saved).not.toBe(before);
+  await expect.poll(saved).toBe("10/8");
   await expect(save).toHaveCount(0);
   await expect(iv).toBeEnabled();
   await leavesQuietly(page, `#/${WS}/essay`);
