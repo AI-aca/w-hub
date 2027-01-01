@@ -119,6 +119,11 @@ test("257 회차 · 휴강: 답이 끊긴 뒤 날짜 · 시각을 고쳐 다시 
   await row(B).getByRole("button", { name: /날짜·시간 고치기/ }).click();
   await top(page).getByLabel(/^시작/).fill("15:00"); await top(page).getByLabel(/^끝/).fill("17:00");
   await lose(page, "sessionSave", () => save(page).click());
+  expect(await ses(), "서버에는 이미 있음").toEqual([["class", B, "15:00"]]);
+  // 그대로 다시: 앞 저장이 이미 들어가 줄이 바뀌어 있음 → 창이 지금 값(내가 쓴 값)을 보이고, 한 번 더 눌러야 닫힌다(말이 '다른 분이 먼저'인 것은 보고서에 흠으로 적음)
+  await save(page).click();
+  await expect(top(page).getByTestId("tt-clash")).toContainText("15:00~17:00");
+  await shot(page, "257_고치기_끊긴뒤_다시");
   await save(page).click(); await noDialog(page);
   expect(await ses()).toEqual([["class", B, "15:00"]]);
   // 휴강 추가
