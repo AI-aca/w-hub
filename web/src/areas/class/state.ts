@@ -1,4 +1,5 @@
 // 수업 영역이 같이 쓰는 상태·자료 모양·불러오기. 화면 파일(overview·timetable·plan·roster·setup)은 이것만 가져다 쓴다.
+import { syncGuard } from "../../shared/ui/cell_queue";
 import { tagName } from "../../shared/core/same_name";
 import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
@@ -113,14 +114,26 @@ export function setRoster(d: Rosters): void { S.roster = d.rows; S.join = d.join
 export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admin" = "viewer"): boolean =>
   can(app, area, need) && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
 
+/** 명단의 칸을 저장하는 동안 받은 명단은 그 저장 전의 것일 수 있다 — 버리고 저장이 끝난 뒤 다시 받는다(공용 syncGuard). 전에는 저장된 칸이 늦게 온 명단 때문에 빈칸으로 돌아갔다(걷기 01-02) */
+const rosterGuard = syncGuard();
+/** 명단에 쓰는 저장은 모두 이것으로 감싼다 */
+export const rosterSaving = <T>(app: App, fn: () => Promise<T>): Promise<T> => rosterGuard.saving(fn, () => { if (S.rosterCourse) void loadRoster(app, S.rosterCourse); });
+let rosterNo = 0, rosterJob: Promise<void> = Promise.resolve();
+/** 명단을 받는다. 그사이 또 받기 시작했으면 앞 답은 버리고, 기다리던 쪽은 뒤의 것이 끝날 때까지 기다린다 */
+export function loadRoster(app: App, courseId: number): Promise<void> { return rosterJob = readRoster(app, courseId, ++rosterNo); }
 // 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
-export async function loadRoster(app: App, courseId: number): Promise<void> {
+async function readRoster(app: App, courseId: number, n: number): Promise<void> {
   const term = S.courseId === courseId ? S.termId : 0; // 맡은 반(own)은 고른 학기의 것
   S.rosterCourse = courseId; S.rosterTerm = term;
+  const t = rosterGuard.begin();
   try {
     const d = await api<Rosters>("rosterList", { course_id: courseId, term_id: term || undefined });
+    if (n !== rosterNo) return rosterJob;
+    const now = t.fresh(!!S.roster); // 보이는 명단이 없으면(처음 · 과정을 바꿈) 저장과 겹쳐도 그대로 쓴다
+    if (now === "later") return loadRoster(app, courseId);
+    if (now === "stale") return; // 저장이 끝나면 rosterSaving 이 다시 부른다
     if (S.rosterCourse === courseId && S.rosterTerm === term) { setRoster(d); S.rosterErr = ""; }
-  } catch (e) { if (S.rosterCourse === courseId && S.rosterTerm === term) S.rosterErr = errMsg(e); }
+  } catch (e) { if (n !== rosterNo) return rosterJob; if (S.rosterCourse === courseId && S.rosterTerm === term) S.rosterErr = errMsg(e); }
   app.redraw();
 }
 

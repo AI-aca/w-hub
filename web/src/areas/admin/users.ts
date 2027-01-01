@@ -31,10 +31,13 @@ export const pendingCount = (): number | "" => S.users?.users.filter((u) => u.st
 export const ensureUsers = (app: App): void => { if (!S.users && !S.loading && !S.err) void loadUsers(app); };
 
 /** 목록을 새로 받음. 받았으면 true(실패면 알림 뒤 false — 부른 쪽이 창을 닫을지 가른다, 검수 R-6) */
-const loadUsers = async (app: App): Promise<boolean> => {
+//   잇달아 저장하면 목록도 겹쳐 받는다. 늦게 온 앞 답은 버리고 뒤의 것을 기다린다 — 뒤에 저장한 줄이 고치기 전 모습으로 돌아갔다(걷기 01-02)
+let no = 0, job: Promise<boolean> = Promise.resolve(false);
+const loadUsers = (app: App): Promise<boolean> => job = readUsers(app, ++no);
+const readUsers = async (app: App, n: number): Promise<boolean> => {
   let ok = false;
   S.loading = true;
-  try { S.users = await api<Users>("userList"); S.err = ""; ok = true; } catch (e) { if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  try { const d = await api<Users>("userList"); if (n !== no) return job; S.users = d; S.err = ""; ok = true; } catch (e) { if (n !== no) return job; if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
   return ok;

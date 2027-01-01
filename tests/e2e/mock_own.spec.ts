@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -98,6 +99,14 @@ test("과목 선생님: 물리 칸만 열리고 대수 칸은 잠김 · [삭제]
   const alg1 = rows.find((r) => r.item_id === it && r.after === 31)!, phy1 = rows.find((r) => r.attempt_id === t.id && r.after === 41)!;
   expect([alg1.can_undo, phy1.can_undo], "남의 과목 칸은 되돌리기 표시 없음").toEqual([false, true]);
   await expect(call(request, "mockRevert", { id: S.aid, log_id: alg1.id, token: tk })).rejects.toThrow("맡은 과목(물리) 칸만");
+  // 그 까닭이 창에도 보인다: 표 위 한 줄, 물리 줄에만 [되돌리기]
+  await page.locator(".main").getByRole("button", { name: "바뀐 내역", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "바뀐 내역" }), line = (x: string) => d.locator("tbody tr", { hasText: "가상학생가" }).filter({ hasText: x });
+  await expect(d.getByTestId("undo-why")).toHaveText("되돌리기는 맡은 과목의 점수만 할 수 있습니다. 다른 과목 점수는 그 과목 선생님이 되돌립니다.", LOAD);
+  await expect(line("30 → 31").getByRole("button", { name: "되돌리기" })).toHaveCount(0);
+  await expect(line("빈칸 → 41").getByRole("button", { name: "되돌리기" })).toBeVisible();
+  await prPhoto(page, 0, "undo-why-mock"); await prPhoto(page, 0, "undo-why-mock-1280", 1280);
+  await page.keyboard.press("Escape");
   expect((await call(request, "mockRevert", { id: S.aid, log_id: phy1.id, token: tk })).value).toBeNull();
 });
 
@@ -108,6 +117,10 @@ test("관리(원장)는 전부 고치고 [삭제]도 그대로", async ({ page }
   await expect(page.getByRole("button", { name: "가상학생가 응시자 삭제" })).toBeVisible();
   await expect(page.getByTestId("mock-own")).toHaveCount(0);
   await shot(page, 2, "모의고사_관리");
+  await page.locator(".main").getByRole("button", { name: "바뀐 내역", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "바뀐 내역" });
+  await expect(d.getByRole("button", { name: "되돌리기" }).first()).toBeVisible(LOAD);
+  await expect(d.getByTestId("undo-why"), "전부 고치는 분께는 까닭 줄이 없음").toHaveCount(0);
 });
 
 test("진도(반별 보기): 남의 과목 칸은 처음부터 잠기고 머리에 담당 선생님", async ({ page }) => {
