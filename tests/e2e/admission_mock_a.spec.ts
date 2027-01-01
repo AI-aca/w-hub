@@ -226,6 +226,34 @@ test("실제 면접일: 날짜를 고르고 옮기거나 창을 닫으면 물음
   await leavesQuietly(page, `#/${WS}/essay`);
 });
 
+test("실제 면접일: 다른 분이 먼저 바꿔 막힌 뒤 비우면 비운 것이 저장됨 · 내가 넣은 날을 다른 분이 바꾼 뒤 같은 날을 다시 넣어도 저장됨", async ({ page, request }) => {
+  await open(page, "owner@test.kr", `/#/${WS}/interview/mock?kind=sci`);
+  const iv = page.getByLabel("가상과고 실제 면접일");
+  const row = async () => (await db`select actual_date, ver::int as ver from admission.mock_interview_schools where workspace_id = ${WS} and school_name = '가상과고'`)[0];
+  const saved = async () => (await row()).actual_date as string;
+  const other = async (d: string) => call(request, "admMockSchoolSave", { school_year: YR, school_name: "가상과고", actual_date: d, ver: (await row()).ver });
+  await expect(iv).toBeEnabled();
+  await other("11/1"); // 일정 화면을 연 사이 다른 분이 바꿈
+  await iv.fill("2027-10-25"); await iv.press("Enter");
+  await expect(page.locator("#toasts")).toContainText("최신 일정을 다시 불러왔습니다.");
+  await expect(iv, "막히면 다른 분이 넣은 날로").toHaveValue("2027-11-01");
+  await expect(iv).toBeEnabled();
+  await iv.fill(""); await iv.press("Enter");
+  await expect.poll(saved, "막힌 뒤 비운 것도 저장됨").toBe("");
+  await page.reload(); await ready(page);
+  await expect(iv, "새로 고쳐도 빈 칸").toHaveValue("");
+  // 내가 넣은 날 → 다른 분이 바꿈 → 다른 칸을 저장하며 새로 받음 → 같은 날을 다시
+  await iv.fill("2027-10-25"); await iv.press("Enter");
+  await expect.poll(saved).toBe("10/25");
+  await expect(iv).toBeEnabled();
+  await other("11/2");
+  await cellSel(page, 0, "09:30").selectOption({ label: "가상모과고 · 가상과고" });
+  await expect(iv, "다른 분이 바꾼 날").toHaveValue("2027-11-02");
+  await expect(iv).toBeEnabled();
+  await iv.fill("2027-10-25"); await iv.press("Enter");
+  await expect.poll(saved, "같은 날을 다시 넣어도 저장됨").toBe("10/25");
+});
+
 test("열람 계정: 권한 안내", async ({ page }) => {
   await open(page, "ma-vw@test.kr");
   await expect(page.locator("main.main")).toContainText("모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다.");

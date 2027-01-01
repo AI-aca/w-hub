@@ -367,11 +367,12 @@ async function diagStart(): Promise<void> {
   list.forEach((i) => { G.st[i.record_file_id] = { state: "wait" }; });
   addLog(G.logs, `진단 시작 (2명씩, ${list.length}명)`);
   held.length = 0;
+  let out: string[] = []; // [이 학생들은 빼기]로 진단하지 않은 학생 — 끝 알림에 수와 까닭을 적고 목록을 비우지 않는다
   await pool(list, 2, (i) => diagOne(i), () => G.stop, diagSkip);
   if (held.length) {
     const wait = held.splice(0), go = !G.stop && await askShort([], "", wait.map((x) => `${label(x.i)} — ${x.terms.join(" · ")}`)) === "go";
     if (go) await pool(wait.map((x) => x.i), 2, diagSure, () => G.stop, diagSkip);
-    else for (const { i } of wait) { G.st[i.record_file_id] = { state: "skip", stopped: true, msg: "반영 학기 확인 — 시작하지 않음" }; addLog(G.logs, `${label(i)} 시작하지 않음(반영 학기 확인 — 학생 화면에서 다시 올릴 수 있습니다)`, "w"); }
+    else { out = wait.map((x) => label(x.i)); for (const { i } of wait) { G.st[i.record_file_id] = { state: "skip", stopped: true, msg: "반영 학기 확인 — 시작하지 않음" }; addLog(G.logs, `${label(i)} 시작하지 않음(반영 학기 확인 — 학생 화면에서 다시 올릴 수 있습니다)`, "w"); } }
   }
   G.phase = "end"; G.stopping = false;
   const c = tally(), off = c.off ? ` 다른 학기에도 다시 해야 할 학생이 ${c.off}명 있습니다.` : "";
@@ -379,6 +380,7 @@ async function diagStart(): Promise<void> {
   L.data = null; // 생기부 목록(받아 둔 것)을 다음에 열 때 새로 읽게 — 새 점수가 '진단 전'으로 남지 않도록(항목 116 묶음 5)
   flow.redraw();
   if (G.stop) await notice("진단 중지", `진단을 중지했습니다. 끝남 ${c.done}명 · 다시 해야 함 ${c.fail}명 · 중지됨 ${c.skip}명.${off} 목록은 그대로 남아 있습니다. 중지된 건은 다시 고르거나 "실패·중지된 것 다시 진단"으로 이어서 진행할 수 있습니다.`);
+  else if (out.length) await notice("진단 끝", `진단이 끝났습니다. 끝남 ${c.done}명 · 다시 해야 함 ${c.fail}명 · 뺀 학생 ${out.length}명(${out.slice(0, 6).join(", ")}${out.length > 6 ? ` 외 ${out.length - 6}명` : ""}).${off} 뺀 학생은 고른 반영 학기의 내용이 생기부 글에 보이지 않아 진단하지 않았습니다. 목록에 남아 있으니 "실패·중지된 것 다시 진단"으로 이어서 하거나 학생 화면에서 생기부를 다시 올려 주세요.`);
   else if (!c.fail && !c.off) {
     await notice("진단 끝", `진단이 모두 끝났습니다. (끝남 ${c.done}명) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 결과는 학생 화면 또는 학생 목록에서 볼 수 있습니다.`);
     Object.assign(G, { st: {}, logs: [], phase: "idle", loaded: false }); G.sel.clear();
