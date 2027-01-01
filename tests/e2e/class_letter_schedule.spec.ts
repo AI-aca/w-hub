@@ -8,6 +8,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
+import { linkMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -57,7 +58,7 @@ test("준비: 과정 · 학기 · 대수 · 물리 · 반 둘 · 토요일 두 �
   await call(request, "sessionSave", { term_id: S.term, kind: "holiday", on_date: "2026-11-21", start_t: "", end_t: "", week_label: "", note: "가상 휴원", cells: [] });
   for (const [round, d] of [[1, "2026-11-14"], [2, "2026-11-18"]] as [number, string][]) {
     const mid = (await call(request, "mockCreate", { school_year: 2096, round, title: `가상 일정 모의 ${round}` })).id;
-    await call(request, "termMockSave", { term_id: S.term, assessment_id: mid, on_date: d });
+    linkMock(S.term, mid, round, d);
   }
   const st = await call(request, "studentSave", { name: "가상일정학생" });
   await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
@@ -122,7 +123,7 @@ test("종이 1쪽: 8주 · 모의고사 두 회 · 휴강 · 특별 일정 두 �
   for (const [a, b, x, y] of [["10:00", "12:00", S.alg, S.phy], ["13:00", "15:00", S.phy, S.alg]]) await call(request, "slotSave", { term_id: term, weekday: 6, start_t: a, end_t: b, cells: [{ class_id: S.A, subject_id: x }, { class_id: S.B, subject_id: y }] });
   for (const [i, d] of ["2026-11-07", "2026-11-14", "2026-11-28", "2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26", "2027-01-02"].entries()) await call(request, "sessionsFromSlots", { term_id: term, week_label: `${i + 1}주차`, dates: { 6: d } });
   await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: "2026-11-21", start_t: "", end_t: "", week_label: "", note: "", cells: [] });
-  for (const [round, d] of [[3, "2026-11-14"], [4, "2026-11-18"]] as [number, string][]) await call(request, "termMockSave", { term_id: term, assessment_id: (await call(request, "mockCreate", { school_year: 2096, round, title: `가상 일정 모의 ${round}` })).id, on_date: d });
+  for (const [round, d] of [[3, "2026-11-14"], [4, "2026-11-18"]] as [number, string][]) linkMock(term, (await call(request, "mockCreate", { school_year: 2096, round, title: `가상 일정 모의 ${round}` })).id, round - 2, d);
   for (const [d, t] of [["2026-11-15", "가상 자소서특강"], ["2026-12-19", "가상 학부모 설명회"]]) await call(request, "eventSave", { term_id: term, on_date: d, title: t, note: "", important: false, status: "todo", client_key: crypto.randomUUID() });
   await owner(page, "letter");
   await page.goto(`/#/weiz/class/${term}/letter`);

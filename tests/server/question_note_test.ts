@@ -114,6 +114,10 @@ Deno.test({ name: "옮긴 뒤의 문항 입력: 비고는 빈 값으로 옴 · �
   const s = ok200(await W("o", "anaSheet", k())), [q1, q2] = s.questions;
   eq(s.questions.map((q: J) => [q.content, q.note]), [["세부\n[메모] 메모", ""], ["둘째", ""]]);
   eq(ok200(await W("o", "anaGet", k())).questions.map((q: J) => q.content), ["세부", "둘째"], "문항 리포트가 받는 응답에는 메모가 없음(새로 고치지 않은 옛 화면에서도)");
+  const [was] = await sql`select comment from exam_analysis.papers where id = ${S.p}`;
+  await sql`update exam_analysis.papers set comment = E'가상 총평\n[메모] 총평 메모' where id = ${S.p}`;
+  eq([ok200(await W("o", "anaGet", k())).paper.comment, ok200(await W("o", "anaSheet", k())).paper.comment], ["가상 총평", "가상 총평\n[메모] 총평 메모"], "총평도 리포트에는 메모가 없고, 고치는 화면에는 그대로");
+  await sql`update exam_analysis.papers set comment = ${was.comment} where id = ${S.p}`;
   const no = await W("o", "anaCell", { id: S.p, q_id: q2.id, field: "note", value: "옛 화면", from: "" });
   eq([no.status, no.json.code], [400, "old_screen"]);
   ok200(await W("o", "anaCell", { id: S.p, q_id: q1.id, field: "content", value: "세부 고침\n[메모] 메모", from: "세부\n[메모] 메모" }));

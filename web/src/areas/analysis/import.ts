@@ -62,7 +62,7 @@ async function preview(app: App): Promise<void> {
     const r = buildImport(files, new Set(schoolsOf().map((s) => s.name)), (s) => layoutOf(s));
     const seen = await seenOf(center, r.groups);
     if (center !== A.center || files !== IM.files) return; // 기다리는 동안 센터나 파일을 바꿈
-    IM.center = center; IM.seen = seen; IM.plan = r; IM.added = newCodes(r.groups, (n) => schoolsOf().find((s) => s.name === n)?.level ?? "");
+    IM.center = center; IM.seen = seen; IM.plan = r; IM.added = newCodes(r.groups.filter((g) => !r.newSchools.includes(g.school)) /* 명부에 없는 학교는 학교급을 몰라 목록과 견줄 수 없다 */, (n) => schoolsOf().find((s) => s.name === n)?.level ?? "");
     const bySubj = new Map<string, { e: number; q: number }>();
     for (const g of r.groups) { const x = bySubj.get(g.subject) ?? { e: 0, q: 0 }; x.e++; x.q += g.questions?.length ?? 0; bySubj.set(g.subject, x); }
     const years = [...new Set(r.groups.map((g) => g.year))].sort().join(", ");
