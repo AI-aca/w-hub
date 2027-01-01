@@ -1,5 +1,5 @@
 // 항목 175 묶음 A 화면 시험(가짜 자료, 실제 학생 아님): 옛 실전특강 사이트에서 빠졌던 것 둘
-//   9  학부모 안내장: 받는 분(학생 이름) 고르기 · [인쇄·PDF](공용 또는 받는 분 한 장) · [반 전체 인쇄](학생마다 한 장)
+//   9  학부모 안내장: 받는 분(학생 이름) 고르기 · [인쇄](공용 또는 받는 분 한 장) · [반 전체 인쇄](학생마다 한 장)
 //   10 평가 › 반 명단: [엑셀로 내보내기](관리 권한, 화면 정렬 차례의 이 반 명단)
 // 인쇄는 브라우저 인쇄 창을 열지 않게 window.print 를 바꿔 끼워, 인쇄 직전에 붙은 종이(#paper-print)의 글을 받아 본다.
 // 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 요일별 시간표 · 학생 · 회차 · 기록을 만든다.
@@ -64,7 +64,7 @@ test("준비: 과정 · 학기 · 과목 · 반 둘 · 요일별 시간표 · �
   }
 });
 
-test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님께' · [인쇄·PDF] 는 그 한 장 · 공용은 이름 없음 · [반 전체 인쇄] 는 학생마다 한 장", async ({ page }) => {
+test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님께' · [인쇄] 는 그 한 장 · 공용은 이름 없음 · [반 전체 인쇄] 는 학생마다 한 장", async ({ page }) => {
   await owner(page, `letter/letter/${S.A}`);
   const to = page.locator(".head .cond").getByLabel("받는 분", { exact: true });
   await expect(to).toBeVisible(LOAD);
@@ -73,7 +73,7 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   await expect(page.getByTestId("letter-to")).toHaveCount(0);
   await to.selectOption(S.kid["가상하나"]);
   await expect(page.getByTestId("letter-to")).toHaveText("가상하나 학생 학부모님께 — 가상가반에 배정되었습니다.");
-  await page.getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.getByRole("button", { name: "인쇄", exact: true }).click();
   await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click(); // 손글 셋 · 과목 요약을 넣지 않은 자료
   await expect.poll(() => printed(page), LOAD).toHaveLength(1);
   let p = (await printed(page))[0];
@@ -82,7 +82,7 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   expect(p.text).not.toContain("설정에서 넣기"); // 화면 링크는 종이에 없음
   // 이름 없이 한 장
   await to.selectOption("");
-  await page.getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.getByRole("button", { name: "인쇄", exact: true }).click();
   await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click(); // 손글 셋 · 과목 요약을 넣지 않은 자료
   await expect.poll(async () => (await printed(page)).length, LOAD).toBe(2);
   p = (await printed(page))[1];
@@ -104,7 +104,7 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   // 발송 기록 보기에는 받는 분 고르기 · 인쇄 단추가 없음
   await page.getByRole("tab", { name: "안내장 보낸 날 적기" }).click();
   await expect(page.locator(".head .cond").getByLabel("받는 분", { exact: true })).toHaveCount(0, LOAD);
-  await expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "인쇄", exact: true })).toHaveCount(0);
 });
 
 test("10 평가 반 명단: [엑셀로 내보내기] — 이 반 명단 파일을 내려받음(관리 권한)", async ({ page }) => {

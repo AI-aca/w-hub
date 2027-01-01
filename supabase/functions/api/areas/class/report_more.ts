@@ -19,7 +19,7 @@ import type { Tx } from "../../lib/db.ts";
 import { type MockData, mocksLoad, type TermMock, termMocks } from "../../lib/class_mock.ts";
 import { K_MAX, periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
-import { type Adm, admission, type Cut, cutBySchool, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
+import { type Adm, admission, type Cut, cutBySchool, fullMean, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
 import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "../../lib/weekly_report.ts";
 import { round1 } from "../../lib/round1.ts";
@@ -28,7 +28,7 @@ import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import { badRounds, chartFull, fullIn, noneOf } from "../../lib/report_calc.ts";
-import { fullShort, fullWord } from "../../lib/mock_full.ts";
+import { FULL, fullShort, fullWord } from "../../lib/mock_full.ts";
 import { mustReport, reportClass, setOf } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
@@ -229,8 +229,8 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const xs = r.trend.map((t) => ({ t, c: cutRows.find((c) => c.aid === list[t.round - 1]?.assessment_id && c.name === name) })).filter((x) => x.c && cv(x.c) != null);
     if (!xs.length) return { name, cut: null, stu: null, m: null, pv: null, hope };
     const c = mean(xs.map((x) => cv(x.c!) as number))!, s = mean(xs.map((x) => x.t.comp))!;
-    const m = gapOf(s, c);
-    return { name, cut: c, stu: s, m, pv: pvOf(m), hope };
+    const full = fullMean(xs.map((x) => x.t)), m = gapOf(s, c, full);
+    return { name, cut: c, stu: s, m, pv: pvOf(m, full), hope, ...(full === FULL ? {} : { full }) };
   });
 
   // 반 학생(학기 시작일의 반) · 회차 값
@@ -248,7 +248,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
       const o = W.ofEval(no, r.student_id);
       if (!o && badTook(W.statsOf(no), r.student_id)) r.raw[no] = {}; // 비율 오류: 성적표에 원점수만
       if (!o || o === "skip") continue;
-      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
+      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}), ...(o.full ? { full: o.full } : {}) });
       r.raw[no] = {};
     }
     r.mockMath = mean(nums(r.trend.map((x) => x.math))); r.mockSci = mean(nums(r.trend.map((x) => x.sci)));

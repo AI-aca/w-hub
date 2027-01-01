@@ -9,6 +9,7 @@ import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, nw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -92,7 +93,7 @@ async function remove(app: App, s: RSet): Promise<void> {
   if (!(await ask("리포트를 삭제할까요?", msg, "삭제"))) return;
   try {
     const x = await api<{ conflict?: boolean; gone?: boolean }>("reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver });
-    toast(x.conflict ? "그사이 다른 분이 이 리포트를 고쳐 삭제하지 않았습니다. 다시 확인해 주세요." : x.gone ? "이미 삭제된 리포트입니다." : "리포트를 삭제했습니다.", x.conflict ? "bad" : "ok");
+    toast(x.conflict ? saidAs("그사이 다른 분이 이 리포트를 고쳐 삭제하지 않았습니다. 다시 확인해 주세요.") : x.gone ? "이미 삭제된 리포트입니다." : "리포트를 삭제했습니다.", x.conflict ? "bad" : "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   setsAgain(); app.redraw();
 }
@@ -168,7 +169,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
           return;
         }
         setsAgain(); weeklyDirty.n++; close();
-        if (x.conflict || x.gone) { toast(x.gone ? "그사이 이 리포트가 삭제되어 저장하지 않았습니다." : "그사이 다른 분이 이 리포트를 고쳐 저장하지 않았습니다. 다시 확인해 주세요.", "bad"); app.redraw(); return; }
+        if (x.conflict || x.gone) { toast(x.gone ? "그사이 이 리포트가 삭제되어 저장하지 않았습니다." : saidAs("그사이 다른 분이 이 리포트를 고쳐 저장하지 않았습니다. 다시 확인해 주세요.", { of: ["term_id", "no"] }), "bad"); app.redraw(); return; }
         toast(s ? "리포트 범위를 고쳤습니다." : "리포트를 만들었습니다.", "ok");
         const m = x.sets?.find((z) => z.term_id === x.made?.term_id && z.no === x.made?.no);
         if (!m?.classes.length || s || !here(() => go(app.ws, "class", String(m.term_id), "report", String(m.classes[0].id), String(m.no)))) app.redraw();

@@ -363,6 +363,11 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
     await expect(box.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await box.getByRole("button", { name: "올리기", exact: true }).click();
     await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
+    // 한도 20MB(옛 외고 사이트와 같음): 넘으면 지금 크기를 알리고 올리지 않음
+    await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상 큰 파일.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(20 * 1024 * 1024 + 1) });
+    await box.getByRole("button", { name: "올리기", exact: true }).click();
+    await expect(box.getByRole("alert")).toHaveText("파일이 20MB를 넘습니다(지금 20.1MB). 용량을 줄여 주세요.");
+    for (const [width, height] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width, height }); await shot(page, `26b_생기부PDF_20MB넘음_${width}`, false); }
     await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
     await expect(page.locator(".content .btn.pri"), "주 단추는 화면에 1개 이하").toHaveCount(0);
     await widths(page, "생기부 올리기(입력)", "26_생기부PDF_업로드");
