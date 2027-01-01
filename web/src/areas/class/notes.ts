@@ -60,14 +60,16 @@ function readQ(key: "incidents" | "requests"): number {
 const IST: TableState = { sort: "", desc: false };
 const RST: TableState = { sort: "", desc: false };
 
+/** 마지막으로 보낸 요청의 번호. 늦게 온 앞 답은 버린다 — 새로 받는 사이 [확인]하거나 새 글을 쓰면 그 뒤에 받은 목록이 옛것으로 되돌아갔다(걷기 01-02) */
+let asked = 0;
 async function load(app: App): Promise<void> {
-  const cid = S.courseId;
+  const cid = S.courseId, n = ++asked;
   N.loading = cid;
   try {
     const r = await api<Resp>("notesList", { course_id: cid });
-    if (S.courseId === cid) { N.data = r; N.err = ""; N.course = cid; }
-  } catch (e) { if (S.courseId === cid) { N.err = errMsg(e); N.course = cid; } }
-  finally { N.loading = 0; app.redraw(); }
+    if (n === asked) { N.data = r; N.err = ""; N.course = cid; }
+  } catch (e) { if (n === asked) { N.err = errMsg(e); N.course = cid; } }
+  finally { if (n === asked) { N.loading = 0; app.redraw(); } }
 }
 /** 창을 연 채 409 를 만났을 때: 목록만 새로 받는다(못 받으면 그대로 — 다시 [저장]하면 서버가 또 막음) */
 const fresh = async (app: App, e: unknown): Promise<void> => { if (e instanceof ApiError && e.code === "conflict") await load(app); };
@@ -84,7 +86,7 @@ export function notesBadge(): string {
 }
 
 function ready(app: App, hd: TemplateResult): TemplateResult | null {
-  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; away = false; void load(app); }
+  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; N.course = 0; away = false; void load(app); } // 받은 것 표시도 비운다 — 답이 오기 전에 보던 과정으로 돌아오면 '불러오는 중'에 멈췄다
   else if (away && N.data && N.course === S.courseId && !N.loading) { away = false; void load(app); } // 다시 들어옴: 보이는 목록은 둔 채
   if (N.err && N.course === S.courseId) return html`${hd}<div class="content">${failHere(N.err, () => { void reload(app); })}</div>`;
   if (!N.data || N.course !== S.courseId) return html`${hd}<div class="loading">불러오는 중…</div>`;
