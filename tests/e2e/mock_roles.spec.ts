@@ -12,7 +12,7 @@ test.use({ viewport: { width: 1707, height: 897 } });
 test.beforeAll(resetDb);
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {}, LOAD = { timeout: 20_000 };
-const PR = 0;
+const PR = 1073;
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/mock_roles`;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 async function raw(rq: APIRequestContext, token: string, action: string, body: J = {}): Promise<J> {
