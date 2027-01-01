@@ -58,9 +58,11 @@ const HOME_OLD: Record<string, string> = { "처리할 경보": "처리할 과목
 /** '조치' 하나로 모은 말(총괄 결정 2026-12-29)도 옛 말로: 조치 전 · 2일 지남 → 기한 경과, 조치 전 · 6일 남음 → 대응 대기, 조치 전 → 미조치, 기한 지남 n → 기한 경과 n */
 const oldAct = (v: string): string => v.replace(/^전체 센터(?= · |$)/, "전 센터").replace(/ · 조치 전 · \d+일 지남$/, " · 기한 경과").replace(/ · 조치 전 · (?:\d+일 남음|오늘까지)$/, " · 대응 대기").replace(/ · 조치 전(?= \d+$|$)/, " · 미조치").replace(/ · 기한 지남(?= \d+$)/, " · 기한 경과");
 const oldNames = (j: unknown): unknown => JSON.parse(JSON.stringify(j), (_k, v) => (typeof v === "string" ? HOME_OLD[v] ?? oldAct(v) : v));
+/** 할 일 줄의 덧글(2026-12-31): 묶음 제목과 겹치는 '조치 전'을 빼고 며칠을 앞으로 옮김 — '5일 지남 · 가1반' → '가1반 · 조치 전 · 5일 지남', '가1반' → '가1반 · 조치 전' 으로 되돌려 비교 */
+const oldSub = (key: string, sub: string): string => key === "weekly_alerts" ? sub.replace(/^(\d+일 (?:지남|남음)|오늘까지) · (.*)$/, "$2 · 조치 전 · $1") : key === "weekly_focus" ? `${sub} · 조치 전` : sub;
 const oldHome = (j: J): unknown => {
   const { progress: _p, roster: _r, ...rest } = j;
-  return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).filter((t) => t.key !== "class_todo").map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
+  return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).filter((t) => t.key !== "class_todo").map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5).map((i) => ({ ...i, sub: oldSub(t.key, i.sub) })) })),
     recent: (j.recent as J[]).slice(0, 3).map(({ head: _h, sub: _s, ...r }) => r) }) as J);
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회)'. 번호 붙은 회차는 원본과 같은 'n회').

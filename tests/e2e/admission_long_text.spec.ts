@@ -72,7 +72,7 @@ test("선생님 자소서: 첨삭 메모 2,000자 — 넘치면 남고 거절돼
   await page.getByRole("button", { name: "학생이 못 고치게 하기" }).first().click();
   const k = page.getByRole("dialog", { name: "학생이 못 고치게 하기" }), note = k.locator("textarea"), go = k.getByRole("button", { name: "못 고치게 하기" });
   await over(page, note, 300, "자소서잠금메모");
-  if ((await note.inputValue()).length > 300) { await go.click(); await expect(k).toContainText("잠금 메모는 300자까지입니다"); await expect(note).toHaveValue(long(350)); }
+  if ((await note.inputValue()).length > 300) { await go.click(); await expect(k).toContainText("학생에게 보일 메모는 300자까지입니다"); await expect(note).toHaveValue(long(350)); }
   expect((await db`select essay_teacher_lock as l from admission.profiles where track_id = ${S.t_weiz}`)[0].l, "거절되면 잠그지도 않음").toBe(false);
 });
 

@@ -380,7 +380,7 @@ Deno.test({ name: "엑셀 백업(B): 학생 시트는 이 작업공간의 칸(�
   await sql`insert into admission.common_interview_questions (workspace_id, school_year, school_name, question) values ('yonsei', ${tr.y}, '전체', '가상 백업 공통 질문')`;
   await sql`insert into admission.assignments (workspace_id, school_year, label, content) values ('yonsei', ${tr.y}, '가상 백업 과제', '가상 과제 글')`;
   const b = ok200(await Y(T.yad, "admBackup")), rows = (n: string) => (b.sheets as J[]).find((x) => x.name === n)!.rows as unknown[][];
-  eq(rows("학생")[0], ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"]);
+  eq(rows("학생")[0], ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "학생이 못 고치게 함", "학생에게 보일 메모", "학생 메모"]);
   const [p] = await sql`select class_group from admission.profiles where track_id = ${K.F1}`;
   eq(rows("학생").find((r) => r[0] === "가상외가")![4], p.class_group, "학급");
   // 합불은 화면과 같은 낱말(DB 값은 합 · 불 · 대기 그대로)
