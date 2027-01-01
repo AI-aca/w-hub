@@ -48,8 +48,10 @@ test.beforeEach(async ({ request: rq }) => {
 
 /** 화면 열기(두 번째부터는 주소만 바꾼다) */
 const see = async (p: Page, tab: string, q = "", id = S.e): Promise<void> => { const h = `#/weiz/mock/${id}/${tab}${q}`; if (p.url().includes("#/")) await p.evaluate((x) => { location.hash = x; }, h); else await openAs(p, ME, `/${h}`, 60_000); };
-const menu = (p: Page, name: string) => p.getByRole("link", { name, exact: true }).click();
-const pick = async (p: Page, id: number) => { const s = p.getByLabel("시험", { exact: true }); await s.selectOption(String(id)); await expect(s).toHaveValue(String(id)); };
+/** 화면 제목이 바뀔 때까지: 그 전에 시험을 고르거나 단추를 누르면 앞 화면의 것이 눌린다 */
+const onTab = (p: Page, name: string) => expect(p.getByRole("heading", { name, exact: true, level: 1 })).toBeVisible(LOAD);
+const menu = async (p: Page, name: string) => { await p.getByRole("link", { name, exact: true }).click(); await onTab(p, name); };
+const pick = async (p: Page, id: number) => { const s = p.getByLabel("시험", { exact: true }); await s.selectOption(String(id)); await expect(s).toHaveValue(String(id)); await expect(p.getByRole("link", { name: "종합성적", exact: true })).toHaveAttribute("href", new RegExp(`/mock/${id}/`), LOAD); }; // 왼쪽 목록도 그 시험의 것이 된 뒤
 /** 성적표 종이의 그 학생 줄: 이름 · 총점 · 수학 문항 점수(쪽 머리의 시험 이름까지) */
 const PAPER = (sel: string) => `[...document.querySelectorAll('${sel} .mrp[data-p="1"]')].map((e) => [e.querySelector(".t2").innerText, e.querySelector(".id .v").innerText, e.querySelectorAll(".kp .v")[2].innerText.split("/")[0].trim(), [...e.nextElementSibling.querySelector("tr.me").querySelectorAll("td:not(.pad)")].map((x) => x.innerText).join()].join(" | "))`;
 const seen = (p: Page): Promise<string[]> => p.evaluate(PAPER("dialog.pv .pv-pages"));
@@ -160,7 +162,7 @@ test("성적표: PDF 를 만드는 사이 다음 학생으로 옮겨도 누른 �
 test("엑셀로 내보내기: 센터로 거른 채 누르면 보이는 학생만, 파일 이름에도 그 센터", async ({ page: p, request: rq }) => {
   await fill(rq);
   for (const tab of ["total", "rank"]) {
-    await see(p, tab, `?c=${encodeURIComponent(S.c2)}`); const b = p.getByRole("button", { name: "엑셀로 내보내기" }); await expect(b).toBeEnabled(LOAD); const x = await xls(p, () => b.click());
+    await see(p, tab, `?c=${encodeURIComponent(S.c2)}`); await onTab(p, tab === "total" ? "종합성적" : "순위별 정리"); const b = p.getByRole("button", { name: "엑셀로 내보내기" }); await expect(b).toBeEnabled(LOAD); const x = await xls(p, () => b.click());
     expect.soft(x.name).toContain(S.c2); expect.soft(row(x, "가상가"), tab).toBe(""); expect.soft(row(x, "가상나"), tab).not.toBe("");
   }
 });
