@@ -50,7 +50,7 @@
 .rp-make fieldset{min-width:0;margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .rp-make legend{padding:0;margin-bottom:var(--sp-2);font-size:var(--fs-s);font-weight:600;color:var(--ink2)}
 .rp-make .row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4)}
-.rp-make .row>select.sel.fit{flex:none;width:auto;max-width:100%}
+.rp-make .row>select.sel.fit{flex:none;width:auto;width:calc-size(auto, size + 4px);max-width:100%} /* 4px: 글 폭에 딱 맞추면 마지막 글자 끝이 깎인다(syllabus.ts SEL_FIT 와 같음) */
 .rp-make .ck{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:32px;cursor:pointer}
 .rp-make .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--sp-1) var(--sp-4)}
 .rp-make .picks.kids{max-height:240px;overflow:auto;padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}

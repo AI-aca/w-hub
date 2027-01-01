@@ -154,6 +154,14 @@ Deno.test({ name: "nextPlace: from 충돌 · 겹침·남의 반·수강생 아�
     [["가", 1, I.P, I.W1, false, false], ["다", 2, I.Q, I.W1, true, false], ["나", 3, I.P, I.W1, false, false], ["라", 4, I.Q, I.W2, false, false]]);
   eq(n.target.classes.map((k: J) => [k.name, k.count, k.cap, k.over]), [["W1", 3, 2, true], ["W2", 1, null, false]]);
   eq(n.warnings.length, 1);
+  // total = 수강생 모두(반이 없는 학생도 · 그만둔 학생은 빼고), rows = 그 가운데 반이 있는 학생
+  eq([n.total, n.rows.length], [4, 4]);
+  await sql`insert into class.enrollments (course_id, student_id) values (${I.A}, ${out})`;
+  const n2 = ok200(await board({ view: "next", next_term_id: I.tB }));
+  eq([n2.total, n2.rows.length], [5, 4], "반이 없는 학생은 total 에만");
+  await sql`update class.enrollments set status = 'left' where course_id = ${I.A} and student_id = ${out}`;
+  eq(ok200(await board({ view: "next", next_term_id: I.tB })).total, 4, "그만둔 학생은 세지 않음");
+  await sql`delete from class.enrollments where course_id = ${I.A} and student_id = ${out}`;
 }});
 
 Deno.test({ name: "지난 학기 · 시작일 없는 학기에는 저장도 적용도 하지 않음(예정이 이미 있어도)", ...opts, fn: async () => {

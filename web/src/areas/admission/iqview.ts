@@ -61,7 +61,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄] · [PDF로 저장] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
     actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄</button><button class="btn" @click=${() => void savePdf(iqJob(app, k, qs))}>PDF로 저장</button>` : nothing}
-      ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}`,
+      ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid }, label(d.student))}>학생 링크 복사</button>` : nothing}`,
   })}<div class=${`content iqc-${k}`}>
     <div class="ps-top noprint">
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${`iqt-${x}${k === x ? " on" : ""}`}
