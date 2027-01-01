@@ -28,7 +28,7 @@ const slots = async (k: string) => (await db`select d.day_date::text as d, s.slo
 const box = (page: Page, n: string) => page.getByTestId("mock-sum").getByLabel(n, { exact: true }).first();
 async function shot(page: Page, name: string, full = true) {
   mkdirSync(OUT, { recursive: true });
-  for (const [width, height] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width, height }); await page.screenshot({ path: `${OUT}/${name}_${width}.png`, fullPage: full }); }
+  for (const [width, height] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(600); await page.screenshot({ path: `${OUT}/${name}_${width}.png`, fullPage: full }); }
   await page.setViewportSize({ width: 1707, height: 897 });
 }
 const clean = async (page: Page, where: string) => expect((await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);

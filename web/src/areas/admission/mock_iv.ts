@@ -184,7 +184,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
     const rd = s ? (SENT.at === at && SENT.r ? SENT.r : s.round) === 2 ? 2 : 1 : 0;
     // 차수 자리는 빈 칸에도 비워 둔다: 빈 칸 줄 · 학생이 든 줄의 상자 왼쪽 끝을 같게(총괄 msg_dae8b0cd3cc4 (다))
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
-      <span style="display:inline-grid;grid-template-columns:204px 60px;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
+      <span style="display:inline-grid;grid-template-columns:204px 72px;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
       <select class="sel" style="width:100%;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
         @change=${(e: Event) => void put(t, who, s, (e.target as HTMLSelectElement).value)}>
         <option value="" .selected=${live(!on)}>빈 칸</option>
