@@ -21,6 +21,7 @@ async function lose(page: Page, action: string, press: () => Promise<void>): Pro
 }
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(120_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   call = await caller(playwright);
   S = await seedCourse(call, { name: "가상 끊김과정", classes: ["가상일반", "가상이반"], subjects: [["대수", "수학"]], staff: ["가상갑쌤"], students: [["가상같은", "가상일반", "가상첫중"], ["가상같은", "가상일반", "가상둘중"]] });

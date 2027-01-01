@@ -10,6 +10,7 @@ let call: Call, S: Base, ses = 0;
 const url = (p: string) => `/#/${WS}/class/${S.term}/${p}`;
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(90_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   call = await caller(playwright);
   S = await seedCourse(call, { name: "가상 돌아오기", term: [day(-60), day(60)], classes: ["가상일반", "가상이반"], subjects: [["대수", "수학"]], students: [["가상떠남", "가상일반"], ["가상바꿈", "가상일반"], ["가상쉼", "가상일반"], ["가상남음", "가상일반"]] });

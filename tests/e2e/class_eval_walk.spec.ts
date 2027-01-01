@@ -20,6 +20,7 @@ const id = (name: string, school = "가상첫중") => S.stu[`${name}/${school}`]
 const table = (page: Page) => page.locator("main table").filter({ has: page.locator("th", { hasText: "총점" }) }).first();
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(150_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   // 모의고사 메뉴를 엶(시험 DB 의 처음 값은 닫힘 — 277 이 모의고사 설정 화면에서 끔)
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", "update core.workspace_areas set ready = true where area = 'scores_mock'"], { stdio: "inherit" });

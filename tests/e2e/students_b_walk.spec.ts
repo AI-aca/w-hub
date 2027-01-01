@@ -13,6 +13,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 const ready = (on: boolean) => sql(`update core.workspace_areas set ready = ${on} where workspace_id = '${WS}' and area in ('admission', 'daily')`);
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(120_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   ready(true);
   const rq = await playwright.request.newContext(), tk = await token(rq, OWNER, "원장");

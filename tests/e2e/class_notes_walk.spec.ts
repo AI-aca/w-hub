@@ -12,6 +12,7 @@ const url = (p: string) => `/#/${WS}/class/${S.term}/${p}`;
 const toasts = (page: Page) => page.locator("#toasts");
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(120_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   call = await caller(playwright);
   S = await seedCourse(call, { name: "가상 알림과정", classes: ["가상일반", "가상이반"], subjects: [["대수", "수학"]], students: [["가상같은", "가상일반", "가상첫중"], ["가상같은", "가상일반", "가상둘중"], ["가상다른", "가상이반"]] });

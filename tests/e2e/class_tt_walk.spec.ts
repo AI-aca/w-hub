@@ -19,6 +19,7 @@ const SAT = [0, 1, 2, 3, 4, 5, 6].map((n) => day(10 + n)).find((d) => wd(d) === 
 const plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(120_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   call = await caller(playwright);
   S = await seedCourse(call, { name: "가상 시간표과정", classes: ["가상일반", "가상이반"], subjects: [["대수", "수학"], ["기하", "수학"], ["물리", "과학"]], staff: ["가상갑쌤", "가상을쌤"], students: [["가상하나", "가상일반"], ["가상두리", "가상이반"]] });

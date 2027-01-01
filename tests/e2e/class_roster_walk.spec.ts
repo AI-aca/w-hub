@@ -26,6 +26,7 @@ const inSheet = async (page: Page, n: number, name: string, k = "가상일반") 
 };
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(150_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   call = await caller(playwright);
   S = await seedCourse(call, { name: "가상 편성과정", term: [day(-60), day(-1)], classes: ["가상일반", "가상이반"], subjects: [["대수", "수학"], ["물리", "과학"]], staff: ["가상갑쌤", "가상을쌤"], students: [["가상있던", "가상일반"]] });

@@ -20,6 +20,7 @@ const list = async (ws: string, q: string) => ((await on(ws, "studentList", { q 
 const box = (page: Page) => page.getByLabel("명단에서 뺀 학생도 보기");
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(150_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   sql("update core.workspace_areas set ready = true where area in ('admission', 'daily', 'students')");
   const rq = await playwright.request.newContext(), tk = await token(rq, OWNER, "원장");

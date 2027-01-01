@@ -24,6 +24,7 @@ const teacher = async (browser: Browser, mail: string, url: string) => { const p
 const menu = (page: Page) => page.getByRole("navigation", { name: "메뉴" });
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(150_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   sql("update core.workspace_areas set ready = true where area in ('students', 'bank', 'scores_diag', 'scores_naesin')");
   rq = await playwright.request.newContext();

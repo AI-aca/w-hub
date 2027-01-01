@@ -19,6 +19,7 @@ const dlg = (page: Page, name: string | RegExp) => page.getByRole("dialog", { na
 const DAYS = [-7, 7, 14, 21, 28, 35].map(day), HOLI = day(42);
 
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(150_000); // 준비에도 걸음과 같은 시간(가상 자료를 하나씩 저장함)
   await resetDb();
   const rq = await playwright.request.newContext(), tk = await token(rq, OWNER, "원장");
   call = (a, b = {}) => apiCall(rq, a, b, tk, WS);
