@@ -54,6 +54,18 @@ export function missingTerms(raw: unknown): boolean {
   return ["2-1", "2-2", "3-1"].some((t) => keys.some((ks) => !ks.includes(t)));
 }
 
+/** 저장된 근거에서 성적이 없는 학기(목록 표시 — 총괄 2027-01-01): 2-1·2-2·3-1 가운데 영어·국어·사회가 모두 없으면 "2-1", 몇 과목만 없으면 "2-1 영어·국어".
+ *  위 missingTerms 는 원본처럼 칸 이름만 보고 손으로 넣은 줄은 세지 않지만, 이것은 값으로 본다(손으로 넣은 줄도). none = 어느 학기 어느 과목도 성적이 하나도 없음 */
+export function noTermsFo(raw: unknown): { terms: string[]; none: boolean } {
+  const o = rec(raw), subs = ([["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const).map(([k, ko]) => ({ ko, g: rec(o[k]) }));
+  const has = (g: Obj, t: Sem) => VALID.includes(String(g[t] || "").toUpperCase());
+  const terms = (["2-1", "2-2", "3-1"] as const).flatMap((t) => {
+    const no = subs.filter((s) => !has(s.g, t));
+    return !no.length ? [] : [no.length === subs.length ? t : `${t} ${no.map((s) => s.ko).join("·")}`];
+  });
+  return { terms, none: !subs.some((s) => SEMS.some((t) => has(s.g, t))) };
+}
+
 export type ForeignScore = { final: number; englishScore: number; deduction: number; tbSequence: TbItem[]; alert: boolean };
 
 /** 160점 = 영어 4학기(A40·B36·C32·D28·E24, 빈 학기 채움) - 출결 감점 min(4, (결석 + ⌊(지각+조퇴+결과)/3⌋) × 0.4) */
