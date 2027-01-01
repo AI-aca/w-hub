@@ -143,7 +143,7 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
 });
 
 test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 — 세부 주소까지(docs/계획서.md 3-4)", async ({ page }) => {
-  test.setTimeout(120_000); // 옛 주소 33가지 × 두 바퀴
+  test.setTimeout(120_000); // 옛 주소 34가지 × 두 바퀴
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -159,6 +159,7 @@ test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 —
     ["/#/weiz/calendar", /#\/weiz\/home$/],
     ["/#/weiz/bank", /#\/weiz\/home$/],
     ["/#/weiz/class/7/tasks", /#\/weiz\/class\/7\/overview$/],
+    ["/#/yonsei/scores", /#\/yonsei\/naesin$/], // 모의고사가 없는 작업공간
     ["/#/yonsei/analysis/stats", /#\/yonsei\/naesin\/qstats$/],
     // 입시 한 메뉴 시절 주소 → 입시 네 메뉴(생기부·자소서·면접·지원·합격, 뼈대 확정 1절). 학생 번호·조건까지 그대로
     ["/#/weiz/admission", /#\/weiz\/record$/],

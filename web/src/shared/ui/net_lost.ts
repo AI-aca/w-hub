@@ -36,12 +36,39 @@ export function missSave(id: string, msg: string): Unsure {
   unsures.delete(id); unsures.set(id, m);
   return m;
 }
-/** 저장 하나가 성공함(at = 그 요청을 시작한 때). 모르던 바로 그 저장이면 뺀다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다 */
-export function gotSave(id: string, at: number): boolean {
-  const m = unsures.get(id);
-  if (!m || !id.startsWith("[") || at <= m.at) return false;
-  m.ok = true; unsures.delete(id);
-  return true;
+/** 요청 하나(id)가 보낸 다시 보내기 열쇠: own = 이번 것(client_key) · was = 답을 못 받은 앞 것(was_keys — shared/core/resend.ts lostKeys). 글 칸에 쓴 같은 글자는 따옴표가 \" 로 적혀 걸리지 않는다 */
+const keysOf = (id: string) => ({ own: [...id.matchAll(/"client_key":"([^"\\]+)"/g)].map((x) => x[1]!), was: [...id.matchAll(/"(?:was_keys|past_keys)":\[([^\]]*)\]/g)].flatMap((x) => [...x[1]!.matchAll(/"([^"\\]+)"/g)].map((y) => y[1]!)) });
+type Row = Record<string, unknown>;
+const plain = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
+/** 앞에 보낸 값의 칸을 이번 것이 모두 다시 보냈는가. 여러 줄을 담은 칸(배열)은 일부만 보낸 것인지 알 수 없어 똑같을 때만 */
+const covers = (old: Row, now: Row): boolean => Object.keys(old).every((k) => k === "ver" || k === "from" || k in now && (plain(old[k]) && plain(now[k]) ? covers(old[k], now[k]) : !Array.isArray(old[k]) || JSON.stringify(old[k]) === JSON.stringify(now[k])));
+/** 이미 있는 것을 고치는 저장 둘이 같은 대상 · 같은 칸들인가(값만 다름). 서버는 화면이 본 판(ver)이나 앞 값(from)이 지금과 다르면 받지 않으므로, 뒤의 것이 되면 앞 것은 안 들어갔거나
+ *  이미 보고 고친 것이고 늦게 와도 막힌다 — 그 칸들은 이번 값이다. 대상을 가를 수 없으면 거짓(모르면 붉은 줄을 남기는 쪽) */
+function sameRow(old: string, now: string): boolean {
+  if (!old.startsWith("[")) return false;
+  const [a, w, o] = JSON.parse(old) as [string, unknown, Row], [b, x, n] = JSON.parse(now) as [string, unknown, Row];
+  if (a !== b || w !== x || !plain(o) || !plain(n)) return false;
+  // 칸 하나 저장 { …대상, field, value(글이면 body), from }: 값과 앞 값만 빼고 모두 같음
+  const v = "value" in o ? "value" : "body", rest = (r: Row) => JSON.stringify(Object.entries(r).filter(([k]) => k !== v && k !== "from").sort(([p], [q]) => (p < q ? -1 : 1)));
+  if ("from" in o && "from" in n && v in o && v in n) return rest(o) === rest(n);
+  // 줄 저장 { id, ver, …칸들 }
+  if (o.id == null || o.id !== n.id || o.ver == null || n.ver == null || o.client_key != null) return false; // client_key 가 있으면 그 줄에 딸린 것을 새로 만드는 저장(답글)
+  // 대상을 가르는 칸이 하나라도 다르면 다른 줄로 본다: field · key(칸 이름) · 모든 번호 칸(…_id — 모의고사 응시 줄은 id 가 시험이고 attempt_id 가 줄). 센터 · 반 번호를 바꾼 것도 여기 걸려 붉은 줄이 남는다(모르면 남기는 쪽)
+  return ["field", "key", ...Object.keys(n).filter((k) => k.endsWith("_id"))].every((k) => o[k] === n[k]) && covers(o, n);
+}
+/** 저장 하나가 성공함(at = 그 요청을 시작한 때). 풀린(뺀) 것들의 id 를 돌려준다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다.
+ *  푸는 것: ① 모르던 바로 그 저장 ② 값을 고쳐 다시 보내며 '답을 못 받은 앞 것'이라고 열쇠를 함께 보낸 앞 저장(총괄 2027-01-01) — 서버가 앞에 들어간 줄을 찾아 이번 값으로 고쳤거나
+ *  안 들어간 것을 확인했으므로 이제 안다. 앞 저장이 여러 줄이었으면 그 줄 열쇠가 모두 들어 있을 때만. past_keys(여러 명 등록) = 고치지 않고 들어갔는지만 묻는 앞 열쇠 — 답(past)을 화면이 알린다
+ *  ③ 같은 줄을 고치는 저장을 값만 바꿔 다시 보낸 것(sameRow) */
+export function gotSave(id: string, at: number): string[] {
+  if (!id.startsWith("[")) return [];
+  const { own: mine, was: olds } = keysOf(id), was = new Set(olds.length ? [...olds, ...mine] : []), out: string[] = []; // 여러 줄 가운데 안 고친 줄은 앞 열쇠 그대로(mine)
+  for (const m of [...unsures.values()]) {
+    const own = was.size && m.id !== id ? keysOf(m.id).own : [];
+    if (at <= m.at || !(m.id === id || own.length && own.every((k) => was.has(k)) || sameRow(m.id, id))) continue;
+    m.ok = true; unsures.delete(m.id); out.push(m.id);
+  }
+  return out;
 }
 /** 띠로 알린, 아직 모르는 저장 가운데 가장 나중 것 */
 export const lostSave = (): Unsure | undefined => [...unsures.values()].filter((x) => x.band).at(-1);

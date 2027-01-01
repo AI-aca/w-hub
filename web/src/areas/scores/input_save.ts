@@ -44,7 +44,9 @@ function badCount(): number {
   return !BAD.size || !s ? 0 : s.takers.reduce((n, t) => n + (["math", "sci"] as Subj[]).reduce((m, sb) => m + s.items[sb].filter((it, i) => badOf(t, it, sb, i)).length, 0), 0);
 }
 token.onChange(() => { BAD.clear(); ROUND.clear(); }); // 앞 사람이 쓰다 둔 값이 뒷사람에게 보이지 않게
-guardLeave({ dirty: () => badCount() > 0, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0], discard: () => BAD.clear(),
+/** 이 시험의 성적 입력 화면을 떠날 때만 묻는다: 서버가 늦게 거절한 점수는 옮긴 뒤에 빨간 칸이 되는데, 그때 다른 화면에서 물으면 무엇을 묻는지 알 수 없다(총괄 01-01). 돌아오면 빨간 칸이 그대로 있다 */
+const fromInput = (old: string): boolean => new RegExp(`/mock/${M.id}(/input)?$`).test(old);
+guardLeave({ dirty: () => badCount() > 0, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] && fromInput(old.split("?")[0]), discard: () => BAD.clear(),
   msg: "저장하지 않은 점수(빨간 칸)가 남아 있습니다. 옮기면 쓴 값이 없어지고 저장된 점수만 남습니다." });
 /** 저장 중인 칸(td.inp.saving) */
 export const SAVING = new Set<string>();
@@ -112,8 +114,10 @@ function setGrade(q: Q, r: { ver: number; grade: string }): void {
   const t = M.id === q.exam ? M.sheet?.takers.find((x) => x.id === q.aid) : undefined;
   if (t) { t.ver = r.ver; t.grade = r.grade; dropCalc(M.sheet!); }
 }
+/** 서버가 저장했을 값(빈칸 = null, 소수 첫째 자리로) — 답을 잃은 내 값을 서버의 지금 값과 견줄 때 */
+const stored = (raw: string): number | null => { const c = checkScore(raw, Infinity); return c.ok ? c.v : null; };
 const RQ = cellQueue<Q>({
-  what: "모의고사",
+  what: "모의고사", was: (q) => (q.iid ? stored(q.raw) : undefined), // 학년은 putGrade 가 스스로 가른다
   put: async (q) => {
     if (!q.iid) { const g = await putGrade(q); touch(q.aid); return g; }
     const r = await saving(q.app, () => api<CellRes>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before, soft: true }), true);
@@ -246,8 +250,8 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   UI.pend++; app.redraw();
   try {
     const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.item_id}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
-    const r = await RQ.hold(() => saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }), true),
-      (k, x) => { const c = at.get(k); return c && valOf(x, c.attempt_id, c.item_id!); }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    const r = await RQ.hold(() => saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells: [...at].map(([k, c]) => ({ ...c, was: RQ.tried(k) })) }), true),
+      (k, x) => { const c = at.get(k); return c && valOf(x, c.attempt_id, c.item_id!); }, new Map([...at].map(([k, c]) => [k, stored(c.value)]))); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     if (M.id === id) M.sheet = r; // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
     for (const [k, c] of at) {
       const b = BAD.get(k); // 붙여넣는 동안 친 틀린 점수는 남긴다

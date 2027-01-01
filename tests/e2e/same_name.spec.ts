@@ -42,6 +42,10 @@ test.beforeAll(async ({ request }) => {
     await q("recordsPaste", { session_id: s1.id, class_id: S.c1, field: "att", rows: [{ student_id: id, value: "출석" }] });
     S.twin.push(id);
   }
+  // 모의고사 첫 회 점수도 넣는다(반 평균 가까이 — 많이 낮으면 관리 대상에 모의고사 경보 줄이 더 생긴다) — 볼 자료가 없는 학생은 리포트가 없어 발송 기록에 [보낸 날] 칸이 없다
+  const aid = (await q("evalRounds", { term_id: S.term })).rounds.find((r: J) => r.no === 1).assessment_id;
+  const g = await q("mockTakerAdd", { id: aid, student_ids: S.twin });
+  await q("mockPaste", { id: aid, cells: g.takers.filter((t: J) => S.twin.includes(t.student_id)).flatMap((t: J) => [["math", 50], ["sci", 60]].map(([k, value]) => ({ attempt_id: t.id, item_id: g.items[k][0].id, value, from: null }))) });
   S.rep = await seedReport(q, S.term, { name: "같은 이름" }); // 리포트의 학생은 만들 때 정해지므로 학생을 다 넣은 뒤에 만든다
 });
 
@@ -206,10 +210,10 @@ test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 �
       expect.soft(m.cut, `${n} ${width}: 칸 밖으로 나간 글`).toEqual([]);
       expect.soft(m.over, `${n} ${width}: 표가 상자 안`).toBeLessThanOrEqual(1);
     }
-    // 이름 칸에는 이름만, 학교는 바로 오른쪽 칸
-    const hd = (await tb.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim()), i = hd.indexOf(head);
-    expect.soft(hd[i + 1], `${n}: 이름 바로 옆이 학교 칸`).toBe("학교");
-    const got = await rows.evaluateAll((l, k) => l.map((x) => [x.children[k], x.children[k + 1]].map((y) => y.textContent!.replace(/\s+/g, " ").trim()).join(" / ")), i);
+    // 이름 칸에는 이름만, 학교는 바로 오른쪽 칸 — 센터 칸이 있는 표는 이름 → 센터 → 학교(화면_기준 칸 차례)
+    const hd = (await tb.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim()), i = hd.indexOf(head), mid = n === "담임목록" ? ["센터"] : [], si = i + mid.length + 1;
+    expect.soft(hd.slice(i + 1, si + 1), `${n}: 이름 옆 칸 차례`).toEqual([...mid, "학교"]);
+    const got = await rows.evaluateAll((l, ks) => l.map((x) => ks.map((k) => x.children[k].textContent!.replace(/\s+/g, " ").trim()).join(" / ")), [i, si]);
     expect.soft([...new Set(got)].sort(), n).toEqual(["가상한이름 / 가상갑중", `가상한이름 / ${LONG}`].sort());
     expect.soft(await tb.locator("tbody tr", { hasText: "가상동명" }).evaluateAll((l, k) => [...new Set(l.map((x) => x.children[k].textContent!.replace(/\s+/g, " ").trim()))].sort(), i), `${n}: 학교까지 같으면 번호`).toEqual(["가상동명 (1)", "가상동명 (2)"]);
   }

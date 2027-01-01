@@ -23,7 +23,8 @@ export async function loadClasses(ws: string, redraw: () => void, again = false)
   K.busy = true;
   let data: Resp | null = null, err = "";
   try { data = await api<Resp>("diagClassAvg"); } catch (e) { err = errMsg(e); }
-  Object.assign(K, { ws, data, err, busy: false });
+  if (err && K.ws === ws && K.data) K.busy = false; // 다시 받기를 못 했으면 앞에 받은 것을 그대로 쓴다
+  else Object.assign(K, { ws, data, err, busy: false });
   if (K.want !== ws) { void loadClasses(K.want, redraw); return; }
   redraw();
 }

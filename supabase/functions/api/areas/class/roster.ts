@@ -16,7 +16,7 @@ import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
-import { dropTexts } from "../../lib/class_drop.ts";
+import { droppedIn, dropTexts } from "../../lib/class_drop.ts";
 import { lateCount, quitDay, quitMove, quitText, quitTexts, ready0061 } from "../../lib/class_quit.ts";
 import { fixesOf, type MoveRow, quitOf } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -59,7 +59,8 @@ async function roster(tx: Tx, courseId: number, term?: number) {
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
   const gone = await dropTexts(tx, courseId); // 새 학기에서 빠진 학생: 그 줄에만 dropped(읽는 글)를 싣는다
-  for (const r of rows) { const g = gone.get(r.student_id as string); if (g) r.dropped = g.text; }
+  const out = gone.size ? await droppedIn(tx, courseId, term) : new Set<string>(); // drop_here = 고른 학기를 듣지 않음(담임 보기에서 뺌)
+  for (const r of rows) { const g = gone.get(r.student_id as string); if (g) { r.dropped = g.text; if (out.has(r.student_id as string)) r.drop_here = true; } }
   const quits = await quitTexts(tx, courseId); // 날짜가 있는 그만둠: 그만둔 날(left_on)과 읽는 글(left_text)
   for (const r of rows) { const q = quits.get(r.student_id as string); if (q) Object.assign(r, { left_on: q.on, left_text: q.text }); }
   // join = 이력 없는 학생(moved 거짓)의 첫 반을 넣을 때 들어온 날을 묻는 학기의 시작일(물을 일이 없으면 null)

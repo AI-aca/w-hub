@@ -25,6 +25,8 @@ export function fromOf(f: string, from: unknown): Val {
   const n = Number(from);
   return Number.isFinite(n) ? n : Number.NaN;
 }
+/** 붙여넣기 칸의 was(답을 잃은 앞 값들) 읽기: 20개까지, 모양이 다르면 없는 것으로 */
+export const wasIn = (v: unknown): unknown[] => (Array.isArray(v) && v.length <= 20 ? v : []);
 export const sameVal = (f: string, a: Val, b: Val) => (numField(f) ? sameNum(a as number | null, b as number | null) : String(a ?? "") === String(b ?? ""));
 
 /** 문항 칸 값 검사(통째 저장 itemsIn 과 같은 규칙) */

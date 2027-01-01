@@ -4,6 +4,7 @@ import { api } from "../../../shared/core/api";
 import { markQ, parseRoute } from "../../../shared/core/route";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import { can, type App } from "../../../shell/app";
+import { newest } from "./fresh";
 import { richPlain } from "../../../shared/core/rich_text";
 
 /** 제한 시간을 비운 채 저장하면 말없이 0(제한 없음)이 되던 것 — 묻지 않고 바꾸지 않고, 적게 한다 */
@@ -33,6 +34,8 @@ export const S = {
   partsFor: 0,
   partsErr: "",
   urls: new Map<number, string>(),
+  /** 보기 주소를 받은 때(주소는 10분만 열린다 — dropOldUrls) */
+  urlAt: new Map<number, number>(),
   /** 문제은행 보기 권한(view.ts 가 그릴 때마다 적음) — 권한 없는 분에게 시험지 관리로 가는 길을 보이지 않는다(common.ts pickFirst) */
   bankOk: false,
 };
@@ -44,20 +47,27 @@ export function resetFor(ws: string): void {
   S.urls.clear();
 }
 
+const papersTurn = newest(), partsTurn = newest();
 export const paperOf = (id: number): Paper | undefined => S.papers?.find((p) => p.id === id);
 
 export async function loadPapers(app: App, withDeleted = false): Promise<void> {
+  const on = papersTurn();
   try {
     const r = await api<{ rows: Paper[] }>("bankPapers", withDeleted ? { deleted: true } : {});
+    if (!on()) return;
     setPapers(r.rows);
     S.err = "";
   } catch (e) {
+    if (!on()) return;
     S.err = errMsg(e);
   }
   app.redraw();
 }
+/** 처음 받기에 실패한 목록을 다시 받는다 — 안내 글을 지우고 그리면 view.ts 가 처음 열 때처럼 받는다('불러오는 중'이 보인다) */
+export function retryPapers(app: App): void { S.err = ""; app.redraw(); }
 /** 저장 응답의 목록(rows)을 그대로 넣는다 — 지운 시험지는 따로 */
 export function setPapers(rows: Paper[]): void {
+  papersTurn(); // 앞서 보낸 목록 답이 늦게 와도 이 목록을 덮지 않게
   S.papers = rows.filter((p) => !p.deleted_at);
   S.deleted = rows.filter((p) => p.deleted_at);
   if (S.pid && !S.papers.some((p) => p.id === S.pid)) { S.pid = 0; S.parts = null; S.partsFor = 0; }
@@ -65,17 +75,20 @@ export function setPapers(rows: Paper[]): void {
 
 export async function loadParts(app: App, id = S.pid): Promise<void> {
   if (!id) return;
+  const on = partsTurn();
   try {
     const r = await api<Parts>("bankQuestions", { paper_id: id });
-    if (S.pid !== id) return;
+    if (S.pid !== id || !on()) return;
     setParts(id, r);
   } catch (e) {
+    if (S.pid !== id || !on()) return;
     S.partsErr = errMsg(e);
   }
   app.redraw();
 }
 /** 문항·묶음 저장 응답(시험지의 문항·묶음·파일 전부)을 그대로 넣는다 */
 export function setParts(id: number, r: Parts): void {
+  partsTurn(); // 저장 답 뒤에 온 옛 목록이 덮지 않게
   const keep = S.parts?.paper;
   S.parts = { paper: r.paper ?? keep, questions: r.questions, bundles: r.bundles, media: r.media };
   S.partsFor = id;
@@ -99,13 +112,18 @@ export function pickPaper(app: App, id: number): void {
   app.redraw();
 }
 
+/** 문항 · 묶음 창을 열 때: 받은 지 5분이 넘은 보기 주소를 버려 새로 받게 한다 — 10분이 지난 주소는 그림이 깨지고 듣기가 나지 않는다(창을 연 동안에는 바꾸지 않는다: 듣던 소리가 끊긴다) */
+export function dropOldUrls(): void {
+  for (const [k, at] of S.urlAt) if (Date.now() - at > 5 * 60_000) { S.urls.delete(k); S.urlAt.delete(k); }
+}
+
 /** 파일 보기 주소(10분) — 아직 없는 것만 받아 둔다 */
 export async function needUrls(app: App, ids: (number | null)[], redraw?: () => void): Promise<void> {
   const want = [...new Set(ids.filter((x): x is number => !!x && !S.urls.has(x)))].slice(0, 60);
   if (!want.length) return;
   try {
     const r = await api<{ urls: Record<string, string> }>("bankMediaUrl", { ids: want });
-    for (const [k, v] of Object.entries(r.urls)) S.urls.set(Number(k), v);
+    for (const [k, v] of Object.entries(r.urls)) { S.urls.set(Number(k), v); S.urlAt.set(Number(k), Date.now()); }
     app.redraw();
     redraw?.(); // 창 안의 미리보기는 창이 다시 그린다
   } catch (e) {

@@ -10,16 +10,19 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
-import { sendKeys } from "../../shared/core/resend";
+import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
-import { ask, busyFlag, errMsg, nw, toast, ymd } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
+import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd } from "../../shared/ui/ui";
+import { type LinkAsk, sendRename } from "./link_ask";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
 import { classesOf, classField, gradeField, loadClasses, recommendOf } from "./classpick";
+import { enterNo, newest } from "./bank/fresh";
 import { kstDay } from "../../shared/core/kst";
 import { josa } from "../../shared/core/josa";
 
@@ -28,7 +31,7 @@ interface Form { id: number | null; ver: number; taker_name: string; grade: stri
   /** 점수는 그대로(문항별 기록인데 문항 목록을 볼 권한이 없음) — 이름·학년·학급·응시일만 고침 */ keep: boolean;
   /** 학급이 추천을 따라가는 중(사람이 학급을 고르면 false — 원본처럼 점수가 바뀌어도 덮지 않음) */ auto: boolean }
 const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: kstDay(), mode: "items", items: {}, sections: {}, keep: false, auto: true });
-const C = { ws: "", pid: -1, f: blank(), base: "", err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[] };
+const C = { ws: "", pid: -1, f: blank(), base: "", err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[], at: 0 }, turn = newest(), editTurn = newest();
 /** 고쳤는지 견줄 모양: 이름·학년·학급·응시일·넣은 점수(빈 칸은 뺌). 입력 꼴(문항별·영역별)만 바꾼 것은 고친 것으로 치지 않는다 */
 const filled = (o: Record<string, string>) => Object.entries(o).filter(([, v]) => v.trim() !== "").sort(([a], [b]) => a.localeCompare(b));
 const snap = (f: Form): string => JSON.stringify([f.id, f.taker_name.trim(), f.grade, f.class_name, f.test_date, filled(f.items), filled(f.sections)]);
@@ -42,19 +45,24 @@ const paperOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("p
 guardLeave({ dirty: manualDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || paperOf(old) !== paperOf(now), discard: () => setF(blank()),
   msg: "직접 넣던 점수를 아직 저장하지 않았습니다. 옮기면 넣은 이름·점수가 없어집니다." });
 const KEYS = sendKeys();
+/** 답을 못 받은(들어갔는지 모르는) 새 기록의 열쇠. 점수를 고쳐 다시 넣으면 앞 열쇠를 같이 보내 서버가 그 기록을 고친다(같은 학생이 둘이 되지 않게).
+ *  칸은 늘 열려 있어 다음 학생을 이어 넣을 수 있다 — 시험지나 이름이 달라지면 앞 열쇠를 버린다(앞 학생 기록을 다음 학생으로 고치지 않게) */
+let lost: { who: string; keys: LostKeys } | null = null;
 const sv = busyFlag();
 const TS: TableState = { sort: "", desc: false };
 
 async function loadRows(app: App): Promise<void> {
-  try { C.all = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows; C.rows = C.all.filter((r) => r.source === "manual"); } catch (e) { C.err = errMsg(e); }
+  const on = turn();
+  C.at = enterNo();
+  try { const d = await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid }); if (!on()) return; C.all = d.rows; C.rows = C.all.filter((r) => r.source === "manual"); } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
 
 export function manualMain(app: App): TemplateResult {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, pid: -1, err: "", rows: null, all: [] }); setF(blank()); }
   void loadClasses(app.ws, app.redraw);
-  if (!S.pid) return withHead(head({ title: "점수 직접 넣기" }), pickFirst("점수 직접 넣기", app.ws));
-  if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); }
+  if (!S.pid) return withHead(head({ title: "점수 직접 넣기" }), pickFirst("점수 직접 넣기", app));
+  if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); } else if (C.at !== enterNo()) void loadRows(app);
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";
   const maxOf = (sec: string) => (qs ?? []).filter((q) => q.section === sec).reduce((a, q) => a + q.score, 0);
@@ -103,11 +111,16 @@ export function manualMain(app: App): TemplateResult {
   </div>`);
 }
 
-async function edit(app: App, r: AttemptRow): Promise<void> {
+async function edit(app: App, r0: AttemptRow): Promise<void> {
+  let r = r0;
   // 쓰던 칸에 저장하지 않은 것이 있으면 덮기 전에 묻는다([머무르기]면 쓰던 값 그대로)
-  if (manualDirty() && !(await ask("고칠 기록 불러오기", `직접 넣던 점수를 아직 저장하지 않았습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기"))) return;
+  const sure = async () => !manualDirty() || await ask("고칠 기록 불러오기", `직접 넣던 점수를 아직 저장하지 않았습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기");
+  if (!(await sure())) return;
+  const on = editTurn(), was = snap(C.f);
   try {
     const g = await api<{ attempt: { ver: number }; items: { question_id: number | null; score: number | null }[] }>("diagGradeGet", { attempt_id: r.id });
+    // 목록을 받은 뒤 다른 분이 고쳤으면(판이 다름) 이름 · 학년 · 학급 · 응시일도 새 목록에서 — 옛 줄의 값에 새 판을 붙이면 저장할 때 그분이 고친 것을 말없이 되돌린다
+    if (g.attempt.ver !== r.ver) { await loadRows(app); r = C.rows?.find((x) => x.id === r0.id) ?? r; if (r.ver !== g.attempt.ver) throw new Error("그사이 다른 분이 이 기록을 고치고 있습니다. 다시 [고치기]를 눌러 주세요."); }
     const f: Form = { ...blank(), auto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
     if (g.items.length) {
       f.mode = "items"; f.keep = !can(app, "bank", "viewer");
@@ -117,8 +130,9 @@ async function edit(app: App, r: AttemptRow): Promise<void> {
       const rep = await api<{ sections: { key: string; s: number }[] }>("diagReport", { attempt_id: r.id });
       for (const s of rep.sections) f.sections[s.key] = String(s.s);
     }
+    if (!on() || (snap(C.f) !== was && !(await sure()))) return; // 기다리는 사이 다른 줄의 [고치기]를 눌렀거나 칸을 새로 쳤으면
     setF(f); C.err = "";
-  } catch (e) { toast(errMsg(e), "bad"); }
+  } catch (e) { if (on()) toast(errMsg(e), "bad"); }
   app.redraw();
 }
 
@@ -133,6 +147,17 @@ function typedSince(f: Form, sent: Form): Form | null {
   return n;
 }
 
+interface Had { grade: string; class_name: string; total: number | null }
+/** 답을 못 받은 앞 기록과 이름은 같은데 학년 · 학급이 다름: 같은 학생을 고친 것(true) · 다른 학생(false) · 취소(null) */
+function sameKid(v: { taker_name: string; grade: string; class_name: string }, had: Had): Promise<boolean | null> {
+  const who = (x: { grade: string; class_name: string }) => [x.grade || "학년 없음", x.class_name || "학급 없음"].join(" · ");
+  return new Promise((done) => openChoice("같은 학생인가요?", (close) => { const pick = (x: boolean | null) => () => { done(x); close(); }; return html`<div class="db">앞서 보낸 ‘${v.taker_name}’ 기록이 이미 들어가 있습니다.<br>
+      앞 기록: <b>${who(had)}</b> · ${had.total == null ? "-" : pt(had.total)}점<br>지금 넣는 것: <b>${who(v)}</b></div>
+    <div class="df"><button class="btn" @click=${pick(null)}>취소</button><div class="sp"></div>
+      <button class="btn" data-testid="diag-man-other" @click=${pick(false)}>다른 학생(새로 넣기)</button>
+      <button class="btn pri" data-testid="diag-man-same" @click=${pick(true)}>같은 학생(앞 기록 고치기)</button></div>`; }, { leave: null, onClose: () => done(null) }));
+}
+
 async function save(app: App): Promise<void> {
   const f = C.f, sent = structuredClone(f);
   const pick = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, Number(v)]));
@@ -140,24 +165,39 @@ async function save(app: App): Promise<void> {
     items: f.mode === "items" ? pick(f.items) : {}, sections: f.mode === "sections" ? pick(f.sections) : {} };
   C.err = "";
   if (f.id && f.keep) { await keepSave(app, f); return; }
+  const pid = S.pid, who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
+  let keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
-    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: S.pid, client_key: KEYS.of([S.pid, values]), values };
-    const r = await sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean }>("diagManualSave", body));
+    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: pid, ...keys.of(sig), values };
+    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had; ask_link?: LinkAsk }>("diagManualSave", b));
+    let r = f.id ? await sendRename(values.taker_name, (link) => send({ ...body, link })) : await send(body);
+    if (r?.ask_same && r.had) {
+      const same = await sameKid(values, r.had);
+      if (same === null) return; // 쓴 값은 칸에 그대로
+      if (!same) { lost = null; keys = lostKeys(KEYS); } // 앞 기록은 두고 새로 넣는다
+      r = await send({ paper_id: pid, ...keys.of(sig), values, ...(same ? { same_student: true } : {}) });
+    }
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
-    if (!f.id) KEYS.done([S.pid, values]);
+    if (!f.id) { keys.done(sig); lost = null; }
     const next = f.id ? null : typedSince(f, sent);
     toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
     if (C.f === f) { setF(blank()); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
-  } catch (e) { C.err = `${errMsg(e)}${!f.id && typedSince(f, sent) ? ` ‘${sent.taker_name.trim()}’ 기록은 아직 들어가지 않았습니다. 그사이 고친 칸이 섞여 있으니 이름과 점수를 확인하고 다시 넣어 주세요.` : ""}`; }
+  } catch (e) {
+    if (!f.id && !refused(e)) {
+      keys.lost(sig, false); lost = { who, keys };
+      void loadRows(app);
+      C.err = `${errMsg(e)} ‘${values.taker_name}’ 기록이 들어갔는지 답을 받지 못했습니다. 아래 [직접 넣은 기록]에 있는지 확인해 주세요. [넣기]를 다시 눌러도 두 번 들어가지 않습니다(점수를 고쳐 넣으면 그 기록이 고쳐집니다).`;
+    } else C.err = `${errMsg(e)}${!f.id && typedSince(f, sent) ? ` ‘${sent.taker_name.trim()}’ 기록은 아직 들어가지 않았습니다. 그사이 고친 칸이 섞여 있으니 이름과 점수를 확인하고 다시 넣어 주세요.` : ""}`;
+  }
   app.redraw();
 }
 
 /** 점수는 두고 이름·학년·학급·응시일만 고치기(응시 기록 고치기와 같은 동작) */
 async function keepSave(app: App, f: Form): Promise<void> {
   try {
-    const r = await sv.run(app.redraw, () => api<{ conflict?: boolean }>("diagAttemptSave", { id: f.id, ver: f.ver, values: { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date || null } }));
+    const to = f.taker_name.trim(), r = await sendRename(to, (link) => sv.run(app.redraw, () => api<{ conflict?: boolean; ask_link?: LinkAsk }>("diagAttemptSave", { id: f.id, ver: f.ver, link, values: { taker_name: to, grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date || null } })));
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     toast("저장했습니다.", "ok");

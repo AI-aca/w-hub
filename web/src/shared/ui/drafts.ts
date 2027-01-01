@@ -38,12 +38,18 @@ export interface Drafts {
   move(from: string, to: string): void;
 }
 
+/** 만든 보관마다: 커서가 있는 칸에 치던 글이 저장된 값과 다른가 */
+const OPEN: (() => boolean)[] = [];
+/** 지금 칸에 치던(아직 칸을 떠나지 않아 저장이 나가지 않은) 글이 저장된 값과 다른가 — 새로 고침 · 창 닫기 앞에서 묻는다(ui.ts). 들어가기만 한 칸 · 저장된 값과 같게 친 칸은 아님 */
+export const typing = (): boolean => OPEN.some((f) => f());
+
 export function drafts(): Drafts {
   const m = new Map<string, string>(), els = new Map<string, Field>(), pending = new Map<string, number>();
   const drawn = new Map<string, string>(), base = new Map<string, string>(); // 칸에 마지막으로 그린 저장값 · 쓰기 시작할 때 보이던 저장값
   const forget = (key: string) => { hideTip(els.get(key)); m.delete(key); els.delete(key); base.delete(key); };
   /** 내 저장이 끝났거나 버림: 보이던 값은 이제 옛것 → 다음에 그릴 때의 저장값으로 다시 잡는다 */
   const renew = (key: string) => { base.delete(key); drawn.delete(key); };
+  OPEN.push(() => [...els].some(([k, el]) => el.isConnected && el === document.activeElement && m.has(k) && m.get(k)!.trim() !== (drawn.get(k) ?? "").trim()));
   const settle = (key: string) => { const n = (pending.get(key) ?? 0) - 1; if (n > 0) pending.set(key, n); else pending.delete(key); };
   return {
     value(key, saved) {

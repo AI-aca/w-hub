@@ -135,7 +135,8 @@ Deno.test({ name: "④ 시간·듣기 서버 강제: 화면이 보낸 시간 칸
   await sql`update assess.diag_sessions set started_at = now() - interval '32 minutes' where id = ${b.id}`;
   eq(no(await call({ action: "diagSave", session: s2.session, answers: { [P.q[1]]: "늦은 답" } }), 409).code, "time_over");
   eq(ok200(await call({ action: "diagLoad", session: s2.session })).remaining_sec, 0);
-  ok200(await call({ action: "diagSubmit", session: s2.session, answers: { [P.q[1]]: "늦은 답" } }));
+  const late = ok200(await call({ action: "diagSubmit", session: s2.session, answers: { [P.q[1]]: "늦은 답", [P.q[0]]: "" } }));
+  eq([Object.keys(late).sort(), late.not_saved], [["not_saved", "ok", "submitted_at"], [P.q[1]]], "안 쓴 답의 문항 번호만 알림(저장된 것과 같은 빈 답은 빼고 · 점수 없음)");
   const [a] = await sql`select is_overtime, status from assess.attempts where id = ${b.attempt}`;
   eq([a.is_overtime, a.status], [true, "submitted"]);
   eq((await sql`select s.answer from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${b.attempt} and i.bank_question_id = ${P.q[1]}`)[0].answer, "제때 답", "늦은 답은 안 씀");
@@ -145,8 +146,8 @@ Deno.test({ name: "④-2 그만두기(quit): 답 저장 · 세션 닫힘(옛 세
   const b = await begin(P.pid, "가상그만");
   eq(ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "그만 전 답" }, quit: true })).quit, true);
   no(await call({ action: "diagLoad", session: b.session }), 404, "그만둔 세션 끊김");
-  const [s] = await sql`select status, session_hash, code_expires_at <= started_at as quit_mark from assess.diag_sessions where id = ${b.id}`;
-  eq([s.status, s.session_hash, s.quit_mark], ["open", null, true]);
+  const [s] = await sql`select status, code_expires_at <= started_at as quit_mark from assess.diag_sessions where id = ${b.id}`;
+  eq([s.status, s.quit_mark], ["open", true]);
   eq(ok200(await call({ action: "diagEnter", code: b.code, name: "가상그만" }, "10.8.8.8")).reason, "expired", "처음 코드로는 다시 못 들어옴");
   const row = (ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).find((r) => r.id === b.id)!;
   ok(row.attempt_id && Date.parse(row.code_expires_at) <= Date.parse(row.started_at), "목록 값으로 그만둠을 가림");

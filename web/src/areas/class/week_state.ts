@@ -7,6 +7,7 @@ import { drafts } from "../../shared/ui/drafts";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
+import { freshStart, newFresh } from "../../shell/fresh";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
 import { addDays, daySpans, hit, monday, nowOf, type Span, wordOf } from "./open_at";
@@ -79,20 +80,22 @@ export const savedVal = (key: string, saved: string): string => fresh(key) ?? sa
 export const statusKey = (term: number) => `${term}:${termDirty.n}`;
 /** keep = 보이는 표를 두고 새로 받음(같은 학기 — 칸을 넣은 뒤 입력 현황 수만 새로) */
 export async function loadStatus(app: App, term: number, keep = false): Promise<void> {
-  const k = statusKey(term);
+  const k = statusKey(term), got = freshStart(STAT);
   W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n;
   if (!keep) W.st = null;
-  try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) W.st = d; }
+  try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) { W.st = d; got(); } }
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
   app.redraw();
 }
 /** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
+/** 이 표들을 본 뒤 다른 화면에서 저장이 있었으면 돌아올 때 새로 받는다(shell/fresh.ts) — 반편성에서 그만둠 · 그만둔 날 · 반 · 휴회를 고치고 보던 주로 돌아와도 새로 고칠 때까지 옛 명단이던 것(걷기 01-01) */
+export const SHEET = newFresh(), GRID = newFresh(), STAT = newFresh();
 export const sheetKey = (cls: number, sub: number, wk: number, sid = 0) => `${S.termId}:${cls}:${sub}:${wk}:${sid}`;
 export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false, sid = W.ksid): Promise<void> {
-  const k = sheetKey(cls, sub, wk, sid), at = LOCAL.seq;
+  const k = sheetKey(cls, sub, wk, sid), at = LOCAL.seq, got = freshStart(SHEET);
   W.key = k; W.err = ""; W.ksid = sid;
   if (!keep) { W.sheet = null; BLOCKED.clear(); }
-  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) { W.sheet = d; loadedAt(at); } }
+  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) { W.sheet = d; loadedAt(at); got(); } }
   catch (e) {
     if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
     if (W.sheet) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.err = errMsg(e);
@@ -101,10 +104,10 @@ export async function loadSheet(app: App, cls: number, sub: number, wk: number, 
 }
 export const gridKey = (cls: number, sub: number, item: Item) => `${S.termId}:${cls}:${sub}:${item}`;
 export async function loadGrid(app: App, cls: number, sub: number, item: Item, keep = false): Promise<void> {
-  const k = gridKey(cls, sub, item), at = LOCAL.seq;
+  const k = gridKey(cls, sub, item), at = LOCAL.seq, got = freshStart(GRID);
   W.gkey = k; W.gerr = "";
   if (!keep) W.grid = null;
-  try { const d = await api<Grid>("weekItemGrid", { term_id: S.termId, class_id: cls, subject_id: sub, item }); if (W.gkey === k) { W.grid = d; loadedAt(at); } }
+  try { const d = await api<Grid>("weekItemGrid", { term_id: S.termId, class_id: cls, subject_id: sub, item }); if (W.gkey === k) { W.grid = d; loadedAt(at); got(); } }
   catch (e) {
     if (W.gkey !== k || (e instanceof ApiError && e.status === 401)) return;
     if (W.grid) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.gerr = errMsg(e);
@@ -133,8 +136,14 @@ export const qKey = (t: string, a: number | string, cid: number, st: string, f: 
 /** 복습 테스트 칸의 자리: 학기 · 과목 · 차수(같은 반 · 같은 학생의 다른 학기 · 다른 과목 칸과 섞이지 않게 — 저장을 기다리는 값이 그쪽 표에 보이고 서로 덮던 것, 틀110) */
 export const revAt = (sub: number, no: number, term = S.termId): string => `${term}-${sub}-${no}`;
 export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : raw === "" ? null : f === "beh" || f === "act" || f === "test" ? Number(raw) : raw);
+/** 답을 잃은 저장이 넣었을 값(다음 저장의 from): 복습은 점수 · 응시 한 쌍 — 미응시 칸에 점수를 넣으면 서버가 응시로 바꾼다 */
+function putAs(q: Q): unknown {
+  if (q.t === "rec") return recValue(q.f, q.raw);
+  const b = q.before as { score: number | null; state: string };
+  return q.f !== "score" ? { ...b, state: q.raw } : { score: q.raw === "" ? null : Number(q.raw), state: q.raw !== "" && b.state === "미응시" ? "응시" : b.state };
+}
 export const RQ = cellQueue<Q>({
-  what: "주간 기록",
+  what: "주간 기록", was: putAs,
   put: async (q) => {
     if (q.t === "rec") {
       const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: recValue(q.f, q.raw), from: q.before });

@@ -7,7 +7,8 @@ const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
 
 export class ApiError extends Error {
-  constructor(message: string, public code: string, public status: number) { super(message); }
+  /** sent = 거절이지만 앞서 답을 못 받은 저장이 들어간 것은 서버가 확인함(서버 lib/resend.ts sameAsSent 의 sent_changed) */
+  constructor(message: string, public code: string, public status: number, public sent = false) { super(message); }
 }
 
 /** 로그인이 바뀔 때(로그인·로그아웃·만료) 알림을 받을 곳 — 앞 사람 화면에 남은 보낼 값을 비우게(예: 모의고사 입력 보관) */
@@ -71,7 +72,7 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
     done(net, notSaved(r as Record<string, unknown>));
     return r;
   } catch (e) {
-    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0);
+    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);
     throw e;
   }
 }
@@ -79,16 +80,19 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
 /** 200 이지만 "저장하지 않음"인 답(#161 확인 검수 N2) — 여기 한 곳에서 판정한다. 서버 동작 전부의 return 칸에서 뽑음(2026-12-15):
  *  · conflict(참 또는 내용) — 그사이 다른 분이 고쳐 저장하지 않음(33곳 + 자소서 저장의 ok:false·conflict 2곳)
  *  · ok: false(오류 글 없이) — 받지 않음(로그인 대기·막힘, 자소서 제출 조건)
+ *  · taking(1 이상) — 학생이 풀고 있는 시험지라 저장하지 않고 다시 물음(문제은행 — areas/diag/bank/taking.ts)
  *  · too_big — 백업이 커서 만들지 않음 · disabled — 기능이 꺼져 하지 않음
  *  · errors(비지 않음)인데 쓴 수(added·saved·changed·created·updated)가 하나도 없음 — 틀린 줄이 있어 아무것도 넣지 않음(일일보고 붙여넣기 dailyEntryPaste 의 added 0 + errors, #161 두 번째 확인 검수 낮음 2).
  *    서버 전체의 ok:true 응답 가운데 '하나도 쓰지 않음'을 수(added·saved·updated·count·changed 0 류)와 errors·skipped 로 다시 훑음(2026-12-16):
  *    added 0 + errors 는 위 한 곳. mockImportCheck 의 errors 는 읽기(미리보기)라 여기 오지 않음. saved 0(예상질문 고친 것 없음)·changed 0(바꿀 칸 없음)·created false(이미 있음)는
  *    값이 이미 원하는 대로라 저장으로 봄. skipped(합격 사례 추출)·advice failed/skipped(진단 뒤 조언)는 본 저장은 됐고 일부만 빠진 것이라 저장으로 보고 화면이 따로 알림.
+ *  · results(줄마다 답 — 학생 등록 studentBulkSave)가 모두 failed · same(같은 학생이라 물음) · no_name — 등록한 줄이 없음(2027-01-01)
  *  저장한 것으로 보는 것(값이 이미 원하는 대로 있음): same · unchanged · changed: false · exists(같은 client_key 의 앞 요청이 이미 만듦) · again · removed */
 const WROTE = ["added", "saved", "changed", "created", "updated"] as const;
 export function notSaved(d: Record<string, unknown> | null | undefined): boolean {
   if (!d || typeof d !== "object") return false;
-  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true) return true;
+  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true || Number(d.taking) > 0) return true;
+  if (Array.isArray(d.results) && d.results.length > 0 && d.results.every((x: { result?: string }) => x.result === "failed" || x.result === "same" || x.result === "no_name")) return true;
   const wrote = WROTE.some((k) => (typeof d[k] === "number" && (d[k] as number) > 0) || d[k] === true);
   return Array.isArray(d.errors) && d.errors.length > 0 && !wrote;
 }
@@ -136,7 +140,7 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
   if (!res.ok || data.ok === false && data.error) {
     // 401 인데 몸을 못 읽었으면 세션 만료로 본다(서버의 401 은 로그인 확인 google_invalid 와 세션 no_session 둘뿐 — lib/auth.ts)
     const code = String(data.code ?? (res.status === 401 && action !== "login" ? "no_session" : ""));
-    const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status);
+    const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status, data.sent_changed === true);
     if (res.status === 401 && err.code === "no_session") { ended.blocked = String(data.blocked ?? ""); if (action !== "me") onExpired(); }
     if (res.status === 403 && action !== "me") onForbidden();
     throw err;

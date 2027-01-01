@@ -43,7 +43,7 @@ export function admRegOk(app: App, cid?: number | null): boolean {
 }
 export const ADM_REG_WHY = "입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.";
 /** 학생 화면의 입시 등록 카드 아래 글: 등록 · 끝냄을 다 할 수 있으면 빈 글 */
-export const admRegNote = (admin: boolean, reg: boolean): string => (admin ? "" : reg ? "입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다." : `${ADM_REG_WHY} 입시에서 맡은 센터 학생만 등록할 수 있습니다. 입시 입력 권한만 있으면 입시 메뉴의 [+ 학생 등록] › '이미 있는 학생'에서 넣습니다.`);
+export const admRegNote = (admin: boolean, reg: boolean): string => (admin ? "" : reg ? "여기서 입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다. 입시 관리 권한이 있으면 지원·합격의 '지원학교 · 담당' 창에서 할 수 있습니다." : `${ADM_REG_WHY} 입시에서 맡은 센터 학생만 등록할 수 있습니다. 입시 입력 권한만 있으면 입시 메뉴의 [+ 학생 등록] › '이미 있는 학생'에서 넣습니다.`);
 
 /** [학생 정보 고치기] 창을 다른 화면에서 열 때.
  *  closed = 창이 닫힌 뒤(저장이든 취소든 — 부른 화면이 새 값으로 다시 그림)
