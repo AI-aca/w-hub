@@ -13,7 +13,6 @@ import { go, href, onlyHere } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, errMsg, mdw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
-import { refused } from "../../shared/ui/save_state";
 import { badNum } from "../../shared/ui/numguard";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -21,7 +20,7 @@ import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, noneHere, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
 import { saveCell } from "./tt_cell";
 import { marksHeld } from "./tt_marks";
-import { rowBase } from "./rowbase";
+import { lostOr, rowBase } from "./rowbase";
 import { clearOk, delWhat, moveOk, noneWhy } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockCell, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
@@ -114,7 +113,7 @@ function editSlot(app: App, s: Slot | null): void {
   let tried = false; // 시각을 비운 채 [저장]을 눌렀음
   const bad = () => badTimes(f.start_t, f.end_t), none = () => !f.start_t || !f.end_t;
   const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id)), keys = lostKeys(KEYS);
-  const told = (redraw: () => void, b: unknown) => (e: unknown) => { if (!s) keys.lost(b, refused(e)); const h = base.hit(e); if (h) redraw(); return h; };
+  const told = (redraw: () => void, b: unknown) => (e: unknown) => { if (!s) lostOr(keys, b, e); const h = base.hit(e); if (h) redraw(); return h; };
   openDialog(s ? "시간대 고치기" : "시간대 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`)}<div class="form">
     <label class="fld"><span>요일</span><select @change=${(e: Event) => { f.weekday = Number((e.target as HTMLSelectElement).value); }}>
       ${ORDER.map((d) => html`<option value=${String(d)} .selected=${live(d === f.weekday)}>${WD[d]}요일</option>`)}</select></label><div></div>
@@ -261,7 +260,7 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
   const b = { id: s?.id, ver: row?.ver, ...f, ...(s ? {} : { cells: [] }), rename_week: rename }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠) · row = 바탕 줄(409 뒤에는 새로 받은 줄 — rowBase)
   // 새 회차를 넣고 답을 못 받았으면 그 열쇠를 기억했다가, 값을 고쳐 다시 넣을 때 같이 보낸다(서버가 앞서 들어간 회차를 고침)
   const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, ...keys.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
-    (r) => `${rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿨습니다.` : "저장했습니다."}${followText(r.records as Follow | undefined)}`, sent, (e) => { if (!s) keys.lost(b, refused(e)); return !!told?.(e); }));
+    (r) => `${rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿨습니다.` : "저장했습니다."}${followText(r.records as Follow | undefined)}`, sent, (e) => { if (!s) lostOr(keys, b, e); return !!told?.(e); }));
   if (ok) { keys.done(b); showSaved(String(f.on_date ?? "")); app.redraw(); }
   return ok;
 }

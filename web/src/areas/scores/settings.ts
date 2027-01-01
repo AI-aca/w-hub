@@ -17,7 +17,8 @@ import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { badNum } from "../../shared/ui/numguard";
-import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING, txt } from "./setup_save";
+import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING } from "./setup_save";
+import { labelOfCell, txt } from "./setup_value";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 import { yearText } from "./year_text";
 
