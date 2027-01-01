@@ -39,10 +39,10 @@ export async function solid(page: Page, dialog: Locator): Promise<void> {
   await settled(page);
   expect(await dialog.evaluate((x) => { const c = getComputedStyle(x); return [c.opacity, /^rgb\(/.test(c.backgroundColor)]; }), "다 뜬 창은 불투명").toEqual(["1", true]);
 }
-/** 사진 찍기(SHOTS_DIR 아래 dir/) */
-export function shooter(dir: string): (page: Page, name: string) => Promise<void> {
+/** 사진 찍기(SHOTS_DIR 아래 dir/). full = 긴 화면을 이어 붙여 끝까지 — 창이 떠 있는 사진은 false(이어 붙이면 창 뒤의 막이 화면 높이까지만 덮인 것처럼 찍힌다) */
+export function shooter(dir: string, full = true): (page: Page, name: string) => Promise<void> {
   const out = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/${dir}`;
-  return async (page, name) => { mkdirSync(out, { recursive: true }); await page.mouse.move(1, 1); await settled(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage: true }); };
+  return async (page, name) => { mkdirSync(out, { recursive: true }); await page.mouse.move(1, 1); await settled(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage: full }); };
 }
 /** 두 너비(1440·390)에서 화면 기준 검사 0건 + 사진. rowsSel 이 있으면 그 표가 보이게 굴린 사진도 한 장(찍은 뒤 맨 위로). 끝나면 기본 너비로 */
 export async function widthsCheck(page: Page, where: string, name: string, shot: (p: Page, n: string) => Promise<void>, rowsSel?: string): Promise<void> {

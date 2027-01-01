@@ -28,11 +28,14 @@ export function gotRead(id: string, at: number): boolean {
 /** 지금 주소에서 아직 못 받은 읽기(먼저 못 받은 것부터) */
 export const lostReads = (): Miss[] => [...missed.values()].filter((x) => x.hash === location.hash);
 /** 저장됐는지 모르게 끝난 저장(연결 끊김 · 시간 넘김). 바로 그 저장(같은 동작 · 같은 대상 · 같은 값)이 그 뒤에 다시 성공해야 '저장됨'을 안다 — 같은 동작이라도
- *  다른 학생 · 다른 칸 · 다른 값의 저장이 성공한 것으로는 앞 저장이 됐는지 여전히 모른다(총괄 12-31). band = 띠로 알림 · ok = 다시 성공함 */
+ *  다른 학생 · 다른 칸 · 다른 값의 저장이 성공한 것으로는 앞 저장이 됐는지 여전히 모른다(총괄 12-31). band = 띠로 알림 · ok = 다시 성공함, 또는 그 저장을 또 잃어 뒤 기록이 대신 알림 */
 interface Unsure { id: string; msg: string; at: number; band: boolean; ok: boolean }
 const unsures = new Map<string, Unsure>();
+/** 같은 저장을 또 잃었으면 앞 기록은 끝난 것으로 둔다: 앞 실패의 0.3초 뒤 띠 예약(net.ts fail)이 앞 기록을 들고 있어, 그사이 다시 되어도 모르고 다 된 뒤에 띠를 띄웠다.
+ *  앞 기록이 이미 띠로 알린 것이면 이어받는다 — 뒤 예약까지 0.3초 사이에 다른 저장이 풀려도 띠가 사라졌다 다시 뜨지 않게 */
 export function missSave(id: string, msg: string): Unsure {
-  const m: Unsure = { id, msg, at: performance.now(), band: false, ok: false };
+  const was = unsures.get(id), m: Unsure = { id, msg, at: performance.now(), band: !!was?.band, ok: false };
+  if (was) was.ok = true;
   unsures.delete(id); unsures.set(id, m);
   return m;
 }

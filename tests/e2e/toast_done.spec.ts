@@ -3,6 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
+import { saidOther } from "../../web/src/areas/scores/said_other";
 import * as n from "../../web/src/shared/ui/net_lost";
 
 /** 알림 하나(가짜): 고르는 셈이 쓰는 것만 */
@@ -15,8 +16,11 @@ class Box {
 }
 let boxes: Box[] = [];
 const G = globalThis as unknown as Record<string, unknown>;
-G.location ??= { hash: "#/a/scores" };
-G.document ??= { querySelectorAll: (sel: string) => { const nots = [...sel.matchAll(/:not\(([^)]*)\)/g)].map((x) => x[1]!); return boxes.filter((b) => !b.gone && !nots.some((n) => b.out(n))); } };
+// 가짜 창 값은 이 파일의 시험 동안만 둔다 — 남기면 같은 묶음에서 뒤에 도는 시험이 lit 을 읽다 진다(createTreeWalker is not a function)
+const FAKE: Record<string, unknown> = { location: { hash: "#/a/scores" },
+  document: { querySelectorAll: (sel: string) => { const nots = [...sel.matchAll(/:not\(([^)]*)\)/g)].map((x) => x[1]!); return boxes.filter((b) => !b.gone && !nots.some((n) => b.out(n))); } } };
+test.beforeAll(() => { Object.assign(G, FAKE); });
+test.afterAll(() => { for (const k of Object.keys(FAKE)) delete G[k]; });
 
 type Body = Record<string, unknown>;
 const key = (action: string, body: Body, ws = "a") => JSON.stringify([action, ws, body]);
@@ -146,6 +150,34 @@ test("대상 칸(of)의 조건: 칸 하나씩 보내는 자리에서는 칸 이�
   await k.ok(cell(1, "eng", "80")); expect(k.left(), "같은 학생의 다른 칸").toEqual([SAID]);
   await k.ok(cell(2, "kor", "80")); expect(k.left(), "다른 학생의 같은 칸").toEqual([SAID]);
   await k.ok(cell(1, "kor", "95")); expect(k.left(), "그 칸").toEqual([]);
+});
+test("모의고사(다른 시험으로 옮긴 뒤 안 된 칸): 점수 · 학년 · 설정 칸을 돌아와 다시 저장해 되면 거두고, 옆 칸이 되면 둠", async () => {
+  const k = kit(), red = async (id: string, what: Parameters<typeof saidOther>[1]) => { boxes = []; n.declineSave(id); boxes.push(new Box(saidOther("가상 칸", what), Date.now())); await wait(); };
+  // 보내는 글은 input_save.ts · setup_save.ts 의 put 과 같은 꼴(cap · regrade = 물어 본 뒤 함께 보내는 것이라 처음과 다르다)
+  const score = (attempt_id: number, item_id: number, value: string, from: number | null) => key("mockCell", { ws: "a", id: 7, attempt_id, item_id, value, from, soft: true });
+  await red(score(1, 11, "9", null), "score"); const SAID = k.left();
+  expect(SAID).toEqual(["가상 칸: 그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다."]);
+  await k.ok(score(1, 12, "9", null)); await k.ok(score(2, 11, "9", null)); expect(k.left(), "다른 문항 · 다른 학생").toEqual(SAID);
+  await k.ok(score(1, 11, "8", 5)); expect(k.left(), "그 칸").toEqual([]);
+  const exam = (id: number, field: string, value: unknown, more = {}) => key("mockExamCell", { ws: "a", id, field, value, from: "가", ...more });
+  await red(exam(7, "date", "2047-03-01", { regrade: 0 }), "exam");
+  await k.ok(exam(7, "title", "가상")); await k.ok(exam(8, "date", "2047-03-01", { regrade: 0 })); expect(k.left(), "같은 시험의 다른 칸 · 다른 시험의 같은 칸").toEqual(SAID);
+  await k.ok(exam(7, "date", "2047-03-02", { regrade: 3 })); expect(k.left(), "학년을 물어 보고 저장").toEqual([]);
+  for (const [what, action, no] of [["item", "mockItemCell", "item_id"], ["cutoff", "mockCutoffCell", "cutoff_id"]] as const) {
+    const cell = (row: number, field: string, more = {}) => key(action, { ws: "a", id: 7, field, value: 5, from: 10, [no]: row, ...more });
+    await red(cell(3, "max", { cap: [] }), what);
+    await k.ok(cell(4, "max", { cap: [] })); await k.ok(cell(3, "area")); expect(k.left(), `${what}: 다른 줄 · 다른 칸`).toEqual(SAID);
+    await k.ok(cell(3, "max", { cap: [{ a: 1, who: "가상", score: 9 }] })); expect(k.left(), `${what}: 그 칸`).toEqual([]);
+  }
+  // 배점을 줄일 때 서버가 쓰지 않고 먼저 묻는 답(need_ack + over): 옮긴 뒤라 알림으로 알린 것도, 맞추고 저장하면 거둠
+  const max = (cap: unknown[]) => key("mockItemCell", { ws: "a", id: 7, field: "max", value: 5, from: 10, item_id: 3, cap }), OV = "줄인 배점보다 큰 점수가 있어 저장하지 않았습니다.";
+  boxes = []; n.declineSave(max([])); boxes.push(new Box(saidOther("가상 칸", "item", undefined, OV), Date.now())); await wait();
+  expect(k.left()).toEqual([`가상 칸: ${OV}`]); await k.ok(max([{ a: 1, who: "가상", score: 9 }])); expect(k.left()).toEqual([]);
+  // 학년: 서버가 판이 다르다고 오류로 막음 → 까닭으로 잇는다. 지금 값을 다시 받느라 1초가 넘게 걸려도(글은 먼저 이어 둠) 그 학생의 학년이 저장되면 거둠
+  const grade = (attempt_id: number, ver: number, g: string) => key("mockTakerSave", { ws: "a", id: 7, attempt_id, ver, grade: g }), WHY = "가상 판 다름";
+  boxes = []; n.refuseSave(grade(1, 1, "중1"), WHY, false); const said = saidOther("가상 칸", "grade", WHY); await wait(1050); boxes.push(new Box(said, Date.now())); await wait();
+  await k.ok(grade(2, 1, "중1")); await k.ok(score(1, 11, "7", 8)); expect(k.left(), "다른 학생의 학년 · 그 학생의 점수").toEqual(SAID);
+  await k.ok(grade(1, 2, "중2")); expect(k.left()).toEqual([]);
 });
 test("단추가 달린 알림 · 꼭 볼 알림 · 커서가 든 알림은 저장이 되어도 둠", async () => {
   const k = kit();
