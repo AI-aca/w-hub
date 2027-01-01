@@ -1463,7 +1463,9 @@ export const TASKS: Task[] = [
   { id: "s-sheet-b", prep: (p) => go(p, SB.url("input")), steps: {
     "s-sheet-b-1": async (p) => {
       await point(p, side(p, ui("s-sheet-b-1")));
-      await click(p, p.locator(".main table").getByRole("link", { name: NAMES[2], exact: true }).first());
+      const see = p.locator(".main table").getByRole("link", { name: `${NAMES[2]} 학생 요약`, exact: true });
+      await expect(see).toHaveText(ui("s-sheet-b-1", 1)); // 읽어 주는 이름은 '누구 학생 요약', 보이는 글은 [보기]
+      await click(p, see);
       await expect(p.getByTestId("stu-sheet")).toBeVisible(LOAD);
     },
     "s-sheet-b-2": async (p) => {
@@ -1472,7 +1474,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600);
     },
     "s-sheet-b-3": async (p) => {
-      await click(p, p.locator(".main table").getByRole("link", { name: NAMES[2], exact: true }).first());
+      await click(p, p.locator(".main table").getByRole("link", { name: `${NAMES[2]} 학생 요약`, exact: true }));
       await click(p, dlg(p).getByRole("link", { name: ui("s-sheet-b-3", 0), exact: true }));
       await expect(p.getByRole("heading", { name: NAMES[2] })).toBeVisible(LOAD);
       await click(p, p.locator("aside.side").getByRole("link", { name: ui("s-sheet-b-3", 1), exact: true }));
@@ -2059,10 +2061,10 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
   } },
-  // 공통 글 b-cond-b(작업공간 B, 단계마다 그림): 메뉴 전체 고르기 = 입시 왼쪽 위 칸 · 화면 조건 = 내신 조건 줄 · 고른 조건은 옆 화면에서도 그대로
+  // 공통 글 b-cond-b(작업공간 B, 단계마다 그림): 입시 네 메뉴가 같이 쓰는 학년도 = 조건 줄 · 내신 조건 줄 · 고른 조건은 옆 화면에서도 그대로
   { id: "b-cond-b", prep: async (p) => { menusB(true); await go(p, `/#/${WSB}/record`, true); }, pre: { "b-cond-b-2": (p) => go(p, SB.url("input")) }, steps: {
     "b-cond-b-1": async (p) => {
-      const y = mtop(p).getByLabel(ui("b-cond-b-1"), { exact: true });
+      const y = hcond(p).getByLabel(`입시 ${ui("b-cond-b-1")}`, { exact: true }); // 읽어 주는 이름은 '입시 학년도'
       await point(p, y); await rest(p, 900);
     },
     "b-cond-b-2": async (p) => { for (const n of [0, 1, 2]) { await point(p, hcond(p).getByLabel(ui("b-cond-b-2", n), { exact: true })); await rest(p, 300); } },

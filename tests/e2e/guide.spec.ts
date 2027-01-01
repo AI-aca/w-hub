@@ -428,7 +428,7 @@ test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는
   const st = guide(page).locator(".gd-step");
   await expect(st).toHaveCount(baseB[1].steps.length);
   await expect(guide(page).locator(".gd-step video")).toHaveCount(baseB[1].steps.length);
-  await expect(st.first()).toContainText("왼쪽 목록 맨 위 칸");
+  await expect(st.first()).toContainText("제목 아래 조건 줄");
   await expect(guide(page).locator(".gd-steps")).not.toContainText(/실전특강|모의고사/);
   await snap(page, "g06b_사용안내_공통글_조건줄_그림");
 });
