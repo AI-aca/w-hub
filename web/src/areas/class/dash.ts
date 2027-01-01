@@ -159,8 +159,8 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
 
 /** 학교 이름은 칸이 좁을 때만 낱말 사이(서울|과학고 · 인천|과학예술|영재학교)에서 줄이 나뉜다 — 한 낱말이 칸을 붙잡으면 1280 에서 표가 넘치거나 '서울과학 / 고'로 꺾였다 */
 const wbSchool = (x: string) => x.split(/(?<=\S)(?=과학(?:고|예술|영재)|영재학교)/).map((p, i) => (i ? html`<wbr>${p}` : p));
-/** 머리글과 관리 대상 글도 칸이 좁을 때만 낱말 사이(오답|노트 · 모의|고사 · 평균|보다)에서 나뉜다 — 글꼴이 넓은 컴퓨터의 1280 에서 '전체' 표(칸 19개)가 상자 안에 들게 */
-const wbHead = (x: string) => x.split(/(?<=오답|이론)(?=노트)|(?<=모의)(?=고사)|(?<=평균)(?=보다)/).map((p, i) => (i ? html`<wbr>${p}` : p));
+/** 머리글과 관리 대상 글도 표가 정말 좁을 때만(.fit-lnk — table_fit.ts 의 끝 단계, app.css wbr.tw) 낱말 사이(오답|노트 · 모의|고사 · 평균|보다)에서 나뉜다 — 글꼴이 넓은 컴퓨터의 1280 에서 '전체' 표(칸 19개)가 상자 안에 들게 */
+const wbHead = (x: string) => x.split(/(?<=오답|이론)(?=노트)|(?<=모의)(?=고사)|(?<=평균)(?=보다)/).map((p, i) => (i ? html`<wbr class="tw">${p}` : p));
 /** 관리 대상 칸에 적는 까닭(관리 대상 표의 종류와 같은 말 — care.ts KIND) */
 /** 합격선과의 차이: 숫자면 '점'까지('+3.2점'), 글이면 그대로('0.1 미만 모자람') */
 const gapPt = (m: number | null | undefined): string => lineGap(m ?? null).replace(/\d$/, "$&점");
