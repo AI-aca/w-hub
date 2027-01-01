@@ -37,6 +37,13 @@ function cell(app: App, kind: Kind, row: number, field: string, label: string, o
     @keydown=${o.gr != null ? (e: KeyboardEvent) => gridMove(e, o.gr!, o.gc!) : nothing}
     @change=${(e: Event) => void saveSetup(app, kind, row, field, (e.target as HTMLInputElement).value, label)}>`;
 }
+/** 위로 · 아래로: 줄을 번호로 그리므로(치던 칸이 옆 줄 것이 되지 않게) 옮겨 간 줄에 있던 커서는 브라우저가 놓는다 → 그 칸 · 그 단추로 돌려준다 */
+async function move(...a: Parameters<typeof moveRow>): Promise<void> {
+  let at = document.activeElement; const see = (e: FocusEvent) => { at = e.target as Element; };
+  document.addEventListener("focusin", see);
+  try { await moveRow(...a); } finally { document.removeEventListener("focusin", see); }
+  if (at instanceof HTMLElement && at.isConnected && document.activeElement === document.body) at.focus();
+}
 const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey(kind, row, field)) ? " saving" : ""}`;
 
 /** 막지 않고 알리기만 하는 줄(없으면 그리지 않음) */
@@ -83,11 +90,11 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
       <button class="btn sm" @click=${() => void addItems(app, sb, 1)}>+ 문항</button><button class="btn sm" @click=${() => void addItems(app, sb, 10)}>+ 10문항</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-items" aria-label=${`${SUBJ_KO[sb]} 문항`}>
       <thead><tr><th>번호</th><th>영역</th><th>배점</th><th class="mk-act">올리기</th><th class="mk-act">내리기</th><th class="mk-act">삭제</th></tr></thead><tbody>
-      ${its.map((x, i) => { const id = x.id!; const rl = `${SUBJ_KO[sb]} ${x.no}번`; return html`<tr>
+      ${repeat(its, (x) => x.id, (x, i) => { const id = x.id!; const rl = `${SUBJ_KO[sb]} ${x.no}번`; return html`<tr>
         <td class=${tdCls("item", id, "no")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 0, e)}>${cell(app, "item", id, "no", `${SUBJ_KO[sb]} ${i + 1}번째 문항번호`, { gr: i, gc: base, cls: "" })}</td>
         <td class=${tdCls("item", id, "area")}>${area(id, x.area, i)}</td>
         <td class=${tdCls("item", id, "max")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 2, e)}>${cell(app, "item", id, "max", `${rl} 배점`, { type: "number", gr: i, gc: base + 2, cls: "" })}</td>
-        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
+        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void move(app, "item", id, "up", its[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void move(app, "item", id, "down", its[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
     </tbody></table></div>${badBox(`dup-${sb}`, dupNos(its, SUBJ_KO[sb]))}${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 추가하세요.</div>`}</div></div>`;
 }
 
@@ -98,12 +105,12 @@ function cutTable(app: App, s: Sheet): TemplateResult {
       <button class="btn sm" ?disabled=${full} @click=${() => { NEW.push({ k: ++nk, name: "", math: "", sci: "" }); app.redraw(); }}>+ 커트라인</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-cut" aria-label="합격 커트라인">
       <thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th><th class="mk-act">올리기</th><th class="mk-act">내리기</th><th class="mk-act">삭제</th></tr></thead><tbody>
-      ${cs.map((c, i) => { const id = c.id!; const rl = `커트라인 ${i + 1}`; return html`<tr data-cut=${id}>
+      ${repeat(cs, (c) => c.id, (c, i) => { const id = c.id!; const rl = `커트라인 ${i + 1}`; return html`<tr data-cut=${id}>
         <td class=${tdCls("cutoff", id, "name")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 0, e)}>${cell(app, "cutoff", id, "name", `${rl} 이름`, { gr: 1000 + i, gc: 40, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "math")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 1, e)}>${cell(app, "cutoff", id, "math", `${rl} 수학`, { type: "number", gr: 1000 + i, gc: 41, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "sci")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 2, e)}>${cell(app, "cutoff", id, "sci", `${rl} 과학`, { type: "number", gr: 1000 + i, gc: 42, cls: "" })}</td>
         <td class="num">${c.math == null && c.sci == null ? "-" : fmax((c.math ?? 0) + (c.sci ?? 0))}</td>
-        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "cutoff", id, "up", cs[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === cs.length - 1} @click=${() => void moveRow(app, "cutoff", id, "down", cs[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 삭제`} @click=${() => void delCutoff(app, c)}>삭제</button></td></tr>
+        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void move(app, "cutoff", id, "up", cs[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === cs.length - 1} @click=${() => void move(app, "cutoff", id, "down", cs[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 삭제`} @click=${() => void delCutoff(app, c)}>삭제</button></td></tr>
         ${SK.get(sKey("cutoff", id, "name")) ? html`<tr class="row-note bad"><td colspan="7">${SK.why(sKey("cutoff", id, "name"))}</td></tr>` : nothing}`; })}
       ${repeat(NEW, (n) => n.k, (n) => { const rl = `새 커트라인 줄`; const inp = (k: "name" | "math" | "sci", lab: string, type = "text") => html`<input data-f=${k} type=${type} aria-label=${`${rl} ${lab}`} placeholder=${k === "name" ? "학교 이름" : ""} .value=${live(n[k])}
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;

@@ -27,7 +27,7 @@ const enter = async (p: Page) => { await p.setViewportSize({ width: 1707, height
 const edit = async (p: Page, n: string, fix: (d: ReturnType<Page["getByRole"]>) => Promise<unknown>) => {
   const was = (await heard(p)).length, d = p.getByRole("dialog", { name: "응시 기록 고치기", exact: true });
   await line(p, n).getByRole("button", { name: `${n} 고치기` }).click(); await fix(d); await d.getByTestId("diag-att-save").click(); await expect(d).toHaveCount(0, LOAD);
-  return (await heard(p)).slice(was).join(" ");
+  return (await heard(p)).slice(was).at(-1); // 알림 상자가 바뀔 때마다 모으므로 떠 있던 것이 또 모인다 — 마지막 것
 };
 
 test("1 학년으로 거른 채 학년을 고침 → 줄이 안 보이는 까닭을 알림 · 거름에 맞게 남으면 알리지 않음", async ({ page }) => {
