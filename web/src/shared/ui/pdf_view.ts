@@ -9,8 +9,8 @@
 import { html, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 
-/** pdf.js 가 글자표를 찾을 때 부른다(글꼴을 넣지 않은 한글 PDF 만). 다른 것(표준 글꼴 · wasm)은 전처럼 주지 않는다 */
-class Tables {
+/** pdf.js 가 글자표를 찾을 때 부른다(글꼴을 넣지 않은 한글 PDF 만). 다른 것(표준 글꼴 · wasm)은 전처럼 주지 않는다. 창 안 보기 말고 PDF 를 여는 곳(analysis/ai_pdfpage · admission/termcheck)도 이것과 legacy 묶음으로 연다 */
+export class Tables {
   fetch = async ({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> => {
     if (kind !== "cMapUrl") throw new Error(`싣지 않은 자료: ${filename}`);
     return (await import("./pdf_cmaps")).cmapBytes(filename);

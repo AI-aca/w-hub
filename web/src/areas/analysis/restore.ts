@@ -3,6 +3,7 @@
 //   서버 anaRestore 는 입력 권한, base 0 · base_id 0 = '시험이 없는 것을 보고 누름'(그사이 다른 분이 만들었으면 conflict).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { E, onPaper, openEditor, paperHere, QK } from "./editor";
@@ -16,7 +17,7 @@ export async function deletePaper(app: App): Promise<void> {
   E.busy = true; app.redraw();
   try {
     const r = await api<{ conflict?: boolean }>("anaDelete", { ws: at.ws, ...at.args, base: E.ver, base_id: at.id });
-    if (r.conflict) { toast("다른 분이 먼저 고쳤습니다. 최신 내용을 불러옵니다.", "bad"); await openEditor(app, true); return; }
+    if (r.conflict) { toast(saidAs("다른 분이 먼저 고쳤습니다. 최신 내용을 불러옵니다."), "bad"); await openEditor(app, true); return; }
     QK.forget(`${at.id}:`); toast("삭제했습니다.", "ok");
     void loadMarks(app, true); void loadList(app, true, false);
     await openEditor(app);
@@ -29,7 +30,7 @@ async function restore(app: App): Promise<void> {
   E.busy = true; app.redraw();
   try {
     const r = await api<{ conflict?: boolean; n: number }>("anaRestore", { ws: at.ws, ...at.args, base: 0, base_id: 0 });
-    if (r.conflict) toast("그사이 다른 분이 이 시험을 만들었습니다. 최신 내용을 불러옵니다.", "bad");
+    if (r.conflict) toast(saidAs("그사이 다른 분이 이 시험을 만들었습니다. 최신 내용을 불러옵니다."), "bad");
     else toast(`문항 ${r.n}개와 총평 · 비고를 되살렸습니다.`, "ok");
     void loadMarks(app, true); void loadList(app, true, false);
     await openEditor(app);
