@@ -159,6 +159,8 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
 
 /** 학교 이름은 칸이 좁을 때만 낱말 사이(서울|과학고 · 인천|과학예술|영재학교)에서 줄이 나뉜다 — 한 낱말이 칸을 붙잡으면 1280 에서 표가 넘치거나 '서울과학 / 고'로 꺾였다 */
 const wbSchool = (x: string) => x.split(/(?<=\S)(?=과학(?:고|예술|영재)|영재학교)/).map((p, i) => (i ? html`<wbr>${p}` : p));
+/** 머리글과 관리 대상 글도 칸이 좁을 때만 낱말 사이(오답|노트 · 모의|고사 · 평균|보다)에서 나뉜다 — 글꼴이 넓은 컴퓨터의 1280 에서 '전체' 표(칸 19개)가 상자 안에 들게 */
+const wbHead = (x: string) => x.split(/(?<=오답|이론)(?=노트)|(?<=모의)(?=고사)|(?<=평균)(?=보다)/).map((p, i) => (i ? html`<wbr>${p}` : p));
 /** 관리 대상 칸에 적는 까닭(관리 대상 표의 종류와 같은 말 — care.ts KIND) */
 /** 합격선과의 차이: 숫자면 '점'까지('+3.2점'), 글이면 그대로('0.1 미만 모자람') */
 const gapPt = (m: number | null | undefined): string => lineGap(m ?? null).replace(/\d$/, "$&점");
@@ -249,11 +251,11 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   ${ratioBanner(d.rounds.filter((x) => x.bad && x.has).map((x) => ({ name: `${x.round}회`, bad: x.bad! })))}${oddBanner(d.rounds.filter((x) => x.full && x.has).map((x) => ({ name: `${x.round}회`, full: x.full! })))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
   ${phone() ? cards(rows, fset, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b style="white-space:nowrap">반별 성적</b><span class="note">과목 점수는 100점 만점 · 출결 · 과제 · 모의고사 합산 · 머리글을 누르면 정렬 · 1지망이 없으면 1지망 판단 칸에 가장 가까운 학교${all ? " · 전체 석차 = 이 표의 학생 모두 가운데 · 반 석차 = 그 반 안에서" : ""}</span></div>
-    <div class="tbox"><table class="t ev dense"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">성적 자세히</th><th class="c" title="총점이 반에서 아래 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>
+    <div class="tbox"><table class="t ev dense"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${wbHead(c.l)}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">성적 자세히</th><th class="c" title="총점이 반에서 아래 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class=${all ? "l nw" : "l"}><b>${inRow(r)}</b></td>`;
-      if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c ev-w">${see(r)}</td><td class="c ev-w">${low.has(r.student_id) ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", r.student_id)} aria-label=${`${r.name} 관리 대상으로`}>${low.get(r.student_id)}</a>` : "-"}</td>`;
+      if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c ev-w">${see(r)}</td><td class="c ev-w">${low.has(r.student_id) ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", r.student_id)} aria-label=${`${r.name} 관리 대상으로`}>${wbHead(low.get(r.student_id)!)}</a>` : "-"}</td>`;
       if (c.k === "cls") return html`<td style="white-space:nowrap">${v}</td>`;
       if (c.k === "rank" || c.k === "crank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
