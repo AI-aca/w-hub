@@ -2,7 +2,7 @@
 //   1: 인원 = 점수가 하나라도 있는 학생 수 — 성적 추이의 석차 뒤 인원 · 반 · 센터 평균의 인원 · 성적표 2쪽 '응시 n명 기준'과 아래 안내 줄
 //      추이의 석차 뒤 인원은 그 과목(값)이 있는 학생 수, 성적표 평균 칩의 인원과 '10명 미만' 규칙도 점수가 있는 학생만
 //   2: 엑셀로 만든 새 시험은 시행일이 없어 학년이 빈칸(시행일이 있으면 그날의 학교 학년 — 서버 시험 tests/server/mock_import_test.ts)
-//   3: 일괄 PDF · 이미지에서 점수가 하나도 없는 학생은 빼고, 내보내기 전에 '점수가 없어 뺀 학생 n명: 이름'
+//   3: 일괄 PDF · 이미지에서 점수가 하나도 없는 학생도 빈 성적표로 넣고, 내보내기 전에 그 학생 수와 이름을 보여 줌(옛 사이트와 같음)
 //   4: 점수 없는 막대는 0.0 이 아니라 '-'(막대 없음)
 //   5: 만점 넘는 값이 거절되어 앞 값으로 돌아오면 빨강도 지움
 //   6: 새 시험 만들기 창에서 학년도를 바꾸면 차수와 '복사할 시험'이 그 학년도 것으로
@@ -10,7 +10,7 @@
 //   7: 나눠 넣기의 센터 이름은 파일에 적힌 그대로(띄어쓰기 유지)
 // 사진은 SHOTS_DIR 아래 mock_count/.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { expect as expect0, request as rqNew, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -25,7 +25,7 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = any;
-const S: J = {}, PR = 1000;
+const S: J = {}, PR = 1000, ZIP_PR = 0;
 /** 학생 13명: 01~09 센터 1(중1) · 10~13 센터 2(중1 셋, 13 만 중3). 12 · 13 은 점수가 하나도 없음, 11 은 수학만 → 응시 줄 13, 점수가 있는 학생 11 */
 const NAMES = Array.from({ length: 13 }, (_, i) => `가상인원${String(i + 1).padStart(2, "0")}`);
 
@@ -154,7 +154,7 @@ test("4: 점수가 없는 막대는 '-' — 하나도 없는 학생은 셋 다, 
   await expect(pic.getByText("-", { exact: true })).toHaveCount(1);
 });
 
-test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 미리 보여 줌, 모두 없으면 내려받지 않음", async ({ page }) => {
+test("3: 일괄 PDF · 이미지 — 점수가 하나도 없는 학생도 빈 성적표로 넣고 이름을 미리 보여 줌(옛 사이트와 같음), 모두 없어도 내려받음", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, `${S.e2}/report?c=${encodeURIComponent("센터 2")}`);
   await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
@@ -162,18 +162,32 @@ test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 �
   await expect(dlg).toBeVisible();
   await page.waitForTimeout(400); // 여는 움직임(사진용)
   await shot(page, "3_일괄_PDF");
-  await expect(dlg).toContainText("점수가 없어 뺀 학생 2명: 가상인원12, 가상인원13");
-  await expect(dlg).toContainText("학생 2명의 성적표 PDF");
+  await expect(dlg).toContainText("점수가 없어 빈 성적표로 들어가는 학생 2명: 가상인원12, 가상인원13");
+  await expect(dlg).toContainText("학생 4명의 성적표 PDF");
+  await prPhoto(page, ZIP_PR, "zip-ask"); await prPhoto(page, ZIP_PR, "zip-ask-1280", 1280);
   const down = page.waitForEvent("download", { timeout: 60_000 });
   await dlg.getByRole("button", { name: "만들기" }).click();
-  expect((await down).suggestedFilename()).toMatch(/_2명\.zip$/);
+  const got = await down;
+  expect(got.suggestedFilename()).toMatch(/_4명\.zip$/);
+  const names = new Set((readFileSync((await got.path())!).toString("utf8").match(/가상인원\d\d/g)) ?? []); // ZIP 안의 파일 이름
+  expect([...names].sort()).toEqual([9, 10, 11, 12].map((i) => NAMES[i]));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // 중3 = 점수 없는 13 하나뿐
   await page.goto(`/#/weiz/mock/${S.e2}/report?g=${encodeURIComponent("중3")}`);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: "모두 이미지로 받기" }).click();
-  await expect(page.getByText("점수가 없어 뺀 학생 1명: 가상인원13")).toBeVisible();
+  const one = page.getByRole("dialog", { name: "모두 이미지로 받기" });
+  await expect(one).toContainText("점수가 없어 빈 성적표로 들어가는 학생 1명: 가상인원13");
+  const img = page.waitForEvent("download", { timeout: 60_000 });
+  await one.getByRole("button", { name: "만들기" }).click();
+  expect((await img).suggestedFilename()).toMatch(/_1명\.zip$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 그 학생의 성적표에 찍히는 것(옛 reportHtml · reportPage2): 점수는 '-', 상위 %는 '미응시', 2쪽 문항 점수도 '미응시'
+  await page.locator(".mk-rp-list tbody tr").getByRole("button", { name: /보기/ }).click();
+  const paper = page.locator("dialog.pv .mrp");
+  await expect(paper.first().locator("tr.me").first().locator("td").first()).toHaveText("-"); await expect(paper.first()).toContainText("미응시");
+  for (const td of await paper.nth(1).locator("tr.me td:not(.pad)").all()) await expect(td).toHaveText("미응시");
+  await prPhoto(page, ZIP_PR, "empty-paper"); await prPhoto(page, ZIP_PR, "empty-paper-1280", 1280);
 });
 
 test("5: 만점 넘는 값은 저장하지 않고 빨간 칸에 남고, 새로 고치면 저장된 값", async ({ page }) => {
@@ -224,15 +238,15 @@ test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, �
     rows: [{ name: NAMES[0], center: "센터 1", m: [7], s: [5] }, { name: NAMES[1], center: "센터 1", m: [6], s: [4] }, { name: NAMES[9], center: "센터 2", m: [8], s: [3] }], avg: { m: [7], s: [4] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
   const sel = page.locator(".mk-imp").getByLabel("넣을 센터", { exact: true }), subj = page.locator(".mk-imp").getByLabel("넣을 과목", { exact: true });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 6 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 6개");
   await sel.scrollIntoViewIfNeeded();
   await sel.selectOption({ index: 1 });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 4 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 4개");
   await shot(page, "7_나눠넣기_센터");
   expect(await sel.locator("option").allTextContents()).toEqual(["전체 센터", "센터 1", "센터 2"]);
   // 한 칸에 한 가지: 과목과 센터를 고르는 칸이 저마다 제 머리 아래에 있고, 둘을 함께 걸 수 있다
   await subj.selectOption({ label: "수학만" });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 2 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 2개");
   await page.locator("input[type=file]").setInputFiles({ name: "가상 못 읽는 파일.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("엑셀이 아님") });
   const rows = page.locator(".mk-imp tbody tr"), width = (i: number) => rows.nth(i).locator("td").evaluateAll((l) => (l as HTMLTableCellElement[]).reduce((n, x) => n + x.colSpan, 0));
   await expect(rows).toHaveCount(2);
