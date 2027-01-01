@@ -54,10 +54,7 @@ test("296 특이사항: 답이 끊긴 뒤 학생 · 글을 고쳐 다시 → 한
   await expect(top(page).getByLabel("내용")).toHaveValue("가상 둘째로 고침");
   await top(page).getByLabel("내용").fill("가상 셋째로 고침");
   await put(page).click();
-  await page.waitForTimeout(1200);
-  console.log("[296 고치기 다시]", JSON.stringify(await page.locator("dialog[open]").allInnerTexts()).slice(0, 500), JSON.stringify((await list()).map((x) => [x.body, x.ver])));
-  if (await page.locator("dialog[open]").count()) { await put(page).click(); } // 내 앞 저장을 지금 값으로 보여 준 뒤 한 번 더
-  await noDialog(page);
+  await noDialog(page); // 내 앞 저장이 먼저 들어간 것이라 알림 없이 한 번에
   await fresh(page);
   await expect(rows).toHaveCount(1); await expect(rows).toContainText("가상 셋째로 고침");
   await shot(page, "296_다시저장뒤");
@@ -120,11 +117,9 @@ test("257 회차 · 휴강: 답이 끊긴 뒤 날짜 · 시각을 고쳐 다시 
   await top(page).getByLabel(/^시작/).fill("15:00"); await top(page).getByLabel(/^끝/).fill("17:00");
   await lose(page, "sessionSave", () => save(page).click());
   expect(await ses(), "서버에는 이미 있음").toEqual([["class", B, "15:00"]]);
-  // 그대로 다시: 앞 저장이 이미 들어가 줄이 바뀌어 있음 → 창이 지금 값(내가 쓴 값)을 보이고, 한 번 더 눌러야 닫힌다(말이 '다른 분이 먼저'인 것은 보고서에 흠으로 적음)
-  await save(page).click();
-  await expect(top(page).getByTestId("tt-clash")).toContainText("15:00~17:00");
-  await shot(page, "257_고치기_끊긴뒤_다시");
+  // 그대로 다시: 앞 저장이 이미 들어가 있음 → 알림 없이 한 번에 닫힘
   await save(page).click(); await noDialog(page);
+  await shot(page, "257_고치기_끊긴뒤_다시");
   expect(await ses()).toEqual([["class", B, "15:00"]]);
   // 휴강 추가
   await page.getByRole("button", { name: "+ 휴강 추가" }).click();
