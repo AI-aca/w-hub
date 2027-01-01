@@ -6,9 +6,9 @@ import { saving } from "./busy";
 import { leftCells } from "./log";
 import { RQ } from "./week_state";
 
-export type OutWhat = "인쇄" | "저장" | "내보내기" | "복사";
+export type OutWhat = "인쇄" | "저장" | "보기" | "내보내기" | "복사";
 /** 할 때 · 하면 · 하지 않음 */
-const WORD: Record<OutWhat, [string, string, string]> = { 인쇄: ["인쇄합니다", "인쇄하면", "인쇄하지"], 저장: ["PDF로 저장합니다", "저장하면", "저장하지"], 내보내기: ["내보냅니다", "내보내면", "내보내지"], 복사: ["복사합니다", "복사하면", "복사하지"] };
+const WORD: Record<OutWhat, [string, string, string]> = { 인쇄: ["인쇄합니다", "인쇄하면", "인쇄하지"], 저장: ["PDF로 저장합니다", "저장하면", "저장하지"], 보기: ["엽니다", "보면", "열지"], 내보내기: ["내보냅니다", "내보내면", "내보내지"], 복사: ["복사합니다", "복사하면", "복사하지"] };
 /** 화면이 받아 둔 자료. seq = 마지막으로 보낸 번호, got = 답(오류도)을 받은 번호, wait = 그 받기, again = 같은 것을 다시 받기 */
 export interface Kept { err: string; seq: number; got: number; wait: Promise<void>; again: () => Promise<void> }
 

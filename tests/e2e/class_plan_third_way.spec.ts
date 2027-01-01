@@ -149,15 +149,23 @@ test("11. 안내장: 저장하지 못한 한 줄이 남아 있으면 인쇄하�
   const printed = await caught(page); await setLine("남은 앞 줄"); await open(page, plan(S.t2)); await idle(page);
   await page.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === "syllabusSave" ? r.abort() : r.fallback()));
   const line = page.locator('section[aria-label="대수 수업 계획서"]').getByLabel("학부모 안내장에 나갈 한 줄", { exact: true }); await line.fill("못 보낸 한 줄"); await line.blur(); await expect(page.getByText("저장 안 됨").first()).toBeVisible();
-  await hash(page, letter(S.t2, "letter")); await press(page); const box = page.getByRole("dialog", { name: "저장하지 못한 칸" }); await expect(box).toContainText("1개 있습니다: 대수 학부모 안내장에 나갈 한 줄");
+  await hash(page, letter(S.t2, "letter")); await press(page); const box = page.getByRole("dialog", { name: "저장하지 못한 칸" }); await expect(box).toContainText("저장하지 못한 칸 1개가 있습니다");
   await box.getByRole("button", { name: "취소" }).click(); await page.waitForTimeout(500); expect(await printed()).toBe("");
 });
 
-test("12. 안내장: 저장하지 못한 반 고르기가 남아 있으면 [인쇄] · [종이로 보기] 모두 먼저 묻고, [취소]하면 나가지 않는다", async ({ page }) => {
+test("12. 안내장: 저장하지 못한 반 고르기가 남아 있으면 [인쇄] · [PDF로 저장] · [종이로 보기] · 모든 학생 인쇄가 모두 먼저 묻고, [취소]하면 나가지 않는다", async ({ page }) => {
   const printed = await caught(page), id = (await call("studentSave", { name: "가상네찌", school_name: "가상중" })).id; await call("rosterAdd", { course_id: S.course, student_ids: [id] });
   await open(page, `/${WS}/class/${S.t2}/roster`); await idle(page); await page.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === "rosterSave" ? r.abort() : r.fallback()));
   await page.getByLabel("가상네찌 반", { exact: true }).selectOption({ label: "가상매화" }); await expect(page.getByText("저장 안 됨").first()).toBeVisible();
   await hash(page, letter(S.t2, "letter")); await page.getByLabel("받는 분", { exact: true }).selectOption({ label: "가상네찌" }); const box = page.getByRole("dialog", { name: "저장하지 못한 칸" });
-  for (const b of ["인쇄", "종이로 보기"]) { await press(page, b); await expect(box, b).toContainText("1개 있습니다: 가상네찌 반"); await box.getByRole("button", { name: "취소" }).click(); await page.waitForTimeout(400); }
+  for (const b of ["인쇄", "PDF로 저장", "종이로 보기", /^모든 학생 인쇄/]) { await page.getByRole("button", { name: b, exact: true }).click(); await expect(box, String(b)).toContainText("저장하지 못한 칸 1개가 있습니다"); await box.getByRole("button", { name: "취소" }).click(); await page.waitForTimeout(400); }
   expect(await printed()).toBe(""); await expect(page.getByRole("dialog", { name: "학부모 안내장" })).toHaveCount(0);
+});
+
+test("13. 안내장: 시간표 칸을 고치고 저장 답이 오기 전에 옮겨 와 [인쇄]하면, 저장이 끝난 뒤의 시간표와 과목이 나온다", async ({ page }) => {
+  const printed = await caught(page); await call("slotSave", { term_id: S.t2, weekday: 6, start_t: "09:30", end_t: "11:30", cells: [] });
+  await open(page, `/${WS}/class/${S.t2}/summary`); await idle(page); await page.getByRole("button", { name: "토 09:30 가상매화 칸 고치기" }).click(); const h = await hold(page, "slotCellSave");
+  const d = page.locator("dialog[open]").last(); await d.getByLabel("과목").selectOption({ label: "대수" }); await d.getByRole("button", { name: "저장" }).click(); await held(h);
+  await hash(page, letter(S.t2, "letter", S.c1)); await press(page); await expect(page.locator("#toasts")).toContainText("방금 고친 것을 저장한 뒤 인쇄합니다."); await page.waitForTimeout(400); expect(await printed()).toBe("");
+  h.go(); await page.getByRole("button", { name: "그대로 인쇄" }).click(); await expect.poll(printed).toContain("09:30"); expect(await printed()).toContain("대수");
 });
