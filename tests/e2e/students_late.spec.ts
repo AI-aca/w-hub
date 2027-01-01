@@ -47,8 +47,10 @@ test("[명단에서 뺀 학생도 보기]를 켰다가 답이 오기 전에 끄�
   const h = await hold(page, (b) => b.include_archived === true), box = page.getByRole("checkbox", { name: "명단에서 뺀 학생도 보기" });
   await box.check();
   await expect.poll(() => h.seen.length).toBe(1);
+  const off = page.waitForResponse((x) => (x.request().postData() ?? "").includes('"include_archived":false'));
   await box.uncheck();
-  await expect.poll(() => h.seen.map((b) => b.include_archived)).toEqual([true, false]);
+  await (await off).finished(); // '끔'의 답을 먼저 받은 뒤에 '켬'의 답을 푼다
+  expect(h.seen.map((b) => b.include_archived)).toEqual([true, false]);
   await h.late();
   await expect(box).not.toBeChecked();
   await expect(kid(page, IN)).toBeVisible();
