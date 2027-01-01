@@ -31,12 +31,12 @@ const waiting = async (day: string): Promise<string[]> => (await call("dailyDay"
 const undo = (p: Page) => p.locator(".daily-undo").getByRole("button", { name: "되돌리기" });
 const out = (p: Page, name: string) => p.getByRole("button", { name: `${name} 오지 않음` });
 const close = async (p: Page, name: string) => { await out(p, name).click(); await p.getByRole("dialog", { name: "오지 않음" }).getByRole("button", { name: "오지 않음", exact: true }).click(); await expect(undo(p)).toBeEnabled(LOAD); };
-/** 그 동작을 끊음: before = 서버에 닿지 못함 · after = 서버에는 들어갔는데 답만 잃음. also = 그때 함께 끊기는 읽기 */
-async function cut(p: Page, action: string, how: "before" | "after", also = "") {
+/** 그 동작을 끊음: before = 서버에 닿지 못함 · after = 서버에는 들어갔는데 답만 잃음. also = 그때 함께 끊기는 읽기 · once = 첫 번만 */
+async function cut(p: Page, action: string, how: "before" | "after", also = "", once = false) {
   const hit: string[] = [];
   const h = async (r: Route) => {
     const a = (r.request().postDataJSON?.() as J | null)?.action as string | undefined;
-    if (a !== action && !(also && a === also && hit.length)) return r.fallback();
+    if (once && hit.length || a !== action && !(also && a === also && hit.length)) return r.fallback();
     if (a === action) { hit.push(a); if (how === "after") await r.fetch(); }
     await r.abort("internetdisconnected");
   };
@@ -45,6 +45,9 @@ async function cut(p: Page, action: string, how: "before" | "after", also = "") 
 }
 /** 화면에 뜬 알림 글을 모은다 */
 const listen = (p: Page) => p.evaluate(() => { const w = window as unknown as { __t: string[] }; w.__t = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { const t = (n.textContent ?? "").trim(); if (t && t.length < 200) w.__t.push(t); } }).observe(document.body, { childList: true, subtree: true }); });
+const okToast = (p: Page) => p.locator("#toasts .toast.ok:not(.out)").last(), unsure = (p: Page) => p.locator("#net .net-band");
+/** 앞 일의 알림을 접는다(같은 글의 알림은 새로 쌓이지 않고 합쳐지므로) */
+const hush = async (p: Page) => { await p.locator("#toasts .toast.ok").evaluateAll((l) => l.forEach((x) => (x as HTMLElement).click())); await expect(p.locator("#toasts .toast.ok")).toHaveCount(0); };
 const heard = async (p: Page) => (await p.evaluate(() => (window as unknown as { __t: string[] }).__t)).join(" | ");
 
 test("[오지 않음] 되돌리기를 보내지 못하면 단추가 남고, 연결된 뒤 다시 누르면 됨", async ({ page }) => {
@@ -60,17 +63,18 @@ test("[오지 않음] 되돌리기를 보내지 못하면 단추가 남고, 연�
 test("[오지 않음] 되돌리기의 답만 잃음(서버에는 됨): 다시 받은 대기 목록에 있으면 된 것으로 알림 · 목록도 못 받았으면 다시 눌러도 틀림으로 알리지 않음", async ({ page }) => {
   const D = "2026-03-11", A = "가상되돌둘", B = "가상되돌셋"; await pre(D, A); await pre(D, B);
   await openAs(page, ED, url(D), 45_000); await listen(page);
-  await close(page, A); let c = await cut(page, "dailyPreReopen", "after");
-  await undo(page).click(); await expect(out(page, A)).toBeVisible(LOAD); await expect(undo(page)).toHaveCount(0); await c.off();
-  expect(await heard(page)).toContain("되돌렸습니다"); await expect(page.locator(".hsave .savest, .head .savest").first(), "된 일을 '저장 안 됨'으로 남기지 않음").not.toContainText("안 됨");
-  await close(page, B); await listen(page); c = await cut(page, "dailyPreReopen", "after", "dailyDay");
+  await close(page, A); let c = await cut(page, "dailyPreReopen", "after", "", true);
+  await undo(page).click(); await expect(out(page, A)).toBeVisible(LOAD); await expect(undo(page)).toHaveCount(0);
+  await expect(okToast(page)).toContainText("되돌렸습니다"); await expect(page.locator(".hsave .savest, .head .savest").first(), "된 일을 '저장 안 됨'으로 남기지 않음").not.toContainText("안 됨");
+  await page.waitForTimeout(500); await expect(unsure(page), "이미 된 것을 알았으면 '저장됐는지 알 수 없습니다'가 남지 않음").toHaveCount(0); await c.off();
+  await shot(page, "02_답만_잃은뒤"); await hush(page); await close(page, B); c = await cut(page, "dailyPreReopen", "after", "dailyDay");
   await undo(page).click(); await expect.poll(() => c.hit.length).toBe(1); await expect(undo(page)).toBeEnabled(LOAD); await c.off(); expect(await waiting(D)).toContain(B);
   await undo(page).click(); await expect(out(page, B)).toBeVisible(LOAD); await expect(undo(page)).toHaveCount(0);
-  const t = await heard(page); expect(t).not.toContain("다른 분"); expect(t).toContain("되돌렸습니다");
+  await expect(okToast(page)).toContainText("되돌렸습니다"); await expect(unsure(page), "된 것을 알았으면 붉은 줄도 걷힘").toHaveCount(0); expect(await heard(page)).not.toContain("다른 분");
   expect((await call("dailyDay", { day: D })).rows.map((x: J) => [x.student_name, x.pre_closed])).toEqual([[A, false], [B, false]]);
 });
 
-test("새로 고친 뒤 · 다른 날에서도 '오지 않음으로 둔 학생' 목록에서 되돌림 · 열람 권한에는 없음", async ({ page, request }) => {
+test("새로 고친 뒤 · 다른 날에서도 '오지 않음으로 둔 학생' 목록에서 되돌림 · 열람 권한에는 없음", async ({ page, request, browser }) => {
   const D = "2026-03-12", A = "가상되돌넷", B = "가상되돌다섯"; await pre(D, A); await pre(D, B);
   await openAs(page, ED, url(D), 45_000); await close(page, A); await close(page, B);
   await page.goto(url("2026-03-13")); await page.reload();
@@ -84,7 +88,7 @@ test("새로 고친 뒤 · 다른 날에서도 '오지 않음으로 둔 학생' 
   await one.click(); await expect(out(page, A)).toBeVisible(LOAD); await expect(t.locator("tbody tr")).toHaveCount(1); expect(await waiting(D)).toContain(A);
   const V = "duk-vw@test.kr"; await token(request, V, "가상열람");
   await call("userSave", { email: V, name: "가상열람", status: "approved", memberships: [{ workspace_id: WS, area: "daily", role: "viewer", center_ids: null }] });
-  await openAs(page, V, url(D), 45_000); await expect(page.getByText("아직 등록하지 않은 가등록 학생")).toBeVisible(LOAD); await expect(box).toHaveCount(0);
+  const ctx = await browser.newContext(), v = await ctx.newPage(); await openAs(v, V, url(D), 45_000); await expect(v.getByText("아직 등록하지 않은 가등록 학생")).toBeVisible(LOAD); await expect(v.getByTestId("daily-pre-closed")).toHaveCount(0); await ctx.close();
 });
 
 test("[등록으로 바꾸기] 되돌리기도 같음: 못 보내면 단추가 남음 · 답만 잃고 다시 눌러도 틀림으로 알리지 않음", async ({ page }) => {
@@ -95,5 +99,5 @@ test("[등록으로 바꾸기] 되돌리기도 같음: 못 보내면 단추가 �
   await expect(undo(page)).toBeEnabled(LOAD); expect(await made()).toBe(1); await c.off();
   c = await cut(page, "dailyEntryDelete", "after", "dailyDay"); await undo(page).click(); await expect.poll(() => c.hit.length).toBe(1); await expect(undo(page)).toBeEnabled(LOAD); await c.off(); expect(await made()).toBe(0);
   await undo(page).click(); await expect(go).toBeVisible(LOAD); await expect(undo(page)).toHaveCount(0);
-  const t = await heard(page); expect(t).not.toContain("다른 분"); expect(t).toContain("되돌렸습니다"); expect(await waiting(D)).toContain(N);
+  await expect(okToast(page)).toContainText("되돌렸습니다"); await expect(unsure(page)).toHaveCount(0); expect(await heard(page)).not.toContain("다른 분"); expect(await waiting(D)).toContain(N);
 });
