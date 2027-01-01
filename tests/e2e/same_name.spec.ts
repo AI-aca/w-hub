@@ -210,10 +210,10 @@ test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 �
       expect.soft(m.cut, `${n} ${width}: 칸 밖으로 나간 글`).toEqual([]);
       expect.soft(m.over, `${n} ${width}: 표가 상자 안`).toBeLessThanOrEqual(1);
     }
-    // 이름 칸에는 이름만, 학교는 바로 오른쪽 칸
-    const hd = (await tb.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim()), i = hd.indexOf(head);
-    expect.soft(hd[i + 1], `${n}: 이름 바로 옆이 학교 칸`).toBe("학교");
-    const got = await rows.evaluateAll((l, k) => l.map((x) => [x.children[k], x.children[k + 1]].map((y) => y.textContent!.replace(/\s+/g, " ").trim()).join(" / ")), i);
+    // 이름 칸에는 이름만, 학교는 바로 오른쪽 칸 — 센터 칸이 있는 표는 이름 → 센터 → 학교(화면_기준 칸 차례)
+    const hd = (await tb.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim()), i = hd.indexOf(head), mid = n === "담임목록" ? ["센터"] : [], si = i + mid.length + 1;
+    expect.soft(hd.slice(i + 1, si + 1), `${n}: 이름 옆 칸 차례`).toEqual([...mid, "학교"]);
+    const got = await rows.evaluateAll((l, ks) => l.map((x) => ks.map((k) => x.children[k].textContent!.replace(/\s+/g, " ").trim()).join(" / ")), [i, si]);
     expect.soft([...new Set(got)].sort(), n).toEqual(["가상한이름 / 가상갑중", `가상한이름 / ${LONG}`].sort());
     expect.soft(await tb.locator("tbody tr", { hasText: "가상동명" }).evaluateAll((l, k) => [...new Set(l.map((x) => x.children[k].textContent!.replace(/\s+/g, " ").trim()))].sort(), i), `${n}: 학교까지 같으면 번호`).toEqual(["가상동명 (1)", "가상동명 (2)"]);
   }

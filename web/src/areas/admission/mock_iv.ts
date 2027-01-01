@@ -139,15 +139,16 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
-        // 칸 값이 화면에 그린 값과 같거나 방금 보낸 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
+        // 칸 값이 화면에 그린 값과 같거나 지금 보내는 중인 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
         const key = `${d.school_year}|${n}`, edit = ivEdit.get(key);
         const commit = (el: HTMLInputElement) => {
           if (M.busy || el.value === iso || el.value === el.dataset.sent) return;
           el.dataset.sent = el.value;
           ivEdit.delete(key); // 저장이 끝나면 다시 받은 값으로 그림(실패하면 아래에서 칸을 서버 값으로 되돌림)
+          // 보낸 값은 이 저장이 끝나면(되든 막히든) 잊는다: 빈 글로 되돌려 두면 막힌 뒤 비운 것이, 남겨 두면 다른 분이 바꾼 뒤 같은 날을 다시 넣은 것이 나가지 않았다
           // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5). 저장 중 칸은 고른 날짜 그대로
           void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: isoMd(el.value), ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
-            .then((ok) => { if (!ok) { el.dataset.sent = ""; if (M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); } });
+            .then((ok) => { delete el.dataset.sent; if (!ok && M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); });
         };
         // 날짜 칸은 머리 · 칸 모두 왼쪽: 날짜 칸 글자를 가운데로 하면 칸 안 구획(연 · 월 · 일) 자리가 글자 폭마다 달라져 왼쪽 끝을 눌러 첫 구획으로 가는 손놀림이 빗나감
         return html`<tr><td class="l">${nw(n)}</td>

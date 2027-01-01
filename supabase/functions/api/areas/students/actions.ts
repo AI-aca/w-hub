@@ -18,6 +18,7 @@ import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { quitMove } from "../../lib/class_quit.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
+import { landedOf } from "../../lib/resend.ts";
 import { fixTrack, noTrackLeft, type SentTrack, sentStudent, sentTrack } from "../../lib/student_resend.ts";
 import { centerOf, changesOf, clean, DUP, KO, nameLock, nameOf, sameName, sameStudent } from "../../lib/student_ident.ts";
 import records from "./records.ts";
@@ -292,11 +293,14 @@ export default [
         if ((e as { code?: string }).code === "40P01") fail("다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.", 409, "busy");
         throw e;
       }
+      // 앞서 보내고 답을 못 받은 줄(고치거나 뺀 것 — past_keys) 가운데 이미 들어간 학생: 화면이 이름을 알린다. 이번 줄이 가리키는 학생은 뺌
+      const ids = (await landedOf(tx, ws, "studentNew", body.past_keys, me.email)).filter((id) => !out.some((x) => "id" in x && x.id === id));
+      const past = ids.length ? (await tx`select id::text as id, name from people.students where workspace_id = ${ws} and id::text = any(${ids}) and status = 'active' order by name, id`).map((s) => ({ id: s.id as string, name: s.name as string })) : [];
       const n = (k: string) => out.filter((x) => x.result === k).length;
       // 기록: 숫자만(이름은 줄마다 '학생 등록'·'구분 변경' 기록에 이미 남음)
       await log(tx, me.email, "학생 여러 명 등록", { rows: rows.length, saved: n("saved"), existing: n("existing"), same: n("same"), no_name: n("no_name"), failed: n("failed"),
         sci: sci ? Number(body.school_year) : null, ...(sci && admWork === "record" ? { adm_work: "생기부 분석만" } : {}) }, ws, "students");
-      return { ok: true, results: out };
+      return { ok: true, results: out, ...(past.length ? { past } : {}) };
     },
   }),
 

@@ -390,7 +390,17 @@ Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관
   ok(/학생 답이 1개 있어/.test(rb.json.error) && /원장만/.test(rb.json.error), "까닭에 답 수와 원장만");
   eq((await sql`select count(*)::int as n from admission.interviews where track_id = ${K.A} and kind = 'ps'`)[0].n, 1, "막히면 그대로");
   eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
-  eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
+  // 확인 창이 말한 답 수(answers)보다 지금 답이 많으면 원장도 지우지 않고 새 수를 알림(전수조사 169) · 빈칸 답은 세지 않음
+  await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.A}, 'ps', ${T2}, ' ') on conflict (track_id, kind, basis, question_title) do update set answer = ' '`;
+  const kept = async () => (await sql`select (select count(*) from admission.interviews where track_id = ${K.A} and kind = 'ps')::int as q, (select count(*) from admission.interview_answers where track_id = ${K.A} and kind = 'ps')::int as a`)[0];
+  const k0 = await kept(), grew = await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 0 });
+  eq([grew.status, grew.json.code], [409, "answers_grew"], "원장: 0개라고 물었는데 1개면 지우지 않음");
+  ok(/0개에서 1개가 되었습니다/.test(grew.json.error), `새 수가 글에: ${grew.json.error}`);
+  eq(await kept(), k0, "질문 · 답 그대로");
+  eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
+  eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: "가상" })).status, 400);
+  eq((await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps", answers: 0 })).json.code, "has_answers", "관리는 전처럼 원장만");
+  eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 1 })).deleted, { questions: 2, answers: 1 }, "빈칸 답은 세지 않음");
   // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0043 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [h] = await sql`select questions_json as q, created_at, answered, why, replaced_by from admission.interview_history where track_id = ${K.A} and kind = 'ps' order by id desc limit 1`;
   eq([h.q, +h.created_at, h.answered, h.why, h.replaced_by], [before.q, +before.created_at, 1, "reset", "owner@test.kr"], "초기화 전 묶음이 그대로 남음");

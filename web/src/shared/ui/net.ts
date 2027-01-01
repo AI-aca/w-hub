@@ -23,7 +23,7 @@
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
 import { type Band, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
-import { onHere } from "./net_here";
+import { onHere } from "./net_here"; import { keptWords, unsureMsg } from "./leave_wait";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -194,10 +194,10 @@ export function done(r: Req | null, unsaved = false): void {
 }
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
- *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]) */
-export function fail(r: Req | null, msg: string, code = "", status = 0): void {
+ *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]). sent = 거절이지만 '답을 못 받은 앞 저장'이 들어간 것은 서버가 확인함(resend.ts sameAsSent) — 그 앞 저장의 띠만 거둔다. 다른 저장의 띠는 둔다 */
+export function fail(r: Req | null, msg: string, code = "", status = 0, sent = false): void {
   if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
-  release(r);
+  release(r); if (sent && !r.read && gotSave(r.id ?? "", r.at).includes(bandId)) settle();
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
@@ -344,11 +344,11 @@ function showBand(msg: string, kind: Band, unsure = ""): void {
   ui.band = kind !== "write"
     ? line("net-band", "alert", `${old ? "새로 불러오지 못했습니다(지금 보이는 것은 앞 자료입니다)" : "불러오지 못했습니다"}: ${msg}`, btn("다시 시도", () => location.reload()), close)
     : unsure
-      ? line("net-band", "alert", `저장됐는지 알 수 없습니다: ${msg} 저장됐는지 확인하려면 [다시 불러오기]를 누르세요.`, btn("다시 불러오기", () => location.reload()), close)
+      ? line("net-band", "alert", unsureMsg(msg), btn("다시 불러오기", () => location.reload()), close)
       : line("net-band", "alert", `서버가 처리하지 못했습니다: ${msg}`, close);
   box().appendChild(ui.band);
-  bandSaid(msg); // 같은 글이 알림·창 안 오류 줄에도 있으면 띠 하나만
-  place();
+  bandSaid(msg); place(); // bandSaid: 같은 글이 알림·창 안 오류 줄에도 있으면 띠 하나만
+  if (unsure) { const b = ui.band; after(0, () => { keptWords(b); place(); }); }
 }
 function showConn(): void {
   if (ui.conn) return;
