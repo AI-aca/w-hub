@@ -68,6 +68,11 @@ test("입력 권한: [되돌리기]가 그대로 있고 까닭 줄은 없음", a
   await shut(page);
   for (const x of ["roster", "week"]) {
     await to(page, cls(x));
+    if (x === "week") { // 처음 자료에는 주간 기록을 고친 것이 없다 — 칸 하나를 고쳐 둔다(아래 보기 권한 시험도 이 줄을 본다)
+      const c = page.locator('.main input[data-f="beh"]:enabled, .main input[data-f="test"]:enabled').first();
+      await c.fill("1"); await c.press("Tab");
+      await expect(page.locator(".main .savest")).toHaveText("저장됨");
+    }
     d = await openLog(page);
     await expect(undo(d).first(), x).toBeVisible(); await expect(why(d), x).toHaveCount(0);
     await shut(page);
