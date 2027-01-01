@@ -141,14 +141,14 @@ Deno.test({ name: "덮어쓰기: 점수만·바뀐 칸만, 파일의 빈칸은 �
 /** 이 학생의 센터 이름 */
 const at = async (n: string) => (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S[n]}`)[0].name as string;
 Deno.test({ name: "전부 아니면 없음: 음수·숫자 아님·배점 0 을 넘는 점수·명부에 없는 학생·같은 이름 여럿·없는 센터·담당 아닌 센터·같은 줄 두 번·문항 구성 다름", ...opts, fn: async () => {
-  const n0 = await count(), c1 = await at("가온"), c2 = await at("다솜");
+  const n0 = await count(), c1 = await at("가온");
   const errs = async (tk: string, rows: J[], o: J = {}) => {
     const c = ok200(await W(T[tk], "mockImportCheck", base(rows, o)));
     const r = await W(T[tk], "mockImport", { ...base(rows, o), expect: expectOf(c) });
     eq(r.status, 400, JSON.stringify(r.json)); eq(r.json.code, "import_invalid");
     return c.errors.join(" / ");
   };
-  ok((await errs("imp-adm", [{ name: "가온", center: c1, m: ["1e1", 0], s: [1] }, { name: "다솜", center: c2, m: [11, 1], s: [-1] }])).match(/틀린 점수 칸 2개.*숫자가 아닙니다.*음수/), "숫자 아님·음수(만점 초과 11 은 세지 않음)");
+  ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: ["1e1", 0], s: [1] }, { name: "다솜", center: "청라", m: [11, 1], s: [-1] }])).match(/틀린 점수 칸 2개.*숫자가 아닙니다.*음수/), "숫자 아님·음수(만점 초과 11 은 세지 않음)");
   ok((await errs("imp-adm", [{ name: "가온", center: c1, m: [1, 1], s: [1] }], { round: 9, items: { math: [{ no: "1", area: "대수", max: 0 }, { no: "2", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] } })).match(/틀린 점수 칸 1개.*만점\(0\) 초과/), "배점이 0 인 문항은 0점으로 맞추지 않고 거절");
   // 틀106: 40자를 넘는 이름은 잘라서 찾지 않고 까닭을 말한다(앞 40자가 같은 다른 이름으로 이어지거나 잘린 이름이 남지 않게)
   ok((await errs("imp-adm", [{ name: "가상긴이름".repeat(9), center: "달빛", m: [1, 1], s: [1] }])).match(/이름이 40자를 넘는 줄 1개\(자르지 않습니다.*달빛, 45자\)/), "40자 넘는 이름");
