@@ -153,13 +153,14 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
   if (!on.size) order.forEach((id) => on.add(id));
   const st = { busy: false, stale: false, prev: null as RotResp | null, drag: -1 };
   const nm = (id: string | null) => d.staff.find((t) => t.id === id)?.name ?? "";
-  const stu = new Map((S.roster ?? []).map((r) => [r.student_id, r]));
+  /** 이 화면을 연 뒤 다른 분이 넣은 학생이 나뉘면 명단을 다시 받아 이름을 보인다(없으면 누구인지 모르고 적용하게 됨 — 셋째 길 걷기 01-02) */
+  const known = async (r: RotResp) => { const ids = new Set((S.roster ?? []).map((x) => x.student_id)); if (r.rows.some((x) => !ids.has(x.student_id))) await loadRoster(app, S.courseId); };
   const touch = (redraw: () => void) => { st.prev = null; st.stale = false; redraw(); };
   const move = (i: number, j: number, redraw: () => void) => { if (j < 0 || j >= order.length || i === j) return; const [x] = order.splice(i, 1); order.splice(j, 0, x); touch(redraw); };
   const body = () => ({ course_id: S.courseId, term_id: S.termId || undefined, exam_a: pair.a.id, exam_b: pair.b.id, staff_ids: order.filter((id) => on.has(id)) });
   const preview = async (redraw: () => void) => {
     st.busy = true; st.stale = false; redraw();
-    try { st.prev = await api<RotResp>("homeroomRotate", { ...body(), apply: false }); } catch (e) { toast(errMsg(e), "bad"); }
+    try { const r = await api<RotResp>("homeroomRotate", { ...body(), apply: false }); await known(r); st.prev = r; } catch (e) { toast(errMsg(e), "bad"); }
     st.busy = false; redraw();
   };
   const apply = async (close: () => void, redraw: () => void) => {
@@ -169,13 +170,13 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
     st.busy = true; redraw();
     try {
       const r = await api<RotResp>("homeroomRotate", { ...body(), apply: true, seen: p.rows.map((r) => [r.student_id, r.before, r.staff_id]) });
-      if (r.stale) { st.prev = r; st.stale = true; st.busy = false; redraw(); void loadRoster(app, S.courseId); return; }
+      if (r.stale) { st.prev = r; st.stale = true; st.busy = false; redraw(); await loadRoster(app, S.courseId); redraw(); return; }
       toast(`담임을 정했습니다(${r.changed}명 바뀜).`, "ok"); close();
       H.key = ""; await loadRoster(app, S.courseId);
     } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
   };
   openDialog("담임 차례로 나눠 주기", (close, redraw) => {
-    const picked = order.filter((id) => on.has(id));
+    const picked = order.filter((id) => on.has(id)), stu = new Map((S.roster ?? []).map((r) => [r.student_id, r]));
     const per = st.prev ? picked.map((id) => [nm(id), st.prev!.rows.filter((r) => r.staff_id === id).length] as const) : [];
     return html`<div class="db">
     <div class="note" data-rules style="display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3)">${RULES.map((x) => html`<div>${x}</div>`)}</div>

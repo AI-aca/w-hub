@@ -86,10 +86,16 @@ function editWeek(app: App, cat: Cat, w: Week | null): void {
     return ok;
   };
   const sv = busyFlag(), L = longCells("week", { label: ["주차 이름은", 30] });
+  /** 주차 삭제: 물을 때 보인 이름 · 글을 함께 보내, 그사이 다른 분이 쓴 글이 있으면 지우지 않고 알린다. 다시 누르면 새로 받은 칸 수로 묻는다 */
+  const drop = async (w: Week, redraw: () => void): Promise<boolean> => {
+    const at = S.term!.weeks.find((x) => x.id === w.id) ?? w, had = S.term!.curriculum.filter((x) => x.week_id === w.id && x.content);
+    return await ask("주차 삭제", `${at.label} 줄과 그 주 진도${had.length ? ` ${had.length}칸을` : "를"} 모두 삭제할까요? 화면에서 고른 반 · 과목과 상관없이 이 주차의 모든 반 · 과목 진도가 삭제됩니다.${leftOf(cat, at)} 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제")
+      && !!await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true, from: at.label, seen: had.map((x) => `${x.class_id}:${x.subject_id}:${x.ver}`) }, "삭제했습니다.", sent));
+  };
   openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" aria-invalid=${L.bad("label")} .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; L.input("label", f.label, redraw); }}>${L.why("label")}</label>
   </div></div><div class="df">
-    ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요? 화면에서 고른 반 · 과목과 상관없이 이 주차의 모든 반 · 과목 진도가 삭제됩니다.${leftOf(cat, w)} 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
+    ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await drop(w, redraw)) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (L.stop()) return; if (await sv.run(redraw, save)) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
