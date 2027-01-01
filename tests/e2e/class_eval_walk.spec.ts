@@ -1,5 +1,6 @@
 // 실전특강 걷기(평가 · 리포트) — 넣기 → 저장 → 새로 고침 뒤 그대로 → 다른 화면에 같은 값 → 고치기 → 지우기를 화면으로 끝까지.
 //   277 모의고사를 평가에서 빼기 · 다시 넣기 · 279 1 · 2지망 · 280 반 명단 엑셀 · 284 조치 기록 · 286 총평 · 실행 계획 · 287 고른 학생 · 반 전체 인쇄 · 288 보낸 날 적기
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
@@ -20,6 +21,8 @@ const table = (page: Page) => page.locator("main table").filter({ has: page.loca
 
 test.beforeAll(async ({ playwright }) => {
   await resetDb();
+  // 모의고사 메뉴를 엶(시험 DB 의 처음 값은 닫힘 — 277 이 모의고사 설정 화면에서 끔)
+  execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", "update core.workspace_areas set ready = true where area = 'scores_mock'"], { stdio: "inherit" });
   call = await caller(playwright);
   S = await seedCourse(call, { name: "가상 평가과정", term: [day(-60), day(60)], classes: ["가상일반", "가상이반"], subjects: [["대수", "수학"], ["물리", "과학"]], staff: ["가상갑쌤"], students: KIDS });
   const P = [[90, "A", 38], [70, "B", 30], [0, "C", 0], [80, "A", 34], [95, "A", 40], [60, "B", 20]] as [number, string, number][];
