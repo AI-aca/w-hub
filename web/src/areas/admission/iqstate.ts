@@ -129,9 +129,12 @@ export async function start(app: App, kind: IqKind): Promise<void> {
   if (!ok || Q.busy) return;
   Q.busy = jobKey(kind, b); app.redraw();
   try {
-    const r = await api<{ job_id: string }>("admIqAi", { track_id: d.track_id, kind, ...(split(kind) ? { basis: b } : {}), req: crypto.randomUUID(), redo: !!has });
+    const r = await api<{ job_id: string }>("admIqAi", { track_id: d.track_id, kind, ...(split(kind) ? { basis: b } : {}), req: crypto.randomUUID(), redo: !!has, ...(has ? { seen_at: has.created_at } : {}) });
     if (openIs(d.track_id)) watch(app, kind, b, r.job_id); // 그사이 다른 학생을 엶: 돌아오면 그 학생의 작업을 이어 본다(load 의 jobs)
-  } catch (e) { toast(errMsg(e), "bad"); } finally { Q.busy = ""; app.redraw(); }
+  } catch (e) {
+    toast(errMsg(e), "bad");
+    if (e instanceof ApiError && e.code === "conflict" && openIs(d.track_id)) await load(app, d.track_id); // 그사이 다른 분이 만든 질문을 보이게
+  } finally { Q.busy = ""; app.redraw(); }
 }
 
 function watch(app: App, kind: IqKind, b: IqBasis, id: string): void {
@@ -165,7 +168,7 @@ export async function reset(app: App, kind: IqKind): Promise<void> {
   try {
     for (;;) {
       try {
-        const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, answers: n, ...(split(kind) ? { basis: b } : {}) });
+        const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, answers: n, seen_at: s.created_at, ...(split(kind) ? { basis: b } : {}) });
         toast(`${on() ? "" : `${label(d.student)} 학생의 `}${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok", { away: !on() });
         if (!on()) return; // 그사이 다른 학생을 엶: 그 학생이 고른 질문 · 화면은 그대로
         Q.sel = "";

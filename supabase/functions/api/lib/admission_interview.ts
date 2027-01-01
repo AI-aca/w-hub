@@ -14,6 +14,7 @@ import { db, type Tx } from "./db.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
+import { seenMade } from "./seen.ts";
 import { aiKey, type AiKey, geminiText, HELP_AI, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { ADM_WS, AREA, baseAtOpt, sameAt } from "./admission_scope.ts";
 import { lockStudentJobs, STEP_LIMIT_MIN } from "./admission_job.ts";
@@ -178,7 +179,7 @@ export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promi
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
-export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean; owner: boolean }): Promise<IqStart> {
+export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean; owner: boolean; seen?: unknown }): Promise<IqStart> {
   mustBeOpen(ctx, "선생님", "iq");
   const split = splitOf(ctx, p.kind, p.basis), kind = IQ_JOB[p.kind], ko = setKo(ctx.workspace_id, p.kind, p.basis, split);
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
@@ -195,7 +196,9 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   if (open) await stopStale(tx, open.id as string);
   const why = (await iqReady(tx, ctx, p.basis))[p.kind];
   if (why) fail(why, 409, "not_ready");
-  const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind} and basis = ${p.basis}`;
+  const [has] = await tx`select questions_json as q, created_at from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind} and basis = ${p.basis}`;
+  // 화면이 본 묶음(seen = 그 만든 때)이 아니면 멈춤: 다른 분이 방금 만든 질문을 모르고 덮지 않게(목록 98번)
+  if (has) seenMade(has.created_at, p.seen, `그사이 다른 분이 ${ko} 예상질문을 새로 만들었습니다. 다시 만들지 않았습니다. 새 질문을 확인한 뒤 필요하면 다시 눌러 주세요.`);
   // 답이 있는 묶음은 원장만 다시 만든다(원장님 12-19 — 다시 만들면 질문 제목이 바뀌어 답이 화면에서 사라짐, 총괄 msg_fea2cdb2e323). 답 = 지금 질문 제목에 쓴 빈칸 아닌 답(목록 '답 n'과 같은 셈)
   const answered = has ? await iqAnswered(tx, ctx.track_id, p.kind, p.basis, has.q) : 0;
   if (answered && !p.owner) fail(`학생 답이 ${answered}개 있어 ${ko} 예상질문을 다시 만들 수 없습니다(다시 만들면 답이 화면에서 사라집니다). 원장만 다시 만들 수 있습니다.`, 403, "has_answers");
@@ -282,12 +285,13 @@ export async function iqRows(tx: Tx, trackId: number) {
 /** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수
  *  told = 확인 창이 말한 학생 답 수(보낸 때만 견줌). 묻는 사이 학생이 답을 더 썼으면 지우지 않고 409 answers_grew — 화면이 새 수로 다시 묻는다(전수조사 169)
  *  학생 답이 하나라도 있는 묶음은 원장만 지운다(다시 만들기 startIq 와 같은 규칙 · 같은 셈 — 원장님 12-19 '기존 답변이 있는 경우 … 원천적으로 막아주세요. 이건 저만', 총괄 msg_6193d5f6fc2e) */
-export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = "", owner = false, told: number | null = null): Promise<{ questions: number; answers: number }> {
+export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = "", owner = false, told: number | null = null, seen?: unknown): Promise<{ questions: number; answers: number }> {
   mustBeOpen(ctx, "선생님", "iq");
   const ko = setKo(ctx.workspace_id, kind, basis, splitOf(ctx, kind, basis));
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq-ans|${ctx.track_id}|${kind}|${basis}`}))`; // 답 저장(saveAnswers)과 같은 잠금 — 세고 나서 지우기 전에 들어온 답이 말없이 지워지지 않게
-  const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
+  const [has] = await tx`select questions_json as q, created_at from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
+  if (has) seenMade(has.created_at, seen, `그사이 다른 분이 ${ko} 예상질문을 새로 만들었습니다. 삭제하지 않았습니다. 새 질문을 확인한 뒤 필요하면 다시 눌러 주세요.`);
   const answered = has ? await iqAnswered(tx, ctx.track_id, kind, basis, has.q) : 0;
   if (answered && !owner) fail(`학생 답이 ${answered}개 있어 ${ko} 예상질문을 삭제할 수 없습니다(삭제하면 학생 답도 함께 삭제됩니다). 원장만 삭제할 수 있습니다.`, 403, "has_answers");
   if (told != null && answered > told) fail(`학생이 그사이 답을 더 써 ${told}개에서 ${answered}개가 되었습니다. 삭제하지 않았습니다. 다시 불러온 뒤 확인하세요.`, 409, "answers_grew");

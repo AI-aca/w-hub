@@ -7,6 +7,7 @@ import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
+import { seenVals } from "../../lib/seen.ts";
 import { download, ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { notPurging } from "../../lib/admission_purge.ts";
@@ -29,10 +30,10 @@ const nameIn = (v: unknown, old?: string): string => {
   return /\.pdf$/i.test(n) ? n : strIn(`${n}.pdf`, 200, "파일 이름은 끝에 붙는 .pdf 까지 더해", old);
 };
 const schoolIn = (v: unknown, old?: string): string => strIn(v, 60, "학교 이름은", old);
-async function matOf(tx: Tx, ws: string, id: unknown) {
+async function matOf(tx: Tx, ws: string, id: unknown, lock = false) {
   const n = Number(id);
   if (!Number.isSafeInteger(n) || n <= 0) fail("파일을 고르세요.");
-  const [m] = await tx`select id::int as id, kind, school_name, file_name, storage_bucket, storage_path, status from admission.materials where id = ${n} and workspace_id = ${ws}`;
+  const [m] = await tx`select id::int as id, kind, school_name, file_name, storage_bucket, storage_path, status from admission.materials where id = ${n} and workspace_id = ${ws} ${lock ? tx`for update` : tx``}`;
   if (!m) fail("없는 파일입니다.", 404, "not_found");
   kindIn(m.kind, ws); // 작업공간 B 에 기출 줄이 있어도(옮기기 등) 보기·고치기·숨기기 모두 404(검수 L-3)
   return m;
@@ -117,16 +118,18 @@ export default [
   }),
 
   defineAction({
+    // seen = 창을 연 때의 이름 · 학교(보낸 때만 견줌). 다르면 409 — 이름만 고친 저장이 그사이 다른 분이 바꾼 학교를 되돌리지 않게(목록 98번)
     name: "admMatSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
       admWideOnly(access!, "입학요강·지난 입학시험");
-      const m = await matOf(tx, ws, b.id);
+      const m = await matOf(tx, ws, b.id, true);
       const file_name = nameIn(b.file_name, m.file_name), school = schoolIn(b.school, m.school_name);
-      if (file_name === m.file_name && school === m.school_name) return { ok: true, unchanged: true };
+      if (file_name === m.file_name && school === m.school_name) return { ok: true, unchanged: true, file_name, school };
+      seenVals({ file_name: m.file_name, school: m.school_name }, b.seen, "그사이 다른 분이 이 파일의 이름이나 학교를 바꿨습니다. 저장하지 않았습니다.");
       await tx`update admission.materials set file_name = ${file_name}, school_name = ${school} where id = ${m.id}`;
       await log(tx, me.email, "입시 자료 고치기", { id: m.id }, ws, AREA);
-      return { ok: true };
+      return { ok: true, file_name, school };
     },
   }),
 

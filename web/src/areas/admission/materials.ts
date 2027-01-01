@@ -16,6 +16,7 @@ import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "
 import { openMat } from "./matview";
 import { admWide, wideNote } from "./wide";
 import { GONE } from "./state";
+import { takeNew } from "./seen_fields";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 
@@ -128,7 +129,7 @@ function purge(app: App, m: Mat): void {
   purgeDialog({ file: m.file_name, words: { gone: "저장소의 파일, 이 목록의 줄(학생 링크의 입학요강 목록에서도 사라집니다)", keep: "없음" }, action: "admMatPurge", body: { id: m.id }, after: () => load(app) });
 }
 function editDialog(app: App, m: Mat): void {
-  const f = { name: m.file_name, school: m.school_name, err: "", kept: false };
+  const f = { name: m.file_name, school: m.school_name, err: "", kept: false }, base = { name: f.name, school: f.school }; // base = 창을 연 때의 값(그사이 다른 분이 바꿨으면 서버가 저장하지 않음)
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("파일 고치기", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" data-max="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
@@ -138,7 +139,14 @@ function editDialog(app: App, m: Mat): void {
     <div class="df"><button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       const more = typedMore(() => [f.name, f.school]);
       sv.busy = true; f.kept = false; redraw();
-      try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); f.kept = more(); if (!f.kept) close(); void load(app).then(() => { const x = M.rows?.find((y) => y.id === m.id); if (x && !inCond(x)) toast(GONE, "ok", { away: true }); }); } catch (e) { f.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+      try {
+        const r = await api<{ file_name: string; school: string }>("admMatSave", { id: m.id, file_name: f.name, school: f.school, seen: { file_name: base.name, school: base.school } });
+        Object.assign(base, { name: r.file_name, school: r.school }); f.err = "";
+        toast("저장했습니다.", "ok"); f.kept = more(); if (!f.kept) close(); void load(app).then(() => { const x = M.rows?.find((y) => y.id === m.id); if (x && !inCond(x)) toast(GONE, "ok", { away: true }); });
+      } catch (e) {
+        f.err = errMsg(e);
+        if (e instanceof ApiError && e.code === "conflict") { await load(app); const x = M.rows?.find((y) => y.id === m.id); f.err += ` ${takeNew(f, base, x && { name: x.file_name, school: x.school_name }, { name: "파일 이름", school: "학교" })}`; }
+      } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 

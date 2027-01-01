@@ -235,7 +235,10 @@ Deno.test({ name: "저장된 사례: 보기(분류·구분·검색·개수)·고
   // 진단지 합격자 근거 창(6-4 admExemplars, 열람 이상): 항목 4 = 동아리 이름
   eq(ok200(await W(T.vw, "admExemplars", { no: 4 })).items.sort(), ["가상 고친 동아리", "가상 과학 동아리"]);
   eq(ok200(await W(T.vw, "admExemplars", { no: 10 })).items, [S5], "항목 10 = 수학 세특");
-  ok200(await W(T.ad, "admExDelete", { id }));
+  // 다른 분이 방금 고친 문장(판 2)을 옛 판을 본 화면에서 삭제: 지우지 않음(목록 98번)
+  const dc = await W(T.ad, "admExDelete", { id, ver: 1 });
+  eq([dc.status, dc.json.code, (await sql`select count(*)::int as n from admission.exemplars where id = ${id}`)[0].n], [409, "conflict", 1]);
+  ok200(await W(T.ad, "admExDelete", { id, ver: 2 }));
   eq((await W(T.ad, "admExDelete", { id })).status, 404);
   eq(ok200(await W(T.vw, "admExemplars", { no: 4 })).items, ["가상 과학 동아리"]);
   const logs = await sql`select action, detail::text as d from core.audit_log where action in ('합격 사례 고치기', '합격 사례 삭제') order by id`;
@@ -260,6 +263,14 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   ok200(await W(T.ad, "admExFileSave", { file_id: F.b, person: "가상 둘째", school: "새가상중학교", outcome: "gifted_doc" }));
   ok200(await W(T.ad, "admExFileSave", { file_id: F.a, person: "[생기부] 가상합격", school: "가상중", outcome: "sci_final" }));
   eq([...new Set((await sql`select outcome from admission.exemplars where file_id = ${F.a}`).map((r) => r.outcome))], ["sci_final"], "구분을 바꾸면 사례도");
+  // 창을 연 뒤 다른 분이 구분을 바꿈(목록 98번): 이름만 고친 저장이 구분(과 문장들의 구분)을 되돌리지 않고 409
+  const fa = async () => ({ ...(await sql`select display_name as person, school_name as school, outcome from admission.exemplar_files where id = ${F.a}`)[0] }) as Record<string, string>;
+  const old = await fa();
+  await sql`update admission.exemplar_files set outcome = 'gifted_doc' where id = ${F.a}`;
+  const cl = await W(T.ad, "admExFileSave", { file_id: F.a, ...old, person: "가상 이름만", seen: old });
+  eq([cl.status, cl.json.code, await fa()], [409, "conflict", { ...old, outcome: "gifted_doc" }], "하나도 바뀌지 않음");
+  eq(ok200(await W(T.ad, "admExFileSave", { file_id: F.a, ...old, seen: await fa() })), { ok: true, ...old }, "새 값을 본 저장은 됨");
+  eq(ok200(await W(T.ad, "admExFileSave", { file_id: F.a, ...old, seen: { ...old, outcome: "gifted_doc" } })).ok, true, "답을 잃어 다시 보낸 저장은 거절하지 않음");
   const u = ok200(await W(T.ad, "admExFileUrl", { file_id: F.a }));
   eq([u.seconds, u.url.includes("download="), store.signs.at(-1)!.seconds, decodeURIComponent(u.url).includes("가상")], [600, false, 600, false]);
   ok200(await W(T.ad, "admExFileArchive", { file_id: F.a, archived: true }));

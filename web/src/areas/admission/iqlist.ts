@@ -100,7 +100,7 @@ async function redo(app: App, r: Row): Promise<void> {
   if (!(await ask(`${ko} 예상질문 다시 만들기`, `${n ? `학생 답 ${n}개가 있습니다. ` : ""}${label(r)} 학생은 이미 ${ko} 예상질문이 ${set.count}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 삭제하지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기"))) return;
   redoing = r.track_id; app.redraw();
   try {
-    await api("admIqAi", { track_id: r.track_id, kind: k, ...(b === null ? {} : { basis: b }), req: crypto.randomUUID(), redo: true });
+    await api("admIqAi", { track_id: r.track_id, kind: k, ...(b === null ? {} : { basis: b }), req: crypto.randomUUID(), redo: true, seen_at: set.at });
     toast(`${label(r)} · ${ko} 예상질문을 다시 만드는 중입니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { redoing = 0; }
   await loadIqList(app, IL.done);
