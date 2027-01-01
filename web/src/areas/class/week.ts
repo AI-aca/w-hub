@@ -27,6 +27,7 @@ import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
 import { nextWaitLine } from "./next_wait";
+import { SEL_FIT, SEL_LONG } from "./syllabus";
 
 export { clearWeekQueue } from "./week_state";
 
@@ -147,7 +148,7 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
   const subs = st.cols.filter((c) => c.class_id === p.cls);
   // 반을 바꾸면 같은 과목(그 반에 없으면 그 반의 첫 과목)
   const toCls = (c: number) => to({ cls: c, sub: st.cols.some((k) => k.class_id === c && k.subject_id === p.sub) ? p.sub : st.cols.find((k) => k.class_id === c)!.subject_id });
-  const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel fit" aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
+  const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel fit" style=${SEL_FIT} aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
     ${items.map(([v, l]) => html`<option value=${String(v)} .selected=${live(v === cur)}>${l}</option>`)}</select>`, label);
   let first: TemplateResult, sum: string, short: string | undefined;
   if (p.view === "now") {
@@ -158,21 +159,21 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
     const now = W.sheet && W.sheet.week.id === wk && W.sheet.cell?.class_id === p.cls && W.sheet.cell?.subject_id === p.sub ? W.sheet.fill.done > 0 : false; // 보고 있는 표에서 방금 넣은 것
     const rec = (k: Wk) => (hasRec(st, k, p.cls, p.sub) || k.id === wk && now ? " · 기록 있음" : "");
     // 주 고르기는 글자 폭대로(.fit — '2주차 · 11-14 (토)' 가 잘리지 않게, 총괄 12-22)
-    first = cf(html`<select class="sel fit" aria-label="주" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
+    first = cf(html`<select class="sel fit" style=${SEL_LONG} aria-label="주" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
         ${st.weeks.map((k) => html`<option value=${String(k.id)} .selected=${live(k.id === w.id)}>${lab(k)}${rec(k)}</option>`)}</select>`, "주");
     // 회차 고르기: 이 주 이 반 · 과목 수업이 둘 이상일 때만(하나면 지금과 같음). 고른 회차의 기록을 보이고 넣는다
     const sh = W.sheet && W.sheet.week.id === wk && W.sheet.cell?.class_id === p.cls && W.sheet.cell?.subject_id === p.sub ? W.sheet : null;
     const ss = sh?.sessions ?? [];
     const sLab = (s: { on_date: string; start_t: string }) => `${mdw(s.on_date)}${s.start_t ? ` ${s.start_t}` : ""}`;
     if (sh?.cell && ss.length > 1) {
-      first = html`${first}${cf(html`<select class="sel fit" aria-label="회차" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
+      first = html`${first}${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="회차" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
         ${ss.map((s) => html`<option value=${`${wk}.${s.session_id}`} .selected=${live(s.session_id === sh.cell!.session_id)}>${sLab(s)}</option>`)}</select>`, "회차")}`;
     }
     const cur = sh?.cell && ss.length > 1 ? ` · ${sLab(sh.cell)}` : "";
     sum = `${lab(w)}${cur} · ${className(p.cls)} · ${subjName(p.sub)}`;
     short = `${w.label}${cur} · ${className(p.cls)} · ${subjName(p.sub)}`;
   } else {
-    first = cf(html`<select class="sel" aria-label="항목" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
+    first = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="항목" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
       ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} .selected=${live(k === p.x)}>${l}</option>`)}</select>`, "항목");
     sum = `${itemsOf(st.modes).find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
   }

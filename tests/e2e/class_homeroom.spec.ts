@@ -112,6 +112,7 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   const d = dlg(page);
   await expect(d.locator("[data-rules]")).toContainText("① 맡을 선생님");
   await expect(d.locator("[data-rules] > div")).toHaveCount(4);
+  await expect(d.getByTestId("hr-all")).toHaveText("화면에서 고른 담임과 상관없이 수강 중인 학생 전체를 나눕니다.");
   await expect(d.getByLabel("가상강사갑 맡기")).toBeChecked();
   await expect(d.getByLabel("가상강사을 맡기")).toBeChecked();
   await expect(d.getByLabel("가상강사병 맡기")).not.toBeChecked(); // 시간표 칸 없음
