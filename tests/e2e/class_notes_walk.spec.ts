@@ -109,9 +109,9 @@ test("297 요청: 제목 빈칸 · 두 번 누름 · 같은 제목 둘 → 새�
   await top(page).getByLabel("답글").fill("가상 답글 하나"); await top(page).getByLabel("상태").selectOption({ label: "보는 중" });
   await put().dblclick();
   await expect(page.locator("dialog[open]").first()).toContainText("답글 1개", { timeout: 15_000 });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(900); // 늦게 뜨는 물음도 놓치지 않게
   console.log("[297 두 번 누른 뒤 열린 창]", JSON.stringify(await page.locator("dialog[open]").evaluateAll((L) => L.map((x) => x.getAttribute("aria-label")))));
-  if (await page.locator("dialog[open]").count() > 1) await answer(page, "기다리기"); // 저장 중 둘째 누름이 '창 바깥'으로 읽혀 닫기 물음이 남음(보고서에 적음)
+  await expect(page.locator("dialog[open]"), "저장 중에 또 눌러도 '닫을까요?'가 남지 않음").toHaveCount(1);
   console.log("[297 답글 보냄]", q2.sent.length, JSON.stringify(q2.sent.map((x) => [x.status, x.body ?? x.reply])));
   q2.off();
   await expect(top(page)).toContainText("답글 1개");

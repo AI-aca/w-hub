@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
+import { slow } from "./class_walk_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "default", timeout: 120_000 });
@@ -107,8 +108,13 @@ test("319 계정 삭제: 취소하면 그대로 · 삭제하면 목록에서 없
   await ask.getByRole("button", { name: "취소", exact: true }).click();
   expect((await users()).some((u) => u.email === "ab-del@test.kr")).toBe(true);
   await d.getByRole("button", { name: "삭제", exact: true }).click();
-  await ask.locator(".df button").last().click();
+  const q = await slow(page, "userDelete");
+  await ask.locator(".df button").last().dblclick(); // 저장이 끝나기 전에 또 누름
+  await expect.poll(() => q.sent.length).toBe(1);
   await expect(d).toHaveCount(0);
+  await page.waitForTimeout(900); // 늦게 뜨는 물음도 놓치지 않게
+  await expect(page.locator("dialog[open]"), "'닫을까요?'가 남지 않음").toHaveCount(0);
+  expect(q.sent.length, "한 번만 보냄").toBe(1); q.off();
   await expect(row).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".content tbody tr").first()).toBeVisible();
@@ -225,7 +231,8 @@ test("326 작업공간 B 메뉴 끄고 켜기: 끄면 원장 메뉴 · 선생님
   await expect(menu).toHaveCount(1);
   await line.getByRole("button", { name: /이 메뉴 끄기$/ }).click();
   const off = page.getByRole("dialog", { name: "이 메뉴를 끌까요?" });
-  await expect(off).toContainText("선생님 1명은 이 화면과 자료를 바로 볼 수 없습니다");
+  const n = (await users()).filter((u) => u.status === "approved" && (u.memberships as J[]).some((m) => m.workspace_id === B && m.area === "scores_naesin")).length; // 이 파일을 차례로 다 돌리면 318 이 만든 선생님도 있다
+  expect(n).toBeGreaterThan(0); await expect(off).toContainText(`선생님 ${n}명은 이 화면과 자료를 바로 볼 수 없습니다`);
   await shot(page, "326_끄기_묻기");
   await off.getByRole("button", { name: "취소", exact: true }).click();
   await expect(line).toContainText("켜짐");
