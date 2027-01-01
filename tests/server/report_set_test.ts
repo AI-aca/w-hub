@@ -640,6 +640,26 @@ Deno.test({ name: "총평 · 실행 계획은 리포트에 보이는 반의 선�
   await sql`delete from org.staff where workspace_id = 'weiz' and email = 'set_tch@test.kr'`;
 }});
 
+Deno.test({ name: "모의고사를 하나도 넣지 않은 리포트: 평가 화면과 같은 점수(모의고사 몫을 빼고 셈, 총괄 결정 12-31) · 넣으면 전과 같이 안 본 학생 0점", ...opts, fn: async () => {
+  const wk = (await ok(W("viewer", "reportSets", { term_id: I.t1 }))).terms.find((x: J) => x.id === I.t1).weeks as J[];
+  // 이 학기 평가에 드는 모의고사를 모두 뺌(모의 종합 반영을 끔) — 1차에 본 모의고사가 없는 학기
+  await sql`update assess.assessments set in_mock_total = false where id in (select assessment_id from class.term_rounds where term_id = ${I.t1})`;
+  await ok(W("owner", "rulesSave", { course_id: I.x, term_id: I.t1, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, cat_weights: { 수학: 60, 과학: 40 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0,
+    alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: {}, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
+  const mk = async (name: string, mock_ids: number[]) => (await ok(W("mgr", "reportSetSave", { term_id: I.t1, name, mocks_only: false, from: { term_id: I.t1, on: wk[0].from }, to: { term_id: I.t1, on: wk[wk.length - 1].to }, mock_ids, ...all }))).made.no as number;
+  const e = await ok(W("viewer", "evalClass", { term_id: I.t1, class_id: I.A })), d = await ok(W("viewer", "reportData", { term_id: I.t1, class_id: I.A, k: await mk("가상 모의 없음", []) }));
+  const last = (r: J) => r.kpi.find((x: J) => x.l === "최종 종합점수") as J;
+  eq([e.rows.length, d.reports.length, d.mock_off], [2, 2, true]);
+  for (const r of d.reports as J[]) {
+    const x = (e.rows as J[]).find((y) => y.student_id === r.student_id)!;
+    eq(x.comp[I.ma].mock, null, "평가도 모의고사 몫을 뺌"); assert(x.final > 0);
+    eq([last(r).v, last(r).c, r.rank, r.bars.map((b: J) => [b.v, b.avg])], [x.final, e.st.final, x.rank, e.subjects.map((s: J) => [x.sub[s.id], e.st.sub[s.id]])], `${r.name} 평가 = 리포트`);
+  }
+  // 모의고사를 넣은 리포트는 전과 같다: 안 본 학생의 몫은 0점
+  const m = await ok(W("viewer", "reportData", { term_id: I.t1, class_id: I.A, k: await mk("가상 모의 넣음", [I.m1]) }));
+  eq([m.mock_off, m.mockCount], [undefined, 1]);
+}});
+
 // ---- 보낸 때의 값(0063, 원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)") ----
 Deno.test({ name: "보낸 때의 종이: 보낸 날을 적는 순간 담김 · 값이 같으면 표시 없음 · 과제 D → A · 총평 · 실행 계획 · 주차 이름 · 반 이름이 바뀌면 표시가 뜨고 담긴 것은 그대로 · 지웠다 다시 적으면 새로 담음", ...opts, fn: async () => {
   const ses = Y.t21주차 as number, hw = (value: string) => ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: kid(13), field: "hw", value }));

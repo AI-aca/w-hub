@@ -17,7 +17,7 @@ import { wasIn } from "../../lib/mock_setcell.ts";
 import { isNamed, splitTag, squash } from "../../lib/name_find.ts";
 import { tagged } from "../../lib/same_name.ts";
 import { seenScores } from "../../lib/seen.ts";
-import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mock_log.ts";
+import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoneByMe, undoWhy } from "../../lib/mock_log.ts";
 import { mockOwn, notMine, ownArea, ownPart } from "../../lib/mock_own.ts";
 import syncActions from "./sync.ts";
 import { restorePoints, restorePreview, restoreTo } from "../../lib/mock_restore.ts";
@@ -314,7 +314,7 @@ export default [
     run: async ({ tx, ws, body, me, access }) => {
       if (body.subj != null) return await restoreTo(tx, ws, body, me, access!); // 한 과목을 고른 시점으로(lib/mock_restore.ts)
       const e = await examOf(tx, ws, body.id, true);
-      const [l] = await tx`select attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
+      const [l] = await tx`select id::int as id, attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
                            where id = ${numIn(body.log_id, "기록 번호")} and assessment_id = ${e.id}`;
       if (!l || l.attempt_id == null || l.item_id == null || !UNDO_FIELDS.includes(l.field)) fail("되돌릴 수 있는 기록이 아닙니다.");
       const t = await attemptOf(tx, e, l.attempt_id, access!);
@@ -323,6 +323,7 @@ export default [
       if (own && !ownArea(own, it.key, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"})은`);
       const now = await cur(tx, t.id, it.id), before = l.before == null ? null : Number(l.before);
       const why = undoWhy({ before: l.before, after: l.after }, now, it.max); // 바뀐 내역의 can_undo 와 같은 검사
+      if (why?.code === "cell_conflict" && await undoneByMe(tx, { id: l.id, attempt_id: t.id, item_id: it.id, before: l.before, after: l.after }, now, me.email)) return { ok: true, again: true, value: before, revs: await revsOf(tx, e.id) };
       if (why) fail(why.msg, why.status, why.code);
       await put(tx, e, t.id, it.id, now, before, me.email, "revert");
       await bump(tx, e.id, it.key, me.email);
