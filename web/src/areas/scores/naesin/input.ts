@@ -104,7 +104,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   lastApp = app;
   const seen = visibleRows(rowsAll), rows = blankOnly(seen), news = ed ? newRows() : [];
   const schools = schoolsOf(N.center).filter((s) => !N.level || s.level === N.level);
-  const lvOf = (n: NewRow) => schools.find((s) => s.id === n.school_id)?.level ?? "";
+  const schOf = (n: NewRow) => schoolsOf(N.center).find((s) => s.id === n.school_id), lvOf = (n: NewRow) => schOf(n)?.level ?? ""; // 거르기 전 목록에서: 학교급을 바꿔도 쓰던 새 줄의 학교는 그대로
   const hiAll = N.level === "고" || rows.some((r) => r.level === "고") || news.some((n) => lvOf(n) === "고");
   const split = !N.level && hiAll && (rows.some((r) => r.level === "중") || news.some((n) => lvOf(n) === "중"));
   const vcolsOf = (hi: boolean): Field[] => ["score", "status", "teacher_name", ...(hi ? ["detail_subject", "achievement", "rank_grade"] as Field[] : []), "memo"];
@@ -180,7 +180,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input data-f=${k} style=${k === "score" ? SCORE_MIN : nothing} aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
       @keydown=${(e: KeyboardEvent) => move(e, i, c)} @paste=${paste(k)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
-    const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student ? nameBy(n.student, schools.find((s) => s.id === n.school_id)?.name ?? "") : "", find: n.student?.label, school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
+    const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student ? nameBy(n.student, schOf(n)?.name ?? "") : "", find: n.student?.label, school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
         r: i, c: 2, onKey: (e) => move(e, i, 2), onPaste: paste("name"),
         onPick: (p) => {
           tellPast();
@@ -194,7 +194,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const scoreTd = txt("score", 3, "점수");
     return html`<tr class="past" data-new=${n.lk} @input=${tellPast}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
-      ${sel({ min: SCH_W, lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); follow(`tr[data-new="${n.lk}"]`, n.busy ? 3 : 1); } })}
+      ${sel({ min: SCH_W, lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(n.school_id, schOf(n)?.name ?? "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); follow(`tr[data-new="${n.lk}"]`, n.busy ? 3 : 1); } })}
       ${sel({ lab: "새 줄 학년", val: String(n.grade), opts: gradeOpts, dis: !!n.busy, r: i, c: 1, on: (v) => { n.grade = Number(v); void commitNew(app, n); app.redraw(); } })}
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
