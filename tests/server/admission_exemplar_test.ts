@@ -247,7 +247,13 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   ok200(await W(T.ad, "admExFileSave", { file_id: F.a, person: "[생기부] 가상합격", school: "가상중", outcome: "sci_final" }));
   eq([...new Set((await sql`select outcome from admission.exemplars where file_id = ${F.a}`).map((r) => r.outcome))], ["sci_final"], "구분을 바꾸면 사례도");
   const u = ok200(await W(T.ad, "admExFileUrl", { file_id: F.a }));
-  eq([u.seconds, u.url.includes("download="), store.signs.at(-1)!.seconds, decodeURIComponent(u.url).includes("가상")], [600, false, 600, false]);
+  eq([u.seconds, u.url.includes("download="), store.signs.at(-1)!.seconds, decodeURIComponent(u.url).includes("가상")], [600, false, 600, false], "보기 주소에는 이름 없음");
+  // [내려받기]: 옛 생기부분석(7f88baf index.html 1100 · 1162)과 같은 받는 파일 이름. 이름 칸에 [생기부] 가 이미 있어도 한 번만 · 주소는 그대로 10분
+  const dn = async (id: number) => { const r = ok200(await W(T.ad, "admExFileUrl", { file_id: id, download: true })); return [r.seconds, store.signs.at(-1)!.seconds, decodeURIComponent(r.url.split("&download=")[1] ?? "")]; };
+  eq(await dn(F.a), [600, 600, "[생기부] 가상합격 가상중 과학고 최종 합격.pdf"]);
+  eq(await dn(F.b), [600, 600, "[생기부] 가상 둘째 새가상중 영재학교 서류 합격.pdf"]);
+  const lg = await sql`select action, detail::text as d from core.audit_log where action like '합격 사례 원본 %' order by id desc limit 3`;
+  eq([lg.map((x) => x.action), lg.some((x) => x.d.includes("가상"))], [["합격 사례 원본 내려받기", "합격 사례 원본 내려받기", "합격 사례 원본 보기"], false], "기록은 파일 번호만");
   ok200(await W(T.ad, "admExFileArchive", { file_id: F.a, archived: true }));
   eq(ok200(await W(T.ad, "admExFiles")).files.map((x: J) => x.id), [F.b]);
   eq(ok200(await W(T.ad, "admExFiles", { archived: true })).files.map((x: J) => [x.id, x.cases]), [[F.a, 4]]);

@@ -4,7 +4,7 @@
 //   등록하지 않은 학생·다른 센터 학생·다른 작업공간 학생은 '없음'으로 보인다(있는지조차 알리지 않음). 센터 범위 = 권한의 center_ids(빈 값 = 전체).
 //   작업공간 A에만 있는 기능(일괄 진단·합격 사례·400점 진단·진단지·옛 과학고 채점 근거)은 onlyWeizAdm 으로 막는다(외고에 없는 기능, 54번 E-12).
 import type { Tx } from "./db.ts";
-import type { AreaAccess } from "./perm.ts";
+import { type AreaAccess, ROLE_RANK } from "./perm.ts";
 import { fail } from "./util.ts";
 import { normalizeScoring, type Scoring } from "./admission_score.ts";
 import { josa } from "./josa.ts";
@@ -48,6 +48,10 @@ export function onlyForeignAdm(ws: string): void {
 export function admWideOnly(a: AreaAccess, what: string): void {
   if (a.center_ids) fail(`${josa(what, "은")} 전체 센터가 같이 쓰므로 원장님이나 전체 센터를 맡은 관리 권한만 바꿀 수 있습니다.`, 403, "forbidden");
 }
+
+/** 학생 · 학부모 연락처를 볼 수 있는 가장 낮은 권한 — [연락처] 표(contacts.ts)와 점수 근거 머리(scibasis.ts)가 같이 쓴다 */
+export const CONTACT_NEED = "editor";
+export const seesContact = (a: AreaAccess): boolean => ROLE_RANK[a.role] >= ROLE_RANK[CONTACT_NEED];
 
 /** 센터 조건(SQL 조각용): null = 전체 */
 export const centerIds = (a: AreaAccess): number[] | null => a.center_ids;
