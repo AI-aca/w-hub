@@ -147,7 +147,9 @@ test("주간 기록 · 복습 점수 · 수강생 메모", async ({ page: p, req
   const st = S.st[0], rec = async () => ((await call(rq, "weeklySheet", { session_id: S.ses, class_id: S.cls })).records as J[]).find((x) => x.student_id === st)?.beh;
   await both(p, { name: "주간 기록", action: "recordSave", at: (x) => x.getByLabel("가상하나 태도 지적", { exact: true }), v: ["2", "3", "4"], server: rec,
     other: (from, to) => call(rq, "recordSave", { session_id: S.ses, class_id: S.cls, student_id: st, field: "beh", value: Number(to), from: Number(from) }) });
-  const rev = async () => ((await call(rq, "weekSheet", { term_id: S.term, class_id: S.cls, subject_id: S.alg, week_id: S.week })).review as J[]).find((x) => x.no === 1)?.rows.find((x: J) => x.student_id === st)?.score;
+  // 날짜가 붙지 않은 복습 점수는 한 항목씩 쓰기 › 복습 테스트에서 넣는다(날짜가 붙은 점수는 주간 입력의 테스트 칸 — recordSave)
+  await p.goto(`/#/weiz/class/${S.term}/week/item/${S.cls}/${S.alg}/review`);
+  const rev = async () => ((await call(rq, "reviewScores", { term_id: S.term, subject_id: S.alg, class_id: S.cls })).rows as J[]).find((x) => x.student.student_id === st)?.scores[0].score;
   await both(p, { name: "복습 점수", action: "reviewSave", at: (x) => x.getByLabel("가상하나 복습 1회 점수", { exact: true }), v: ["70", "75", "95"], server: rev,
     other: (from, to) => call(rq, "reviewSave", { term_id: S.term, subject_id: S.alg, student_id: st, no: 1, score: Number(to), from: { score: Number(from), state: "응시" } }) });
   await p.goto(`/#/weiz/class/${S.term}/roster`);

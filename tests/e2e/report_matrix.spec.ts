@@ -305,8 +305,8 @@ test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) �
   await page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: s.n }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
   await expect(v.locator(".rp-kpi")).toBeVisible();
-  // 환산 90 + 48 = 138 → 모의 몫 69. 기록이 없어 과제 · 적극성 0, 복습은 본 것이 없어 그 몫 25 를 뺌: (5 + 5 + 10 + 24.15) ÷ 0.75 = 58.8667(대수 · 물리 같음)
-  expect(await kpis(v)).toEqual([["138.0", "138.0"], ["75.0", "75.0"], ["60.0", "60.0"], ["58.9", "58.9"]]);
+  // 환산 90 + 48 = 138 → 모의 몫 69. 기록이 없어 적극성 0 · 과제는 석차에 드는 학생이라 B(60점 × 0.15 = 9), 복습은 본 것이 없어 그 몫 25 를 뺌: (5 + 5 + 10 + 9 + 24.15) ÷ 0.75 = 70.8667(대수 · 물리 같음)
+  expect(await kpis(v)).toEqual([["138.0", "138.0"], ["75.0", "75.0"], ["60.0", "60.0"], ["70.9", "70.9"]]);
   await printOk(page, v, "첫 주");
   await shot(page, "첫주_보기");
 });
