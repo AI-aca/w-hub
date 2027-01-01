@@ -18,6 +18,7 @@ import { parseExtract, sha256 } from "./lib.ts";
 import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
 import { pgOptions } from "./conn.ts";
 import { type CenterHit, matchCenters, oneCenter } from "./centers.ts";
+import { LOGS } from "./removed.ts";
 import papersJob, { BY, UNMEMO, YONSEI_REGIONS } from "./jobs/naesin_papers.ts";
 import resultsJob from "./jobs/naesin_results.ts";
 
@@ -79,14 +80,23 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
     if (!made.has(w.id)) { note("옮기기 전부터 있던 학교(사용·순서는 W-HUB 것)"); continue; }
     chk(`학교 #${s.id}`, "학교 사용", w.active, s.active); chk(`학교 #${s.id}`, "학교 순서", w.sort, s.sort);
   }
+  // 새 사이트에서 지운 것(removed.ts 와 같은 규칙): 과목을 지운 센터 · 사람이 저장한 선택 목록
+  const gone = new Set((await sql`select action, workspace_id as ws, detail as d from core.audit_log where (action = ${LOGS.subject} and detail->>'delete' = 'true') or action = ${LOGS.codes}` as unknown as J[])
+    .map((l) => (l.action === LOGS.subject ? `center|${l.d.center_id}` : `${l.ws}|${l.d.kind}|${l.d.subject}|${l.d.level}`)));
+  const usedSubject = new Set(rows.filter((x) => x.t === "exam").map((x) => `${x.region}|${x.subject}`));
   const subjects = await sql`select center_id::int as center_id, name, layout, sort, active from exam_analysis.subjects` as unknown as J[];
   for (const s of rows.filter((x) => x.t === "subject")) {
     const c = centerOf(s.region), w = c && subjects.find((x) => x.center_id === c.id && x.name === s.name);
+    if (!w && c && gone.has(`center|${c.id}`) && !usedSubject.has(`${s.region}|${s.name}`)) { note("새 사이트에서 지운 과목(다시 넣지 않음)"); continue; }
     if (!w) { bad(`과목 ${s.region}`, "과목 없음"); continue; }
     chk(`과목 ${s.region}`, "과목 형식", w.layout, s.layout); chk(`과목 ${s.region}`, "과목 사용", w.active, s.active); chk(`과목 ${s.region}`, "과목 순서", w.sort, s.sort);
   }
   const codes = new Set((await sql`select workspace_id, kind, subject, level, name, sort from exam_analysis.codes`).map((c) => `${c.workspace_id}|${c.kind}|${c.subject}|${c.level}|${c.name}`));
-  for (const c of rows.filter((x) => x.t === "code")) { res.values++; if (!codes.has(`${wsOf(c.region)}|${c.kind}|${c.subject}|${c.level}|${c.name}`)) bad(`선택 목록 ${c.region}`, "목록 줄 없음"); }
+  for (const c of rows.filter((x) => x.t === "code")) {
+    const k = `${wsOf(c.region)}|${c.kind}|${c.subject}|${c.level}`;
+    res.values++;
+    if (!codes.has(`${k}|${c.name}`)) { if (gone.has(k)) note("새 사이트에서 다시 저장한 선택 목록에 없는 줄(다시 넣지 않음)"); else bad(`선택 목록 ${c.region}`, "목록 줄 없음"); }
+  }
 
   // 시험·문항
   const papers = await sql`select id::int as id, workspace_id as ws, school_id::int as school_id, school_year, subject, grade, semester, period, author, comment, memo,
@@ -96,9 +106,12 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
                        from exam_analysis.paper_questions q join exam_analysis.papers p on p.id = q.paper_id where p.legacy_ref like 'naesin.exams:%' order by q.paper_id, q.seq` as unknown as J[];
   const qBy = new Map<number, J[]>();
   for (const q of qs) (qBy.get(q.paper_id) ?? qBy.set(q.paper_id, []).get(q.paper_id)!).push([q.seq, q.no, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, q.content, q.note]);
+  const backups = await sql`select school_id::int as school_id, school_year, subject, grade, semester, period, data, backup_by from exam_analysis.paper_backups` as unknown as J[];
+  const backupOf = (b: J) => backups.find((x) => x.school_id === oldSchool.get(b.school)?.w?.id && x.school_year === b.year && x.subject === b.subject && x.grade === b.grade && x.semester === b.semester && x.period === b.term);
   for (const e of rows.filter((x) => x.t === "exam")) {
     const where = `시험 ${e.ref}`;
     const p = byRef.get(`${wsOf(e.region)}|${e.ref}`);
+    if (!p && (backupOf(e)?.backup_by ?? BY) !== BY) { note("새 사이트에서 지운 시험(다시 넣지 않음)"); continue; }
     if (!p) { bad(where, "시험 없음"); continue; }
     if (p.updated_by !== BY) { note("새 사이트에서 고쳐 건너뛴 시험"); continue; }
     res.exams++;
@@ -112,10 +125,8 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
     for (let i = 0; i < e.q.length; i++) { res.questions++; chk(`${where} 문항 ${i + 1}`, "문항 칸", wq[i], e.q[i]); }
     chk(where, "문항 지문", await sha256(JSON.stringify(wq)), await sha256(JSON.stringify(e.q)));
   }
-  const backups = await sql`select school_id::int as school_id, school_year, subject, grade, semester, period, data, backup_by from exam_analysis.paper_backups` as unknown as J[];
   for (const b of rows.filter((x) => x.t === "backup")) {
-    const sid = oldSchool.get(b.school)?.w?.id;
-    const w = backups.find((x) => x.school_id === sid && x.school_year === b.year && x.subject === b.subject && x.grade === b.grade && x.semester === b.semester && x.period === b.term);
+    const w = backupOf(b);
     const where = `직전 저장본 ${b.year}-${b.semester} ${b.term} ${b.grade}학년`;
     if (!w) { bad(where, "저장본 없음"); continue; }
     if (w.backup_by !== BY) { note("새 사이트에서 새로 저장된 직전 저장본"); continue; }
@@ -133,9 +144,11 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
     where t.kind = 'naesin' and t.legacy_ref like 'naesin.results:%'
     order by t.legacy_ref collate "C"` as unknown as J[]; // 옛 줄과 같은 차례(우수자 명단은 점수·학교·이름이 모두 같으면 들어온 차례 — 양쪽 정렬 식이 같음)
   // 사람이 남긴 변경 기록: 학생만 이은 줄(linked), 다른 칸까지 고친 단위(edited — 옮기기가 건너뛴 단위, jobs/naesin_results.ts 의 clean 과 같은 규칙)
-  const human = await sql`select l.assessment_id::int as aid, l.attempt_id::int as id, l.field from assess.attempt_log l join assess.assessments a on a.id = l.assessment_id
+  const human = await sql`select l.assessment_id::int as aid, l.attempt_id::int as id, l.field, l.before->>'id' as was, l.after->>'id' as became from assess.attempt_log l join assess.assessments a on a.id = l.assessment_id
                            where a.kind = 'naesin' and l.email <> ${BY}` as unknown as J[];
   const linked = new Set(human.filter((l) => l.field === "student_id").map((l) => l.id)), touched = new Set(human.map((l) => l.id));
+  // 사람이 한 학생에서 다른 학생으로 줄을 옮긴 두 학생: 남은 줄만으로는 명부 칸(입학연도·학교)을 다시 셈할 수 없다
+  const movedStu = new Set(human.filter((l) => l.field === "student_id" && l.was && l.became).flatMap((l) => [l.was, l.became]));
   const linkedStu = new Set(atts.filter((t) => t.sid && linked.has(t.id)).map((t) => t.sid));
   const added = await sql`select distinct t.assessment_id::int as aid from assess.attempts t where t.kind = 'naesin' and t.source <> 'legacy'`;
   const edited = new Set<number>([...human.filter((l) => l.field !== "student_id").map((l) => l.aid), ...added.map((x) => x.aid),
@@ -144,7 +157,7 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
   for (const _ of skipUnits) note("새 사이트에서 고쳐 건너뛴 성적 단위");
   const unitOf = (r: J) => `${r.region}|${r.year}|${r.semester}|${r.term}|${r.subject}`;
   const attBy = new Map(atts.map((t) => [t.legacy_ref, t]));
-  const keyStudent = new Map<string, Set<string>>();
+  const keyStudent = new Map<string, Set<string>>(), handKeys = new Set<string>();
   const rrows = (R.rows as J[]).filter((x) => x.t === "r");
   for (const r of rrows) {
     const where = `성적 ${r.id}`;
@@ -174,11 +187,14 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
     else chk(where, "학생(이름·번호)", t.sid ? [t.sname, t.name_no] : [t.taker_name, t.taker_no], [r.name, r.no]);
     if (t.sid) t.sname = r.name;
     if (t.sid) chk(where, "명부 학생 줄의 보존용 칸 비움", [t.taker_name, t.taker_no], ["", 0]);
-    if (byHand) continue;
     const k = [r.region, r.school, r.name, r.no, r.entry].join("|");
+    if (byHand) { handKeys.add(k); continue; }
     (keyStudent.get(k) ?? keyStudent.set(k, new Set()).get(k)!).add(t.sid ?? "keep");
   }
-  for (const [, v] of keyStudent) { res.values++; if (v.size !== 1) bad("옛 학생 키", "같은 옛 키가 여러 학생으로 갈림"); }
+  for (const [k, v] of keyStudent) {
+    if (handKeys.has(k) && v.size > 1 && v.delete("keep")) note("사람이 학생을 일부만 바꿔 누구 것인지 정하지 못한 옛 학생(보존용 줄)");
+    res.values++; if (v.size !== 1) bad("옛 학생 키", "같은 옛 키가 여러 학생으로 갈림");
+  }
   // 이 작업이 새로 만든 학생(검수 PR #30): 센터·입학연도(중1 입학 = 중 +1, 고 −2)·학교(가장 최근 시험의 학교)를 그 학생의 옛 줄로 다시 계산해 비교
   const madeRows = new Map<string, J[]>();
   for (const r of rrows) { const t = attBy.get(`naesin.results:${r.id}`); if (t?.sid) (madeRows.get(t.sid) ?? madeRows.set(t.sid, []).get(t.sid)!).push(r); }
@@ -190,6 +206,7 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
     if (!rows.length) continue; // 이 작업 밖에서 만든 줄 없는 학생은 대조 대상 아님
     const where = `새 학생 ${s.id}`;
     chk(where, "새 학생 센터", [s.ws, s.center_id], [wsOf(rows[0].region), centerOf(rows[0].region)?.id]);
+    if (movedStu.has(s.id)) { note("새 사이트에서 성적 줄을 주고받은 학생(명부의 입학연도·학교는 견주지 않음)"); continue; }
     const gs = [...new Set(rows.map((r) => (r.level === "고" ? r.entry - 2 : r.entry + 1)))];
     chk(where, "새 학생 입학연도", s.entry_year, gs.length === 1 ? gs[0] : null);
     const last = [...rows].sort((a, b) => ord(b) - ord(a))[0];

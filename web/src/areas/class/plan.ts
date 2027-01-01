@@ -6,7 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
-import { refused } from "../../shared/ui/save_state";
+import { lostOr } from "./rowbase";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
@@ -21,7 +21,7 @@ import { planTabs } from "./inner";
 import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
 import { catSpans, nowOf, wordOf } from "./open_at";
-import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
+import { cellSave, classLogButton, heldInv, heldRaw, isCode, keptNote, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
 /** 보기는 수학 · 과학이 같이 쓰고, 고른 과목 · 반은 따로 기억한다 */
@@ -74,11 +74,13 @@ const KEYS = sendKeys();
 function editWeek(app: App, cat: Cat, w: Week | null): void {
   // 새 주차의 열쇠는 창을 열 때 보이던 주차까지 넣어 정한다 — 이름을 비운 추가는 내용이 늘 같아, 앞 주차를 본 뒤 하나 더 넣는 것까지 '이미 넣은 것'이 되지 않게
   const f = { label: w?.label ?? "" }, keys = lostKeys(KEYS), seen = S.term!.weeks.map((x) => x.id).join();
+  let from = w?.label ?? "", clash = false; // from = 이 창이 보던 이름
   const call = (body: Record<string, unknown>, msg: string | ((r: Record<string, unknown>) => string), sent?: () => void, lost?: (e: unknown) => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent, (e) => { lost?.(e); return false; });
   const save = async (sent: () => void): Promise<boolean> => {
-    const b = { category: cat, id: w?.id, label: f.label }, k = { ...b, seen };
-    const ok = await call(w ? b : { ...b, ...keys.of(k) }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent, (e) => { if (!w) keys.lost(k, refused(e)); });
-    if (ok && !w) keys.done(k);
+    const b = { category: cat, id: w?.id, label: f.label, ...(w ? { from } : {}) }, k = w ? b : { ...b, seen };
+    const ok = await call({ ...b, ...keys.of(k) }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent, (e) => { lostOr(keys, k, e); clash = isCode(e, "conflict"); });
+    if (ok) keys.done(k);
+    else if (w && clash) { from = S.term?.weeks.find((x) => x.id === w.id)?.label ?? from; clash = false; } // 알림에 지금 이름이 나왔으므로, 한 번 더 누르면 그 이름 위에 바꾼다
     return ok;
   };
   const sv = busyFlag(), L = longCells("week", { label: ["주차 이름은", 30] });

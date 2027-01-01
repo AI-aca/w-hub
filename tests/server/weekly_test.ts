@@ -189,9 +189,9 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   const r1 = (await W(tch, "followupSave", fk)).json, r2 = (await W(tch, "followupSave", fk)).json;
   eq([r2.id, r2.again], [r1.id, true]);
   eq((await W(tch, "followupDelete", { id: r1.id })).status, 200);
-  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 남긴다(#168 확인 검수 N4)
-  const r3 = (await W(tch, "followupSave", fk)).json, r4 = (await W(tch, "followupSave", fk)).json;
-  eq([r3.id !== r1.id, r3.again ?? false, r4.id, r4.again], [true, false, r3.id, true], "지운 뒤 다시 = 새 기록 하나");
+  // 처음 것이 그사이 지워졌으면 '저장됨'이라 하지도(#168 확인 검수 N4) 지운 기록을 되살리지도(2027-01-01) 않고 알린다. 한 번 더 누르면(새 열쇠) 새로 남음
+  const gone = await W(tch, "followupSave", fk); eq([gone.status, gone.json.code, gone.json.sent_changed], [404, "not_found", true], "지운 뒤 다시 = 알림");
+  const r3 = (await W(tch, "followupSave", { ...fk, client_key: crypto.randomUUID() })).json; eq([r3.id !== r1.id, r3.again ?? false], [true, false], "새 열쇠 = 새 기록 하나");
   eq((await W(tch, "followupDelete", { id: r3.id })).status, 200);
   const id2 = (await W(owner, "followupSave", { ...fu, subject_id: null, kind: "학부모 상담", body: "전화 15분" })).json.id;
   f = (await W(tch, "focusData", { term_id: I.term })).json;

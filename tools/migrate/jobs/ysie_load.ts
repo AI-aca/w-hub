@@ -5,6 +5,7 @@
 import { DECIDE_BAD, FILL_SCHOOL, ROWS, SAVE_STATE } from "./admission_common.ts";
 import { BY, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
 import { PURGED } from "../purged.ts";
+import { ESSAY_REMOVED } from "../removed.ts";
 import { CENTER_LOAD } from "./ysie_center.ts";
 import { CU, IN_ACTS, IQ_KINDS, LK, MATCH, PV, RES, RES_FREE } from "./ysie_parts.ts";
 import { CU_X, LOAD_X } from "./ysie_extra.ts";
@@ -140,10 +141,11 @@ update admission.diagnoses e set total = (r.x->>'total')::numeric, tb_string = c
     missing_terms = coalesce((r.x->>'missing')::boolean, false),
     extracted_json = coalesce(r.x->'details', '{}'), report_md = r.x->>'report'
   from ${INROWS("basis")} r join _cu c on c.t = 'basis' and c.id = r.x->>'id' and c.cls = 'fix' where e.legacy_key = '${REF.basis}' || (r.x->>'id') and e.advice_json is null;
--- 7) 학교별 문항 설정(작업공간 B, 같은 학교×학년도가 이미 있으면 그 학교는 넣지 않음)
+-- 7) 학교별 문항 설정(작업공간 B, 같은 학교×학년도가 이미 있거나 화면에서 지웠으면 그 학교는 넣지 않음)
 for v_rec in select s.value as sc, s.ordinality as n from ${INROWS("set")} q, jsonb_array_elements(q.x->'schools') with ordinality s where q.x->>'key' = 'schools' loop
   if not exists (select 1 from admission.essay_schools e where e.workspace_id = '${WS_B}' and e.school_name = v_rec.sc->>'name'
-                 and coalesce(e.school_year, 0) = coalesce((v_rec.sc->>'year')::int, 0)) then
+                 and coalesce(e.school_year, 0) = coalesce((v_rec.sc->>'year')::int, 0))
+     and not ${ESSAY_REMOVED(WS_B, "v_rec.sc")} then
     with es as (insert into admission.essay_schools (workspace_id, school_name, school_year, include_spaces, sort, updated_by)
                 values ('${WS_B}', v_rec.sc->>'name', (v_rec.sc->>'year')::int, (v_rec.sc->>'spaces')::boolean, v_rec.n, '${BY}') returning id),
          eq as (insert into admission.essay_questions (school_id, label, content, limit_chars, sort)

@@ -8,7 +8,7 @@ import { mySaves } from "../../shared/ui/cell_queue";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { isMade, rowNow, rowsWait } from "./add_line";
-import { applySheetRes, cKey, D, E, ensurePaper, hasContent, makeBlank, nextNo, onPaper, openEditor, type PaperRow, paperHere, pasteHold, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
+import { applySheetRes, cKey, D, E, ensurePaper, hasContent, makeBlank, nextNo, onPaper, openEditor, type PaperRow, paperHere, pasteHold, pasteTried, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
 import { withMemoAsk } from "./memo_ask";
 import { askOff } from "./offlist";
 
@@ -55,8 +55,8 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
   if (cells.length) {
     E.pend++; app.redraw();
     try {
-      res = await withMemoAsk((memo_ok) => pasteHold(() => rowsWait(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells, why: "paste", memo_ok }))),
-        (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); }));
+      res = await withMemoAsk((memo_ok) => pasteHold(() => rowsWait(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells: [...put].map(([k, c]) => ({ ...c, was: pasteTried(k) })), why: "paste", memo_ok }))),
+        (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); }, new Map([...put].map(([k, c]) => [k, c.value]))));
       if (!res) { toast("메모를 남기려고 그만두었습니다. 아무것도 붙여넣지 않았습니다."); return; }
     } catch (err) {
       toast(errMsg(err), "bad");
