@@ -1262,6 +1262,7 @@ export const TASKS: Task[] = [
     "a-org-4": async (p) => {
       await click(p, p.locator(".card[data-org=school]").getByRole("button", { name: `${NS.m1} ${ui("a-org-4", 0)}`, exact: true })); // 명부 표 [고치기](항목 117 짜임 글 27)
       await point(p, dlg(p).getByRole("checkbox")); await rest(p, 600);
+      await point(p, dlg(p).getByRole("button", { name: ui("a-org-4", 2), exact: true })); await rest(p, 600); // [삭제]는 가리키기만(누르지 않음)
       await click(p, dlg(p).getByRole("button", { name: ui("a-org-4", 1), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
