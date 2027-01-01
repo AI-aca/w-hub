@@ -5,6 +5,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { type J, call as rawCall, sql, token } from "./click_audit_seed";
 import { shot, shotNames } from "./save_walk_kit";
 import { testDb } from "./test_db";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const db = testDb();
@@ -59,7 +60,7 @@ test("준비: 예상질문 · 생기부 진단 · 시험지 총평이 진짜로 
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '가상다시중', '중')`);
   for (const [kind, names] of [["form", ["객관식"]], ["qtype", ["계산"]], ["difficulty", ["중"]], ["unit", ["[중2] 수와 식 (22개정)"]]] as [string, string[]][]) await call(request, "anaCodesSave", { kind, subject: "수학", level: "중", names });
   const school = ((await call(request, "naesinPick", { area: "analysis" })).schools as J[]).find((s) => s.name === "가상다시중")!.id;
-  S.y = Number(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 4));
+  S.y = calYear;
   await call(request, "anaSave", { school_id: school, school_year: S.y, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "", questions: [{ no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "가상 문항" }] });
   for (const k of ["common", "orient", "read", "analyze_basic", "summary"]) setPrompt("exam_analysis", k, "가상 시험지 지시문(표지 없음)");
   const [run] = await db`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, paper_id)
@@ -87,10 +88,10 @@ test("홈: 일곱 건 가운데 다섯 줄 · [더 보기]로 그 자리에서 �
   await expect(rows).toHaveCount(5);
   for (const t of ["면접 예상질문 자소서 · 가상다시가", "생기부 진단 · 가상다시나", "문항 분석 총평 · 가상다시중 2학년 수학"]) {
     await expect(line(page, t)).toHaveCount(1);
-    await expect(line(page, t).locator("> span"), t).toHaveText(/\d\d-\d\d \d\d:\d\d · .{4,}/);
+    await expect(line(page, t).locator(".ht-tx > span"), t).toHaveText(/\d\d-\d\d \d\d:\d\d · .{4,}/);
   }
   // 이름도 까닭도 잘리지 않음(말줄임이면 까닭을 읽을 수 없음)
-  const cut = () => g.locator("li:not([hidden]) a > b, li:not([hidden]) a > span").evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent));
+  const cut = () => g.locator("li:not([hidden]) .ht-tx > b, li:not([hidden]) .ht-tx > span").evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent));
   expect(await cut()).toEqual([]);
   await shot(page, "home_aifail_1707");
   await page.setViewportSize({ width: 390, height: 844 });

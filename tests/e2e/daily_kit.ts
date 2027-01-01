@@ -64,3 +64,14 @@ export async function repCounts(page: Page, label: string): Promise<number[]> {
   const t = page.getByRole("table", { name: label, exact: true });
   return (await t.locator("tbody tr td:nth-child(2)").allInnerTexts()).map((s) => Number(s.replace(/,/g, "")));
 }
+/** 날짜 칸에 이어 칠 숫자. 칸 차례가 브라우저 말에 따라 달라(한국어 = 연월일, GitHub 검사의 영어 = 월일연) 빈 쪽의 날짜 칸에 먼저 쳐 보고 맞춘다.
+ *  사이트 안에 칸을 만들어 쳐 보면 날짜 칸 지킴이(dateguard.ts)가 '1112년은 넣을 수 없습니다'를 알려 그 알림이 시험에 남는다 */
+export async function digits(p: Page, y: string, md: string): Promise<string> {
+  const q = await p.context().newPage(), i = q.locator("input");
+  await q.setContent('<input type="date" max="9999-12-31">');
+  await i.focus();
+  await q.keyboard.type("20261112");
+  const ymd = (await i.inputValue()) === "2026-11-12";
+  await q.close();
+  return ymd ? y + md : md + y;
+}

@@ -126,7 +126,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(page.locator("main .qchips")).toHaveCount(0);
   await chips.getByRole("button", { name: /^전체/ }).click();
   await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "진단 결과표", "센터", "학교", "입시 학년도", "진단", "반영 학기", /^생기부 점수/, "생기부 확인", "내신으로 지원", "생기부 올리기", "진단하기", "생기부 원본"]); // 거름과 상관없이 같은 칸(총괄 msg_8a37a6466e00 1) · 결과표는 학생 바로 뒤(12-22 6번)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "진단 결과표", "센터", "학교", "입시 학년도", "진단", "반영 학기", /^생기부 점수/, "빠진 학기", "생기부 확인", "내신으로 지원", "생기부 올리기", "진단하기", "생기부 원본"]); // 거름과 상관없이 같은 칸(총괄 msg_8a37a6466e00 1) · 결과표는 학생 바로 뒤(12-22 6번)
   await clean(page, "학생 목록");
   await shot(page, "01_목록_원장");
   // 칩: 진단 전만(파일 있고 진단 없음 — 없음) · 생기부 없음만(가상나) · 켜진 칩은 주소에 남음(?f=)
@@ -282,9 +282,15 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   await expect(page.getByRole("button", { name: "다시 진단" }).first(), "작업 중에는 다시 진단 막음").toBeDisabled();
   await clean(page, "진행 표시");
   await shot(page, "06_진행_표시");
-  // 끊겨서 멈춤 → [다시 시작] 으로 같은 파일 진단을 바로 다시
+  // 끊겨서 멈춤 → [다시 시작] 으로 같은 파일 진단을 바로 다시. 서버에서 끝난 작업이라도 탭 이름 아래 '진단 월.일'은 새로 고침 없이 새로 읽음
+  const under = page.locator(".head .tabs a[data-tab=record] small"), was = await under.innerText();
+  expect(was).toMatch(/^진단 /);
+  sql(`update admission.diagnoses set created_at = created_at - interval '40 days' where student_id = '${S.A}'`);
   phase = "fail";
   await expect(job).toContainText("멈췄습니다", { timeout: 10_000 });
+  await expect(under).not.toHaveText(was);
+  await expect(under).toHaveText(/^진단 \d/);
+  sql(`update admission.diagnoses set created_at = created_at + interval '40 days' where student_id = '${S.A}'`);
   await expect(job).toContainText("두 번 끊겨 멈췄습니다");
   await expect(page.getByRole("button", { name: "다시 진단" }).first(), "멈춘 뒤에는 다시 진단 가능").toBeEnabled();
   await clean(page, "멈춘 작업");

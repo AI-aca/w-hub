@@ -6,6 +6,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { shooter } from "./daily_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const shot = shooter("net_state");
@@ -379,6 +380,7 @@ for (const w of [1440, 390]) {
     await shot(page, `dialog_long_save_${w}`);
     const band = dlg.locator("#net .net-band");
     await expect(band).toContainText("저장됐는지 알 수 없습니다", { timeout: 10_000 });
+    await expect(band, "쓴 글이 없는 창이면 전과 같은 글").toContainText("저장됐는지 확인하려면 [다시 불러오기]를 누르세요.");
     await expect(band.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
     expect(await hit("dialog[open] #net .net-band"), "실패 띠가 창 안에서 맨 위").toBe(true);
     await shot(page, `dialog_band_${w}`);
@@ -439,7 +441,7 @@ test("내용이 다른 두 저장(칸 둘)은 합치지 않고 따로 나감", a
 /** 가상 입시 학생 하나의 학생 링크를 열고 [예상질문 연습]까지 — 학생 링크 시험 둘이 같이 씀 */
 async function stuOpen(page: Page, request: Parameters<typeof call>[0]): Promise<Hand> {
   let rows: J[] = [];
-  for (const y of [undefined, ...[0, 1, 2, 3].map((d) => new Date().getFullYear() + d)]) {
+  for (const y of [undefined, ...[0, 1, 2, 3].map((d) => calYear + d)]) {
     rows = (await call(request, OWN, "admList", y ? { school_year: y } : {}, N.wsA)).rows as J[];
     if (rows.length) break;
   }

@@ -14,7 +14,7 @@ import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
-import { copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, noLink, picked, savePass, untilNote } from "./scilist";
+import { askSwap, copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, noLink, picked, savePass, untilNote } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
 import { classCell, targetCell } from "./foreign_list";
 import { refBlank } from "./work";
@@ -66,7 +66,7 @@ export function foSciCols(app: App): Col<Row>[] {
 async function askTarget(from: string, to: string): Promise<boolean> {
   if (from === to) return true;
   if (!from) return ask("지원학교 정하기", `지원학교를 ${josa(`'${to}'`, "으로")} 정합니다. 자소서 상태를 ${to} 문항 기준으로 다시 계산합니다. '지원학교 미정'으로 쓴 글은 삭제되지 않고 남아 있습니다(새 문항으로 옮겨 쓰세요).`, "정하기");
-  return ask("지원학교 바꾸기", `지원학교를 '${from}'에서 ${josa(`'${to || "미정"}'`, "으로")} 바꿉니다. 자소서 상태를 새 학교 글 기준으로 다시 계산하고, 최종 제출했으면 최종 제출이 풀립니다. 이미 쓴 글은 삭제되지 않습니다.${to ? "" : " 미정인 동안에는 최종 제출·AI 의견 받기·AI 점검·자소서로 만드는 예상질문을 할 수 없습니다."}`, "바꾸기");
+  return askSwap("지원학교", from, to, to ? "" : " 미정인 동안에는 최종 제출·AI 의견 받기·AI 점검·자소서로 만드는 예상질문을 할 수 없습니다.");
 }
 
 /** [입시 정보] 창(작업공간 B) */

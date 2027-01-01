@@ -4,17 +4,16 @@ import { type APIRequestContext, expect as baseExpect, test, type Page } from "@
 import { call, type J, OWNER, seedBase, seedNormal, sql, token } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
+import { calYear, gradeYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
 const db = testDb();
 test.afterAll(() => db.end());
-const now = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date());
-const part = (t: string) => Number(now.find((x) => x.type === t)!.value);
 /** 학년이 걸린 해(3월에 오름) — 중2 의 입시 학년도 = GY + 2 */
-const GY = part("month") >= 3 ? part("year") : part("year") - 1;
+const GY = gradeYear;
 /** 학년을 모를 때의 입시 학년도 = 달력 해 + 1(1월에 넘어감 — web/src/shared/core/grade.ts nextAdmYear). 1 ~ 2월에는 중3 의 학년도(GY + 1)보다 한 해 뒤 */
-const NEXT = part("year") + 1;
+const NEXT = calYear + 1;
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);

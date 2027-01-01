@@ -10,6 +10,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial" });
@@ -22,7 +23,7 @@ const T = { email: "wt-day@test.kr", name: "가상하루쌤" };
 const SCH = "가상하루중학교", C2 = "가상센터둘";
 const MINE = ["가상하루갑", "가상하루을", "가상하루병"], OTHER = "가상하루정"; // 앞 셋 = 선생님 센터 · 정 = 둘째 센터
 const DAY = "2026-12-21";
-const year = new Date().getFullYear();
+const year = calYear;
 const call = (rq: Parameters<typeof token>[0], action: string, body: J = {}) => apiCall(rq, action, body, S.owner, WS);
 
 // ---- 걸음 기록 ----
@@ -115,7 +116,7 @@ test("준비(다른 메뉴의 일): 둘째 센터 · 센터 하나만 맡은 선
   }
 });
 
-test("1 홈: 기록 학생 · 진단 전 입시 학생 — 선생님 센터만 · 원장보다 하나 적음 · 화면 수와 같음", async ({ page, browser }) => {
+test("1 홈: 기록 학생 · 생기부 · 진단할 학생 — 선생님 센터만 · 원장보다 하나 적음 · 화면 수와 같음", async ({ page, browser }) => {
   test.setTimeout(300_000);
   await teacher(page);
   await shot(page, "홈_선생님");
@@ -142,7 +143,7 @@ test("1 홈: 기록 학생 · 진단 전 입시 학생 — 선생님 센터만 �
   done("1. 홈 → 학생 목록", "-", `선생님 재원 ${rN} · 진단 전 ${aN} / 원장 재원 ${oRoster} · 진단 전 ${oAdm} / 학생 목록 ${stu.length}줄`);
   expect(rN, "홈 기록 학생 = 학생 목록 줄").toBe(stu.length);
   expect(rN, "선생님 센터 셋").toBe(MINE.length);
-  expect(aN, "진단 전 입시 학생 = 원장 - 1").toBe(oAdm - 1);
+  expect(aN, "생기부 · 진단할 학생 = 원장 - 1").toBe(oAdm - 1);
   expect(oRoster, "원장 재원 = 넷").toBe(MINE.length + 1);
   // 진단 전 할 일 줄을 누르면 그 학생 생기부
   await page.goto(`/#/${WS}/home`); await idle(page);
@@ -150,9 +151,9 @@ test("1 홈: 기록 학생 · 진단 전 입시 학생 — 선생님 센터만 �
   const who = (await it.locator("b").innerText()).trim();
   await press(it);
   await idle(page);
-  await expect(page.locator(".content")).toContainText(who.split(/\s|·/)[0]);
+  await expect(page.locator(".main .head")).toContainText(who.split(/\s|·/)[0]);
   await shot(page, "홈_진단전_줄_누름");
-  done("1b. 홈 '진단 전 입시 학생' 줄 누름", "-", `${who} · ${decodeURIComponent(page.url().replace(/^.*#/, "#"))}`);
+  done("1b. 홈 '생기부 · 진단할 학생' 줄 누름", "-", `${who} · ${decodeURIComponent(page.url().replace(/^.*#/, "#"))}`);
 });
 
 test("2 일일보고: 그날 줄 쓰기 → 새로 고침 → 고치기 → 새로 고침", async ({ page }) => {

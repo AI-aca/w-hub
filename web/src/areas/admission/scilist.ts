@@ -22,8 +22,10 @@ import { awayWhy } from "./student";
 import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
 import { refPick } from "../../shared/ui/ref_student";
 import { refBlank } from "./work";
+import { lastDay } from "../../shared/core/kst";
 import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 import { passWord } from "../../shared/ui/adm_school";
+import { josa } from "../../shared/core/josa";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -156,9 +158,9 @@ function otherFinal(r: Row): "합" | "불" | null {
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
 export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
   const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at), head: t.sms_head };
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: t.expires_at ? ymd(lastDay(t.expires_at)) : "", head: t.sms_head };
 }
-/** 링크가 열리는 마지막 날(서버 expires_at, 공용 날짜 형식) — 복사 알림 끝에 붙인다 */
+/** 링크가 열리는 마지막 날(서버 expires_at 바로 앞 날, 공용 날짜 형식) — 복사 알림 끝에 붙인다. 학생 화면의 복사(students/tab_admission.ts)도 같은 글 */
 export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
 export async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
@@ -237,6 +239,10 @@ export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; clos
   return html`<button class="btn sm" ?disabled=${o.f.busy} @click=${(e: Event) => void go(e.currentTarget as HTMLElement)}>${o.f.busy ? "여는 중…" : "정보 고치기"}</button>로 고칩니다${view}.`;
 }
 
+/** 정해 둔 지원학교를 다른 학교로 바꿀 때(비울 때도) 확인: 서버가 자소서 상태를 새 학교 글 기준으로 다시 계산해 최종 제출이 풀린다. what = 무엇을(지원학교 · 과학고 지원학교 · 영재학교 지원학교) */
+export const askSwap = (what: string, from: string, to: string, more = ""): Promise<boolean> => ask("지원학교 바꾸기",
+  `${what}를 '${from}'에서 ${josa(`'${to || "미정"}'`, "으로")} 바꿉니다. 자소서 상태를 새 학교 글 기준으로 다시 계산하고, 최종 제출했으면 최종 제출이 풀립니다. 이미 쓴 글은 삭제되지 않습니다.${more}`, "바꾸기");
+
 /** [입시 정보] 창 */
 export function editDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin");
@@ -244,6 +250,11 @@ export function editDialog(app: App, r: Row): void {
   const dirty = () => f.gifted !== r.gifted_school || f.target !== r.target_school || f.math !== r.math_teacher || f.sci !== r.science_teacher || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[r.gifted_school, r.target_school].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
+  // 정해 둔 학교를 바꿀 때만 묻는다(처음 정할 때는 묻지 않음 — 풀릴 최종 제출이 없음). 영재학교 · 과학고를 함께 바꾸면 차례로
+  const swapOk = async () => {
+    for (const [what, a, b] of [["영재학교 지원학교", r.gifted_school, f.gifted], ["과학고 지원학교", r.target_school, f.target]]) if (a.trim() && a.trim() !== b.trim() && !await askSwap(what, a.trim(), b.trim())) return false;
+    return true;
+  };
   // busy = 단추를 누른 뒤 끝날 때까지(확인 창에 답하는 동안 포함 — 두 번 누름 막기), saving = 서버에 보내는 동안만(send — 닫기·옮기기 물음)
   const run = async (fn: (send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<void>, redraw: () => void) => {
     const send = async <T>(p: () => Promise<T>): Promise<T> => { f.saving = true; redraw(); try { return await p(); } finally { f.saving = false; redraw(); } };
@@ -284,12 +295,13 @@ export function editDialog(app: App, r: Row): void {
     <div class="sp"></div>
     <button class="btn" @click=${cancel}>닫기</button>
     <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
-      const more = typedMore(() => [f.gifted, f.target, f.math, f.sci, f.ref, f.year]);
-      const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, gifted_school: f.gifted, target_school: f.target, math_teacher: f.math,
+      if (!await swapOk()) return;
+      const more = typedMore(() => [f.gifted, f.target, f.math, f.sci, f.ref, f.year]), sent = { gifted_school: f.gifted, target_school: f.target };
+      const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, ...sent, math_teacher: f.math,
         science_teacher: f.sci, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
       regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
-      if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
+      if (f.kept) r = { ...r, ...sent, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
       reload();
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });

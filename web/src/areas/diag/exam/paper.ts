@@ -21,7 +21,8 @@ export interface PaperState {
   /** 저장 상태 글(저장 중·저장 못 함) */ saveNote: string; err: string;
   /** 쪽 모양 */ layout: Layout;
   /** 제출을 해 보다 못 한 수(1번 이상이면 답 파일 내려받기를 보임) */ failed: number;
-  /** [그만두기] 확인 창(원본 cancelExam) · 그만두며 저장하는 중 */ quit: boolean; quitting: boolean;
+  /** [그만두기] 확인 창(원본 cancelExam) · 그만두며 저장하는 중 · 그만두기의 답을 잃음(서버는 이미 그만뒀을 수 있음) */ quit: boolean; quitting: boolean; quitTried: boolean;
+  /** 더 이어 쓸 수 없는 응시: closed 선생님이 막았거나 다른 PC 에서 이어 봄 · submitted 이미 제출됨 · 빈 값 = 시험 중 */ closed: "" | "closed" | "submitted";
 }
 export interface PaperActions {
   go: (idx: number) => void;
@@ -32,7 +33,9 @@ export interface PaperActions {
   askSubmit: () => void; cancelSubmit: () => void; submit: () => void;
   /** 쪽 모양 바꾸기 */ layout: (l: Layout) => void;
   /** 답을 파일로 내려받기 */ download: () => void;
+  /** 그림이 나오지 않을 때 */ imageFailed: () => void;
   askQuit: () => void; cancelQuit: () => void; quit: () => void;
+  /** 더 이어 쓸 수 없는 응시에서 입장 화면으로 */ exit: () => void;
 }
 const NUM = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 /** 보기 번호 글자 */
@@ -64,13 +67,13 @@ function left(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult 
   const range = b ? bundleRange(s.paper.questions, b.id) : "";
   return html`<div class="dx-pass">
     ${b ? html`${range || b.title ? html`<h2 class="dx-sub">${range ? html`<span class="dx-range" data-testid="diag-exam-range">${range}</span>` : nothing}${b.title ? rich(b.title) : nothing}</h2>` : nothing}${b.audio ? listen(b, s, on) : nothing}
-      ${b.body ? html`<div class="dx-text">${rich(b.body)}</div>` : nothing}${b.image ? html`<img class="dx-img" src=${b.image} alt="묶음 그림">` : nothing}` : nothing}
+      ${b.body ? html`<div class="dx-text">${rich(b.body)}</div>` : nothing}${b.image ? html`<img class="dx-img" src=${b.image} alt="묶음 그림" @error=${on.imageFailed}>` : nothing}` : nothing}
     ${q.passage ? html`<div class="dx-text">${rich(q.passage)}</div>` : nothing}
   </div>`;
 }
 
 function input(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult {
-  const v = s.answers[q.id] ?? "", off = s.submitting;
+  const v = s.answers[q.id] ?? "", off = s.submitting || !!s.closed;
   if (q.kind === "choice" && q.multi) {
     const picked = new Set(picks(v)), max = Math.max(1, q.pick), full = picked.size >= max;
     const flip = (key: string, on2: boolean) => { const n = new Set(picked); if (on2) n.add(key); else n.delete(key); on.answer(q.id, [...n].sort((a, b) => Number(a) - Number(b)).join(",")); };
@@ -119,7 +122,7 @@ function qCard(q: ExamQuestion, s: PaperState, on: PaperActions, own: boolean): 
     <h2 class="dx-sub">${q.no}번 <span class="note">${q.section}</span></h2>
     ${own && q.passage ? html`<div class="dx-text dx-own">${rich(q.passage)}</div>` : nothing}
     <p class="dx-ask">${rich(q.title)}</p>
-    ${q.image ? html`<img class="dx-img" src=${q.image} alt=${`${q.no}번 그림`}>` : nothing}
+    ${q.image ? html`<img class="dx-img" src=${q.image} alt=${`${q.no}번 그림`} @error=${on.imageFailed}>` : nothing}
     ${input(q, s, on)}
   </div>`;
 }
@@ -146,6 +149,17 @@ function quitBox(s: PaperState, on: PaperActions): TemplateResult {
     <div class="dx-btns">${s.err ? html`<button class="btn" @click=${on.download}>답 파일 내려받기</button>` : nothing}
       <button class="btn" ?disabled=${s.quitting} @click=${on.cancelQuit}>돌아가기</button>
       <button class="btn bad" data-testid="dx-quit-go" ?disabled=${s.quitting} @click=${on.quit}>${s.quitting ? "저장하는 중…" : "그만두기"}</button></div>
+  </div></div>`;
+}
+
+/** 다시 보내도 저장되지 않는 응시: 까닭과 할 일 · 여기까지 쓴 답을 파일로 */
+function closedBox(s: PaperState, on: PaperActions): TemplateResult {
+  return html`<div class="dx-scrim"><div class="dx-confirm" role="dialog" aria-modal="true" aria-labelledby="dx-closed-h" data-testid="dx-closed">
+    <h2 id="dx-closed-h" class="dx-sub">이 시험은 더 이어 쓸 수 없습니다</h2>
+    <p>${s.closed === "submitted" ? "이미 제출된 시험입니다." : "선생님이 이 응시를 막았거나, 다른 PC 에서 이어 보고 있습니다."} 지금부터 쓰는 답은 저장되지 않습니다. <b>손을 들어 선생님께 알려 주세요.</b></p>
+    <p class="note">여기까지 쓴 답은 [답 파일 내려받기]로 이 PC 에 남길 수 있습니다. [처음 화면으로]를 누르기 전에 내려받으세요.</p>
+    <div class="dx-btns"><button class="btn" data-testid="dx-closed-exit" @click=${on.exit}>처음 화면으로</button>
+      <button class="btn pri" data-testid="dx-closed-download" @click=${on.download}>답 파일 내려받기</button></div>
   </div></div>`;
 }
 
@@ -177,5 +191,6 @@ export function paperView(s: PaperState, on: PaperActions): TemplateResult {
     ${s.err && !s.confirm && !s.quit ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
     ${s.confirm ? confirmBox(s, on) : nothing}
     ${s.quit ? quitBox(s, on) : nothing}
+    ${s.closed ? closedBox(s, on) : nothing}
   </div>`;
 }

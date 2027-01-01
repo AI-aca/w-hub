@@ -1,4 +1,4 @@
-// 홈 '진단 전 입시 학생'(항목 117 검수 낮음 5): 두 작업공간에서 숫자 카드(있을 때 — 작업공간 A 원장은 카드 4장 상한에 밀려 없음)와
+// 홈 '생기부 · 진단할 학생'(항목 117 검수 낮음 5): 두 작업공간에서 숫자 카드(있을 때 — 작업공간 A 원장은 카드 4장 상한에 밀려 없음)와
 //   지금 바로 할 일 묶음의 수 = 그 [모두 보기 ›]·카드로 닿은 생기부 목록의 줄 수.
 //   닿은 목록은 조건 줄에 '진단 전'이 보이고 [거르기 풀기]로 모두 보기. 작업공간 A = 생기부 파일을 올렸는데 진단이 없는 학생,
 //   작업공간 B = 진단이 없는 학생 모두(서버 core/home.ts admission 과 같은 조건). 자료는 모두 가상(이름·학교). 입시 영역은 이 시험 DB 에서만 켠다.
@@ -11,6 +11,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { fakePdf } from "./fake_pdf";
+import { gradeYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -32,7 +33,7 @@ async function call(rq: APIRequestContext, ws: string, action: string, body: J =
   return j;
 }
 const rows = (page: Page) => page.locator(".content table.t tbody tr").filter({ hasText: "가상대기" });
-const todo = (page: Page) => page.getByRole("region", { name: "진단 전 입시 학생" });
+const todo = (page: Page) => page.getByRole("region", { name: "생기부 · 진단할 학생" });
 
 test("준비: 두 작업공간에 가상 입시 학생(A: 파일만 둘 · 파일 없음 하나 · 진단 하나, B: 진단 없음 셋 · 진단 하나)", async ({ request }) => {
   const cred = await (await request.get(`${SIGN}?email=${encodeURIComponent("owner@test.kr")}&name=${encodeURIComponent("원장")}`)).text();
@@ -219,7 +220,7 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·지원 결과 
 });
 
 /** 올해 입시 학년도(3월 기준, 한국 시간) — 공용 고르기 범위의 처음 */
-const GY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1; })();
+const GY = gradeYear;
 // 항목 117 E5 · 총괄 msg_4e09e65cf885 4: 작업공간 B 면접 › 모의면접 일정·공통과제는 목록 화면과 같은 자리(조건 줄)의 입시 학년도 하나를 따른다. 왼쪽 목록에는 학년도 칸이 없다
 test("작업공간 B 모의면접 일정·공통과제: 조건 줄 입시 학년도를 따름 · '관리 중 전체'면 가장 최근 학년도 글 · 고친 공통과제가 있으면 바꾸기 전에 물음", async ({ page }) => {
   await prepare(page);

@@ -1,7 +1,10 @@
 // 온라인 진단 평가·채점 서버 공용(8-B): 응시 줄 찾기·잠금 · 학급 계산 자료(ClassCtx) · 성적표 자료 만들기(성적표 화면·AI 코멘트가 같이 씀).
-//   계산은 모두 lib/diag_calc.ts(원본 함수 대조 시험 통과본). 모집단 = 그 시험지의 제출한 응시(지운 것 빼고, 합계가 있는 것) — 원본 성적표의 불러온 기록.
+//   계산은 모두 lib/diag_calc.ts(원본 함수 대조 시험 통과본). 모집단 = 그 시험지의 제출한 응시(지운 것 빼고, 채점이 끝난 것) — 통계(areas/diag/stats.ts)와 같다.
+//     원본과 일부러 다름: 원본은 채점 전 응시도 총점 0 으로 평균에 넣었다. 점수 빈 문항이 남은 응시의 부분 점수가 평균을 끌어내려 뺀다.
 import type { Tx } from "./db.ts";
 import { fail, numIn } from "./util.ts";
+import { yearOk } from "./scope.ts";
+import { isDay } from "./daily_calc.ts";
 import {
   allAvg, AVG_KEY, type ClassCtx, classAvg, type DiagClass, DIFFS, levelOf, lowestClassAvg, normGrade, pctLabel, recommendClass, SECTION_KO, SECTIONS, shifts, upperPct,
 } from "./diag_calc.ts";
@@ -31,6 +34,14 @@ export async function paperAssessment(tx: Tx, ws: string, paperId: unknown): Pro
   return p as { id: number; assessment_id: number; name: string };
 }
 
+/** 응시일 칸: 빈 값은 null. 달력에 없는 날(2월 30일)은 거절한다 — 그냥 두면 3월 2일로 바뀌어 저장된다 */
+export function testDateIn(v: unknown): string | null {
+  if (v == null || v === "") return null;
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) fail("응시일은 2026-12-17 꼴로 넣으세요.");
+  if (!isDay(v)) fail(`달력에 없는 응시일입니다: ${v}`);
+  return yearOk(v as string);
+}
+
 /** 점수 칸(0.5 단위, 0~만점). 빈 값은 null. what 은 '점수'로 끝나게 준다(예: '4번 점수' — 뒤에 는 · 가 를 붙임) */
 export function scoreIn(v: unknown, max: number, what: string): number | null {
   if (v == null || v === "") return null;
@@ -46,7 +57,7 @@ export async function classCtx(tx: Tx, ws: string, assessmentId: number | null):
   const avgs = (await tx`select grade, class_name, listening::float8 as listening, reading::float8 as reading, writing::float8 as writing, vocab::float8 as vocab,
       grammar::float8 as grammar, total::float8 as total from assess.diag_class_avg where workspace_id = ${ws}`).map((r) => ({ ...r })) as unknown as ClassCtx["avgs"];
   const recs = assessmentId == null ? [] : await tx`select grade_at, class_name, total_score::float8 as total, score_breakdown from assess.attempts
-    where assessment_id = ${assessmentId} and status = 'submitted' and deleted_at is null and total_score is not null order by legacy_row nulls last, submitted_at, id`;
+    where assessment_id = ${assessmentId} and status = 'submitted' and grade_status <> 'ungraded' and deleted_at is null and total_score is not null order by legacy_row nulls last, submitted_at, id`;
   return { classes, avgs, records: recs.map((r) => ({ grade: r.grade_at as string | null, class_name: r.class_name as string, total: r.total as number, scores: sectionScores(r.score_breakdown) })) };
 }
 

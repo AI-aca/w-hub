@@ -33,6 +33,7 @@ const RULES = [
   },
   {
     id: "no-old-site-links",
+    text: true, // 이진 파일(안내 그림 webm)은 건너뜀 — 압축 바이트가 우연히 옛 이름 네 글자와 같았다(PR 921 c-pick-4)
     files: (f) => /^web\/src\//.test(f),
     bad: /<iframe|ai-aca\.github\.io\/(?!w-hub)|\u0077\u006d\u006f\u0063\u006b|\u0077\u006e\u0061\u0065\u0073\u0069\u006e|\u0053\u0063\u0068\u006f\u006f\u006c-Record|\u0032\u0030\u0032\u0038\u0077\u0069\u006e|\u0032\u0030\u0032\u0037\u0053\u0043\u0049|\u0059\u0053\u0049\u0045/i,
     why: "기존 사이트를 링크·iframe 으로 붙이는 것은 통합이 아니다(계획서 원칙 6).",
@@ -202,6 +203,7 @@ function check(files, getSrc) {
     for (const r of RULES) {
       if (!r.files(f)) continue;
       const src = getSrc(f);
+      if (r.text && src.includes("\0")) continue; // 0 바이트가 든 파일 = 이진(pnRead 와 같은 판정)
       const hits = r.test ? r.test(src, f) : src.split("\n").filter((l) => r.bad.test(l) && !/arch-ok/.test(l)).map((l) => l.trim());
       for (const h of hits) errs.push({ rule: r, f, h });
     }

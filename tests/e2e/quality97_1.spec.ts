@@ -1,5 +1,5 @@
 // 품질 97 재검수 1차 묶음 화면 시험(가짜 자료, 실제 학생 아님):
-//   1-1 수업 성적 입력(지금은 주간 기록 › 주간 입력 — 점수 칸은 복습 1차) — 연결이 끊기거나 서버 오류(500)가 나도 표와 쓴 값이 남고, 다시 이어지면 보낸다 · 틀린 값(101점)은 누구 칸인지 알림
+//   1-1 수업 성적 입력(지금은 주간 기록 › 주간 입력 — 점수 칸은 테스트) — 연결이 끊기거나 서버 오류(500)가 나도 표와 쓴 값이 남고, 다시 이어지면 보낸다 · 틀린 값(101점)은 누구 칸인지 알림
 //   6-1 계정·권한 — 두 창에서 같은 계정을 저장하면 뒤 창은 덮지 않고 '다른 창이 먼저 바꿈' + [다시 불러오기]
 //   X-2·1-5 권한 없는·없는 주소 — 말없이 돌려보내지 않고 까닭과 갈 곳을 보인다
 // 파일마다 DB 를 비우고(resetDb) 스스로 과정·학생·계정을 만든다.
@@ -37,8 +37,8 @@ async function as(page: Page, email: string, name = "") {
   await page.goto("/");
   await loginAs(page, email, name);
 }
-// 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다. 주간 기록의 점수 칸 = 그 수업 날 본 복습 테스트(옛 위클리테스트 칸은 평가 화면으로)
-const KO: Record<string, string> = { test: "복습 1차" };
+// 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다. 주간 기록의 점수 칸 = 테스트(그 수업 날짜가 붙은 복습 점수도 이 칸에 보이고 여기서 고친다 — recordSave)
+const KO: Record<string, string> = { test: "테스트" };
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(KO[label] ?? label);
 // 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
 /** 서버의 주간 입력 표 · 그 학생 복습 1차 점수 */
@@ -67,7 +67,7 @@ test("준비: 과정·학기·반·회차·수강생 2명, 수업 보기만 선�
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
     const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === st.id);
     await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: S.cls });
-    // 이 수업 날 본 복습 1차(점수 칸이 표에 생김)
+    // 이 수업 날 본 복습 1차(테스트 칸에 보임)
     await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: st.id, no: 1, score: 50, session_id: S.sess });
   }
   // 수업·평가 보기만 선생님(평가 설정·설정은 관리 권한이 있어야 함)
@@ -118,7 +118,7 @@ test("1-1 주간 기록: 서버 오류(500)가 나도 값이 되돌아가지 않
   expect(was).not.toBe("81");
   let fails = 1;
   await page.route((u) => u.href === API, (route) => {
-    if (fails > 0 && isAction("reviewSave")(route.request().postData())) { fails--; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) }); }
+    if (fails > 0 && isAction("recordSave")(route.request().postData())) { fails--; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) }); }
     return route.fallback();
   });
   await cell(page, "가상하나", "test").fill("81"); await cell(page, "가상하나", "test").blur();
@@ -134,12 +134,12 @@ test("1-1 주간 기록: 서버 오류(500)가 나도 값이 되돌아가지 않
 test("1-1 주간 기록: 틀린 값(101점·횟수 2.5)은 보내지 않고 누구의 어느 칸인지 쉬운 말로 알린다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   const sent: J[] = [];
-  page.on("request", (r) => { if (r.url() === API && isAction("reviewSave")(r.postData())) sent.push(JSON.parse(r.postData()!)); });
+  page.on("request", (r) => { if (r.url() === API && isAction("recordSave")(r.postData())) sent.push(JSON.parse(r.postData()!)); });
   await page.goto(`/#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await expect(cell(page, "가상하나", "test")).toBeEditable();
   const was = await cell(page, "가상하나", "test").inputValue();
   await cell(page, "가상하나", "test").fill("101"); await cell(page, "가상하나", "test").blur();
-  await expect(page.locator(".toast").last()).toHaveText("가상하나 복습 1차: 0~100 점입니다. 저장하지 않았습니다.");
+  await expect(page.locator(".toast").last()).toHaveText("가상하나 테스트: 0~100 점입니다. 저장하지 않았습니다.");
   await expect(cell(page, "가상하나", "test")).toHaveValue(was);
   await shot(page, "Q97_1-1_틀린값_101");
   // 횟수 칸(노트 미흡)은 고르기 칸이라 2.5 같은 값을 넣을 수 없다(— · 1~5회)

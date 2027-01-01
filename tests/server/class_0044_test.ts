@@ -97,6 +97,42 @@ Deno.test({ name: "특이사항 고치기는 쓴 사람만 · ver 확인 · 확�
   const r = ok200(await W("na", "notesList", { course_id: I.c }));
   eq(r.admin, true);
   eq([r.incidents[0].kind, r.incidents[0].class_id, r.incidents[0].checked_name], ["건강·안전", null, "가상na"]);
+  // 확인한 뒤 쓴 사람이 고침(총괄 결정 2027-01-01): 분류 · 날짜만이면 확인 그대로, 글이나 중요도면 '확인 전'으로 — 바뀐 내역에 남음
+  const at = async () => { const [z] = await sql`select ver, checked_at is not null as ck, checked_by from class.incidents where id = ${I.inc}`; return z; };
+  const put = async (o: J) => ok200(await W("ne", "incidentSave", { ...b, ver: (await at()).ver, ...o }));
+  const logs = async () => (await sql`select detail from core.audit_log where action = '특이사항 고침' and detail->>'id' = ${String(I.inc)} order by id desc limit 1`)[0].detail;
+  await put({ kind: "기타" }); eq([(await at()).ck, (await logs()).uncheck], [true, undefined], "글 · 중요도가 그대로면 확인도 그대로");
+  await put({ kind: "기타", body: "가상 확인 뒤 고친 내용" }); eq([(await at()).ck, (await at()).checked_by, (await logs()).uncheck], [false, null, true], "글을 고치면 확인이 풀림");
+  ok200(await W("na", "incidentCheck", { id: I.inc })); await put({ kind: "기타", body: "가상 확인 뒤 고친 내용", level: "urgent" });
+  eq([(await at()).ck, (await logs()).uncheck], [false, true], "중요도를 고쳐도 풀림");
+  await put({ kind: "기타", body: "가상 확인 전 고침", level: "urgent" }); eq((await logs()).uncheck, undefined, "확인 전 글은 풀 것이 없음");
+}});
+
+Deno.test({ name: "특이사항 고치기: 그 뒤 학생이 반을 옮기거나 그만둬도 글을 고칠 수 있음(적힌 반 · 학생 그대로) · 다른 학생이나 반으로 바꾸면 지금 반으로 봄 · 과학 반 학생도 됨", ...opts, fn: async () => {
+  const f = { course_id: I.c, on_date: today, kind: "기타", level: "normal", class_id: I.P, student_id: I.가, body: "가상 옮기기 전 글" };
+  const a = ok200(await W("ne", "incidentSave", f));
+  const back = await sql`select class_id, status from class.enrollments where course_id = ${I.c} and student_id = ${I.가}`, [mv] = await sql`select coalesce(max(id), 0)::int as n from class.class_moves`;
+  try {
+    ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: I.가, field: "class_id", value: I.Q }));
+    const b = ok200(await W("ne", "incidentSave", { ...f, id: a.id, ver: a.ver, body: "가상 옮긴 뒤 글" }));
+    const row = async () => { const x = ok200(await W("ne", "notesList", { course_id: I.c })).incidents.find((i: J) => i.id === a.id); return [x.class_id, x.student_id, x.body]; };
+    eq(await row(), [I.P, I.가, "가상 옮긴 뒤 글"], "적힌 반과 학생은 그대로");
+    eq((await W("ne", "incidentSave", { ...f, id: a.id, ver: b.ver, student_id: I.나 })).status, 400, "다른 학생으로 바꾸면 그 반 학생이어야 함");
+    eq((await W("ne", "incidentSave", f)).status, 400, "새로 쓸 때는 지금 반 학생만");
+    ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: I.가, field: "status", value: "left" }));
+    ok200(await W("ne", "incidentSave", { ...f, id: a.id, ver: b.ver, body: "가상 그만둔 뒤 글" }));
+    eq(await row(), [I.P, I.가, "가상 그만둔 뒤 글"]);
+    // 과학 반: 켠 과정에서는 과학 반 학생도 그 반 학생(꺼져 있으면 아님)
+    await sql`update class.enrollments set status = 'active', class_id = ${I.Q}, sci_class_id = ${I.P} where course_id = ${I.c} and student_id = ${I.가}`;
+    eq((await W("ne", "incidentSave", f)).status, 400, "꺼진 과정은 지금 반만");
+    await sql`update class.courses set split_sci = true where id = ${I.c}`;
+    const d = ok200(await W("ne", "incidentSave", f));
+    await sql`delete from class.incidents where id in (${a.id}, ${d.id})`;
+  } finally {
+    await sql`update class.courses set split_sci = false where id = ${I.c}`;
+    await sql`update class.enrollments set class_id = ${back[0].class_id}, status = ${back[0].status}, sci_class_id = null where course_id = ${I.c} and student_id = ${I.가}`;
+    await sql`delete from class.class_moves where course_id = ${I.c} and student_id = ${I.가} and id > ${mv.n}`; // 뒤 시험이 반 이력을 그대로 보게
+  }
 }});
 
 Deno.test({ name: "요청: 쓰기 · 상태(open → review → done) · 답글은 admin 만 · 처리 완료 뒤 고치기 막힘", ...opts, fn: async () => {
@@ -559,6 +595,15 @@ Deno.test({ name: "과학 진도 주차(총괄 결정 12-22): 요일 틀에 과�
   ok(ses.every((s) => math.has(s.week_id)), "회차는 수학 주차에 붙음");
   // 바뀐 내역: 과학 주차 '더함' 줄(새로 생긴 1 · 3주차 둘 + weekSave 하나)
   eq((await sql`select count(*)::int as n from class.change_log where term_id = ${ts} and target = 'week' and kind = 'add' and after->>'category' = '과학'`)[0].n, 3);
+  // 바뀐 내역 읽기: 이름이 같은 주차 둘이 수학 · 과학으로 갈려 읽힘. 이름 바꿈 줄(갈래를 적지 않음)도, 그 주차를 지운 뒤에도 같음
+  const wl = async () => (ok200(await W("ne", "classLog", { term_id: ts, screen: "plan", limit: 100 })).rows as J[]).filter((r) => r.target === "week").map((r) => `${r.kind} ${r.label}`);
+  eq((await wl()).filter((x) => x.endsWith("1주차")).sort(), ["add 과학 1주차", "add 수학 1주차"]);
+  const s3 = all.find((w) => w[0] === "과학" && w[2] === "3주차")!;
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", id: s3[3], label: "보강주" }));
+  eq((await wl())[0], "edit 과학 3주차", "이름 바꿈");
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", id: s3[3], remove: true }));
+  eq((await wl()).slice(0, 2), ["delete 과학 보강주", "edit 과학 3주차"], "지운 뒤에도 갈래가 남음");
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", label: "3주차" })); // 아래 견줌을 위해 다시 넣음
   // 진도 화면(planGrid 과학)에 그 주차가 바로 보임
   const g = ok200(await W("ne", "classTerm", { term_id: ts }));
   eq(g.weeks.filter((w: J) => w.category === "과학").map((w: J) => w.label), ["1주차", "2주차", "3주차"]);

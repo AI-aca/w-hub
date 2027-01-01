@@ -66,6 +66,8 @@ test("입력 권한: 설정 고치기 → 새로 고쳐도 그대로 · 칸 되�
   await shot(page, "1_입력_시험목록");
   await page.goto(`/#/weiz/mock/${S.e}/settings`);
   await page.waitForTimeout(800);
+  await expect(page.getByRole("button", { name: "+ 커트라인" })).toBeVisible(LOAD);
+  await expect(page.getByRole("button", { name: "시험 삭제", exact: true }), "누르면 거절되는 단추를 보이지 않음(삭제는 관리만)").toHaveCount(0);
   await shot(page, "2_입력_설정");
   await page.goto(`/#/weiz/mock/${S.e}/input`);
   await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
@@ -123,4 +125,6 @@ test("관리 권한: 전과 같이 설정 · 가져오기 · 시험 삭제까지
   await expect(page.getByRole("link", { name: "2026학년도 1차 설정" })).toBeVisible();
   await expect(page.getByRole("button", { name: "삭제", exact: true })).toHaveCount(2);
   await shot(page, "6_관리_시험목록");
+  await page.goto(`/#/weiz/mock/${S.e}/settings`);
+  await expect(page.getByRole("button", { name: "시험 삭제", exact: true })).toBeVisible(LOAD);
 });

@@ -686,4 +686,47 @@ Deno.test({ name: "들어온 날(총괄 12-31): 앞선 수업 날이 있는 학�
   eq((await mv(d)).map((y) => [y[0], y[3]]), [[today, "기타"], [today, "입반"]]);
 }});
 
+Deno.test({ name: "저장할 날짜는 2000 ~ 2100년만(총괄 2027-01-01): 옮긴 날 · 그만둔 날을 0027년으로 보내면 막고 기록은 앞 반 그대로 · 이미 그렇게 저장된 날짜는 읽히고 고쳐짐", ...opts, fn: async () => {
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), OLD = "0027-01-01";
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 두 자리 해" }));
+  const cid = ok200(await W("owner", "classMeta")).courses.find((c: J) => c.name === "가상 두 자리 해").id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: cid, name: "지금", starts_on: day(-30), ends_on: day(30) }));
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: cid, name: "대수", category: "수학" }));
+  for (const n of ["가반", "나반"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: n }));
+  const m = ok200(await W("owner", "classMeta", { course_id: cid })), of = (L: J[], n: string) => L.find((x) => x.course_id === cid && x.name === n)!.id;
+  const t = of(m.terms, "지금"), ga = of(m.classes, "가반"), na = of(m.classes, "나반"), sub = of(m.subjects, "대수");
+  const kid = async (name: string) => { const id = ok200(await W("owner", "studentSave", { name })).id as string; ok200(await W("owner", "rosterAdd", { course_id: cid, student_ids: [id] })); ok200(await W("owner", "rosterSave", { course_id: cid, student_id: id, field: "class_id", value: ga })); return id; };
+  const [a, b, c] = [await kid("가상두자리가"), await kid("가상두자리나"), await kid("가상두자리다")], bad = (r: { status: number; json: J }, what: string) => { eq(r.status, 400, what); ok(String(r.json.error).includes("2000년부터 2100년"), `${what}: ${r.json.error}`); };
+  const v = async (sid: string) => (await sql`select ver::int as ver from class.enrollments where course_id = ${cid} and student_id = ${sid}`)[0].ver as number;
+  const lesson = (on_date: string, more: J = {}) => W("owner", "sessionSave", { term_id: t, on_date, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [ga, na].map((class_id) => ({ class_id, subject_id: sub })), ...more });
+  for (const n of [-14, -7]) {
+    ok200(await lesson(day(n)));
+    const session_id = (await sql`select max(id)::int as id from class.sessions where term_id = ${t}`)[0].id;
+    for (const s of [a, b, c]) ok200(await W("owner", "recordSave", { session_id, class_id: ga, student_id: s, field: "att", value: "출석" }));
+  }
+  const recs = async (s: string) => (await sql`select class_id::int as k, count(*)::int as n from class.records where student_id = ${s} group by 1`).map((x) => [x.k, x.n]);
+  // 옮긴 날: 앞 반 기록이 새 반으로 옮겨가지 않고 이력도 남지 않는다
+  const mv = async (on_date: string) => W("owner", "classMove", { course_id: cid, student_id: a, to_class: na, kind: "기타", note: "", on_date, from_ver: await v(a) });
+  for (const d of [OLD, "0202-12-31", "1999-12-31", "2101-01-01"]) bad(await mv(d), `옮긴 날 ${d}`);
+  eq([await recs(a), await sql`select 1 from class.class_moves where student_id = ${a}`.then((x) => x.length)], [[[ga, 2]], 0]);
+  ok200(await mv(day(-3))); eq(await recs(a), [[ga, 2]], "바른 날짜는 그대로 됨 · 앞 기록은 앞 반");
+  bad(await W("owner", "rosterSave", { course_id: cid, student_id: b, field: "status", value: "left", from: "active", status_on: OLD }), "그만둔 날");
+  const pz = async (s: string, more: J) => W("owner", "classPauseSet", { course_id: cid, student_id: s, note: "", from_ver: await v(s), ...more });
+  bad(await pz(b, { start: OLD, end: null }), "휴회 시작 날"); eq((await sql`select status from class.enrollments where student_id = ${b}`)[0].status, "active");
+  // 날짜를 받는 다른 저장도 같은 규칙
+  const who = { course_id: cid, client_key: "year-key-0001" };
+  for (const [what, act, body] of [["특이사항", "incidentSave", { ...who, kind: "기타", level: "normal", body: "가상", on_date: OLD }], ["요청", "requestSave", { ...who, kind: "기타", title: "가상", body: "가상", on_date: OLD }],
+    ["조치 기록", "followupSave", { term_id: t, student_id: a, subject_id: sub, kind: "기타", body: "가상", on_date: OLD, client_key: "year-key-0002" }], ["일정", "eventSave", { term_id: t, title: "가상", on_date: OLD, client_key: "year-key-0003" }],
+    ["휴강", "sessionSave", { term_id: t, on_date: OLD, kind: "holiday", note: "가상" }], ["학기 시작일", "classSetup", { kind: "term", course_id: cid, name: "옛", starts_on: OLD, ends_on: day(30) }],
+    ["보낸 날", "sendSave", { term_id: t, student_id: a, kind: "report", k: 1, field: "sent_on", value: OLD }]] as [string, string, J][]) bad(await W("owner", act, body), what);
+  // 이미 그렇게 저장된 줄: 화면이 열리고(읽기는 꼴만 봄), 휴회는 시작 날을 그대로 둔 채 복귀를 적을 수 있고, 바른 날짜로 고칠 수 있다
+  ok200(await pz(c, { start: day(-5), end: null }));
+  await sql`update class.class_moves set on_date = ${OLD} where student_id = ${c}`; await sql`update class.sessions set on_date = ${OLD} where id = (select min(id) from class.sessions where term_id = ${t})`; await sql`update class.terms set starts_on = ${OLD} where id = ${t}`;
+  for (const [act, body] of [["classMeta", { course_id: cid }], ["classTerm", { term_id: t }], ["rosterList", { course_id: cid }], ["classHistory", { course_id: cid, student_id: c }], ["classBoard", { term_id: t, view: "now", on_date: OLD }],
+    ["evalClass", { term_id: t, class_id: ga, on_date: OLD }], ["evalResult", { term_id: t, view: "class", class_id: ga, on_date: OLD }], ["reviewScores", { term_id: t, subject_id: sub, class_id: ga, on_date: OLD }]] as [string, J][]) ok200(await W("owner", act, body));
+  const id = ok200(await W("owner", "classHistory", { course_id: cid, student_id: c })).periods[0].id;
+  ok200(await pz(c, { id, start: OLD, end: day(-1) })); bad(await pz(c, { id, start: "0028-01-01", end: day(-1) }), "다른 틀린 해로는 못 고침");
+  eq(ok200(await pz(c, { id, start: day(-5), end: day(-1) })).periods.map((x: J) => [x.start, x.end]), [[day(-5), day(-1)]]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

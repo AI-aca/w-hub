@@ -65,14 +65,31 @@ test("학생 상세: n명 가운데 n번째 · 총점 · 과목 점수 · 반 �
   await expect(d).not.toContainText(/표 차례|최종 종합|과목 종합/);
 });
 
+// 값 대조(2026-12-31): 같은 학생의 총점 · 수학 · 과학 평균 · 최근 모의고사가 평가 표와 학생 화면에서 같은 글자
+test("학생 화면 [실전특강] 탭: 총점 · 수학 평균 · 과학 평균 · 최근 모의고사 = 반별 성적의 그 줄", async ({ page }) => {
+  await open(page, `dash/${S.cls}`);
+  const heads = (await page.locator("table.t.ev thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
+  const row = page.locator("table.t.ev tbody tr[data-sid]").first(), sid = await row.getAttribute("data-sid");
+  const td = (await row.locator("td").allInnerTexts()).map((x) => x.trim()), v = (h: string) => td[heads.findIndex((x) => x.startsWith(h))];
+  await page.goto(`/#/${S.wsA}/students/${sid}/class`);
+  const card = page.getByTestId("stu-course").first();
+  await expect(card).toBeVisible();
+  await prPhoto(page, 962, "student-class");
+  await prPhoto(page, 962, "student-class-1280", 1280);
+  const text = (await card.innerText()).replace(/\s+/g, " ");
+  expect(text).toContain(`총점 ${v("총점")} `);
+  expect(text).toContain(`수학 평균 ${v("수학 평균")} · 과학 평균 ${v("과학 평균")} · `);
+  expect(text).toMatch(new RegExp(`최근 모의고사( [123]번)? 평균 ${v("최근 모의고사").replace(".", "\\.")}( |$)`));
+});
+
 test("여러 반 석차: 같이 석차 낼 반 · 합친 반이 없으면 표 제목은 그 반 이름", async ({ page }) => {
   await open(page, "rank");
   await shot(page, "4_여러반석차");
   await expect(page.getByLabel("같이 석차 낼 반", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "가1반 석차" })).toBeVisible();
   const heads = (await page.getByRole("table", { name: "가1반 석차" }).locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
-  expect(heads.indexOf("과학 평균")).toBeGreaterThan(-1);
-  expect(heads.indexOf("과학 평균")).toBeLessThan(heads.indexOf("총점"));
+  expect(heads.indexOf("모의고사 과학 평균")).toBeGreaterThan(-1);
+  expect(heads.indexOf("모의고사 과학 평균")).toBeLessThan(heads.indexOf("총점"));
 });
 
 test("관리 대상: 모아 보기 · 어떤 학생이 여기 나오나요? · 조치 전/조치함 · 조치 기록 쓰기", async ({ page }) => {

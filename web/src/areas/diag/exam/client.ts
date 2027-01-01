@@ -33,19 +33,22 @@ export function toPaper(r: J): ExamPaper {
 }
 
 export const diagClient: DiagExamClient = {
-  enter: async (code, name): Promise<EnterResult> => {
-    const r = await api<J>("diagEnter", { code, name });
+  enter: async (code, name, start_key): Promise<EnterResult> => {
+    const r = await api<J>("diagEnter", { code, name, start_key });
     return r.ok === true ? { ok: true, examinee: who((r.examinee ?? {}) as J) } : fail(r);
   },
-  start: async (code, name): Promise<StartResult> => {
-    const r = await api<J>("diagStart", { code, name });
+  start: async (code, name, start_key): Promise<StartResult> => {
+    const r = await api<J>("diagStart", { code, name, start_key });
     return r.ok === true ? { ok: true, session: String(r.session), examinee: who((r.examinee ?? {}) as J) } : fail(r);
   },
   load: async (session) => toPaper(await api<J>("diagLoad", { session })),
   save: async (session, answers, quit) => { await api("diagSave", { session, answers, ...(quit ? { quit: true } : {}) }); },
-  playAudio: async (session, bundleId) => {
-    const r = await api<J>("diagAudioPlay", { session, bundle_id: Number(bundleId) });
+  playAudio: async (session, bundleId, heard) => {
+    const r = await api<J>("diagAudioPlay", { session, bundle_id: Number(bundleId), heard });
     return { url: String(r.url ?? ""), left: Number(r.left) || 0 };
   },
-  submit: async (session, answers) => { await api("diagSubmit", { session, answers }); },
+  submit: async (session, answers) => {
+    const r = await api<J>("diagSubmit", { session, answers });
+    return Array.isArray(r.not_saved) ? r.not_saved.map(String) : [];
+  },
 };

@@ -5,13 +5,14 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 const WS = "weiz", MARK = "밖표지", MARK2 = "영역표지", I: J = {}; // MARK = 센터 밖 학생의 자료 · MARK2 = 영역 권한을 빼면 볼 수 없는 자료(모의고사 · 지원학교)
 const SPLIT = ["students", "scores_naesin", "admission", "analysis"]; // 센터로 나뉘는 영역(모의고사 · 실전특강 등은 센터로 나뉘지 않아 그 권한이 있으면 모든 센터 학생이 보인다)
 

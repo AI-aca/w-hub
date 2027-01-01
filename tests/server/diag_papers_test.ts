@@ -124,7 +124,7 @@ Deno.test({ name: "되살리기: 문항 삭제 → 같은 번호 자리·묶음�
   const [it] = await sql`select id::int as id from assess.items where bank_question_id = ${P.q[0]}`;
   const q0 = await qrow(P.q[0]);
   const ver = (await sql`select ver from bank.questions where id = ${P.q[0]}`)[0].ver;
-  ok200(await W("ba", "bankQuestionDelete", { id: P.q[0], ver }));
+  ok200(await W("ba", "bankQuestionDelete", { id: P.q[0], ver, taking: 1 }));
   eq((await sql`select bank_question_id from assess.items where id = ${it.id}`)[0].bank_question_id, null, "지우면 연결이 비워짐");
   no(await W("dv", "bankTrash", { paper_id: P.pid }), 403, "진단 보기");
   const t = (await trashOf(P.pid)).find((x) => x.kind === "question")!;

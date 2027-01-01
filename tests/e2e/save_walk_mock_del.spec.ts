@@ -5,12 +5,13 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { between, failAction, lastToast, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const S: J = {};
+const PR = 990, S: J = {};
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const get = (rq: APIRequestContext) => call(rq, "mockGet", { id: S.id });
 const url = (tab: string) => `/#/weiz/mock/${S.id}/${tab}`;
@@ -27,7 +28,7 @@ test("준비: 영역 켜기 · 가상 학생 둘 · 시험 하나(수학 2문항
   const g = await get(request);
   const it = (a: [string, string, number][]) => a.map(([no, area, max]) => ({ id: null, no, area, max }));
   await call(request, "mockConfigSave", { id: S.id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round: 1, title: g.exam.title, date: "2026-11-07", conv: g.exam.conv, memo: "",
-    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: it([["1", "대수", 10], ["2", "기하", 10]]), sci: it([["1", "물리", 10]]) },
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: it([["1", "대수", 20], ["2", "기하", 20]]), sci: it([["1", "물리", 30]]) },
     cutoffs: ["하나", "둘", "셋"].map((n, i) => ({ name: `가상학교${n}`, math: 10 + i, sci: 5 + i, grp: null })) });
   await call(request, "mockTakerAdd", { id: S.id, student_ids: ids });
   const s = await get(request);
@@ -129,6 +130,31 @@ test("커트라인 삭제: 묻기 · 서버 오류·끊김이면 남음 · 그�
   await page.reload();
   await expect(page.getByLabel("커트라인 1 이름", { exact: true })).toHaveValue("가상학교둘", { timeout: 45_000 });
   await expect(page.getByLabel("커트라인 2 이름", { exact: true })).toHaveCount(0);
+});
+
+test("문항 삭제: 묻는 사이 다른 분이 점수를 더 넣었으면 지우지 않고 새 수로 다시 묻기 · 취소하면 그대로 · 다시 누르면 삭제", async ({ page, request }) => {
+  const g = await get(request), sci = g.items.sci[0].id as number, other = (g.takers as J[]).find((x) => x.name === "가상지움나")!.id as number;
+  const put = (attempt_id: number, value: string) => call(request, "mockCell", { id: S.id, attempt_id, item_id: sci, value, from: null, soft: true });
+  const left = async () => ((await get(request)).items.sci as J[]).length;
+  await put(S.t, "3");
+  await openAs(page, "owner@test.kr", url("settings"));
+  const del = page.getByRole("button", { name: "과학 1번 문항 삭제" }), ask = dlg(page, "문항 삭제"), yes = ask.getByRole("button", { name: "삭제", exact: true });
+  await del.click();
+  await expect(ask).toContainText("점수 1개");
+  await put(other, "4"); // 물음 창이 떠 있는 사이 다른 분이 점수를 넣음
+  await yes.click();
+  await expect(ask, "새 수로 다시 물음").toContainText("1개에서 2개가 되었습니다", { timeout: 15_000 });
+  await prPhoto(page, PR, "item-delete-again"); await prPhoto(page, PR, "item-delete-again-1280", 1280);
+  expect(await left(), "아직 지우지 않음").toBe(1);
+  await ask.getByRole("button", { name: "취소" }).click();
+  await expect(ask).toHaveCount(0);
+  expect(await left(), "[취소]면 그대로").toBe(1);
+  await expect(del).toBeEnabled({ timeout: 15_000 });
+  await del.click();
+  await expect(ask).toContainText("점수 2개");
+  await yes.click();
+  await expect(lastToast(page)).toContainText("점수 2개를 삭제했습니다", { timeout: 15_000 });
+  expect(await left()).toBe(0);
 });
 
 test("응시자 삭제: 묻기(점수 칸 수) · 서버 오류·끊김이면 남음 · 그사이 점수가 늘었으면 지우지 않고 새 수로 다시 묻기 · 새로 고쳐도 그대로", async ({ page, request }) => {

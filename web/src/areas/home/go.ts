@@ -23,7 +23,7 @@
 //   admission exemplars                                → #/ws/record/exemplars (실패한 AI 작업 — 합격 사례 올리기)
 //   students  {year} · {id}                            → #/ws/students?y=연도 · #/ws/students/:id
 //   admission list · student {student_id}              → #/ws/record?g=none · #/ws/record/:student_id (입시 › 생기부, shared/core/admroute.ts)
-//             list = 홈 '진단 전 입시 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
+//             list = 홈 '생기부 · 진단할 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
 //   admission list {page, f}                           → #/ws/<essay|interview|apply>?y=all&f=칩 (홈 입시 할 일 세 묶음 '모두 보기' — 그 목록을 같은 조건의 빠른 거름 칩이 켜진 채, 항목 117 뼈대 5)
 //             student {student_id, page, track_id}     → #/ws/essay/:학생/:등록 · #/ws/interview/:학생/:등록 · #/ws/apply?y=all&s=학생 (그 묶음의 학생 한 명 — 지원·합격은 그 학생 줄만 보이는 목록)
 //             student {…, page: apply, year, done?}    → #/ws/apply?y=학년도&s=학생[&done=1] (이어서 하기 — 고친 그 학년도 줄 · 끝낸 등록은 '끝낸 학생도 보기'를 켠 채)

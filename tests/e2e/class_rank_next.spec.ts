@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -12,7 +13,7 @@ test.beforeAll(resetDb);
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {};
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/class_rank_next`;
-const LOAD = { timeout: 20_000 };
+const LOAD = { timeout: 20_000 }, PR = 978;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
   const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
@@ -122,13 +123,17 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   await page.getByRole("tab", { name: "새 학기 반" }).click();
   await expect(row(page, 0)).toBeVisible(LOAD);
   await expect(page.getByLabel("다음 학기", { exact: true })).toHaveValue(String(S.t2)); // 같은 과정의 다음 학기가 기본
+  await prPhoto(page, 965, "words-next"); await prPhoto(page, 965, "words-next-1280", 1280);
   // 석차 묶음이 둘(가묶음 · 가3반)이라 묶음 차례로 모이고 묶음 칸이 보인다
   expect(await page.locator('table[aria-label="새 학기 반 나누기 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
     .toEqual([["가묶음", "1"], ["가묶음", "1"], ["가묶음", "3"], ["가묶음", "4"], ["가3반", "1"], ["가3반", "2"]]);
+  expect((await page.locator('table[aria-label="새 학기 반 나누기 명단"] thead th').allTextContents()).slice(0, 5), "센터는 이름 바로 뒤(요구 1 · 화면_기준.md)").toEqual(["같이 석차 낼 반", "석차", "학생", "센터", "새 학기 반"]);
+  await expect(row(page, 0).locator("td").nth(4).locator("select"), "값 칸도 머리와 같은 차례").toHaveCount(1);
   const btns = await page.locator(".head .hrow button").allTextContents();
   expect(btns.map((t) => t.trim()).filter((t) => /^(임시 저장|새 학기에 넣기)$/.test(t))).toEqual(["임시 저장", "새 학기에 넣기"]);
   await expect(page.getByTestId("next-how")).toHaveText("임시 저장한 반은 [새 학기에 넣기]를 눌러야 다음 학기 명단에 들어갑니다(다음 학기 시작일부터)");
   await shot(page, 4, "새학기_처음");
+  await shot(page, 4, "새학기_처음", 1280);
   await pick(page, 1).selectOption({ label: "가1반" });
   await row(page, 2).locator("td").first().dragTo(box(page, "가1반"));
   await expect(pick(page, 2)).toHaveValue(String(S.k1));
@@ -240,7 +245,7 @@ test("뒤에 시작하는 학기가 없으면 아무것도 고르지 않고 적�
 });
 
 test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이름 목록 → 적용 → 반편성 · 학생 화면 표시 → 1차 평가 · 리포트에는 그대로 → 닫고 예정을 넣으면 돌아옴", async ({ page, request }) => {
-  test.setTimeout(120_000); // 다섯 화면을 차례로 연다
+  test.setTimeout(180_000); // 여섯 화면을 차례로 연다
   await call(request, "classSetup", { kind: "course", name: "가상 이어듣기" });
   const c = (await call(request, "classMeta")).courses.find((x: J) => x.name === "가상 이어듣기").id;
   for (const [name, a, b] of [["1차", -40, -1], ["2차", 0, 60]] as [string, number, number][]) await call(request, "classSetup", { kind: "term", course_id: c, name, starts_on: plus(a), ends_on: plus(b) });
@@ -325,6 +330,16 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
     if (wide) await shot(page, 15, "반편성표_넓은글꼴", width);
   }
   await page.locator("table.roster").evaluate((t) => t.querySelectorAll<HTMLElement>("*").forEach((x) => { x.style.letterSpacing = ""; }));
+  // 담임 보기: 2차에는 빠진 학생이 없고 수에도 들지 않음, 1차에는 그대로
+  await page.setViewportSize({ width: 1707, height: 897 });
+  const home = page.getByRole("table", { name: "담임 학생 목록" });
+  for (const [t, n, has] of [[t2, 6, 0], [t1, 8, 1]] as const) {
+    await page.goto(`/#/weiz/class/${t}/roster/homeroom`);
+    await expect(page.locator("[data-hr-title]")).toHaveText(`전체 · 수강 중 ${n}명`, LOAD);
+    for (const k of ["가상빠짐", "가상반없음"]) await expect(home.getByText(k, { exact: true })).toHaveCount(has);
+    await page.addStyleTag({ content: "body::after{content:none!important}.top .ws-switch{visibility:visible!important}" }); // 앞 걸음 사진의 번호를 뗌
+    for (const w of [1707, 1280] as const) await prPhoto(page, PR, `homeroom-${has ? "first" : "second"}-term-${w}`, w);
+  }
   // 학생 화면
   await page.goto(`/#/weiz/students/${K.가상빠짐}/class`);
   const card = page.getByTestId("stu-course").filter({ hasText: "가상 이어듣기" });

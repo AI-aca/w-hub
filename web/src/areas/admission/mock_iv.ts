@@ -9,8 +9,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { sendKeys } from "../../shared/core/resend";
-import { admHref, withQ } from "../../shared/core/route";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { admHref, parseRoute, withQ } from "../../shared/core/route";
 import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -20,12 +20,13 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
-import { label } from "./state";
+import { L, label } from "./state";
 import { dayLabel, isFo, slotTimes } from "./fowords";
 import { admYears } from "../../shared/ui/admyear";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
 import { SL, type SliceKind } from "./kindslice";
+import { isManage } from "./work";
 import { KIND_KO } from "./essayschools";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
@@ -49,10 +50,15 @@ const yearOf = oneYear;
 /** 지금 탭(작업공간 A): 'gifted' 영재학교 · 'sci' 과학고. 작업공간 B 는 ''(탭 없음) */
 type Kind = "" | SliceKind;
 let tab: Kind = "";
-const kindOf = (app: App): Kind => {
+/** 지금 주소의 ?kind → 바로 앞 면접 목록의 탭 → 지원학교가 정해진 학생이 있는 탭(과학고 지원 학생뿐이면 과학고 — 면접 목록 autoKind 와 같은 규칙) → 영재학교.
+ *  고른 탭은 view.ts 가 주소에 적는다 — 새로 고쳐도 그 탭 그대로(적지 않아 과학고 탭에서 새로 고치면 영재학교 탭으로 바뀌었다). 작업공간 B 는 '' */
+export const mockKind = (app: App): Kind => {
   if (isFo(app.ws)) return "";
-  const q = app.route.q.kind;
-  return q === "gifted" || q === "sci" ? q : SL.iq && SL.kind ? SL.kind : "gifted";
+  const q = parseRoute().q.kind;
+  if (q === "gifted" || q === "sci") return q;
+  if (SL.iq && SL.kind) return SL.kind;
+  const on = (L.data?.rows ?? []).filter((r) => String(r.school_year) === yearOf() && r.track_status === "active" && isManage(r));
+  return !on.some((r) => (r.gifted_school ?? "").trim()) && on.some((r) => (r.target_school ?? "").trim()) ? "sci" : "gifted";
 };
 /** 서버 답의 구분과 지금 탭이 같은가(과학고 탭 = 서버 '') */
 const sameKind = (d: Resp, k: Kind) => d.kind === (k === "gifted" ? "gifted" : "");
@@ -88,7 +94,7 @@ const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.othe
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부로 만든 질문으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
-  tab = kindOf(app);
+  tab = mockKind(app);
   // 왼쪽 학년도나 학교 탭을 바꾸면 앞 일정은 내리고(그 칸을 고치지 않게) 새로 부른다
   if (M.data && (String(M.data.school_year) !== yearOf() || !sameKind(M.data, tab))) M.data = null;
   if (M.err && (M.errY !== yearOf() || M.errK !== tab)) M.err = "";
@@ -133,15 +139,16 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
-        // 칸 값이 화면에 그린 값과 같거나 방금 보낸 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
+        // 칸 값이 화면에 그린 값과 같거나 지금 보내는 중인 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
         const key = `${d.school_year}|${n}`, edit = ivEdit.get(key);
         const commit = (el: HTMLInputElement) => {
           if (M.busy || el.value === iso || el.value === el.dataset.sent) return;
           el.dataset.sent = el.value;
           ivEdit.delete(key); // 저장이 끝나면 다시 받은 값으로 그림(실패하면 아래에서 칸을 서버 값으로 되돌림)
+          // 보낸 값은 이 저장이 끝나면(되든 막히든) 잊는다: 빈 글로 되돌려 두면 막힌 뒤 비운 것이, 남겨 두면 다른 분이 바꾼 뒤 같은 날을 다시 넣은 것이 나가지 않았다
           // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5). 저장 중 칸은 고른 날짜 그대로
           void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: isoMd(el.value), ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
-            .then((ok) => { if (!ok) { el.dataset.sent = ""; if (M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); } });
+            .then((ok) => { delete el.dataset.sent; if (!ok && M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); });
         };
         // 날짜 칸은 머리 · 칸 모두 왼쪽: 날짜 칸 글자를 가운데로 하면 칸 안 구획(연 · 월 · 일) 자리가 글자 폭마다 달라져 왼쪽 끝을 눌러 첫 구획으로 가는 손놀림이 빗나감
         return html`<tr><td class="l">${nw(n)}</td>
@@ -217,6 +224,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
   const f = { date: x?.day_date ?? "", cat: x?.category ?? "", start: x?.start_time ?? "09:00", end: x?.end_time ?? "12:00", min: String(x?.slot_minutes ?? 30),
     breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? ["면접관 1"]).join(", "), err: "", busy: false, kept: false };
   let at = x ? { id: x.id, ver: x.ver } : null; // 이어 저장할 판
+  const keys = lostKeys(KEYS); // 답을 못 받고 값을 고쳐 다시 넣어도 날짜가 둘이 되지 않게
   const times = () => slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(f.min) });
   /** 정해 둔 쉬는 시간 가운데 칸 길이가 min 이면 칸 시각에 없어 빠지는 것 */
   const lost = (min = f.min) => { const t = slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(min) }); return [...f.breaks].filter((b) => !t.includes(b)).sort(); };
@@ -252,16 +260,16 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
       for (const b of out) f.breaks.delete(b);
       const more = typedMore(() => [f.date, f.cat, f.start, f.end, f.min, [...f.breaks].sort(), f.who]);
       f.busy = true; f.err = ""; f.kept = false; redraw();
+      const b = { ...at, school_year: y, day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
+        slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) };
+      const nb = k ? { ...b, kind: k } : b;
       try {
-        const b = { ...at, school_year: y, day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
-          slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) };
-        const nb = k ? { ...b, kind: k } : b;
-        const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, client_key: KEYS.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
-        KEYS.done(at ? b : nb);
+        const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, ...keys.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
+        if (!at) keys.done(nb);
         M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more(); if (f.kept) { M.st = ""; M.msg = ""; }
         at = { id: Number(r.id), ver: r.ver }; if (!f.kept) close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
         await load(app);
-      } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
+      } catch (e) { if (!at) keys.lost(nb, refused(e)); f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
       f.busy = false; redraw();
     }}>저장</button></div>`, { leave: savingLeave(() => f.busy) });
 }

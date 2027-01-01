@@ -22,7 +22,7 @@ export interface MItem {
   exams: number; first_year: number | null; last_year: number | null; last_grade: string; rows_n: number;
   own: MCand | null; cands: MCand[]; rec: "" | "same" | "diff"; rec_to: string; decision: MDecision | null;
   /** 온라인 진단만: 응시한 것(최근부터) · 한 번에 잇기 대상 학생(없으면 "") · 1·2월 응시라 학년 해가 분명하지 않음(entries = 볼 수 있는 입학 학년도 둘) */
-  tests?: { title: string; date: string; grade: string }[]; entries?: number[]; bulk_to?: string; unsure?: boolean;
+  tests?: { id: number; title: string; date: string; grade: string; cls: string }[]; entries?: number[]; bulk_to?: string; unsure?: boolean;
 }
 export interface MTarget { id: string; name: string; name_no: number; status: string }
 /** 되돌리기가 막힌 까닭(서버 글에서 남은 자료 목록만)과 먼저 되돌릴 건 */

@@ -739,7 +739,8 @@ table.g.wk td.inp.sel3 select{width:100%;height:calc(var(--row) - 1px);border:0;
 table.g.wk td.inp.sel3 select:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
 table.g.wk td.inp input:disabled,table.g.wk td.inp select:disabled{color:var(--ink2);opacity:1}
 table.g.wk tr.abs td{background:var(--bad-soft)}
-table.g.wk tr.abs input::placeholder{color:var(--bad);font-weight:700;opacity:1} /* 실전특강 원점수 칸: 결석이면 '안 봄'(검수 M-1) */
+table.g.wk tr.abs input::placeholder{color:color-mix(in srgb,var(--ink) 75%,var(--panel));font-weight:400;opacity:1} /* 결석한 줄의 넣지 않은 칸(0 · 안 봄): 다른 줄처럼 흐린 글 — 굵은 빨강이면 넣은 값처럼 보인다 */
+select.sel[data-def]{color:color-mix(in srgb,var(--ink) 70%,var(--panel));font-weight:400} select.sel[data-def] option{color:var(--ink)} /* 넣지 않은 칸에 보이는 기본값(주간 기록 출결 · 과제) — 숫자 칸의 흐린 글과 같게 */
 table.g.st .stc{border:1px solid var(--line);background:var(--panel);border-radius:var(--r-m);padding:var(--sp-hair) var(--sp-2);font-weight:700;min-width:56px;font-variant-numeric:tabular-nums;color:var(--mute)}
 table.g.st .stc.ok{background:var(--ok-soft);border-color:var(--ok-line);color:var(--ok)}
 table.g.st .stc.part{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
@@ -980,7 +981,7 @@ table.g.st .stc{min-height:24px}
 .chk{display:inline-flex;gap:var(--sp-dense);align-items:center;font-size:var(--fs-s);color:var(--ink2);white-space:nowrap}
 .seg .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:var(--sp-1);vertical-align:2px}
 @media (max-width:767px){
-  .cond-sum{display:flex;width:100%;align-items:center;gap:var(--sp-2);height:var(--ctl);padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);font-size:var(--fs-m);text-align:left}
+  .cond-sum{display:flex;width:100%;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);font-size:var(--fs-m);text-align:left}
   .cond-sum .cond-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cond-sum b{flex:none;color:var(--info);font-weight:600;font-size:var(--fs-s)} /* "바꾸기" = 누르는 글자 한 꼴(.lnk 색, 총괄 061139 D) */
   .cond:not(.open) .cond-f{display:none}

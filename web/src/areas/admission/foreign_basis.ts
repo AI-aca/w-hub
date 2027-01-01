@@ -30,6 +30,9 @@ import { foPt, foTie, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
+import { hideDiag } from "./hiddencard";
+import { FO_FILL } from "./nograde";
+import { jobBusy } from "./recview";
 import { noPic, noPicText } from "./nopic";
 import { askChip, askNote } from "./owner";
 import { sortTh } from "../../shared/ui/sort_th";
@@ -57,7 +60,14 @@ const B = {
   dirty: false, fresh: false,
   /** 이미 반영한 AI 자동 채점 작업(끝난 작업마다 한 번만 다시 읽는다) */
   doneJob: "",
+  /** 앞서 본 진단 번호들: 진단을 숨기거나 다시 보이면 달라진다 */
+  ids: "",
+  /** 점수 넣기 칸을 채운 때(또는 내가 저장한 때) 가장 최근이던 진단. 고치는 사이 목록만 새로 받아도 그대로 둔다 — 저장할 때 이보다 새 진단이 있으면 묻는다 */
+  seen: null as null | { id: number; created_at: string },
 };
+/** a 가 b 보다 나중에 넣은 진단인가: 서버 목록의 차례(created_at, 같으면 번호)와 같다. 옮겨 온 진단은 번호가 크고 날짜가 옛날일 수 있어 번호만으로 견주지 않는다 */
+const newer = (a: { id: number; created_at: string }, b: { id: number; created_at: string } | null) =>
+  !b || (a.id !== b.id && (a.created_at > b.created_at || (a.created_at === b.created_at && a.id > b.id)));
 // 채점 입력 칸에 저장하지 않은 고침을 두고 다른 학생으로 옮기면(왼쪽 명단·다른 메뉴 — 학생 한 명 화면이 하나가 되며 쉬워짐) 먼저 묻는다(#193 검수 4 답).
 //   같은 학생의 다른 탭으로 옮기는 것은 고친 칸이 그대로 남으니 묻지 않는다
 guardLeave({
@@ -82,7 +92,7 @@ async function load(app: App, sid: string, pick = 0, again = false): Promise<voi
     // 다시 열어 새로 받는 사이 칸을 고치기 시작했으면 받은 것을 쓰지 않는다 — 화면의 기록 번호가 그대로라야 저장할 때 '다른 점수 기록이 있습니다'를 묻는다
     if (again && B.dirty) return;
     B.data = d; B.err = "";
-    if (!B.form || again) { B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? ""); B.dirty = false; B.fresh = false; }
+    if (!B.form || again) { B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? ""); B.dirty = false; B.fresh = false; B.seen = d.list[0] ?? null; }
   } catch (e) { if (my !== B.seq) return; B.err = errMsg(e); }
   app.redraw();
 }
@@ -100,7 +110,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
 /** 작업공간 B [생기부] 본문(머리 없이) — 학생 한 명 화면(사이트에 하나)의 생기부 탭과 위 foStudentMain 이 같이 쓴다. D.data 를 받은 뒤 부른다 */
 export function foPart(app: App, id: string): StuPart {
   const back = cameBack(SEEN, id); // 떠났다가 다시 열면 새로 받는다(다른 분이 새로 넣은 점수 대신 앞서 본 점수가 남아 있었다). 고치던 칸이 있으면 그대로 둔다
-  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false }); void load(app, id); }
+  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false, ids: "", seen: null }); void load(app, id); }
   else if (back && B.data && !B.dirty && !B.busy) void load(app, id, 0, true);
   // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽는다. 채점 입력 칸은 고친 것이 없으면 AI 가 뽑은 값으로 바꾸고, 있으면 그대로 두고 알린다
   if (D.job?.kind === "record_fo" && D.job.status === "done" && B.doneJob !== D.job.id) {
@@ -110,6 +120,10 @@ export function foPart(app: App, id: string): StuPart {
     if (L.data) void loadList(app);
   }
   const d = D.data!, s = d.student, admin = can(app, "admission", "admin");
+  // 진단을 숨기거나 다시 보이면 점수 · 근거 · 점수 기록을 새로 받는다(고치던 점수 칸은 그대로)
+  const ids = d.diagnoses.map((x) => x.id).join() || "-";
+  if (B.data && B.ids && B.ids !== ids) void load(app, id, 0, !B.dirty);
+  if (B.data) B.ids = ids;
   const cur = B.data?.basis;
   return {
     chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
@@ -168,7 +182,7 @@ function quoteLine(q: string): TemplateResult {
 /** 성적 누락 안내(원본 보고서 머리 '[주의] 생기부에 성적이 누락된 학기가 감지되어…'): AI 채점이 2-1·2-2·3-1 중 성적을 못 찾은 학기가 있을 때(열람 이상) */
 function missingNote(): TemplateResult {
   return html`<div class="callout al-in" role="note" aria-label="성적 누락 안내"><span><b>성적이 빠진 학기가 있습니다.</b>
-    AI 진단이 생기부에서 2학년 1학기 · 2학년 2학기 · 3학년 1학기 중 성적을 찾지 못한 학기가 있어, 빈 학기는 위 안내대로 다른 학기 성적으로 채워 점수를 냈습니다.
+    AI 진단이 생기부에서 2학년 1학기 · 2학년 2학기 · 3학년 1학기 중 성적을 찾지 못한 학기가 있습니다. ${FO_FILL}
     생기부 PDF 에 그 학기 성적이 있는지 확인해 주세요.</span></div>`;
 }
 
@@ -180,13 +194,15 @@ function reportCard(text: string): TemplateResult {
 
 const HS: TableState = { sort: "", desc: false };
 function histCard(app: App, id: string): TemplateResult {
+  const admin = can(app, "admission", "admin");
   const th = sortTh(HS, app.redraw), list = sortRows(B.data!.list, [{ key: "at", label: "", value: (h) => h.created_at }, { key: "p", label: "", value: (h) => h.total }, { key: "by", label: "", value: (h) => h.by_name || null }], HS), on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 기록"><div class="ch"><h3>점수 기록</h3></div>
-    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수", "", true)}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th></tr></thead><tbody>
+    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수", "", true)}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
         <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td>${h.total == null ? nothing : html`<b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${foPt(h.total)}</span></b>`}</td><td>${h.tb_string ? html`<span title=${tieTitle(h.tb_string)} style="white-space:nowrap">${foTie(h.tb_string)}</span>` : nothing}</td>
-        <td>${h.owner_ask ? askChip() : nothing}</td><td>${h.alert ? ALERT : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td><td>${h.ai ? "AI" : h.by_name ? "직접" : nothing}</td><td>${h.missing_terms ? html`<span class="chip warn">있음</span>` : nothing}</td></tr>`)}
+        <td>${h.owner_ask ? askChip() : nothing}</td><td>${h.alert ? ALERT : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td><td>${h.ai ? "AI" : h.by_name ? "직접" : nothing}</td><td>${h.missing_terms ? html`<span class="chip warn">있음</span>` : nothing}</td>
+        ${admin ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(h.created_at)} 이 진단 숨기기`} @click=${() => void hideDiag(app, h, B.data!.list)}>숨기기</button></td>` : nothing}</tr>`)}
     </tbody></table></div></div>`;
 }
 
@@ -219,10 +235,10 @@ async function save(app: App, id: string): Promise<void> {
   B.busy = true; B.st = "saving"; B.msg = ""; app.redraw();
   try {
     // 열어 둔 사이 다른 선생님이 새로 채점했는지 먼저 본다(이력은 쌓이지만, 모르고 다른 값으로 바꾸지 않게)
-    const seen = B.data?.list[0]?.id ?? 0, now = await api<Resp>("admForeignGet", { student_id: id });
+    const now = await api<Resp>("admForeignGet", { student_id: id });
     const top = now.list[0];
     if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 점수는 저장하지 않았습니다.", "bad"); return; }
-    if ((top?.id ?? 0) !== seen && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${josa(top?.by_name || "다른 분", "이")} 새로 점수를 넣었습니다(${top ? scoreSay(top.total, top.tb_string, top.alert) : ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
+    if (top && newer(top, B.seen) && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${josa(top?.by_name || "다른 분", "이")} 새로 점수를 넣었습니다(${top ? scoreSay(top.total, top.tb_string, top.alert) : ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
       if (!gone()) B.st = "";
       return;
     }
@@ -230,9 +246,10 @@ async function save(app: App, id: string): Promise<void> {
     const basis = { ...Object.fromEntries(SUBJ.map(([k]) => [k, f.g[k]])), attendance: Object.fromEntries(ATT.map(([k]) => [k, f.att[k] === "" ? 0 : Number(f.att[k])])), schoolViolence: f.sv };
     const b = { student_id: id, basis, report: f.report };
     more = typedMore(() => [f.g, f.att, f.sv, f.report]);
-    const r = await api<{ total: number; tb_string: string; alert: boolean }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
+    const r = await api<{ id: number; created_at: string; total: number; tb_string: string; alert: boolean }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
     KEYS.done(b);
     if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`, "ok"); if (L.data) void loadList(app); return; }
+    B.seen = { id: r.id, created_at: r.created_at };
     B.st = "saved"; B.msg = `점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`; toast(`점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = more(); B.fresh = false; // 칸의 값 = 방금 저장한 값(저장하는 동안 더 고쳤으면 아직 저장 전)

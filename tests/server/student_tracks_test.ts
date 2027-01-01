@@ -395,6 +395,52 @@ Deno.test({ name: "연도 — 결석만 있는 수업 기록도 그 해에 넣�
   }
 }});
 
+Deno.test({ name: "휴회한 학생도 실전특강(원장님 01-01): 명단의 수 · 거르기 · 표시 = 실전특강 반 명단(그만둠 빼고) · 해가 바뀌어도 올해에 남음 · 그만두면 빠짐 · 홈의 학생 수 그대로 · 모의고사 응시자 처음 목록은 전과 같음", ...opts, fn: async () => {
+  const made: string[] = [], cs: number[] = [], ctr = C[Object.keys(C).find((k) => k.startsWith("weiz:"))!];
+  const course = async (name: string) => { eq((await W(T.owner, "classSetup", { kind: "course", name })).status, 200); const id = ((await W(T.owner, "classMeta")).json.courses as J[]).find((c) => c.name === name)!.id as number; cs.push(id); return id; };
+  const base = (await W(T.vw, "studentList")).json.counts.special as number;
+  const [a, b, shut] = [await course("가상 휴회 과정"), await course("가상 둘째 과정"), await course("가상 닫을 과정")];
+  const kid = async (name: string, ...ids: number[]) => { const id = (await W(T.owner, "studentSave", { name, center_id: ctr })).json.id as string; made.push(id); for (const c of ids) eq((await W(T.owner, "rosterAdd", { course_id: c, student_ids: [id] })).status, 200); return id; };
+  const row = async (c: number, id: string) => ((await W(T.owner, "rosterList", { course_id: c })).json.rows as J[]).find((r) => r.student_id === id)!;
+  const pause = async (c: number, id: string, paused = true) => { const r = await W(T.owner, "classPause", { course_id: c, student_id: id, paused, from_ver: (await row(c, id)).ver }); eq(r.status, 200, JSON.stringify(r.json)); };
+  const quit = async (c: number, id: string) => { const r = await W(T.owner, "rosterSave", { course_id: c, student_id: id, field: "status", value: "left", from: (await row(c, id)).status }); eq(r.status, 200, JSON.stringify(r.json)); };
+  try {
+    const on = await kid("가상수강", a), rest = await kid("가상휴회", a), gone = await kid("가상그만", a), two = await kid("가상둘", a, b), closed = await kid("가상닫힘", shut);
+    const home = async () => ((await W(T.owner, "homeData")).json.cards as J[] ?? []).find((x) => x.key === "students")?.value;
+    const h0 = await home(); eq(h0 >= made.length, true, `홈의 학생 수 ${h0}`);
+    await pause(a, rest); await quit(a, gone); await pause(b, two); await pause(shut, closed); await sql`update class.courses set active = false where id = ${shut}`;
+    // 해가 바뀐 뒤처럼: 휴회 학생의 등록 줄을 지난해에 바꾼 것으로
+    await sql`update class.enrollments set updated_at = ${`${year - 1}-12-20 12:00:00+09`}::timestamptz where course_id = ${a} and student_id = ${rest}`;
+    await sql`update core.audit_log set at = ${`${year - 1}-12-20 12:00:00+09`}::timestamptz where action = '수강생 저장' and detail->>'student_id' = ${rest}`;
+    const L = (await W(T.vw, "studentList")).json, of = (id: string) => { const r = (L.rows as J[]).find((x) => x.id === id)!; return [r.tracks, r.paused ?? null, Object.keys(r.years).map(Number)]; };
+    eq(of(on), [["special"], null, [year]]);
+    eq(of(rest), [["special"], true, [year - 1, year]], "휴회: 지난해에도 올해에도");
+    eq(of(gone), [[], null, [year]], "그만둠은 지금 구분이 아님(다닌 해에는 남음)");
+    eq(of(two), [["special"], null, [year]], "한 과정이라도 수강 중이면 휴회 표시 없음");
+    eq(of(closed), [[], null, [year]], "닫은 과정의 휴회는 지금 구분이 아님");
+    // 손셈: 수강 1 + 휴회 1 + 두 과정 1 = 3. 두 과정의 반 명단(그만둠 빼고)을 합해 한 번씩 센 수와 같음
+    eq(L.counts.special - base, 3);
+    const ros = new Set<string>(); for (const c of [a, b]) for (const r of (await W(T.owner, "rosterList", { course_id: c })).json.rows as J[]) if (r.status !== "left") ros.add(r.student_id);
+    eq([...ros].sort(), [on, rest, two].sort());
+    eq(((await W(T.vw, "studentList", { track: "special" })).json.rows as J[]).map((r) => r.id).filter((x) => made.includes(x)).sort(), [...ros].sort(), "거르기");
+    eq(await home(), h0, "홈의 학생 수는 명단 전체라 그대로");
+    const g = async (id: string) => { const t = (await W(T.vw, "studentGet", { id })).json.tracks; return [t.list, t.paused ?? null, t.special_courses.map((c: J) => [c.name, c.status, c.now])]; };
+    eq(await g(rest), [["special"], true, [["가상 휴회 과정", "paused", true]]]);
+    eq(await g(two), [["special"], null, [["가상 둘째 과정", "paused", true], ["가상 휴회 과정", "active", true]]]);
+    eq(await g(closed), [[], null, [["가상 닫을 과정", "paused", false]]]);
+    // 모의고사 응시자 고르기: 처음 목록에는 수강 중만(전과 같음), 이름으로 찾으면 휴회도
+    const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', 2039, 1, '가상 모의') returning id`;
+    const pick = async (q = "") => ((await W(T.owner, "mockStudents", { id: Number(m.id), q })).json.rows as J[]).map((r) => r.id).filter((x) => made.includes(x)).sort();
+    eq([await pick(), await pick("가상휴회")], [[on, two].sort(), [rest]]); await sql`delete from assess.assessments where id = ${m.id}`;
+    // 복귀하면 표시가 없어지고, 그만두면 수에서 빠짐
+    await pause(a, rest, false); eq((await g(rest)).slice(0, 2), [["special"], null]);
+    await pause(a, rest); await quit(a, rest); eq((await g(rest)).slice(0, 2), [[], null]);
+    eq((await W(T.vw, "studentList")).json.counts.special - base, 2);
+  } finally {
+    await sql`delete from class.courses where id = any(${cs}::bigint[])`; await sql`delete from people.students where id = any(${made}::uuid[])`;
+  }
+}});
+
 Deno.test({ name: "새 표: RLS 켜짐, 공개 키(anon·authenticated) 권한 0, migration 0012 다시 실행해도 자료 그대로", ...opts, fn: async () => {
   const t = await sql`select n.nspname || '.' || c.relname as t, c.relrowsecurity as rls,
                         has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,
@@ -707,6 +753,30 @@ Deno.test({ name: "학생 SV3: studentGet 수강 중 반(active_classes) · stud
   ok(hist.some((h) => h.area === "class" && h.action === "수강 빼기" && h.detail?.course === "2028 영재학교반"), "수강 빼기 변경 기록 남음");
   const [arLog] = await sql`select detail from core.audit_log where workspace_id = 'weiz' and area = 'students' and action = '학생 보관' and detail->>'id' = ${s2} order by id desc limit 1`;
   eq(arLog.detail.left_classes, 1, "학생 보관 감사 로그에 left_classes 기록");
+}});
+
+Deno.test({ name: "휴회한 학생: 명단에서 뺄 때 반을 알려 주고 함께 빼면 그만둠 · 탭 한 줄 = 탭 내용 · 설정의 딸린 학생 수(그만둔 학생이 아님)", ...opts, fn: async () => {
+  const s = (await W(T.owner, "studentSave", { name: "가상휴회보관", center_id: C[Object.keys(C).find((k) => k.startsWith("weiz:"))!] })).json.id as string, meta = (await W(T.owner, "classMeta")).json;
+  const cid = (meta.courses as J[]).find((c) => c.name === "2028 영재학교반")!.id as number, cls = (meta.classes as J[]).find((k) => k.name === "SV3반")!.id as number;
+  const kid = async () => ((await W(T.owner, "rosterList", { course_id: cid })).json.rows as J[]).find((x) => x.student_id === s)!;
+  const used = async () => { const u = ((await W(T.owner, "classUsage", { course_id: cid })).json.usage as J[]).find((x) => x.id === cls)!; return [u.students, u.left]; };
+  const [n0, l0] = await used();
+  eq((await W(T.owner, "rosterAdd", { course_id: cid, student_ids: [s] })).status, 200);
+  eq((await W(T.owner, "rosterSave", { course_id: cid, student_id: s, field: "class_id", value: cls })).status, 200);
+  const p = await W(T.owner, "classPause", { course_id: cid, student_id: s, paused: true, from_ver: (await kid()).ver }); eq([p.status, (await kid()).status], [200, "paused"], JSON.stringify(p.json));
+  eq(await used(), [n0 + 1, l0], "휴회는 학생 칸에, 그만둔 학생 칸이 아님");
+  const g = (await W(T.owner, "studentGet", { id: s })).json;
+  eq(g.active_classes, [{ course_id: cid, course: "2028 영재학교반", course_active: true, class_id: cls, class_name: "SV3반", paused: true }]);
+  eq([g.summary.class.n, g.summary.class.now], [1, "2028 영재학교반 · SV3반 · 휴회"], "탭 한 줄의 지금 반(다니는 과정이 없으면 휴회를 붙임)");
+  await sql`insert into class.courses (workspace_id, name, sort) values ('weiz', '2027 다니는반', 99)`; const c2 = (await sql`select id::int as id from class.courses where name = '2027 다니는반'`)[0].id; eq((await W(T.owner, "rosterAdd", { course_id: c2, student_ids: [s] })).status, 200);
+  eq((await W(T.owner, "studentGet", { id: s })).json.summary.class.now, "2027 다니는반", "다니는 과정이 있으면 그 과정(휴회를 붙이지 않음)"); await sql`delete from class.change_log where course_id = ${c2}`; await sql`delete from class.enrollments where course_id = ${c2}`; await sql`delete from class.courses where id = ${c2}`;
+  // 성적만 보는 분: 탭 한 줄의 수 = 탭의 줄 수
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_weekly'`;
+  await login("pausev@test.kr"); eq((await call({ action: "userSave", token: T.owner, email: "pausev@test.kr", status: "approved", memberships: ["students", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "viewer" })) })).status, 200);
+  const v = await login("pausev@test.kr"); eq([(await W(v, "studentGet", { id: s })).json.summary.class.n, (await W(v, "studentClass", { id: s })).json.courses.length], [1, 1]);
+  const ar = await W(T.adm, "studentArchive", { id: s, archived: true, leave_classes: true }); eq([ar.status, ar.json.left_classes, (await kid()).status], [200, 1, "left"]);
+  eq(await used(), [n0, l0 + 1]);
+  const h = ((await W(T.owner, "studentGet", { id: s })).json.history as J[]).find((x) => x.action === "수강 빼기")!; eq(h.detail.changes["수강 상태"], ["휴회", "그만둠"]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

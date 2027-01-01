@@ -18,9 +18,9 @@ const ST = { key: "", f: null as null | StatsArgs, r: null as StatsResult | null
 /** 다시 열면 새로 센다(그사이 넣은 문항) */
 const SEEN = newSeen();
 function ensure(app: App): StatsArgs {
-  const key = `${A.center}|${A.subject}|${A.year}|${A.level}|${A.school}|${A.grade}|${A.sem}|${A.period}`;
+  // 학년도를 바꾸면 시험지 목록이 조금 뒤에 와서 학교급이 바뀌기도 한다 — 묻는 열쇠에 보이는 학교급을 넣어 그때 다시 묻는다(전에는 "고등학교 전체"인데 숫자는 중학교 것이 남았다)
+  const lv = statsLevel(), key = `${A.center}|${A.subject}|${A.year}|${lv}|${A.school}|${A.grade}|${A.sem}|${A.period}`; // lv = 조건 줄 학교급 칸에 보이는 값과 같은 규칙(보이는 학교 = 쓰는 학교 + 이 학년도 시험지가 있는 사용 안 함 학교 + 고른 학교)
   if (cameBack(SEEN) || ST.key !== key || !ST.f) {
-    const lv = statsLevel(); // 조건 줄 학교급 칸에 보이는 값과 같은 규칙(보이는 학교 = 쓰는 학교 + 이 학년도 시험지가 있는 사용 안 함 학교 + 고른 학교)
     ST.key = key;
     ST.f = { year: A.year, level: lv, school_id: A.school || null, grade: A.grade || null, semester: A.sem || null, term: A.period || null };
     void load(app);

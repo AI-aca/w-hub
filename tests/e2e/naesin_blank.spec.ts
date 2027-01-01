@@ -6,11 +6,12 @@ import { type APIRequestContext, expect, test, type Page } from "@playwright/tes
 import { apiCall, type J, shooter, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { homepageOn } from "./homepage_on";
+import { calYear } from "./naesin_year";
 
 const OWNER = "owner@test.kr", EDITOR = "blank-ed@test.kr", VIEWER = "blank-vw@test.kr";
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shot = shooter("blank");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const S: J = {};
 let hide: string[] = [];
 

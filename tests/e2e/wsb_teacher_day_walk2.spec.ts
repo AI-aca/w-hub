@@ -9,6 +9,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { apiCall, type J, token } from "./daily_kit";
 import { measure, measureDialog } from "./fit_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.describe.configure({ mode: "serial" });
@@ -21,7 +22,7 @@ const T = { email: "wt-day2@test.kr", name: "가상비쌤" };
 const SCH = "가상비중학교", FOR = "가상외국어고", C2 = "가상센터둘";
 const WHO = "가상비갑", MATE = "가상비을", OTHER = "가상비정"; // 갑 = 선생님이 화면에서 등록 · 을 = 같은 센터 · 정 = 둘째 센터
 const AREAS = ["students", "scores_naesin", "analysis", "admission", "daily", "bank", "scores_diag"];
-const year = new Date().getFullYear();
+const year = calYear;
 const call = (rq: Parameters<typeof token>[0], action: string, body: J = {}) => apiCall(rq, action, body, S.owner, WS);
 /** fake_ai.ts 표지(adm_walk 와 같은 글) */
 const PROMPTS: Record<string, string> = { pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", iq_ps: "<<IQ>>", iq_record: "<<IQ>>", essay_help: "<<ESSAY>>", essay_check: "<<ESSAY>>" };

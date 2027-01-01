@@ -11,7 +11,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { admGo, admHref, forgetQ, href, markQ, qChanged, withQ } from "../../shared/core/route";
 import { admInner, admOuter, isAdmMenu } from "../../shared/core/admroute";
 import { isStuId } from "../../shared/core/sturoute";
-import { nw, ymd } from "../../shared/ui/ui";
+import { nw } from "../../shared/ui/ui";
 import { type Col, sortRows, table } from "../../shared/ui/table";
 import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
@@ -21,7 +21,7 @@ import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn,
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportMain } from "./report"; import { lastLink, reportBig } from "./listreport";
-import { basisMain } from "./basis"; import { askChip } from "./owner";
+import { basisMain } from "./basis"; import { askChip } from "./owner"; import { dayCell, noTermCol } from "./nograde";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
 import { newRegOk, studentReg } from "../../shell/studentreg";
@@ -44,7 +44,7 @@ import { IL, iqChips, iqCols, loadIqList, openSlice } from "./iqlist";
 import { Q } from "./iqstate";
 import { AL, asgChip, asgErr, classLine, foChips, foDiagCols, foIqCols, loadAsgList } from "./foreign_list";
 import { foSciCols } from "./foreign_pass";
-import { mockMain } from "./mock_iv";
+import { mockKind, mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
@@ -97,8 +97,8 @@ export function admissionView(app: App): View {
     return { side: admNav(app, sel, L.data && chipsInSide() ? sideChips(filtered(false), chipsOf(filtered(false)), setChip(app)) : undefined), main: listMain(app, listLabel(app, sel)) };
   }
   if (!sel) page0 = "";
-  // 작업공간 A 모의면접 일정의 학교 탭(?kind=)은 목록 조건이 아니라 이 화면 것 — 주소를 다시 적을 때 지우지 않는다(mock_iv.ts)
-  const pageQ: Record<string, string> = sel === "mock" && !isFo(app.ws) && app.route.q.kind ? { kind: app.route.q.kind } : {};
+  // 작업공간 A 모의면접 일정의 학교 탭(?kind=)은 목록 조건이 아니라 이 화면 것 — 주소를 다시 적을 때 지우지 않고, 없으면 지금 탭을 적는다(mock_iv.ts)
+  const pageQ: Record<string, string> = sel === "mock" && !isFo(app.ws) ? { kind: mockKind(app) } : {};
   // 주소 조건은 화면을 그리기 전에 읽는다 — 아래 화면(모의면접 일정 · 공통과제)이 앞 학년도로 그려지면 쓴 글이 다음 그림에서 버려진다(틀65)
   if (L.data) { applyQ(app, app.route.q); markQ("admission", { ...qOf(), ...pageQ }); }
   const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "cases" ? exCasesMain(app) : sel === "reclog" ? recLogMain(app) : sel === "mock" ? mockMain(app) : sel === "assign" ? asgMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
@@ -226,7 +226,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="">전체</option><option value="pass">${GATE_KO.pass}</option><option value="warn">${GATE_KO.warn}</option><option value="fail">${GATE_KO.fail}</option>${L.gate === "blank" || L.data?.rows.some((r) => r.last?.gate === "blank") ? html`<option value="blank">성적 없음</option>` : nothing}<option value="none">진단할 학생</option><option value="nofile">생기부 없음</option></select>`, "내신으로 지원")] as [boolean, TemplateResult]]), // 왼쪽 거름 상자와 같은 조건이라 상자가 보이면 두지 않음
   ] : [];
   const on = more.filter(([a]) => a).length;
-  // 작업공간 B 생기부 목록: 진단 상태(홈 '진단 전 입시 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
+  // 작업공간 B 생기부 목록: 진단 상태(홈 '생기부 · 진단할 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
   const foWait = fo && diag ? cf(html`<select class="sel" aria-label="진단 상태" .value=${L.gate} @change=${set("gate")}>
       <option value="">전체</option><option value="none">진단할 학생</option></select>`, "진단 상태") : nothing;
   // 거르기가 하나라도 걸리면 [거르기 풀기](두 작업공간 같은 부품). 학년도·끝낸 학생(왼쪽 위 칸)은 그대로
@@ -302,10 +302,11 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? lastLink(r, (...v) => dlgHref(app, ...v), openA) : D) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) }, { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
-      cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
+      cell: (r) => (r.last ? dayCell(r.last.created_at) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
     { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? nw(TERM_UP[r.last.stage]) : D) }, // 한 줄 — '1- / 2까지' 로 끊기지 않게
     { key: "p", label: "생기부 점수", num: true, high: true, value: (r) => r.last?.total ?? null,
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
+    noTermCol,
     { key: "ck", label: "생기부 확인", value: (r) => (r.last?.owner_ask ? 1 : null), cell: (r) => (r.last?.owner_ask ? askChip() : D) }, // 점수 칸에는 점수만 — 한 칸에 한 종류(요구 32)
     { key: "g", label: "내신으로 지원", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },

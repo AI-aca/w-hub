@@ -121,13 +121,13 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
     t, mine: !!mine, mineA: !!mineA,
     week: { done: wk.filter((r) => r.filled > 0).length, total: wk.length, mon, sun },
     missing: { n: none.length, part, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
-      text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
+      text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: weekText(r), // 과정 이름은 안 적음 — 줄이 모두 같은 과정
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
-      text: `${tagged(same, a.student_id, a.name)} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · 조치 전 · ${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`}`,
+      text: `${tagged(same, a.student_id, a.name)} · ${sub.get(a.subject_id) ?? ""}`, sub: `${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`} · ${cls.get(a.class_id) ?? ""}`, // 며칠이 먼저 — 반 이름이 길어 줄이 잘려도 보이게
       go: { menu: "class", screen: "alerts", params: { ...AV, s: a.student_id } } })) }, // s = 그 학생 줄만
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: [tagged(same, x.student_id, x.name), x.sub].filter(Boolean).join(" · "), sub: `${x.cls} · 조치 전`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
+      text: [tagged(same, x.student_id, x.name), x.sub].filter(Boolean).join(" · "), sub: x.cls, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
     go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
 }
@@ -200,6 +200,8 @@ async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Pr
       where c.workspace_id = ${ws} and (${cids === null} or c.id = any(${cids ?? []}::bigint[]))
       group by c.id, c.name, c.sort order by c.sort, c.id`;
   const parts = rows.map((r) => ({ name: String(r.name), n: Number(r.n) }));
+  // 센터를 정하지 않은 학생도 학생 명단에는 있다 — 전체 센터일 때만 한 줄 더(없으면 줄 없음)
+  for (const z of cids ? [] : await tx`select count(*)::int as n from people.students where workspace_id = ${ws} and status = 'active' and center_id is null`) if (z.n) parts.push({ name: "센터 없음", n: Number(z.n) });
   return { key: "students", label: "재원 학생", done: parts.reduce((a, x) => a + x.n, 0), total: null, unit: "명",
     note: parts.filter((x) => x.n > 0).map((x) => `${x.name} ${x.n}명`).join(" · ") || "재원 학생 없음", parts, go: { menu: "students" } };
 }
@@ -217,7 +219,7 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
   const cids = acc.center_ids;
   const [{ all }] = await tx`select count(*)::int as all from people.students
     where workspace_id = ${ws} and status = 'active' and (${cids === null} or center_id = any(${cids ?? []}::bigint[]))`;
-  return { key: "students", label: "학생", value: Number(all), unit: "명", note: "전체 연도", go: { menu: "students", params: { year: "all" } } };
+  return { key: "students", label: "학생", value: Number(all), unit: "명", note: "모든 연도", go: { menu: "students", params: { year: "all" } } };
 }
 
 /** 일일보고(작업공간 B — 위 띠에서 A 의 실전특강 자리): 오늘(한국 시각) 일별 보고에 넣은 줄 수(지운 줄 빼고) · 이 달 마감 여부. 누르면 오늘 일별 보고.
@@ -243,10 +245,10 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const all = await admRows(tx, ws, acc.center_ids, false, null);
   const work = oneEach(all.filter((r) => r.work_manage !== false));
   const named: [Item, AdmRow][] = []; // 보이는 줄(이름 글은 맨 끝에 한 번)
-  const item = (r: AdmRow, what: string, go: Go): Item => { const x = { text: r.name, sub: `입시 ${r.school_year}학년도 · ${what}`, go }; named.push([x, r]); return x; };
+  const item = (r: AdmRow, go: Go): Item => { const x = { text: r.name, sub: `${r.school_year}학년도`, go }; /* 무엇인지는 묶음 제목이 말함 — 줄에 되풀이하지 않음 */ named.push([x, r]); return x; };
   // 처음 줄들(MAX_ITEMS) = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
-  const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
+  const group = (rs: AdmRow[], go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, go(r))) });
   const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
   // 최종 결과가 정해진 학생은 할 일이 아님(총괄 결정 12-25 — 목록 칩도 같은 resultDone). 끝낸 등록은 admRows 가 이미 뺌
   const refOff = (r: AdmRow) => !!r.is_reference; // 참고용 학생이 쓰지 않는 일은 할 일이 아님(web admission/work.ts refOff)
@@ -269,11 +271,11 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
   const rest = diag.filter((r) => !r.diag_id), none = rest.filter((r) => !over(r) && (fo || r.files > 0));
   const out = {
-    n: none.length, noFile: fo ? 0 : rest.filter((r) => !r.files).length, over: rest.filter((r) => over(r) && (fo || r.files > 0)).length, all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
+    n: none.length, noFile: fo ? 0 : rest.filter((r) => !r.files).length, over: rest.filter((r) => over(r) && (fo || r.files > 0)).length, all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
     // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기도 뺌 · 합불 미입력은 작업공간 B 만 뺌(A 는 합불을 적음) · 진단 전은 그대로
-    essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
-    iq: group(live.filter((r) => !refOff(r) && ans.has(r.track_id)), "면접 내가 볼 답이 있는 학생", stu("interview")),
-    pass: group(work.filter((r) => !(fo && refOff(r)) && passOpen(r, tgt(r), fo)), "최종 결과 안 넣은 학생", stu("apply")),
+    essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), stu("essay")),
+    iq: group(live.filter((r) => !refOff(r) && ans.has(r.track_id)), stu("interview")),
+    pass: group(work.filter((r) => !(fo && refOff(r)) && passOpen(r, tgt(r), fo)), stu("apply")),
   };
   await nameShown(tx, named, all); // 입시 목록과 같은 명단에서 가른 글
   return out;
@@ -333,7 +335,7 @@ export default [
         { key: "naesin", show: !!nc, make: () => naesinCard(nc!) },
         { key: "analysis", show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
         { key: "students", show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
-        { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
+        { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "생기부 · 진단할 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
       ];
       // 진행 판(총괄 결정, 할 일 위 한 줄): 내신 점수 입력 · 생기부 진단 · 실전특강 이번 주 기록. 권한 있는 것만.
       //   재원 학생은 진행(끝낸 것/전체)이 아니라 진행 판에 두지 않고 제목 줄 덧글(roster)로(항목 117 18번)
@@ -361,7 +363,7 @@ export default [
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users", params: { at: new Date(u.created_at).getTime() } } })) }); // at = 신청 시각(그 계정의 승인 창을 바로 엶 — 주소에 이메일을 싣지 않음)
       todos.push(...weeklyTodos(W, true)); // 보기만 표시는 아래에서 다른 할 일과 같이 정한다
       if (ct) todos.push({ key: "class_todo", title: "과목이나 주차가 비어 있는 수업", total: ct.n, items: ct.items, more: ct.more }); // 시간표 입력 권한만
-      if (adm?.n) todos.push({ key: "admission", title: "진단 전 입시 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
+      if (adm?.n) todos.push({ key: "admission", title: "생기부 · 진단할 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
       for (const t of ADM_TODO) {
         const g = adm?.[t.part];
         if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
@@ -375,7 +377,7 @@ export default [
       }
       // 할 일은 그 일을 하는 화면의 입력 권한이 있을 때만(H3 총괄 결정). 보기만이면 view — 홈 '현황(보기만)' 묶음으로 내린다(숫자·갈 곳 그대로).
       //   그 일의 저장은 editor: recordSave · followupSave(경보·집중관리 조치) · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
-      //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
+      //   '생기부 · 진단할 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
       for (const t of todos) if (t.key !== "pending" && t.key !== "board" && t.key !== "ai_fail" && t.key !== "class_todo" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
       return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: rc };

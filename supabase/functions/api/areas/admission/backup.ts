@@ -14,6 +14,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
+import { passWord } from "../../lib/admission_sci.ts";
 import { type IqBasis, type IqKind, setKo, splitBasis } from "../../lib/admission_interview.ts";
 
 /** 엑셀 칸 하나에 넣는 글자 수(엑셀 한도 32,767 보다 조금 작게) */
@@ -134,14 +135,15 @@ export default [
       const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) || (r.kind === "ps" && r.basis === "gifted") ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
       // 질문 제목 앞 그림 글자는 엑셀에서만 뗀다(화면 nopic.ts 와 같은 까닭). 저장된 제목은 학생 답을 질문에 잇는 열쇠라 그대로 둔다
       const qt = (r: { question_title?: unknown }) => String(r.question_title ?? "").replace(/^📝\s*/u, "");
+      const pw = (...v: unknown[]) => v.map((x) => passWord(String(x))); // 합불은 화면과 같은 낱말(합격 · 불합격 · 발표 전). 넣지 않은 칸은 빈 채로
       const all = [
         // 작업공간 B 는 그 화면의 칸으로(과학고 · 영재학교 이름의 빈 칸이 나오고 학급이 없었다). 합불은 서류 · 최종 두 칸
-        fo ? sheetOf("학생", ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
+        fo ? sheetOf("학생", ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "학생이 못 고치게 함", "학생에게 보일 메모", "학생 메모"],
           stu.map((r) => [who(r), r.school_name, String(r.student_phone), String(r.parent_phone), r.cls, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "명단에 있음" : "명단에서 뺌", yn(r.ref), r.targets,
-            r.teacher, r.r1, r.rf, r.essay_status, yn(r.lock), r.note, r.smemo])) : sheetOf("학생", ["학생", "센터", "학교", "학생 연락처", "학부모 연락처", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
-          "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
+            r.teacher, ...pw(r.r1, r.rf), r.essay_status, yn(r.lock), r.note, r.smemo])) : sheetOf("학생", ["학생", "센터", "학교", "학생 연락처", "학부모 연락처", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
+          "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "학생이 못 고치게 함", "학생에게 보일 메모", "학생 메모"],
           stu.map((r) => [who(r), r.center, r.school_name, String(r.student_phone), String(r.parent_phone), r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "명단에 있음" : "명단에서 뺌", yn(r.ref), r.gs, r.targets,
-            r.math, r.sci, r.teacher, r.g1, r.g2, r.gf, r.r1, r.r2, r.rf, r.essay_status, r.gs ? r.gifted_essay_status : "", yn(r.lock), r.note, r.smemo])),
+            r.math, r.sci, r.teacher, ...pw(r.g1, r.g2, r.gf, r.r1, r.r2, r.rf), r.essay_status, r.gs ? r.gifted_essay_status : "", yn(r.lock), r.note, r.smemo])),
         sheetOf("자소서", ["학생", "입시 학년도", "학교", "문항", "쓴 사람", "저장 시각", "내용"],
           essays.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.writer, r.at, r.content])),
         sheetOf("피드백", ["학생", "입시 학년도", "학교", "문항", "고친 시각", "피드백"], fbs.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.at, r.feedback])),

@@ -15,12 +15,14 @@ import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
 import { NO_TIME, loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
+import { withTaking } from "./taking";
+import { enterNo } from "./fresh";
 import { copyDialog } from "./paper_copy";
 import { paperExtraButtons } from "./trash";
 
 const ST: TableState = { sort: "", desc: false };
 const KEYS = sendKeys();
-let showDeleted = false;
+let showDeleted = false, at = 0;
 type Rows = { rows: Paper[]; conflict?: boolean; id?: number };
 
 const CONFLICT = "그사이 다른 분이 이 시험지를 고쳤습니다. 목록을 다시 불러왔으니 다시 해 주세요.";
@@ -38,6 +40,7 @@ function took(app: App, r: Rows, msg: string): boolean {
 export function papersMain(app: App): TemplateResult {
   const ed = can(app, "bank", "admin"), admin = ed; // 만들기·고치기·복사도 문제은행 관리(Q-14 — 서버와 같음)
   const rows = S.papers;
+  if (at !== enterNo()) { at = enterNo(); if (rows) void loadPapers(app, showDeleted); } // 다른 화면에서 문항을 더하고 오면 문항 수 · 배점 합이 바로 맞게(처음 받기는 view.ts)
   const hd = head({
     title: "시험지 관리",
     chips: rows ? html`<span class="chip">${rows.length}개</span>` : undefined,
@@ -122,7 +125,7 @@ function paperDialog(app: App, p: Paper | null): void {
     err = ""; kept = false;
     const more = typedMore(() => f);
     try {
-      const r = await sv.run(redraw, async () => api<Rows>(action, body));
+      const r = await withTaking((taking) => sv.run(redraw, async () => api<Rows>(action, { ...body, taking })));
       if (r?.conflict && action === "bankPaperSave") { setPapers(r.rows); app.redraw(); err = SAVE_CONFLICT; redraw(); return; } // 쓴 글은 창에 남긴다
       if (!r) return;
       if (took(app, r, msg)) done?.(r);

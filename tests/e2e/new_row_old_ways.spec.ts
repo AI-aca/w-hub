@@ -6,13 +6,14 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { shot, shotNames } from "./save_walk_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 }); // 한 화면의 길을 한 시험에서 차례로
 test.use({ viewport: { width: 1707, height: 897 } });
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const NAMES = ["본길가", "본길나", "본길다"];
 const saved = (page: Page) => expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 30_000 });

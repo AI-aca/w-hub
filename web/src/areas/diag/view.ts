@@ -24,8 +24,10 @@ import { reportMain } from "./report";
 import { manualMain } from "./manual";
 import { attemptsMain } from "./attempts";
 import { statsMain } from "./stats";
-import { loadParts, loadPapers, pickPaper, resetFor, S } from "./bank/state";
+import { loadParts, loadPapers, pickPaper, resetFor, retryPapers, S } from "./bank/state";
 import { wordsTab } from "./bank/words";
+import { loadClasses } from "./classpick";
+import { entered } from "./bank/fresh";
 
 const QG = "문제", EG = "평가·채점";
 export const DIAG_SCREENS = [
@@ -85,7 +87,7 @@ export function diagView(app: App): View {
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
   const group = (g: string) => DIAG_SCREENS.filter((s) => s.group === g && ok.has(s.key)).map(item);
   const nav = screenNav([{ title: EG, items: group(EG) }, { title: QG, items: group(QG) }], {
-    top: pickOk ? paperPick(app, scr !== "sessions") : undefined,
+    top: pickOk ? paperPick(app, scr !== "sessions", scr !== "papers" && !(ONE_PAPER.has(scr) && !S.pid)) : undefined,
     bottom: ok.has("settings") ? DIAG_SCREENS.filter((s) => s.key === "settings").map(item) : [],
     label: "온라인 진단 화면",
   });
@@ -96,6 +98,11 @@ export function diagView(app: App): View {
       ? `‘${DIAG_SCREENS.find((s) => s.key === scr)?.label}’ 화면은 ${NEED[scr]} 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`
       : "온라인 진단 화면은 문제은행 또는 성적·온라인 진단 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.";
     return { side: nav, main: deniedMain({ kind: "perm", msg, go: first ? { href: withQ(href(app.ws, "diag", first), q), label: "볼 수 있는 화면으로 가기" } : { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
+  }
+  // 화면(설정 · 통계는 탭)을 옮겨 들어오면 목록을 다시 받게 번호를 올린다(bank/fresh.ts). 여러 화면이 같이 쓰는 문항 · 등록 학급은 여기서 다시 받는다
+  if (entered(`${app.ws}|${scr}|${scr === "settings" ? tab : scr === "stats" ? app.route.q.t ?? "" : ""}`)) {
+    if ((scr === "questions" || scr === "manual") && S.pid && S.parts && S.partsFor === S.pid && can(app, "bank", "viewer")) void loadParts(app);
+    if ((scr === "manual" || scr === "sessions" || scr === "attempts") && can(app, DG, "editor")) void loadClasses(app.ws, app.redraw, true);
   }
   const base = href(app.ws, "diag", "settings");
   const tabs: Tab[] = [
@@ -138,13 +145,15 @@ async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
 
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */
 // side = 왼쪽 위 [+ 입장 코드 발급]을 보일지(응시 관리는 머리에 같은 단추가 있어 숨김 — 총괄 msg_da223386d3d5)
-function paperPick(app: App, side: boolean): TemplateResult {
+// again = 시험지 목록을 못 받았을 때 여기에도 [다시 불러오기]를 둘지(본문에 같은 단추가 있는 화면이면 두지 않음)
+function paperPick(app: App, side: boolean, again: boolean): TemplateResult {
   const rows = S.papers ?? [];
   return html`<label class="diag-pick"><span class="cf-l">시험지</span>
     <select class="sel" aria-label="시험지 고르기" data-testid="diag-paper-pick" .value=${live(String(S.pid || ""))}
       @change=${(e: Event) => void pickGuarded(app, e.target as HTMLSelectElement)}>
-      <option value="">${S.papers === null ? "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
+      <option value="">${S.papers === null ? S.err ? "불러오지 못했습니다" : "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
     </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>
+    ${again && S.err && !S.papers ? html`<button class="btn sm diag-gap" @click=${() => retryPapers(app)}>다시 불러오기</button>` : nothing}
     ${side && S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
 }

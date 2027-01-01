@@ -165,7 +165,7 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const today = todayKST();
   const alerts = toNow(computeAlerts({
     cfg, subjects: P.subjects as unknown as { id: number; name: string; category: string }[], sessions: P.sessions, cells,
-    students, records: P.records as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today, testWord: byWeek ? "테스트" : undefined,
+    students, records: P.records.filter((x) => !(x as { auto?: true }).auto) as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today, five: r.act_mode === "grade", testWord: byWeek ? "테스트" : undefined,
   }), assign);
   return { alerts, assign, cfg, today, sessions: P.sessions, cells };
 }
@@ -213,10 +213,12 @@ export default [
       const text = strIn(body.body, 500, "내용은");
       if (!text) fail("내용을 입력하세요.");
       const ak = str(body.alert_key ?? "", 120) || null;
-      const rs = await resendOf(tx, ws, "followupSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 조치 기록을 또 남기지 않는다
+      const rs = await resendOf(tx, ws, "followupSave", body.client_key, me.email, body.was_keys); // 다시 보내기(항목 128): 같은 열쇠면 조치 기록을 또 남기지 않는다. 답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 기록을 고친다(기록은 고치는 길이 없어 다른 분이 고칠 수 없음)
       // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
-      if (rs.had && (await tx`select 1 from class.followups where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ok: true, id: Number(rs.had), again: true };
-      const [row] = await tx`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, staff_id, on_date, kind, body, alert_key, created_by)
+      const [old] = rs.had ? await tx`select id from class.followups where id = ${Number(rs.had)} and term_id = ${t.id} and student_id = ${sid} for update` : [];
+      if (old && !rs.fix) return { ok: true, id: Number(rs.had), again: true };
+      const [row] = old ? await tx`update class.followups set class_id = ${e.class_id}, subject_id = ${ref.subject_id}, staff_id = ${ref.staff_id}, on_date = ${on}, kind = ${kind}, body = ${text}, alert_key = ${ak} where id = ${old.id} returning id::int as id`
+        : await tx`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, staff_id, on_date, kind, body, alert_key, created_by)
                              values (${t.course_id}, ${t.id}, ${sid}, ${e.class_id}, ${ref.subject_id}, ${ref.staff_id}, ${on}, ${kind}, ${text}, ${ak}, ${me.email})
                              returning id::int as id`;
       await rs.keep(row.id as number);

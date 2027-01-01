@@ -10,12 +10,13 @@ import { okIfAsked } from "./ask_ok";
 import { resetDb } from "./fixtures";
 import { failAction, lastToast, noFalseSaved, retryFits, shot, shotNames } from "./save_walk_kit";
 import { failShown } from "./toast_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const rows = async (rq: APIRequestContext) => (await call(rq, "naesinExamGet", { id: S.exam })).rows as J[];
 const scoreOf = async (rq: APIRequestContext, name: string) => (await rows(rq)).find((r) => r.name === name)?.score ?? null;
