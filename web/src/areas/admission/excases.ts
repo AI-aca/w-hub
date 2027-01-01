@@ -18,7 +18,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy } from "./ailock";
 import { OUT_KO } from "./exwords";
-import { label } from "./state";
+import { label, stayed } from "./state";
 import { fillNarrow } from "./narrowfill";
 import { purgeCase } from "./purge";
 export { exemplarsMain } from "./exemplars"; // 옛 합격 사례 올리기(주소만 남음) · 올리기·진단 기록 — 화면 고르기(view.ts)가 한 줄로 가져가게
@@ -41,6 +41,7 @@ let away = false;
 addEventListener("hashchange", () => { if (parseRoute().parts.at(-1) !== "cases") away = true; });
 
 async function load(app: App): Promise<void> {
+  if (C.ws !== app.ws) { C.data = null; return; } // 답(진행 확인 · 저장)을 기다리는 사이 작업공간을 옮김: 돌아오면 새로 받는다(틀299)
   const my = ++C.seq;
   C.loading = true; away = false;
   try {
@@ -86,15 +87,19 @@ function stateOf(f: CFile): string {
   return "문장 모으기 전";
 }
 
+let oNo = 0; // [원본]을 누른 차례
 async function openOriginal(app: App, f: CFile): Promise<void> {
+  const my = ++oNo, here = stayed(), late = () => my !== oNo || !here(); // 그사이 다른 원본을 눌렀거나 화면을 옮김: 늦은 창을 그 위에 띄우지 않음
   // 원본 창의 [완전히 삭제](센터 제한 없는 관리만). 자동 사례는 학생 생기부 파일을 같이 쓰므로 학생 화면에서 삭제한다
   const purge = C.data?.wide && !f.shared ? () => purgeCase(f, [who(f), f.school_name, OUT_KO[f.outcome]].filter(Boolean).join(" · "), () => load(app)) : null;
   try {
     const r = await api<{ url: string }>("admExFileUrl", { file_id: f.id });
+    if (late()) return;
     const t = `합격한 학생 생기부 원본 — ${OUT_KO[f.outcome] ?? ""}`;
     const h = openDialog(t, () => html`<div class="db">${pdfView(r.url, "합격한 학생 생기부 원본")}</div>`,
       { size: "l", leave: null, tools: () => html`${purge ? html`<button class="btn sm bad" data-act="case-purge" @click=${() => { h.close(); purge(); }}>완전히 삭제</button>` : nothing}<a class="btn sm" href=${r.url} target="_blank" rel="noopener">새 창으로 열기</a>` });
   } catch (e) {
+    if (late()) return;
     // 삭제하다 멈춰 파일만 없어진 숨긴 줄: 이어서 삭제할 수 있게 창을 바로 연다
     if (purge && f.status !== "active" && e instanceof ApiError && e.code === "not_found") return purge();
     toast(errMsg(e), "bad");
@@ -109,10 +114,12 @@ async function extract(app: App, f: CFile): Promise<void> {
 }
 async function fill(app: App): Promise<void> {
   if (C.busy) return;
+  const here = stayed();
   C.busy = -1; app.redraw();
   try {
     const d = await api<{ can: number; missing: number }>("admExAutoFill", { dry: true });
     C.busy = 0; app.redraw();
+    if (!here()) return; // 세는 사이 화면을 옮김: 옮긴 화면에 묻지 않음(아직 넣은 것이 없다)
     if (!d.can) { toast(d.missing ? `등록할 학생이 없습니다. 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : "등록할 학생이 없습니다.", "ok"); return; }
     if (!await ask("합격한 학생 목록에 넣기", `최종 합격인데 이 목록에 없는 학생 ${d.can}명을 합격한 학생 목록에 등록합니다.${d.missing ? ` 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : ""} 문장 모으기(AI)는 하지 않습니다 — 목록의 [문장 모으기 시작]으로 하나씩 합니다.`, "등록")) return;
     C.busy = -1; app.redraw();

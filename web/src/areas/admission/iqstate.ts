@@ -5,6 +5,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, every, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { AnnotView } from "./annot_layout";
+import { label } from "./state";
 import { stuSlot } from "../../shell/stuslot";
 
 export type IqKind = "ps" | "record";
@@ -114,6 +115,8 @@ export async function load(app: App, tid: number): Promise<void> {
 export function retry(app: App, tid: number): void { Q.err = ""; void load(app, tid); app.redraw(); }
 function stopAll(): void { for (const j of Object.values(Q.jobs)) j?.stop(); Q.jobs = {}; }
 
+/** 지금 열려 있는 것이 이 등록인지(다른 학생을 불러오는 중이면 아님) */
+const openIs = (tid: number): boolean => Q.tid === tid && (!Q.loadingTid || Q.loadingTid === tid);
 /** 만들기(원본 [생성]): 처음이면 '실행할지', 이미 있으면 '바뀌고 되돌릴 수 없음·요금 한 번 더'를 묻고 나서만 서버로 보낸다 */
 export async function start(app: App, kind: IqKind): Promise<void> {
   if (Q.busy) return; // 만들기·초기화 응답을 기다리는 중에는 새로 보내지 않는다(두 번 누름 막기)
@@ -127,7 +130,7 @@ export async function start(app: App, kind: IqKind): Promise<void> {
   Q.busy = jobKey(kind, b); app.redraw();
   try {
     const r = await api<{ job_id: string }>("admIqAi", { track_id: d.track_id, kind, ...(split(kind) ? { basis: b } : {}), req: crypto.randomUUID(), redo: !!has });
-    watch(app, kind, b, r.job_id);
+    if (openIs(d.track_id)) watch(app, kind, b, r.job_id); // 그사이 다른 학생을 엶: 돌아오면 그 학생의 작업을 이어 본다(load 의 jobs)
   } catch (e) { toast(errMsg(e), "bad"); } finally { Q.busy = ""; app.redraw(); }
 }
 
@@ -153,6 +156,7 @@ export async function reset(app: App, kind: IqKind): Promise<void> {
   if (Q.busy) return;
   const d = Q.data!, b = bOf(kind), s = setOf(kind, b), ko = setKo(kind, b);
   if (!s) return;
+  const on = () => openIs(d.track_id);
   const sure = (n: number, more = "") => ask(`${ko} 질문과 답 삭제`, `${more}질문 ${s.questions.length}개 · 학생 답 ${n}개가 삭제됩니다. 되돌릴 수 없고, 다시 만들기 전까지 '아직 없음'으로 보입니다.`, "삭제");
   let n = answered(kind);
   if (!(await sure(n)) || Q.busy) return;
@@ -161,12 +165,13 @@ export async function reset(app: App, kind: IqKind): Promise<void> {
     for (;;) {
       try {
         const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, answers: n, ...(split(kind) ? { basis: b } : {}) });
-        toast(`${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok");
+        toast(`${on() ? "" : `${label(d.student)} 학생의 `}${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok");
+        if (!on()) return; // 그사이 다른 학생을 엶: 그 학생이 고른 질문 · 화면은 그대로
         Q.sel = "";
         break;
       } catch (e) {
         const now = e instanceof ApiError && e.code === "answers_grew" ? Number(/(\d+)개가 되었/.exec(e.message)?.[1]) : NaN; // 새 수는 서버 글에서
-        if (!(now > n)) throw e;
+        if (!(now > n) || !on()) throw e; // 다른 학생의 화면에서 다시 묻지 않음
         const was = n; n = now;
         if (!(await sure(n, `그사이 학생이 답을 더 써 ${was}개에서 ${n}개가 되었습니다. `))) break;
       }
@@ -174,6 +179,6 @@ export async function reset(app: App, kind: IqKind): Promise<void> {
     await load(app, d.track_id);
   } catch (e) {
     toast(errMsg(e), "bad");
-    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && Q.tid === d.track_id) await load(app, d.track_id); // 이미 삭제된 묶음이면 없는 질문이 남지 않게
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500 && on()) await load(app, d.track_id); // 이미 삭제된 묶음이면 없는 질문이 남지 않게
   } finally { Q.busy = ""; app.redraw(); }
 }

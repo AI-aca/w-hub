@@ -17,7 +17,7 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, TERM_PAPER } from "./state";
+import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, stayed, TERM_PAPER } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
@@ -239,11 +239,14 @@ async function openOriginal(fid: number): Promise<void> {
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 
+let xNo = 0; // 합격자 근거를 누른 차례
 /** 합격자 근거 창(원본 xShow): 저장된 사례 중 겹침 없이 무작위 7개, 7개보다 많으면 [다른 사례 보기].
  *  사례는 [합격 사례] 탭(6-6)에서 추출해 저장한 것(admission.exemplars). exHref = 관리에게만 그 탭 주소 */
 async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   let pool: string[];
+  const my = ++xNo, here = stayed();
   try { pool = noPicDeep((await api<{ items: string[] }>("admExemplars", { no })).items); } catch (e) { toast(errMsg(e), "bad"); return; }
+  if (my !== xNo || !here()) return; // 그사이 다른 항목을 눌렀거나 다른 학생을 엶: 늦은 창을 그 위에 띄우지 않음
   const pick = () => pool.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).slice(0, 7).map((x) => x[1]);
   let shown = pick();
   const name = `${no}. ${title} · 합격자 근거`;

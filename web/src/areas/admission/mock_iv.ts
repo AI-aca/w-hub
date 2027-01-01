@@ -64,6 +64,7 @@ export const mockKind = (app: App): Kind => {
 const sameKind = (d: Resp, k: Kind) => d.kind === (k === "gifted" ? "gifted" : "");
 
 async function load(app: App): Promise<void> {
+  if (M.ws !== app.ws) { M.data = null; return; } // 저장 답을 기다리는 사이 작업공간을 옮김: 돌아올 때 새로 받는다(틀299)
   const my = ++M.seq, y = yearOf(), k = tab;
   M.loadingYear = y; M.loadingKind = k; app.redraw();
   try {

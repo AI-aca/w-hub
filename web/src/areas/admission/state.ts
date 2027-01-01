@@ -4,6 +4,7 @@ import { api } from "../../shared/core/api";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
+import { parseRoute } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
@@ -108,6 +109,8 @@ const LIST = newFresh();
 export const staleList = (): boolean => !!L.data && cameBackStale(LIST);
 // 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
+  // 저장 답을 기다리는 사이 작업공간을 옮김: 지금 부르면 옮긴 작업공간의 학생이 앞 작업공간 자리에 실린다(틀299). 비워 두면 돌아올 때 새로 받는다
+  if (L.ws && L.ws !== app.ws) { L.data = null; return; }
   const my = ++L.seq, got = freshStart(LIST);
   L.loading = true;
   try {
@@ -117,6 +120,12 @@ export async function loadList(app: App): Promise<void> {
   } catch (e) { if (my !== L.seq) return; L.err = errMsg(e); }
   L.loading = false;
   app.redraw();
+}
+
+/** 답을 기다리는 사이에도 같은 학생(· 같은 화면)을 보고 있는지 — 늦은 답으로 창을 열기 전에 본다: const here = stayed(); … await …; if (!here()) return; */
+export function stayed(): () => boolean {
+  const k = () => { const r = parseRoute(); return [r.ws, r.menu, r.parts[0]].join("/"); }, was = k();
+  return () => k() === was;
 }
 
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·점수 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */

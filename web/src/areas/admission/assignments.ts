@@ -51,7 +51,7 @@ const pickYear = (y: string) => {
 };
 async function loadSettings(app: App, keep = ""): Promise<void> {
   try {
-    A.data = await api<Settings>("admAsgSettings"); A.err = "";
+    A.data = await api<Settings>("admAsgSettings", { ws: A.ws }); A.err = "";
     pickYear(keep || oneYear());
   } catch (e) { A.err = errMsg(e); }
   app.redraw();

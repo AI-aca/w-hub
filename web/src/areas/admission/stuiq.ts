@@ -181,12 +181,17 @@ async function save(): Promise<void> {
   const msg = `[저장 확인]\n- 답이 바뀐 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 답이 바뀌지 않은 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n바뀐 답을 서버에 일괄 저장하시겠습니까?`;
   if (!(await ask("답 저장", msg, "저장"))) return;
   const items = ch.map((x) => ({ title: x.title, answer: draft(x.title) }));
-  const at = Q.data!.answers_updated_at, b = Q.basis, key = setKey(k, b);
+  const was = Q.data!, at = was.answers_updated_at, b = Q.basis, key = setKey(k, b);
   Q.busy = true; Q.st = "saving"; Q.stMsg = ""; Q.qchg = false; redraw();
   try {
     // basis = 보고 있는 묶음의 기준(생기부 기반 · 두 학교 학생의 자소서 기반 — 서버가 그 묶음 답만 저장. 나뉘지 않는 묶음의 ''는 서버가 그대로 받음)
     const r = await sapi<SaveResp>("stuIqSave", { kind: k, basis: b, items, ...(at ? { base_at: at[key] ?? "" } : {}), ...(Q.lost[key] ? { was: Q.lost[key] } : {}) });
     delete Q.lost[key];
+    if (Q.data !== was) { // 기다리는 사이 연습 창을 닫음(또는 다른 묶음을 엶): 저장된 것을 알리고, 그 묶음의 칸은 건드리지 않음(틀304)
+      saveDone("iq"); toast("작성하신 답을 저장했습니다.", "ok");
+      if (Q.data && Q.kind === k && Q.basis === b) await refresh(); // 같은 묶음을 다시 연 것: 저장 앞의 답이 남지 않게
+      return;
+    }
     // 서버가 받은 답을 이 화면의 원본으로(다시 불러오지 않음 — 그사이 남이 저장한 것을 몰래 섞지 않게), 새 저장 시각을 다음 base_at 으로
     const d = Q.data!;
     for (const it of items) {
@@ -200,6 +205,7 @@ async function save(): Promise<void> {
   } catch (e) {
     const x = e as { status?: number; code?: string };
     if (retryable(e)) Q.lost[key] = [...(Q.lost[key] ?? []), ...items].slice(-20);
+    if (Q.data !== was) { saveFailed("iq", `답 저장 실패: ${errMsg(e)}`); return; } // 닫은 뒤: 지금 연 묶음의 저장 표시는 그대로
     Q.st = "failed";
     if (x.status === 409 && x.code === "conflict") { Q.conflict = true; Q.stMsg = "다른 창이나 선생님이 먼저 저장했습니다."; }
     else if (x.status === 409 && x.code === "questions_changed") { Q.qchg = true; Q.stMsg = "질문이 바뀌어 저장하지 못했습니다."; saveFailed("iq", QCHG); }

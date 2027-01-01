@@ -262,10 +262,10 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
 }
 
 // ── ② 진단 화면 ─────────────────────────────────────────────
-function rows(): Pend[] { return G.items.filter((i) => !G.stage || i.stage === G.stage); }
+function rows(stage = G.stage): Pend[] { return G.items.filter((i) => !stage || i.stage === stage); }
 /** 표에 보이는 줄의 상태 수(차례를 기다리는 줄도 표에서 '하는 중') — 아래 글 · 끝난 창 · 기록이 모두 이 수를 쓴다. off = 고른 학기 밖이라 표에 보이지 않는 '다시 해야 함' */
-function tally() {
-  const x = rows().map((i) => G.st[i.record_file_id]?.state), n = (...s: DgState[]) => x.filter((v) => !!v && s.includes(v)).length, fail = n("fail");
+function tally(stage = G.stage) {
+  const x = rows(stage).map((i) => G.st[i.record_file_id]?.state), n = (...s: DgState[]) => x.filter((v) => !!v && s.includes(v)).length, fail = n("fail");
   return { done: n("done"), fail, busy: n("run", "wait"), skip: n("skip"), off: Object.values(G.st).filter((v) => v.state === "fail").length - fail };
 }
 function diagCard(app: App): TemplateResult {
@@ -362,6 +362,7 @@ function diagSkip(i: Pend): void { G.st[i.record_file_id] = { state: "skip", sto
 async function diagStart(): Promise<void> {
   const list = rows().filter((i) => i.check !== "ask" && G.sel.has(i.record_file_id) && G.st[i.record_file_id]?.state !== "run" && G.st[i.record_file_id]?.state !== "done");
   if (!list.length) return;
+  const at = G.stage; // 도는 사이 학기 고르기를 바꿔도 끝 알림은 진단한 학기의 수로
   G.phase = "run"; G.stop = false; G.stopping = false; ticker();
   list.forEach((i) => { G.st[i.record_file_id] = { state: "wait" }; });
   addLog(G.logs, `진단 시작 (2명씩, ${list.length}명)`);
@@ -374,7 +375,7 @@ async function diagStart(): Promise<void> {
     else { out = wait.map((x) => label(x.i)); for (const { i } of wait) { G.st[i.record_file_id] = { state: "skip", stopped: true, msg: "반영 학기 확인 — 시작하지 않음" }; addLog(G.logs, `${label(i)} 시작하지 않음(반영 학기 확인 — 학생 화면에서 다시 올릴 수 있습니다)`, "w"); } }
   }
   G.phase = "end"; G.stopping = false;
-  const c = tally(), off = c.off ? ` 다른 학기에도 다시 해야 할 학생이 ${c.off}명 있습니다.` : "";
+  const c = tally(at), off = c.off ? ` 다른 학기에도 다시 해야 할 학생이 ${c.off}명 있습니다.` : "";
   addLog(G.logs, `전체 종료 — 끝남 ${c.done} · 다시 해야 함 ${c.fail}`, c.fail ? "w" : "o");
   L.data = null; // 생기부 목록(받아 둔 것)을 다음에 열 때 새로 읽게 — 새 점수가 '진단 전'으로 남지 않도록(항목 116 묶음 5)
   flow.redraw();

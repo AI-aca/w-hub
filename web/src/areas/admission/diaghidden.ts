@@ -19,6 +19,7 @@ const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loadi
 export function hiddenReset(): void { Object.assign(H, { rows: null, err: "", busy: 0, loading: false }); H.seq++; }
 
 async function load(app: App): Promise<void> {
+  if (H.ws !== app.ws) { hiddenReset(); return; } // 저장 답을 기다리는 사이 작업공간을 옮김: 돌아올 때 새로 받는다(틀299)
   const my = ++H.seq;
   H.loading = true;
   try {

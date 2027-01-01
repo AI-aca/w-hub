@@ -50,6 +50,7 @@ const schoolOf = (m: Mat) => m.school_name || findSchool(m.file_name) || "기타
 
 // 요청 번호: 자료 종류·숨긴 파일 보기를 바꾸면 새로 부르고, 늦게 온 앞 종류 응답은 버린다(검수 Es150 과 같은 꼴 — 예전에는 앞 종류 목록이 새 종류 탭 아래 들어올 수 있었음)
 async function load(app: App): Promise<void> {
+  if (M.ws !== app.ws) { M.rows = null; return; } // 답을 기다리는 사이 작업공간을 옮김: 돌아오면 새로 받는다(옮긴 작업공간의 파일을 앞 자리에 싣지 않음, 틀299)
   const my = ++M.seq;
   M.loading = true; app.redraw();
   try {
