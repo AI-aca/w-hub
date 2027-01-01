@@ -10,6 +10,11 @@
 .adm-ta{width:100%;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);outline:0}
 /* 자소서 문항 고치기 창의 글 칸(sciset.ts): 줄어들 수 있고 좁으면 다음 줄로(390 에서 창 밖으로 넘치지 않게) */
 .sci-in{flex:1 1 160px;min-width:0}
+/* 문항 하나의 상자 · 번호 = 끌어 옮기는 자리 · 놓을 자리는 위쪽에 굵은 줄 */
+.sci-q{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2);display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-dense)}
+.sci-q.drop{box-shadow:inset 0 4px 0 var(--brand)}
+.sci-grip{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;user-select:none}
+.sci-grip[draggable=true]{cursor:grab}
 .adm-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
 /* 긴 글 칸(공통과제 내용 5,000자 · 종합 총평 20,000자): 처음 높이 4줄, 그 뒤로는 글에 맞춰 늘어남(grow) — 항목 170 B4·B8 */
 .adm-ta.adm-ta4{line-height:1.7;min-height:calc(var(--fs-m) * 1.7 * 4 + var(--sp-dense) * 2 + 2px)}
