@@ -2,8 +2,9 @@
 // 칸 값은 그때 이름과 함께 남긴다: 과목·강사 = {id, name}, 메모 = 글. 칸이 생기면 kind add(이후 = 칸 전체), 없어지면 delete(이전 = 칸 전체).
 import type { Tx } from "./db.ts";
 import { resendOf, sameAsSent } from "./resend.ts";
+import { sentGone } from "./class_mine.ts";
 import { fail } from "./util.ts";
-import { type Change, diffs, refName, same } from "./class_change.ts";
+import { type Change, diffs, mustOwn, refName, same } from "./class_change.ts";
 import { splitOn } from "./class_sci.ts";
 
 export type Ref = { id: number | string; name: string } | null;
@@ -43,11 +44,12 @@ export function cellChanges(base: Omit<Change, "field" | "before" | "after" | "k
 /** 회차 줄(칸 말고) 사진: 날짜·시간·구분·주차 이름·메모·중요·평가 회차 */
 export const SESSION_FIELDS = ["on_date", "start_t", "end_t", "kind", "week_label", "note", "important", "mock"];
 /** 새 회차 저장의 다시 보내기(항목 128): 같은 열쇠면 또 만들지 않는다(again). 답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 회차 번호(id)를 돌려줘 그 회차를 고치게 한다 —
- *  그사이 바뀐 회차면 409(sameAsSent). 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다 */
+ *  그사이 바뀐 회차면 409(sameAsSent). 처음 것이 그사이 지워졌으면 되살리지 않고 알린다(sentGone) */
 export async function sentSession(tx: Tx, ws: string, termId: number, body: Record<string, unknown>, by: string) {
   const rs = await resendOf(tx, ws, "sessionSave", body.client_key, by, body.was_keys);
   const [old] = rs.had ? await tx`select id::int as id, ver from class.sessions where id = ${Number(rs.had)} and term_id = ${termId} for update` : [];
   if (old && rs.fix) sameAsSent(old.ver, rs);
+  if (!old && rs.had) sentGone(rs, (await tx`select 1 from class.sessions where id = ${Number(rs.had)}`).length);
   return { again: !!old && !rs.fix, id: old ? old.id as number : null, keep: (id: number) => rs.keep(id, old ? Number(old.ver) + 1 : 1) };
 }
 export async function sessionRow(tx: Tx, id: number): Promise<Record<string, unknown> | null> {
@@ -109,3 +111,15 @@ export async function followWeek(tx: Tx, termId: number, was: string, now: strin
 }
 /** 회차가 드는 주의 이름 */
 export const weekKey = (label: unknown, on: unknown): string => String(label ?? "").trim() || String(on ?? "");
+/** 저장할 반 칸 하나 */
+export type Cell = { class_id: number; subject_id: number | null; staff_id: string | null; note: string };
+/** 줄 전체 저장의 담당 강사 확인(칸 저장 cells.ts cellSave 와 같은 규칙): 달라지는 칸은 지금 자기가 맡은 칸이어야 하고, 남에게 넘기지 못한다.
+ *  새로 생기는 칸도 막는다(자기 이름을 넣어 맡은 반을 늘리지 못하게). 그대로인 남의 칸은 같이 보내도 된다. 담당 강사가 아니면(teacherScope null) 보지 않는다 */
+export function mustOwnCells(staff: string, was: Map<number, CellSnap>, next: Cell[]): void {
+  const now = new Map(next.map((c) => [c.class_id, c]));
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    const a = was.get(id) as unknown as Record<string, unknown> | undefined, b = now.get(id) as unknown as Record<string, unknown> | undefined;
+    if (a && b && CELL_FIELDS.every((k) => same(a[k], b[k]))) continue;
+    mustOwn(was.get(id)?.staff_id?.id === staff && (!b || b.staff_id === staff));
+  }
+}

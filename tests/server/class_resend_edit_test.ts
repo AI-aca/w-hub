@@ -77,7 +77,12 @@ for (const c of CASES) {
       eq(await c.rows(), [c.wb], `${n}번째`); await c.clear();
     }
   });
-  t("앞서 들어간 줄이 그사이 지워졌으면 새 줄 하나", async () => { const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 })); await c.clear(); ok(await B({ client_key: k2, was_keys: [k1] })); eq(await c.rows(), [c.wb]); });
+  // 지운 것을 되살리지 않고 알린 뒤, 한 번 더 누르면(새 열쇠) 들어간다(2027-01-01)
+  t("앞서 들어간 줄이 그사이 지워졌으면 되살리지 않고 알림 · 새 열쇠면 새 줄 하나", async () => {
+    const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 })); await c.clear(); const r = await B({ client_key: k2, was_keys: [k1] });
+    eq([r.status, r.json.sent_changed, await c.rows()], [404, true, []]); ok(await B({ client_key: key() }));
+    eq(await c.rows(), [c.wb]);
+  });
   t("다른 분이 보낸 열쇠는 쓰지 않는다 · 모양이 틀린 앞 열쇠는 400", async () => {
     const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 }, "two")); ok(await B({ client_key: k2, was_keys: [k1] })); eq(await c.rows(), [c.wa, c.wb]);
     eq(ok(await A({ client_key: k1 }, "two")).again, true); eq(await c.rows(), [c.wa, c.wb], "그 분의 다시 보내기는 전처럼 자기 줄로");

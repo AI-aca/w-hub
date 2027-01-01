@@ -96,7 +96,7 @@ const PQ = cellQueue<Q>({
 });
 token.onChange(() => { E.stop?.(); E.stop = null; dropUnsent("로그인이 바뀌어"); });
 /** 여러 칸을 넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130) */
-export const pasteHold = PQ.hold;
+export const pasteHold = PQ.hold, pasteTried = PQ.tried; // 답을 잃은 앞 값들(고친 표를 다시 붙일 때 함께 보낸다)
 export const clearPaperQueue = (why: string) => { dropUnsent(why); PQ.clear(why); };
 /** 보관 중인 칸 수 · 그 칸인가(시험을 만들지 못해 남은 칸도 — aria-invalid, 빨간 바깥선은 frame.css '틀린 칸') */
 export const paperHeld = () => PQ.size, heldInv = (key: string) => (PQ.has(key) || unsent.has(key) || QK.get(key) ? "true" : nothing);
