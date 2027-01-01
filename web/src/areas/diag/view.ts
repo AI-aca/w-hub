@@ -24,7 +24,7 @@ import { reportMain } from "./report";
 import { manualMain } from "./manual";
 import { attemptsMain } from "./attempts";
 import { statsMain } from "./stats";
-import { loadParts, loadPapers, pickPaper, resetFor, S } from "./bank/state";
+import { loadParts, loadPapers, pickPaper, resetFor, retryPapers, S } from "./bank/state";
 import { wordsTab } from "./bank/words";
 import { loadClasses } from "./classpick";
 import { entered } from "./bank/fresh";
@@ -87,7 +87,7 @@ export function diagView(app: App): View {
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
   const group = (g: string) => DIAG_SCREENS.filter((s) => s.group === g && ok.has(s.key)).map(item);
   const nav = screenNav([{ title: EG, items: group(EG) }, { title: QG, items: group(QG) }], {
-    top: pickOk ? paperPick(app, scr !== "sessions") : undefined,
+    top: pickOk ? paperPick(app, scr !== "sessions", scr !== "papers" && !(ONE_PAPER.has(scr) && !S.pid)) : undefined,
     bottom: ok.has("settings") ? DIAG_SCREENS.filter((s) => s.key === "settings").map(item) : [],
     label: "온라인 진단 화면",
   });
@@ -145,13 +145,15 @@ async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
 
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */
 // side = 왼쪽 위 [+ 입장 코드 발급]을 보일지(응시 관리는 머리에 같은 단추가 있어 숨김 — 총괄 msg_da223386d3d5)
-function paperPick(app: App, side: boolean): TemplateResult {
+// again = 시험지 목록을 못 받았을 때 여기에도 [다시 불러오기]를 둘지(본문에 같은 단추가 있는 화면이면 두지 않음)
+function paperPick(app: App, side: boolean, again: boolean): TemplateResult {
   const rows = S.papers ?? [];
   return html`<label class="diag-pick"><span class="cf-l">시험지</span>
     <select class="sel" aria-label="시험지 고르기" data-testid="diag-paper-pick" .value=${live(String(S.pid || ""))}
       @change=${(e: Event) => void pickGuarded(app, e.target as HTMLSelectElement)}>
-      <option value="">${S.papers === null ? "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
+      <option value="">${S.papers === null ? S.err ? "불러오지 못했습니다" : "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
     </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>
+    ${again && S.err && !S.papers ? html`<button class="btn sm diag-gap" @click=${() => retryPapers(app)}>다시 불러오기</button>` : nothing}
     ${side && S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
 }

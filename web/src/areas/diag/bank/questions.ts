@@ -11,7 +11,8 @@ import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
 import { paperLinks } from "./picks";
-import { type Bundle, loadParts, paperOf, type Parts, plain, pts, type Question, S, setParts } from "./state";
+import { type Bundle, loadParts, paperOf, type Parts, plain, pts, type Question, retryPapers, S, setParts } from "./state";
+import { withTaking } from "./taking";
 import { bundleDialog } from "./bundle";
 import { questionDialog } from "./qedit";
 import { pasteDialog } from "./paste";
@@ -31,7 +32,8 @@ async function move(app: App, q: Question, to: number): Promise<void> {
   moving = true;
   app.redraw();
   try {
-    const r = await api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to });
+    const r = await withTaking((taking) => api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to, taking }));
+    if (!r) return; // 풀고 있는 학생이 있어 그만둠
     setParts(S.pid, r);
     if (r.conflict) toast("그사이 다른 분이 문항을 고쳤습니다. 다시 불러온 차례를 보고 다시 옮겨 주세요.", "bad");
   } catch (e) {
@@ -66,7 +68,7 @@ export function questionsMain(app: App): TemplateResult {
       <button class="btn" @click=${() => { S.parts = null; void loadParts(app); app.redraw(); }}>다시 불러오기</button>` : undefined,
   });
   if (!S.pid || (S.papers && !p)) return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb">
-    <p class="diag-lead">문항을 고칠 시험지를 고르세요.</p>${pickInline(app)}</div></div></div>`);
+    ${S.papers || !S.err ? html`<p class="diag-lead">문항을 고칠 시험지를 고르세요.</p>` : nothing}${pickInline(app)}</div></div></div>`);
   if (!parts) return withHead(hd, html`<div class="content">${S.partsErr ? html`<div class="card"><div class="empty" role="alert">${S.partsErr}
     <div class="diag-gap"><button class="btn" @click=${() => void loadParts(app)}>다시 불러오기</button></div></div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>`);
   const last = qs.length;
@@ -113,5 +115,5 @@ function bundleCard(app: App, rows: Bundle[]): TemplateResult {
 function pickInline(app: App): TemplateResult {
   const rows = S.papers ?? [];
   if (S.papers && !rows.length) return html`<p class="note">아직 시험지가 없습니다. 먼저 시험지를 만드세요. <a class="btn sm" href=${href(app.ws, "diag", "papers")}>시험지 관리로 가기</a></p>`;
-  return S.papers ? paperLinks() : html`<div class="loading">불러오는 중…</div>`;
+  return S.papers ? paperLinks() : S.err ? html`<div class="empty" role="alert">${S.err}<div class="diag-gap"><button class="btn" @click=${() => retryPapers(app)}>다시 불러오기</button></div></div>` : html`<div class="loading">불러오는 중…</div>`;
 }

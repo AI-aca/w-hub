@@ -15,6 +15,7 @@ import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
 import { NO_TIME, loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
+import { withTaking } from "./taking";
 import { enterNo } from "./fresh";
 import { copyDialog } from "./paper_copy";
 import { paperExtraButtons } from "./trash";
@@ -124,7 +125,7 @@ function paperDialog(app: App, p: Paper | null): void {
     err = ""; kept = false;
     const more = typedMore(() => f);
     try {
-      const r = await sv.run(redraw, async () => api<Rows>(action, body));
+      const r = await withTaking((taking) => sv.run(redraw, async () => api<Rows>(action, { ...body, taking })));
       if (r?.conflict && action === "bankPaperSave") { setPapers(r.rows); app.redraw(); err = SAVE_CONFLICT; redraw(); return; } // 쓴 글은 창에 남긴다
       if (!r) return;
       if (took(app, r, msg)) done?.(r);
