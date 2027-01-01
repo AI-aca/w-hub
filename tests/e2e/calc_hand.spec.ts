@@ -223,7 +223,7 @@ test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 =
   const d = page.getByRole("dialog", { name: "학생 상세" }), it = d.locator("table").filter({ has: page.getByRole("columnheader", { name: /^태도 점수/ }) });
   expect((await cells(it, "대수")).slice(1, 8)).toEqual(["100.0", "100.0", "94.0", "0.0", "60.0", "-", "75.0"]);
   expect((await cells(it, "물리")).slice(1, 8)).toEqual(["100.0", "100.0", "100.0", "0.0", "60.0", "-", "75.0"]);
-  expect((await cells(it, "대수"))[9]).toBe("72.9");
+  expect((await cells(it, "대수")).slice(8, 11), "노트 미흡 횟수 · 노트 감점 · 과목 점수").toEqual(["0", "0", "72.9"]);
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
 
