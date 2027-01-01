@@ -244,7 +244,8 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await expect(rows.first()).toBeVisible();
     const names = (await rows.locator("td:nth-child(2)").allInnerTexts()).map((x) => x.trim());
     expect(names.filter((x) => x === "-"), "이름이 안 보이는 줄").toEqual([]);
-    if (names.length > KIDS.length) expect(names.join(" ")).toContain("가상늦게온");
+    expect(names.join(" ")).toContain("가상늦게온");
+    await prPhoto(page, 0, "담임나누기_늦게온학생", w);
   });
 
   // ── 특이사항 · 요청 ──
