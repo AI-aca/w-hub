@@ -6,7 +6,7 @@ import { shownIn, withTag } from "../../shared/core/same_name";
 import { api, token } from "../../shared/core/api";
 import { calc, type Calc, fmax, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { errMsg, every } from "../../shared/ui/ui";
-import { syncGuard } from "../../shared/ui/cell_queue";
+import { mySaves, syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
 import { parseRoute } from "../../shared/core/route";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
@@ -122,7 +122,7 @@ const FRESH = "다른 분이 입력한 내용을 반영했습니다";
 let heldOf: (key: string) => string | undefined = () => undefined;
 export const onHeld = (f: typeof heldOf): void => { heldOf = f; };
 /** 내 저장 가운데 바뀐 값을 화면 자료에 스스로 얹지 않는 것(설정 · 되돌리기 등)이 있어, 다음에 받는 자료에 내 것이 섞여 있음 */
-let owed = false;
+let owed = false, long = 0;
 const bare = (e: Exam): string => JSON.stringify({ ...e, ver: 0, revs: 0, updated_at: "", updated_by: "", updated_by_name: "" });
 /** 받은 시험(n)에 화면(o)과 다른 값이 있는지. 내가 저장한 값은 이미 화면에 있으므로 다르면 다른 분이 바꾼 것이다 —
  *  변경 번호만 보고 알리면, 확인이 내 저장의 답보다 먼저 돌아왔을 때 내 저장을 남이 한 일로 알렸다. 답을 못 받은 내 칸은 값이 내가 쓴 것과 같으면 내 것 */
@@ -158,7 +158,7 @@ export async function syncSheet(app: App, id: number, tell = false): Promise<voi
     M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers, own: r.own } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers, own: r.own };
   }
   M.at = r.at;
-  if (tell && !owed && othersIn(s, M.sheet)) M.fresh = FRESH;
+  if (tell && !owed && !long && othersIn(s, M.sheet)) M.fresh = FRESH;
   owed = false;
   app.redraw();
 }
@@ -169,6 +169,21 @@ export async function saving<T>(app: App, fn: () => Promise<T>, put = false): Pr
   if (!put) owed = true;
   try { return await G.saving(fn, () => { if (M.id) void syncSheet(app, M.id, true); }); }
   finally { if (!put) owed = true; } // 보내는 사이 시험을 새로 열면 위의 표시가 지워진다(엑셀 가져오기 도중에 그 시험을 엶)
+}
+
+/** 오래 걸리는 내 일(엑셀 가져오기): 그사이 다시 받기와 다른 일은 그대로 하되, 내가 넣은 것을 다른 분이 한 일로 알리지 않는다 */
+export async function longWork<T>(fn: () => Promise<T>): Promise<T> {
+  long++;
+  try { return await fn(); } finally { long--; owed = true; }
+}
+/** 시험 [삭제]를 묻기 전: 방금 고친 것이 저장될 때까지 기다린다. 그사이 다른 화면으로 갔거나 [삭제]를 또 눌렀으면 false(확인 창이 엉뚱한 화면에 · 두 번 뜨지 않게) */
+let asking = false;
+export async function savedFirst(): Promise<boolean> {
+  const at = location.hash;
+  if (asking) return false;
+  asking = true;
+  try { await mySaves(() => (busy() ? 1 : 0)); } finally { asking = false; }
+  return location.hash === at;
 }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴) 새로 받고 다시 켠다 */
