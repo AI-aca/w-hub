@@ -6,6 +6,7 @@ import { api } from "../../shared/core/api";
 import { kstDay as today } from "../../shared/core/kst";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
+import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type Follow, followText } from "../../shell/record_follow";
@@ -32,7 +33,7 @@ export function openQuit(app: App, r: Enr, what: "quit" | "day" | "back"): void 
       const x = await saveOnce(app, "roster", () => api<Resp>("rosterSave", { ...b, ...keys.of(b) }));
       keys.done(b);
       busy = false; close();
-      if (x.conflict) toast("그사이 다른 분이 이 학생의 수강 상태를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad");
+      if (x.conflict) toast(saidAs("그사이 다른 분이 이 학생의 수강 상태를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", { of: ["course_id", "student_id", "field"] }), "bad"); // 날짜를 고쳐 다시 해도 같은 칸
       else toast(back ? `${name} 학생이 ${ko(on)}부터 다시 수강합니다.` : `${name} ${x.left_text ?? "그만둠"}${x.late ? ` · 그만둔 날부터의 수업에 적힌 기록 ${x.late}개는 주간 기록에 보이지 않습니다. 날짜가 맞는지 확인하세요.` : ""}${followText(x.records)}`, "ok");
       if (S.courseId === course) await loadRoster(app, course);
     } catch (e) { keys.lost(b, refused(e)); busy = false; err = errMsg(e); redraw(); }

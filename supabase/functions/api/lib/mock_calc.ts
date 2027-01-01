@@ -173,20 +173,22 @@ export function checkScore(raw: unknown, max: number): { ok: true; v: Num } | { 
  *  a = 앞 시험, b = 뒤 시험(차수 차례). ka · kb = 각 시험의 key(응시 줄마다 명부 학생 번호, 보존용 기록 = null → 합계에서 뺌).
  *  두 시험 모두 환산 총점(conv)이 있는 학생만 합계 · 석차(RANK.EQ, 같은 점수 같은 석차)에 든다. 합계 만점 = 두 시험 환산 만점 합(/400 을 박지 않음).
  *  컷 대비 = 학생의 두 시험 평균 − 같은 이름 커트라인의 두 시험 평균(컷 = 수학 + 과학 환산 컷, 원장님 사이트의 셈 — 총괄 결정 12-28). 한 시험에만 있는 커트라인은 빼고 onlyIn 으로 돌려준다. */
-export interface PairRow { key: string; ia: number; ib: number; a: Num; b: Num; am: Num; as: Num; bm: Num; bs: Num; sum: number; diff: number; avg: number; rk: number }
-export interface PairCalc { rows: PairRow[]; N: number; onlyA: number; onlyB: number; max: number; avgA: Num; avgB: Num; avgSum: Num; up: number; down: number; same: number;
+export interface PairRow { key: string; ia: number; ib: number; a: Num; b: Num; am: Num; as: Num; bm: Num; bs: Num; sum: number; /** 변화(뒤 − 앞). 두 시험의 환산 만점이 다르면 null */ diff: Num; avg: number; rk: number }
+export interface PairCalc { rows: PairRow[]; N: number; onlyA: number; onlyB: number; max: number; /** 두 시험의 환산 만점이 같은가(다르면 변화 · 오른/내린 학생을 셀 수 없음) */ even: boolean; avgA: Num; avgB: Num; avgSum: Num; up: number; down: number; same: number;
   cuts: { name: string; tot: number; over: number }[]; onlyIn: { a: string[]; b: string[] } }
 /** 그 줄들만의 평균 · 오른/내린 학생 · 커트라인 이상 수(전체 또는 고른 반). 석차는 바뀌지 않는다 */
 export type PairStat = Pick<PairCalc, "N" | "avgA" | "avgB" | "avgSum" | "up" | "down" | "same" | "cuts">;
 export function pairStat(rows: PairRow[], cuts: { name: string; tot: number }[]): PairStat {
   const n = (f: (r: PairRow) => boolean) => rows.filter(f).length;
   return { N: rows.length, avgA: avg(rows.map((r) => r.a)), avgB: avg(rows.map((r) => r.b)), avgSum: avg(rows.map((r) => r.sum)),
-    up: n((r) => R9(r.diff) > 0), down: n((r) => R9(r.diff) < 0), same: n((r) => R9(r.diff) === 0),
+    up: n((r) => isNum(r.diff) && R9(r.diff) > 0), down: n((r) => isNum(r.diff) && R9(r.diff) < 0), same: n((r) => isNum(r.diff) && R9(r.diff) === 0),
     cuts: cuts.map((c) => ({ name: c.name, tot: c.tot, over: n((r) => R9(r.avg) >= R9(c.tot)) })) };
 }
 export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | null)[]): PairCalc {
   const ib = new Map<string, number>();
   kb.forEach((k, i) => { if (k && isNum(b.rows[i]?.conv)) ib.set(k, i); });
+  // 만점이 다른 두 시험은 점수를 그대로 뺄 수 없다: 둘 다 90% 인 학생이 180.0 → 168.0 '내린 학생'이 된다
+  const even = R9(a.max.ct) === R9(b.max.ct);
   const seenA = new Set<string>(), base: Omit<PairRow, "rk">[] = [];
   ka.forEach((k, i) => {
     const ra = a.rows[i];
@@ -195,7 +197,7 @@ export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | 
     const j = ib.get(k);
     if (j === undefined) return;
     const rb = b.rows[j], x = ra.conv, y = rb.conv as number;
-    base.push({ key: k, ia: i, ib: j, a: x, b: y, am: ra.cm, as: ra.cs, bm: rb.cm, bs: rb.cs, sum: x + y, diff: y - x, avg: (x + y) / 2 });
+    base.push({ key: k, ia: i, ib: j, a: x, b: y, am: ra.cm, as: ra.cs, bm: rb.cm, bs: rb.cs, sum: x + y, diff: even ? y - x : null, avg: (x + y) / 2 });
   });
   const rk = rankOf(base.map((r) => r.sum));
   const rows = base.map((r, i) => ({ ...r, rk: rk[i] as number })).sort((x, y) => x.rk - y.rk);
@@ -203,7 +205,7 @@ export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | 
   const cuts = cutsB.flatMap((c) => { const x = cutsA.find((y) => y.name === c.name); return x ? [{ name: c.name, tot: ((x.tot as number) + (c.tot as number)) / 2 }] : []; });
   const lone = (from: Calc["cuts"], other: Calc["cuts"]) => from.filter((c) => !other.some((x) => x.name === c.name)).map((c) => c.name);
   return {
-    rows, ...pairStat(rows, cuts), onlyA: [...seenA].filter((k) => !ib.has(k)).length, onlyB: [...ib.keys()].filter((k) => !seenA.has(k)).length, max: a.max.ct + b.max.ct,
+    rows, ...pairStat(rows, cuts), onlyA: [...seenA].filter((k) => !ib.has(k)).length, onlyB: [...ib.keys()].filter((k) => !seenA.has(k)).length, max: a.max.ct + b.max.ct, even,
     onlyIn: { a: lone(cutsA, cutsB), b: lone(cutsB, cutsA) },
   };
 }
