@@ -166,6 +166,10 @@ test("모의고사(다른 시험으로 옮긴 뒤 안 된 칸): 점수 · 학년
     await k.ok(cell(4, "max", { cap: [] })); await k.ok(cell(3, "area")); expect(k.left(), `${what}: 다른 줄 · 다른 칸`).toEqual(SAID);
     await k.ok(cell(3, "max", { cap: [{ a: 1, who: "가상", score: 9 }] })); expect(k.left(), `${what}: 그 칸`).toEqual([]);
   }
+  // 배점을 줄일 때 서버가 쓰지 않고 먼저 묻는 답(need_ack + over): 옮긴 뒤라 알림으로 알린 것도, 맞추고 저장하면 거둠
+  const max = (cap: unknown[]) => key("mockItemCell", { ws: "a", id: 7, field: "max", value: 5, from: 10, item_id: 3, cap }), OV = "줄인 배점보다 큰 점수가 있어 저장하지 않았습니다.";
+  boxes = []; n.declineSave(max([])); boxes.push(new Box(saidOther("가상 칸", "item", undefined, OV), Date.now())); await wait();
+  expect(k.left()).toEqual([`가상 칸: ${OV}`]); await k.ok(max([{ a: 1, who: "가상", score: 9 }])); expect(k.left()).toEqual([]);
   // 학년: 서버가 판이 다르다고 오류로 막음 → 까닭으로 잇는다. 지금 값을 다시 받느라 1초가 넘게 걸려도(글은 먼저 이어 둠) 그 학생의 학년이 저장되면 거둠
   const grade = (attempt_id: number, ver: number, g: string) => key("mockTakerSave", { ws: "a", id: 7, attempt_id, ver, grade: g }), WHY = "가상 판 다름";
   boxes = []; n.refuseSave(grade(1, 1, "중1"), WHY, false); const said = saidOther("가상 칸", "grade", WHY); await wait(1050); boxes.push(new Box(said, Date.now())); await wait();

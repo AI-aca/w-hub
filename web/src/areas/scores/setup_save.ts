@@ -93,7 +93,7 @@ const RQ = cellQueue<Q>({
   quiet: (e) => e instanceof SetConflict || e instanceof OverMax || e instanceof TurnGrade,
   failed: async (q, e) => {
     if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(saidOther(q.label, q.kind), "bad"); return; }
-    if (e instanceof OverMax || e instanceof TurnGrade) { if (M.id === q.exam) void (e instanceof OverMax ? overAsk(q, e.over) : turnAsk(q, e.turn)); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof OverMax || e instanceof TurnGrade) { if (M.id === q.exam) void (e instanceof OverMax ? overAsk(q, e.over) : turnAsk(q, e.turn)); else toast(saidOther(q.label, q.kind, undefined, e.message), "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
   busy: () => busy() || CARRY.waiting || keptAny(),
