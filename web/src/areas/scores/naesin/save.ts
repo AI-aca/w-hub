@@ -15,7 +15,8 @@ import { refused, saveState } from "../../../shared/ui/save_state";
 import { askCell } from "../../../shared/ui/conflict";
 import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui"; import { saidAs } from "../../../shared/ui/net_lost";
 import { type App, can } from "../../../shell/app";
-import { askOther, fillRow } from "./new_ask"; import { askKid, kidLeft, kidTyped, kidWas } from "./hold_cell";
+import { askOther, fillRow } from "./new_ask"; import { askKid, kidLeft, kidOpened, kidTyped, kidWas } from "./hold_cell";
+import { seenPick, seePick } from "../../../shared/ui/pick_seen";
 import { leftName } from "./pick";
 import { cellAt, rowSel, stayed, stayVal, unstay, whole } from "./stay";
 import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving } from "./state";
@@ -104,18 +105,26 @@ export function naesinSave(app: App) {
   { detail: UI.saved, retry: RQ.size ? () => void retryNow(app) : undefined, auto: can(app, "scores_naesin", "editor") });
 }
 
-/** 있는 줄의 칸 하나 저장. raw = 보낼 값(학교·학생은 번호). 값이 그대로면 보내지 않는다 */
-export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {
+/** 고르기 칸을 펼침: 그때 보이던 값과 그 줄의 학생을 적어 둔다 — 펼쳐 둔 사이 다른 분이 바꾼 것을 묻지 않고 덮거나, 바뀐 학생에게 넣지 않게(틀359) */
+export function pickOpen(e: Event, r: Row, f: Field, val: string): void { const k = cellKey(r.id, f); seePick(e, k, val, 0); if (!RQ.current(cellKey(r.id, "student_id"))) kidOpened(e, k, r, nameOf(r)); }
+/** 고르기 칸의 @input: 펼칠 때 본 값을 '고치기 전 값'으로 */
+export const pickInput = (key: string) => (e: Event): void => { const o = seenPick(key); if (o && D.from(key) === undefined) D.value(key, o.val); D.input(key)(e); };
+/** 이 줄의 학생(내가 바꾼 이름의 답을 기다리는 중이면 고른 학생) */
+export const kidNow = (r: Row): string => RQ.current(cellKey(r.id, "student_id"))?.raw ?? r.student_id ?? "";
+
+/** 있는 줄의 칸 하나 저장. raw = 보낼 값(학교·학생은 번호). 값이 그대로면 보내지 않는다. was = 고르기 시작할 때 보이던 학생(이름 칸) */
+export async function saveCell(app: App, aid: number, f: Field, raw: string, was?: string): Promise<void> {
   const r = N.sheet?.rows.find((x) => x.id === aid);
   if (!r) return;
   const key = cellKey(aid, f), v = clean(f, raw), kid = kidWas(key, r), at = examId();
-  if (kid && v !== shown(r, f)) { letGo(key); if (await askKid(kid, nameOf(r), FIELD_KO[f], v) && examId() === at) return saveCell(app, aid, f, raw); D.drop(key); app.redraw(); return; }
+  if (kid && v !== shown(r, f)) { letGo(key); const sel = f === "school_id" || f === "grade_at" || f === "status"; if (await askKid(kid, nameOf(r), FIELD_KO[f], f === "school_id" ? schoolName(v) : v, sel) && examId() === at) return saveCell(app, aid, f, raw); D.drop(key); app.redraw(); return; }
   const bad = f === "score" ? BAD.get(key) : undefined, kept = NK.take(key);
   if (bad) BAD.delete(key);
   letGo(key);
   if (RQ.skip(key, v === shown(r, f), (raw) => raw === v, D)) { app.redraw(); return; }
-  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad, kept));
+  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad, kept, was));
 }
+const schoolName = (id: string): string => N.boot?.schools.find((s) => String(s.id) === id)?.name ?? "내가 고른 학교";
 export const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());
 /** 고치기 전 값 = 머문 칸에 이어 친 글이면 마지막으로 저장된 내 값(stay.ts), 아니면 쓰기 시작할 때 이 칸에 보이던 값(쓰는 동안 다른 분이 바꿔 새로 실려 온 값이 아니라). 틀린 점수라 안 저장된 칸이면 그때 저장돼 있던 값 */
 function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string }): string | number | null {
@@ -123,9 +132,9 @@ function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string
   if (mine !== undefined || t === undefined || t === shown(r, f)) return mine === undefined ? before(r, f) : mine;
   return f === "score" ? (t === "" ? null : Number(t)) : f === "school_id" ? Number(t) : t;
 }
-function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }, bad?: { raw: string; base: string }, kept?: KeptText): Q {
+function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }, bad?: { raw: string; base: string }, kept?: KeptText, was?: string): Q {
   const key = `${exam}:${r.id}:${f}`;
-  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? (kept ? kept.before as string | number | null : fromOf(r, f, key, bad)), ...st, exam, fails: 0 };
+  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? (kept ? kept.before as string | number | null : was !== undefined ? was || null : fromOf(r, f, key, bad)), ...st, exam, fails: 0 };
 }
 async function sendCell(q: Q): Promise<void> {
   const { key, app } = q;
@@ -174,7 +183,7 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
   if (r.deleted) { NK.forget(`${q.exam}:${q.aid}:`); toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
   q.raw = clean(q.field, cellAt(q.aid, q.field)?.value ?? q.raw); // 머문 칸에서 답을 기다리는 사이 더 친 글까지 내 값으로 묻는다
   letGo(q.key); unstay(q.key); putRow(r.row); putSame(r.same); q.app.redraw();
-  const mine = q.field === "school_id" ? N.boot?.schools.find((s) => String(s.id) === q.raw)?.name ?? "내가 고른 학교" : q.field === "student_id" ? "내가 고른 학생" : q.raw;
+  const mine = q.field === "school_id" ? schoolName(q.raw) : q.field === "student_id" ? "내가 고른 학생" : q.raw;
   const a = await askCell({ who: r.row.by_name || r.row.updated_by, what: `${label(r.row)} ${FIELD_KO[q.field]}`, theirs: theirs(r.row, q.field), mine });
   q.app.redraw(); // 머리의 저장 표시
   if (a) await saveCell(q.app, q.aid, q.field, q.raw);
