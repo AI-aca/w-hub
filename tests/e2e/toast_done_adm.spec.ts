@@ -1,6 +1,7 @@
 // 리포트 · 입시 화면이 제 글로 알린 붉은 알림 여섯 자리: 같은 것을 다시 저장해 되면 거두는가 — 셈만 브라우저 없이 본다(공용 셈은 toast_done.spec.ts).
 //   자리마다 화면 코드에서 saidAs 에 넘긴 칸 이름(of)을 그대로 읽어 쓴다: 그 줄이 빠지거나 칸 이름이 바뀌면 진다. 이름 · 값은 모두 가상.
 import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { expect, test } from "@playwright/test";
 import * as n from "../../web/src/shared/ui/net_lost";
 
@@ -57,6 +58,27 @@ test("삭제한 리포트 되살리기 · 정말 삭제: 같은 리포트에 같
   await ok(send("reportSetPurge", 1, 4, { seen: "0|0|0" })); expect(left(), "되살리지 않고 정말 삭제함").toEqual([SAID]);
   await ok(send("reportSetRestore", 1, 4)); expect(left(), "이름을 바꾸지 않고 되살림").toEqual([]);
   await no(at, send("reportSetPurge", 1, 3, { seen: "1|1|0" })); await ok(send("reportSetPurge", 1, 4, { seen: "2|1|1" })); expect(left(), "물은 수가 달라짐").toEqual([]);
+});
+test("리포트 서버가 저장하지 않고 되묻는 답(need_ack) 세 자리: 되물은 뒤에도 붉은 알림이 남고, 확인해서 정말 되면 거둠", async () => {
+  // api.ts 는 빌드 때 넣는 값을 읽어 여기서 그대로 부를 수 없다 — 판정 함수만 떼어 진짜 코드로 본다(toast_done.spec.ts 와 같은 방식)
+  const read = (f: string) => readFileSync(`${import.meta.dirname}/../../${f}`, "utf8"), src = read("web/src/shared/core/api.ts"), from = src.indexOf("const WROTE =");
+  const notSaved = new Function(`${stripTypeScriptTypes(src.slice(from, src.indexOf("\n}\n", from) + 2).replace("export function", "function"))}; return notSaved;`)() as (d: unknown) => boolean;
+  /** 서버 코드가 되묻는 답에 적은 칸(dup · ask 앞까지)을 그대로 읽어 답을 만든다: 서버에서 need_ack 이 빠지면 진다 */
+  const asks = (f: string, kind: string) => [...read(`supabase/functions/api/areas/weekly/${f}`).matchAll(new RegExp(`return \\{ ok: true, ([^{}]*)${kind}: \\{`, "g"))].map((m) => ({ ok: true, ...(m[1]!.includes("need_ack: true") ? { need_ack: true } : {}), [kind]: {} }));
+  const answer = async (id: string, r: unknown) => { await wait(); if (notSaved(r)) n.declineSave(id); else await ok(id); };
+  const make = '"그사이 다른 분이 이 리포트를 고쳐 저장하지', trash = '"그사이 다른 분이 이 리포트를 바꿨습니다';
+  for (const [what, file, start, act, f, kind] of [
+    ["범위 고치기", "class/report_make.ts", make, "reportSetSave", "report_set.ts", "dup"],
+    ["되살리기", "class/report_trash.ts", trash, "reportSetRestore", "report_trash.ts", "dup"],
+    ["정말 삭제", "class/report_trash.ts", trash, "reportSetPurge", "report_trash.ts", "ask"],
+  ] as const) {
+    const id = (ver: number, more: Body = {}) => key(act, { term_id: 7, no: 1, ver, ...more }), r = asks(f, kind);
+    expect(r.length, `${what}: 되묻는 답 자리 수`).toBe(1);
+    boxes = []; await no(place(file, start), id(3));
+    await answer(id(4), r[0]); expect(left(), `${what}: 되물음`).toEqual([SAID]);
+    await answer(id(4, { sure: 1 }), { ok: true, n: 1 }); expect(left(), `${what}: 확인하고 됨`).toEqual([]);
+    await new Promise((r) => setTimeout(r, 1050)); // 되물은 것에는 이어 준 글이 없다 — 다음 자리의 글에 걸리지 않게(1초 안의 것을 잇는다)
+  }
 });
 for (const [what, start] of [["생기부 설정의 숨긴 학생", '"그사이 다른 분이 이 학생의 입시 정보를 고쳤습니다'], ["학생 한 명 화면", '"그사이 다른 분이 이 학생의 입시 정보나 등록을']]) {
   test(`생기부 목록에서 숨기기 · 다시 보이기(${what}): 같은 학생을 다시 눌러 되면 거두고, 다른 학생 · 반대로 누른 것이면 둠`, async () => {
