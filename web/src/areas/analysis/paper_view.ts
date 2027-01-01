@@ -2,7 +2,7 @@
 // 숫자 · 글자는 모두 계산 파일(shared/core/paper_calc)의 결과를 그대로 쓴다. 구역 이름 · 원형 그래프 · 색 · %는 화면과 종이가 같은 함수(donutT)로 그려 갈라지지 않는다(원장님 12-29).
 // 원본과 견줌: tests/e2e/paper_compare.spec.ts(숫자 · 글자는 차이 0, 일부러 다르게 한 것은 대조표 53 의 18-3). 이 파일은 CSS 를 가져오지 않는다.
 import { html, nothing, svg, type TemplateResult } from "lit-html";
-import { colW, diffRank, FIELD_LABEL, type Panel, publicContent, type Question, type ReportView, type StatsResult, type StatsView } from "../../shared/core/paper_calc";
+import { cleanUnit, colW, diffRank, FIELD_LABEL, type Panel, publicContent, type Question, type ReportView, type StatsResult, type StatsView } from "../../shared/core/paper_calc";
 import { josa } from "../../shared/core/josa";
 import { noPicText } from "../../shared/core/nopic";
 
@@ -15,10 +15,19 @@ const baseLine = (p: Panel, total: number) => {
   return n && n < total ? html`<p class="rp-base">${josa(p.label.replace(/ (분포|구성)$/, ""), "을")} 적은 ${n}문항 기준(전체 ${total}문항)</p>` : nothing;
 };
 
+/** 단원을 보이는 이름: 학년 머리 [중2] 와 (22개정) 을 뗀다(원본 cleanUnit). 줄이면 다른 단원과 이름이 같아지는 것만 저장된 이름 그대로 — 같은 이름이 나란히 나오면 가를 수 없다(할 일 27번).
+ *  all = 그 그림 · 표에 나오는 단원 전부. 저장된 값 · 고르기 칸 · 셈은 그대로 */
+export function unitNames(all: string[]): (k: string) => string {
+  const by = new Map<string, number>();
+  for (const k of new Set(all)) by.set(cleanUnit(k), (by.get(cleanUnit(k)) ?? 0) + 1);
+  return (k) => (by.get(cleanUnit(k))! > 1 ? k : cleanUnit(k));
+}
+const nameIn = (p: Panel): (k: string) => string => (p.clean ? unitNames([...p.entries, ...p.rest].map(([k]) => k)) : (k) => k);
+
 /** 비율 그림 한 개(rpDonut L1553): 제목 + 원형 그래프 + 목록(이름 · 개수 · %) */
 export function donutT(p: Panel, dOrder: string[], total: number): TemplateResult {
   const color = (k: string, i: number) => (p.diff ? `var(--s${diffRank(k, dOrder)})` : sliceColor(k, i));
-  const tot = p.entries.reduce((t, e) => t + e[1], 0), C = 2 * Math.PI * 15.5;
+  const tot = p.entries.reduce((t, e) => t + e[1], 0), C = 2 * Math.PI * 15.5, name = nameIn(p);
   let off = 0;
   const segs = p.entries.map(([k, c], i) => {
     const len = c / (tot || 1) * C;
@@ -26,7 +35,7 @@ export function donutT(p: Panel, dOrder: string[], total: number): TemplateResul
     off += len; return s;
   });
   return html`<h4 class="rp-sec">${p.label}</h4><div class="dn"><svg viewBox="0 0 42 42"><g transform="rotate(-90 21 21)"><circle r="15.5" cx="21" cy="21" fill="none" style="stroke:var(--ring)" stroke-width="6"/>${segs}</g><text x="21" y="21.2" text-anchor="middle" dominant-baseline="middle">${tot}</text></svg>
-    <div class="lg">${p.entries.length ? p.entries.map(([k, c], i) => html`<span><i style=${`background:${color(k, i)}`}></i><em>${k}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)
+    <div class="lg">${p.entries.length ? p.entries.map(([k, c], i) => html`<span><i style=${`background:${color(k, i)}`}></i><em>${name(k)}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)
       : html`<span style="color:var(--mute)">기록 없음</span>`}</div></div>${baseLine(p, total)}`;
 }
 
@@ -36,9 +45,9 @@ export const restLines = (ps: Panel[]): number => ps.reduce((t, p) => t + Math.c
 export function restT(ps: Panel[], [from, to]: [number, number] = [0, restLines(ps)]): TemplateResult {
   let at = 0;
   return html`${ps.map((p) => {
-    const tot = p.entries.reduce((t, e) => t + e[1], 0), start = at, lines: Panel["rest"][] = [];
+    const tot = p.entries.reduce((t, e) => t + e[1], 0), name = nameIn(p), start = at, lines: Panel["rest"][] = [];
     for (let i = 0; i < p.rest.length; i += REST_COLS) { if (at >= from && at < to) lines.push(p.rest.slice(i, i + REST_COLS)); at++; }
-    return lines.length ? html`<section class="rp-rest"><h5>${p.label} — 그 외 ${p.rest.length}개${start < from ? " (이어짐)" : ""}</h5><div class="rr">${lines.map((l) => html`<div class="rl">${l.map(([k, c]) => html`<span><em>${k}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)}</div>`)}</div></section>` : nothing;
+    return lines.length ? html`<section class="rp-rest"><h5>${p.label} — 그 외 ${p.rest.length}개${start < from ? " (이어짐)" : ""}</h5><div class="rr">${lines.map((l) => html`<div class="rl">${l.map(([k, c]) => html`<span><em>${name(k)}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)}</div>`)}</div></section>` : nothing;
   })}`;
 }
 
@@ -58,10 +67,10 @@ export const wholePart = (qs: Question[], comment: string): PaperPart => ({ firs
 
 /** 종이용 리포트(원본 S.rpExport L1721): 시험 이름 · 요약 4칸 · 원형 그래프 3 · 문항 표 · 총평. 머리(로고 · 기관) · 꼬리는 공용 종이(paperSheet)가 그린다 */
 export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: PaperPart = wholePart(qs, h.comment)): TemplateResult {
-  const dk = v.dkey, d = v.dOrder, [a, b] = part.rows, list = qs.slice(a, b);
+  const dk = v.dkey, d = v.dOrder, [a, b] = part.rows, list = qs.slice(a, b), unit = unitNames(qs.map((q) => q.unit));
   const rows = !v.eng
     ? html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, "난이도", 9, 30, 40, 110))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "qtype", "유형", 9, 30, 44, 120))}${col(150)}<col></colgroup>
-      <thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${list.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${q.unit}</td><td>${publicContent(q.content)}</td></tr>`)}</tbody>`
+      <thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${list.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${unit(q.unit)}</td><td>${publicContent(q.content)}</td></tr>`)}</tbody>`
     : html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, FIELD_LABEL[dk], 9, 30, 40, 130))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "source", "출처", 9.5, 14, 36, 130))}${col(colW(qs, "qtype", "유형", 9.5, 14, 36, 140))}<col></colgroup>
       <thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${list.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${publicContent(q.content)}</td></tr>`)}</tbody>`;
   return html`${part.first ? html`
@@ -82,10 +91,10 @@ export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: P
 // 일부러 다름(총괄 msg_14fc9f317c60, 대조표 53 문서): 화면 표의 짧은 열만 최소 폭을 넓힘 — 번호 52 → 72px, 난이도·형태·유형 최소 104px(영어 출처 96px). 세부 내용 열이 남는 폭을 다 가져가 짧은 칸이 왼쪽에 몰려 보이던 것. 종이(reportPaper)는 원본 그대로
 // blank = 문항이 없을 때 원본의 한 줄 상자 대신 그릴 것(화면은 report.ts 가 넘김 — 갈 곳이 있는 상자). 안 넘기면 원본 그대로(대조 시험)
 export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?: TemplateResult): TemplateResult {
-  const dk = v.dkey, d = v.dOrder, comment = noPicText(h.comment).trim();
+  const dk = v.dkey, d = v.dOrder, comment = noPicText(h.comment).trim(), unit = unitNames(qs.map((q) => q.unit));
   const c = (q: Question) => html`<td class="c">${publicContent(q.content) || html`<span class="empty-c">-</span>`}</td>`;
   const srows = !v.eng
-    ? html`<colgroup>${col(72)}${col(colW(qs, dk, "난이도", 12.5, 46, 104, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 104, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${q.unit}</td>${c(q)}</tr>`)}</tbody>`
+    ? html`<colgroup>${col(72)}${col(colW(qs, dk, "난이도", 12.5, 46, 104, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 104, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${unit(q.unit)}</td>${c(q)}</tr>`)}</tbody>`
     : html`<colgroup>${col(72)}${col(colW(qs, dk, FIELD_LABEL[dk], 12.5, 46, 104, 200))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "source", "출처", 13.5, 26, 96, 180))}${col(colW(qs, "qtype", "유형", 13.5, 26, 104, 200))}<col></colgroup><thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw s">${q.source}</td><td class="nw">${q.qtype}</td>${c(q)}</tr>`)}</tbody>`;
   return html`<div class="rs">
     <div class="rs-head">
