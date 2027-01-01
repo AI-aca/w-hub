@@ -59,6 +59,10 @@ const COLS = (tx: Tx) => tx`l.id::int as id, l.course_id::int as course_id, l.te
 /** 이 학기는 날짜 붙은 복습 점수를 '테스트' 칸으로 보는가(복습 테스트로도 세는 학기) */
 const revOf = (tx: Tx) => async (course_id: number, term_id: number): Promise<boolean> => (await cellWay(tx, { course_id, term_id }, "test")).rev;
 
+/** 진도 주차 줄의 갈래(수학 · 과학): 이름이 같은 주차 둘이 한 줄로 읽히지 않게 이름 앞에 붙인다. 이름 바꿈 줄에는 갈래가 없어 지금 주차에서, 지운 주차면 그 삭제 줄에서 */
+const WEEK_CAT = (tx: Tx) => tx`case when l.target = 'week' then coalesce(l.after->>'category', l.before->>'category', (select w.category from class.weeks w where w.id = l.ref_id),
+  (select d.before->>'category' from class.change_log d where d.target = 'week' and d.ref_id = l.ref_id and d.kind = 'delete' limit 1)) end as cat`;
+
 export default [
   /** 바뀐 내역. 보냄: { course_id | term_id, screen?, session_id?, class_id?, student_id?, before?: { at, id }, limit?(1~100, 기본 50) }
    *  받음: { ok, ready(0020 있음), rows: [{ key, id, at, by_name, target, target_ko, kind, kind_ko, field, field_ko, label, student_id, name,
@@ -85,7 +89,7 @@ export default [
       if (!targets.length) fail("이 기록을 볼 권한이 없습니다.", 403, "forbidden");
       const ready = await changeLogReady(tx);
       const rows: Record<string, unknown>[] = ready ? await tx`
-        select ${COLS(tx)}, l.at, l.at::text as at_raw, to_char(l.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_ord, l.label, coalesce(u.name, '') as by_name, s.name as sname, s.name_no
+        select ${COLS(tx)}, ${WEEK_CAT(tx)}, l.at, l.at::text as at_raw, to_char(l.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_ord, l.label, coalesce(u.name, '') as by_name, s.name as sname, s.name_no
         from class.change_log l left join core.users u on u.email = l.email left join people.students s on s.id = l.student_id and s.workspace_id = ${ws}
         where l.workspace_id = ${ws} and l.course_id = ${cid} and l.target = any(${targets})
           and (${termId}::bigint is null or l.term_id = ${termId} or l.term_id is null)
@@ -147,7 +151,7 @@ export default [
         }
         const tg = r.target as Target, f = String(r.field);
         out.push({ key: `c${r.id}`, id: r.id, at: r.at, by_name: r.by_name, target: tg, target_ko: TARGET_KO[tg], kind: r.kind, kind_ko: kindKo(tg, String(r.kind), f, r.after),
-          field: f, field_ko: FIELD_KO[tg]?.[f] ?? f, label: r.label, student_id: r.student_id, name, session_id: r.session_id, class_id: r.class_id,
+          field: f, field_ko: FIELD_KO[tg]?.[f] ?? f, label: r.cat ? `${r.cat} ${r.label}` : r.label, student_id: r.student_id, name, session_id: r.session_id, class_id: r.class_id,
           subject_id: r.subject_id, ref_id: r.ref_id, before: r.before, after: r.after, before_ko: valueKo(tg, f, r.before), after_ko: valueKo(tg, f, r.after), can_undo: why.get(Number(r.id)) === null });
       }
       const last = page.at(-1);

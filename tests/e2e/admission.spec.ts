@@ -282,9 +282,15 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   await expect(page.getByRole("button", { name: "다시 진단" }).first(), "작업 중에는 다시 진단 막음").toBeDisabled();
   await clean(page, "진행 표시");
   await shot(page, "06_진행_표시");
-  // 끊겨서 멈춤 → [다시 시작] 으로 같은 파일 진단을 바로 다시
+  // 끊겨서 멈춤 → [다시 시작] 으로 같은 파일 진단을 바로 다시. 서버에서 끝난 작업이라도 탭 이름 아래 '진단 월.일'은 새로 고침 없이 새로 읽음
+  const under = page.locator(".head .tabs a[data-tab=record] small"), was = await under.innerText();
+  expect(was).toMatch(/^진단 /);
+  sql(`update admission.diagnoses set created_at = created_at - interval '40 days' where student_id = '${S.A}'`);
   phase = "fail";
   await expect(job).toContainText("멈췄습니다", { timeout: 10_000 });
+  await expect(under).not.toHaveText(was);
+  await expect(under).toHaveText(/^진단 \d/);
+  sql(`update admission.diagnoses set created_at = created_at + interval '40 days' where student_id = '${S.A}'`);
   await expect(job).toContainText("두 번 끊겨 멈췄습니다");
   await expect(page.getByRole("button", { name: "다시 진단" }).first(), "멈춘 뒤에는 다시 진단 가능").toBeEnabled();
   await clean(page, "멈춘 작업");

@@ -22,6 +22,7 @@ import { awayWhy } from "./student";
 import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
 import { refPick } from "../../shared/ui/ref_student";
 import { refBlank } from "./work";
+import { lastDay } from "../../shared/core/kst";
 import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 import { passWord } from "../../shared/ui/adm_school";
 import { josa } from "../../shared/core/josa";
@@ -157,9 +158,9 @@ function otherFinal(r: Row): "합" | "불" | null {
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
 export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
   const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at), head: t.sms_head };
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: t.expires_at ? ymd(lastDay(t.expires_at)) : "", head: t.sms_head };
 }
-/** 링크가 열리는 마지막 날(서버 expires_at, 공용 날짜 형식) — 복사 알림 끝에 붙인다 */
+/** 링크가 열리는 마지막 날(서버 expires_at 바로 앞 날, 공용 날짜 형식) — 복사 알림 끝에 붙인다. 학생 화면의 복사(students/tab_admission.ts)도 같은 글 */
 export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
 export async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
