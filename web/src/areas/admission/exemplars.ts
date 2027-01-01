@@ -299,7 +299,7 @@ function rename(f: ExFile): void {
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try {
         const r = await api<typeof base>("admExFileSave", { ws: W, file_id: f.id, person: v.person, school: v.school, outcome: v.outcome, seen: base });
-        Object.assign(base, { person: r.person, school: r.school, outcome: r.outcome }); sv.kept = more(); if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll();
+        Object.assign(base, { person: r.person, school: r.school, outcome: r.outcome }); sv.kept = more(); v.err = ""; if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll();
       } catch (e) {
         v.err = errMsg(e);
         if (e instanceof ApiError && e.code === "conflict") { await reloadAll(); const x = [...X.files, ...X.hidden].find((y) => y.id === f.id); v.err += ` ${takeNew(v, base, x && { person: x.display_name, school: x.school_name, outcome: x.outcome }, { person: "합격자 이름", school: "학교", outcome: "합격 구분" }, (k, t) => k === "outcome" ? OUT_KO[t] ?? t : t)}`; }
