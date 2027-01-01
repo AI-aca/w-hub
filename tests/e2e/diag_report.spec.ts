@@ -106,7 +106,9 @@ test("채점 관리 · 성적표: 최근 1개월 응시가 없고 앞 것만 있
     const a = (r.request().postDataJSON() as J | null)?.action;
     if (a !== "diagGradeList" && a !== "diagAttempts") { await r.fallback(); return; }
     const res = await r.fetch(), d = await res.json();
-    await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J) => ({ ...x, test_date: "2025-03-02" })) } });
+    // 채점 관리는 서버가 거른다: 처음 열 때(auto)는 거르지 않은 것으로, 칸을 켜면 한 달 안 응시가 없는 것으로(진짜 거르기는 서버 시험 diag_list_more_test · 화면 시험 diag_list_more)
+    const b = r.request().postDataJSON() as J, off = a === "diagGradeList" && b.since && !b.auto;
+    await r.fulfill({ response: res, json: { ...d, recent: false, rows: off ? [] : d.rows.map((x: J) => ({ ...x, test_date: "2025-03-02" })) } });
   });
   for (const [scr, box, list] of [["grading", "diag-grade-recent", "diag-grading"], ["report", "diag-report-recent", "diag-report-list"]] as const) {
     if (scr === "grading") await openAs(page, "dr-de@test.kr", url(scr, S.p.pid));
