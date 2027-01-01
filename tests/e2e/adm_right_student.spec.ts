@@ -104,15 +104,15 @@ for (const ws of BOTH) {
     await clip(p); await openList(p, ws);
     const h = await hold(p, "admLink", (b) => b.track_id === tid(ws, A));
     await btn(p, A, what).click(); await expect.poll(h.sent).toBe(1); await btn(p, B, what).click(); await expect.poll(() => copied(p), "을의 것이 먼저 복사됨").toHaveLength(1);
-    await expect(toasts(p)).toContainText(what === "링크 복사" ? `${B} 학생 링크를 복사했습니다` : `${B} 학생의 문자 글과 링크를 복사했습니다`);
     h.free(); await late(p); await shot(p, `${ws}_298_${what.slice(0, 2)}`);
     expect((await copied(p)).at(-1), "복사되어 있는 것은 을의 링크").toContain(await link(ws, B)); expect(await copied(p)).toHaveLength(1);
+    await expect(toasts(p)).toContainText(what === "링크 복사" ? `${B} 학생 링크를 복사했습니다` : `${B} 학생의 문자 글과 링크를 복사했습니다`);
   });
 
   test(`${W.name} 지원·합격 갑의 새 링크를 만드는 창을 닫고 을의 링크를 복사: 을의 링크가 남고, 갑의 새 링크는 복사하지 않았다고 알림`, async ({ page: p }) => {
     await clip(p); await openList(p, ws); const was = await link(ws, A), h = await hold(p, "admLink", (b) => b.renew === true), d = p.getByRole("dialog", { name: "지원학교 · 담당" });
     await btn(p, A, "지원학교 · 담당 고치기").click(); await d.getByRole("button", { name: "새 링크 만들기" }).click(); await p.getByRole("dialog", { name: "새 링크 만들기" }).getByRole("button", { name: "새 링크 만들기" }).click(); await expect.poll(h.sent).toBe(1);
-    await d.getByRole("button", { name: "닫기", exact: true }).click(); await p.getByRole("dialog").filter({ hasText: "끝까지" }).getByRole("button", { name: /닫기|옮기기/ }).last().click(); await expect(p.locator("dialog[open]")).toHaveCount(0);
+    await d.getByRole("button", { name: "닫기", exact: true }).last().click(); await p.getByRole("dialog").filter({ hasText: "끝까지" }).getByRole("button", { name: /닫기|옮기기/ }).last().click(); await expect(p.locator("dialog[open]")).toHaveCount(0);
     await btn(p, B, "링크 복사").click(); await expect.poll(() => copied(p)).toHaveLength(1); h.free(); await late(p); await shot(p, `${ws}_298_새링크`);
     expect((await copied(p)).at(-1)).toContain(await link(ws, B)); expect(await link(ws, A), "갑의 새 링크는 만들어짐").not.toBe(was);
     await expect(toasts(p)).toContainText(`${A} 학생의 새 링크를 만들었지만`);
@@ -122,8 +122,8 @@ for (const ws of BOTH) {
     await clip(p); await openAs(p, OWNER, `/#/${ws}/apply/${sid(ws, A)}`, 60_000);
     const one = p.locator("[data-act=stu-link-copy]").first(), h = await hold(p, "admLink", (b) => b.track_id === tid(ws, A));
     await one.click(); await expect.poll(h.sent).toBe(1); await go(p, at(ws, B)); await expect(body(p)).toHaveValue(OLD[B]);
-    await p.locator("[data-act=adm-link-copy]").click(); await expect.poll(() => copied(p)).toHaveLength(1); await expect(toasts(p)).toContainText(`${B} 학생 링크를 복사했습니다`);
-    h.free(); await late(p); await shot(p, `${ws}_298_학생화면`); expect(await copied(p)).toHaveLength(1); expect((await copied(p))[0]).toContain(await link(ws, B));
+    await p.locator("[data-act=adm-link-copy]").click(); await expect.poll(() => copied(p)).toHaveLength(1);
+    h.free(); await late(p); await shot(p, `${ws}_298_학생화면`); expect((await copied(p)).at(-1), "복사되어 있는 것은 을의 링크").toContain(await link(ws, B)); expect(await copied(p)).toHaveLength(1); await expect(toasts(p)).toContainText(`${B} 학생 링크를 복사했습니다`);
     await go(p, `#/${ws}/apply/${sid(ws, B)}`); await one.click(); await expect.poll(() => copied(p)).toHaveLength(2); await expect(toasts(p)).toContainText(`${B} 학생 링크를 복사했습니다`);
   });
 }
