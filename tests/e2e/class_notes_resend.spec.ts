@@ -91,7 +91,7 @@ for (const c of EDITS) test(`${c.name} 고치기: 답만 잃은 뒤 그대로 ·
   await page.reload(); await expect(page.locator(".loading")).toHaveCount(0, LOAD); expect(await val()).toBe(c.of(4));
   // 그 뒤 정말 다른 곳에서 바뀜 → 덮지 않고 알림, 쓴 값은 창에
   await lose(5); await call(request, c.action, { ...tt, ...c.other(await c.now(request)) }); const moved = await val();
-  await c.put(d, 2); await save.click(); await expect(clash.first()).toBeVisible(LOAD); await expect(d).toHaveCount(1); await shot(page, `고치기_${c.name}_다른곳에서바뀜`); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, `고치기_${c.name}_다른곳에서바뀜_1280`);
+  await c.put(d, 2); await save.click(); await expect(clash.first()).toBeVisible(LOAD); await expect(d).toHaveCount(1); for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `고치기_${c.name}_다른곳에서바뀜_${w}`); }
   expect(await val(), "덮지 않음").toBe(moved); await shut();
 });
 
