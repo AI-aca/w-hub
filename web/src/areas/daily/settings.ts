@@ -15,9 +15,9 @@ import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
-import { closedWhy, monthWhy } from "./period";
+import { closedWhy, halfDay, monthWhy } from "./period";
 import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, dropLong, DV, editBase, isLong, loadSetup, longWhy, openClosed, saveSetting, ST, setupRetry, tooLong, type SetupResp } from "./setup";
-import type { Counts } from "./state";
+import { type Counts, nowDay } from "./state";
 import { josa } from "../../shared/core/josa";
 
 const C3 = [["regular", "정규"], ["special", "특강"], ["separate", "별도"]] as const;
@@ -51,13 +51,14 @@ function baseRow(app: App, b: Base, i: number): TemplateResult {
     }}></td>`;
   return html`<tr data-testid="daily-base-row">
     <td>${b.first ? html`<span class="chip info">시작 기준값</span>` : html`<span class="chip">학생수 보정</span>`}</td>
-    <td class="inp"><input type="date" aria-label=${`${b.first ? "시작 기준값" : "학생수 보정"} 날짜`} max=${ST.data!.today} data-gr=${300 + i} data-gc=${1} @keydown=${mv(1)} ?disabled=${!!lock} title=${lock}
+    <td class="inp"><input type="date" aria-label=${`${b.first ? "시작 기준값" : "학생수 보정"} 날짜`} max=${nowDay()} data-gr=${300 + i} data-gc=${1} @keydown=${mv(1)} ?disabled=${!!lock} title=${lock}
       .value=${val(k("day"), b.day)} @input=${keep(k("day"))}
       @change=${(e: Event) => {
         const d = (e.target as HTMLInputElement).value;
         if (!d) { toast("날짜를 넣으세요.", "bad"); return undo("day"); }
+        if (halfDay(d)) return;
         void editBase(app, b, { day: d }, [k("day")]);
-      }}></td>
+      }} @blur=${(e: Event) => { if (halfDay((e.target as HTMLInputElement).value)) undo("day"); }}></td>
     ${C3.map(([f, l], c) => numCell(f, l, c + 2))}
     <td class="num"><b>${b.total.toLocaleString()}</b></td>
     <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} data-max=${MEMO_MAX} aria-invalid=${isLong(`base:${b.id}:${k("memo")}`)} placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!own} title=${[b.memo, own].filter(Boolean).join(" — ")}
@@ -89,8 +90,8 @@ function baseCard(app: App, s: SetupResp): TemplateResult {
 
 /** 새 기준값 창(등록 창 — 넣기 단추로 한 번에). 날짜를 고르면 그 날 끝 학생수를 지금 자료로 세어 보여 주고 칸에 미리 넣는다 */
 export function baseDialog(app: App): void {
-  const s = ST.data!, first = !s.baselines.length;
-  const f = { day: s.today, n: { regular: "", special: "", separate: "" } as Record<string, string>, memo: "", now: undefined as Counts | null | undefined, err: "", busy: false };
+  const s = ST.data!, first = !s.baselines.length, today = nowDay();
+  const f = { day: today, n: { regular: "", special: "", separate: "" } as Record<string, string>, memo: "", now: undefined as Counts | null | undefined, err: "", busy: false };
   let seq = 0;
   const look = async (redraw: () => void) => {
     if (first || !f.day) return;
@@ -102,13 +103,13 @@ export function baseDialog(app: App): void {
     const v = C3.map(([k]) => num(f.n[k]));
     const ok3 = v.every((n) => n != null && !Number.isNaN(n) && n <= 9999);
     const total = ok3 ? (v as number[]).reduce((a, b) => a + b, 0) : null;
-    const dup = s.baselines.some((b) => b.day === f.day);
+    const dup = !f.busy && (ST.data ?? s).baselines.some((b) => b.day === f.day); // 거절된 뒤 새로 받은 목록으로(다른 분이 먼저 넣은 날)
     const lock = f.day ? closedWhy(f.day, closedMonths()) : "";
     const diff = f.now && total != null ? total - f.now.total : null;
     const submit = async () => {
-      f.err = dup ? `${ymd(f.day)} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.` : lock ? lock : !f.day ? "날짜를 넣으세요." : f.day > s.today ? "오늘보다 뒤 날은 넣을 수 없습니다." : !ok3 ? "정규·특강·별도 학생수를 0부터 9999까지 정수로 모두 넣으세요." : "";
+      f.err = dup ? `${ymd(f.day)} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.` : lock ? lock : !f.day ? "날짜를 넣으세요." : f.day > today ? "오늘보다 뒤 날은 넣을 수 없습니다." : !ok3 ? "정규·특강·별도 학생수를 0부터 9999까지 정수로 모두 넣으세요." : "";
       // 까닭만 넘겼으면 칸 아래 글로 충분하다. 다른 칸도 틀렸을 때만 창 위 띠로 모아 알린다
-      if (f.err && L.bad("memo") === "true") toast(`넣지 않았습니다. 고칠 칸이 여럿입니다: ${!f.day || f.day > s.today ? "날짜" : "학생수"} · 까닭`, "bad");
+      if (f.err && L.bad("memo") === "true") toast(`넣지 않았습니다. 고칠 칸이 여럿입니다: ${!f.day || f.day > today ? "날짜" : "학생수"} · 까닭`, "bad");
       if (f.err) return redraw();
       if (L.stop("memo", true)) return;
       f.busy = true; redraw();
@@ -120,7 +121,7 @@ export function baseDialog(app: App): void {
       <p class="note" style="margin:0 0 12px">${first ? "시작하는 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 뒤 날의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다. 이 날보다 앞 날에는 학생수가 나오지 않습니다."
         : "출석부 등으로 센 실제 학생수가 다를 때 그 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 날부터 새 기준이 되고, 일별 보고에 ‘맞춤’으로 보입니다."}</p>
       <div class="form">
-        <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" aria-label=${`${first ? "시작 기준값" : "학생수 보정"} 날짜(그 날 끝)`} max=${s.today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
+        <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" aria-label=${`${first ? "시작 기준값" : "학생수 보정"} 날짜(그 날 끝)`} max=${today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
         ${C3.map(([k, l]) => html`<label class="fld"><span>${l}</span><input inputmode="numeric" aria-label=${`${l} 학생수`} .value=${live(f.n[k])} @input=${(e: Event) => { f.n[k] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
         <label class="fld"><span>까닭(고른 것)</span><input aria-invalid=${L.bad("memo")} placeholder=${first ? "예: 시작" : "예: 출석부로 다시 셈"} .value=${live(f.memo)} @input=${(e: Event) => { f.memo = (e.target as HTMLInputElement).value; L.input("memo", f.memo, redraw); }}>${L.why("memo")}</label>
       </div>

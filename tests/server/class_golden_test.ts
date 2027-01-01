@@ -179,8 +179,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
-    ["focusData P", "owner", "focusData", { term_id: tP }, oldTest],
-    ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }, oldTest],
+    ["focusData P", "owner", "focusData", { term_id: tP }, ({ classes, follows }: J) => oldTest({ classes, follows })], // 기간 글 · 오늘 날짜는 빼고 명단 · 점수 · 조치 기록을 고정(12-31 — 차수로 끊지 않고 반 명단과 같은 점수)
     ["homeData 원장", "owner", "homeData", {}, oldHome],
     ["homeData 강사", "t2", "homeData", {}, oldHome],
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
@@ -231,6 +230,67 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
 }});
 
+/** 화면이 처음 보내는 명단 기준일: 오늘, 끝난 학기는 끝 날(web cond.ts onFirst) */
+const firstOn = async (t: number): Promise<string> => { const [x] = await sql`select ends_on::text as e from class.terms where id = ${t}`, now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); return x.e && x.e < now ? x.e : now; };
+const recOn = (r: J) => r.final != null && r.nrec !== 0; // 화면 표의 '기록 있는 학생'(dash.ts list)
+
+Deno.test({ name: "관리 대상의 반 하위 5 = 반 명단에서 가장 낮은 5명(원장님 12-31): 반마다 같은 학생 · 같은 점수 — 반을 옮긴 학생 · 휴회 · 진행 중인 학기도", ...opts, fn: async () => {
+  if (WRITE) return;
+  const { focusPick } = await import("../../supabase/functions/api/lib/class_focus.ts");
+  let seen = 0;
+  const same = async (what: string) => {
+    for (const [ti, t] of w.terms.entries()) {
+      const on_date = await firstOn(t), fo = (await W("owner", "focusData", { term_id: t })).json;
+      eq(fo.classes.map((c: J) => c.id), w.classes[ti], "반마다 한 묶음");
+      for (const c of fo.classes as J[]) {
+        const ev = (await W("owner", "evalClass", { term_id: t, class_id: c.id, on_date })).json, list = (ev.rows as J[]).filter(recOn);
+        const five = list.length > 5 ? [...list].sort((a, b) => a.final - b.final).slice(0, 5).map((r) => r.final) : null; // 손으로 센 가장 낮은 다섯
+        const low = focusPick(list as { final: number | null }[]) as unknown as J[];
+        eq((c.focus as J[]).map((r) => [r.student_id, r.score]), low.map((r) => [r.student_id, r.final]), `${what} · 학기 ${ti} 반 ${c.id}`);
+        if (five) eq(low.map((r) => r.final), five, "다섯 명 모두 가장 낮은 점수");
+        seen += low.length;
+      }
+    }
+  };
+  await same("끝난 학기");
+  // 진행 중인 학기: 끝 날을 앞날로 늘리면 두 화면 모두 오늘의 반으로 본다. 그 사이 한 명이 반을 옮긴다
+  const t = w.terms[0], [e0] = await sql`select ends_on::text as e from class.terms where id = ${t}`, [c1, c2] = w.classes[0];
+  const [k] = await sql`select student_id::text as id from class.enrollments where course_id = ${w.courses[0]} and class_id = ${c1} and status = 'active' order by student_id limit 1`;
+  await sql`update class.terms set ends_on = current_date + 30 where id = ${t}`;
+  const [mv] = await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${w.courses[0]}, ${k.id}, current_date - 3, ${c1}, ${c2}, '기타') returning id`;
+  await sql`update class.enrollments set class_id = ${c2} where course_id = ${w.courses[0]} and student_id = ${k.id}`;
+  await same("진행 중인 학기 · 반 옮김");
+  await sql`delete from class.class_moves where id = ${mv.id}`;
+  await sql`update class.enrollments set class_id = ${c1} where course_id = ${w.courses[0]} and student_id = ${k.id}`;
+  await sql`update class.terms set ends_on = ${e0.e} where id = ${t}`;
+  ok(seen >= 40, `견준 학생 ${seen}명`);
+}});
+
+Deno.test({ name: "반 명단 '전체'(원장님 12-31): 보이는 반 학생을 모두 한 번씩 · 반 석차 · 반 평균은 반 하나를 볼 때와 같음 · 전체 석차 · 카드 평균은 모두 가운데 · 숨긴 반은 빠짐", ...opts, fn: async () => {
+  if (WRITE) return;
+  for (const [ti, t] of w.terms.entries()) {
+    const on_date = await firstOn(t), all = (await W("owner", "evalClass", { term_id: t, class_id: "all", on_date })).json as J, one = new Map<number, J>();
+    for (const c of w.classes[ti]) one.set(c, (await W("owner", "evalClass", { term_id: t, class_id: c, on_date })).json);
+    eq(all.rows.length, [...one.values()].reduce((n, x) => n + x.rows.length, 0), "학생 수");
+    eq(new Set(all.rows.map((r: J) => r.student_id)).size, all.rows.length, "한 번씩");
+    for (const r of all.rows as J[]) {
+      const { crank, rank: _k, ...x } = r, { rank, ...y } = (one.get(r.class_id)!.rows as J[]).find((z) => z.student_id === r.student_id)!;
+      eq([crank, x], [rank, y], "점수 · 지망은 그대로, 반 석차 = 반 하나를 볼 때 석차");
+    }
+    const list = (all.rows as J[]).filter(recOn), avg = (f: (r: J) => number) => list.reduce((s, r) => s + f(r), 0) / list.length;
+    for (const r of list) eq(r.rank, 1 + list.filter((x) => Math.round((x.final - r.final) * 1e9) > 0).length, "전체 석차");
+    ok(list.some((r) => r.rank !== r.crank), "두 석차가 다른 학생이 있음");
+    ok(Math.abs(all.st.final - avg((r) => r.final)) < 1e-9 && Math.abs(all.st.note - avg((r) => r.note)) < 1e-9, "카드 평균 = 표의 학생 모두");
+    eq(all.class_st, Object.fromEntries([...one].map(([c, x]) => [c, x.st])), "반마다의 평균");
+    eq(one.get(w.classes[ti][0])!.class_st, undefined, "반 하나를 볼 때는 전과 같은 응답");
+  }
+  const hide = w.classes[0][3];
+  await sql`update class.classes set active = false where id = ${hide}`;
+  const less = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: "all", on_date: await firstOn(w.terms[0]) })).json;
+  eq([less.rows.some((r: J) => r.class_id === hide), Object.keys(less.class_st).length], [false, 3], "숨긴 반");
+  await sql`update class.classes set active = true where id = ${hide}`;
+}});
+
 Deno.test({ name: "학생 화면 [실전특강] 탭의 평가 = 평가 화면의 그 학생 줄 · '최근 모의고사 N번'의 N = 그 학생이 본 회 수(값 대조 2026-12-31)", ...opts, fn: async () => {
   let seen = 0, fewer = 0;
   for (const cls of w.classes[0]) {
@@ -246,7 +306,7 @@ Deno.test({ name: "학생 화면 [실전특강] 탭의 평가 = 평가 화면의
   ok(seen > 5 && fewer > 0, `반보다 적게 본 학생이 있어야 뜻이 있다: 본 학생 ${seen} · 적게 본 학생 ${fewer}`);
 }});
 
-Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 집중관리 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
+Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 관리 대상 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
   if (WRITE) return;
   const want = JSON.parse(await Deno.readTextFile(GOLD)) as Record<string, string>;
   const pick = calls().filter(([n]) => n.startsWith("reportData") || n.startsWith("focusData"));

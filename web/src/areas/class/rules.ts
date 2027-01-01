@@ -6,6 +6,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
@@ -148,6 +150,7 @@ function recalcAsk(f: Rules, from: Rules): string {
   const where = R.at ? `이 학기(${termName(R.at)})에 이미 기록이 있는 학생 ${u.students}명` : `이 과정에 이미 기록이 있는 ${u.terms}개 학기 · 학생 ${u.students}명`;
   return `바꾼 기준(${[...names, ...(alert ? ["경보 기준"] : [])].join(" · ")})으로 ${where}의 ${what}가 다시 계산됩니다. 지난 평가 · 리포트도 새 기준으로 보입니다. 넣은 기록은 그대로입니다.${hiddenCells(f, from)} 바꿀까요?`;
 }
+const LOST = lostKeys(sendKeys());
 /** 평가·경보 기준 묶음 저장. from = 화면을 연 때의 기준. 그사이 다른 분이 바꿨으면(409 conflict) 저절로 다시 보내지 않고 묻는다:
  *  바뀐 기준 불러오기(내가 고친 값은 버림) / 취소 = 내 값 남기기(다시 [저장]을 누르면 내 값으로 바뀜) */
 async function saveRules(app: App): Promise<void> {
@@ -160,9 +163,10 @@ async function saveRules(app: App): Promise<void> {
   if (why && !(await ask("평가·경보 기준 바꾸기", why, "바꾸기"))) return;
   // 409 뒤 다시 받기·묻기 동안에도 [저장]을 다시 누르지 못하게(UX 3차 점검 3)
   R.saving = true; app.redraw();
-  const more = typedMore(() => R.form), done = SW.start(), wait = SW.now();
+  const more = typedMore(() => R.form), done = SW.start(), wait = SW.now(), body = { course_id: c, ...scope, ...structuredClone(f), from };
   try {
-    const got = await saveOnce(app, "rules", () => api<{ rules: Rules; own_terms?: number[] }>("rulesSave", { course_id: c, ...scope, ...f, from }));
+    const got = await saveOnce(app, "rules", () => api<{ rules: Rules; own_terms?: number[] }>("rulesSave", { ...body, ...LOST.of(body) })); // 답만 잃고 다시 누르면 서버가 내 앞 저장으로 알아본다
+    LOST.done(body);
     rulesChanged();
     if (R.course !== c || R.at !== at) { done(true); return; } // 그사이 과정이나 쓸 곳을 바꿨으면 새 화면을 건드리지 않음(저장은 됨)
     R.rules = got.rules; R.ownTerms = got.own_terms ?? R.ownTerms;
@@ -171,7 +175,7 @@ async function saveRules(app: App): Promise<void> {
     toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
     done(true);
   } catch (e) {
-    done(false);
+    done(false); LOST.lost(body, refused(e));
     if (!isCode(e, "conflict")) { toast(errMsg(e), "bad", { away: true }); return; }
     const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c, ...scope }).catch(() => null))?.rules;
     if (!now) { toast(errMsg(e), "bad"); return; }
@@ -241,10 +245,10 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 발표 · 모의고사는 0점으로 셈(엑셀 기록표 방식), 안 본 테스트는 빼고 남은 비율로 셈" : "빈 항목: 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
 }
 
-/** 평가 · 리포트에 넣는 모의고사: 체크칸과 석차 기준(점수·커트라인은 모의고사에서 넣음) */
+/** 평가 · 리포트에 드는 모의고사: 시험 목록과 석차 기준(점수·커트라인은 모의고사에서 넣음) */
 function termMockCard(app: App, ad: boolean): TemplateResult {
-  return html`<div class="card" style="margin-top:12px"><div class="ch"><b>평가 · 리포트에 넣는 모의고사</b>
-    <span class="note">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} · ${ad ? "체크하면 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
+  return html`<div class="card" style="margin-top:12px"><div class="ch"><b>평가 · 리포트에 드는 모의고사</b>
+    <span class="note">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} · ${ad ? "석차 기준은 고르면 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
     <div class="cb">${mockPick(app)}
     <div class="note" style="margin-top:8px">시험 날(시행일)·점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
 }

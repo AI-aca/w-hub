@@ -45,6 +45,7 @@ async function mkRound(term: number, on_date: string, no?: number): Promise<J> {
   const [{ id: c }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, 'sci', '과학', 1) returning id::int as id`;
   const [{ id: math }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${m}, '1', '대수', 40, 0) returning id::int as id`;
   const [{ id: sci }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${c}, '1', '물리', 30, 1) returning id::int as id`;
+  await sql`update class.courses set school_year = 2092 where id = (select course_id from class.terms where id = ${term})`; // 과정의 학년도가 맞아야 저절로 듦(0064)
   const r = await W(mgr, "termMockSave", { term_id: term, assessment_id: aid, ...(no ? { no } : {}) });
   eq(r.status, 200, JSON.stringify(r.json));
   return { id: r.json.id, aid, math, sci };
@@ -158,7 +159,7 @@ Deno.test({ name: "1·2지망: 입력 권한, 목록 학교만, 평가 결과에
     eq([r.status, r.json.error], [400, "반을 골라 주세요."], `class_id=${String(class_id)}`);
   }
   // 집중관리 반별 표에 1지망 판단
-  const f = (await W(viewer, "focusData", { term_id: I.term, k: 1 })).json;
+  const f = (await W(viewer, "focusData", { term_id: I.term })).json;
   const A = f.classes.find((c: J) => c.id === I.A);
   // A반은 3명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 셋 다: 경기 근접 · 인천 근접 · 서울 안전)
   eq([A.n, A.focus.every((x: J) => x.score < x.avg)], [3, true], "작은 반: 평균 아래만");

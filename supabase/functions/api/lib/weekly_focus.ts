@@ -24,6 +24,10 @@ export function windowsOf(rounds: { round: number; date: string }[], termEnd: st
   if (!out.length) out.push({ k: 0, upto: end, from: "0000-01-01", to: addD(end, 1), label: "지금까지" });
   return out;
 }
+/** 관리 대상의 기간(원장님 12-31 총괄 결정): 점수는 반 명단과 같이 학기 전체 기록, 조치 기록은 학기 처음 ~ 오늘. 리포트 차수와 상관없다 */
+export function careWin(startsOn: string | null, today: string): Win {
+  return { k: 0, upto: today, from: startsOn ?? "0000-01-01", to: addD(today, 1), label: "학기 처음 ~ 오늘" };
+}
 export const inWin = (d: string, w: Win) => d >= w.from && d < w.to;
 
 /** 회차 목록 글: 이어지면 'a~b', 아니면 'a·b·c' */
