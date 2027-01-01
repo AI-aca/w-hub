@@ -178,3 +178,41 @@ test("계정 권한: 닫은 센터는 골라져 있던 계정에만 '(닫음)'�
   expect((await q).memberships.find((x: J) => x.area === "students").center_ids).toEqual([on]);
   await expect(d).toHaveCount(0);
 });
+
+/** 이 저장의 답을 붙잡아 둔다 → 놓는 함수 */
+async function hold(page: Page, action: string): Promise<() => void> {
+  let go = () => {}; const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route((u) => u.href.includes("/api") || u.href.includes("/functions/"), async (r) => { if ((r.request().postData() ?? "").includes(`"action":"${action}"`)) await gate; await r.continue(); });
+  return go;
+}
+
+test("여러 명 등록: 답을 기다리는 동안 칸이 막히고, 들어간 줄이 빠져도 남은 줄의 글이 그대로", async ({ page }) => {
+  await open(page, `${S.wsA}/students`);
+  await page.getByRole("button", { name: "+ 학생 등록" }).click();
+  const d = page.getByRole("dialog", { name: "학생 등록" }), nm = (i: number) => d.getByLabel(`${i}번째 줄 이름`);
+  await d.getByRole("tab", { name: "여러 명" }).click();
+  await d.getByLabel("모두 이 센터로").selectOption(String(S.cA));
+  for (const [i, v] of [["1", "가상줄하나"], ["2", "가상새학생하나"], ["3", "가상새학생둘"]]) { await nm(Number(i)).fill(v); await d.getByLabel(`${i}번째 줄 학교`).fill("가상중"); } // 2 · 3 은 이미 있는 학생 → 어떻게 할지 물으며 남음
+  const go = await hold(page, "studentBulkSave");
+  await d.getByRole("button", { name: "등록", exact: true }).click();
+  for (const x of [nm(1), nm(2), d.getByLabel("3번째 줄 학교"), d.getByLabel("2번째 줄 학년"), d.getByRole("button", { name: "2번째 줄 삭제" })]) await expect(x).toBeDisabled();
+  await photo(page, "10_여러명등록_기다림");
+  go();
+  await expect(nm(3)).toHaveCount(0);
+  await expect(nm(1)).toHaveValue("가상새학생하나"); await expect(nm(2)).toHaveValue("가상새학생둘");
+  await expect(nm(1)).toBeEnabled();
+});
+
+test("특이사항 [확인]: 답을 기다리는 동안 모든 [확인]이 막혀 다음 글이 확인되지 않음", async ({ page, request }) => {
+  for (const body of ["가상특이하나", "가상특이둘"]) await call(request, "incidentSave", { course_id: S.course, on_date: today, kind: "기타", level: "normal", class_id: "", student_id: "", body });
+  await open(page, `${S.wsA}/class/${S.term}/incidents?st=open`);
+  const ok = page.getByRole("button", { name: `${today} 기타 확인` });
+  await expect(ok).toHaveCount(2);
+  const go = await hold(page, "incidentCheck");
+  await ok.first().click();
+  for (const i of [0, 1]) await expect(ok.nth(i)).toBeDisabled();
+  await photo(page, "11_특이사항_기다림");
+  go();
+  await expect(ok).toHaveCount(1); await expect(ok).toBeEnabled();
+  expect((await call(request, "notesList", { course_id: S.course })).incidents.filter((x: J) => !x.checked_at)).toHaveLength(1);
+});

@@ -128,7 +128,7 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
       cell: (i) => html`<span class=${i.checked_at ? "chip ok" : "chip warn"} title=${i.checked_at ? `확인: ${i.checked_name || "-"}` : ""}>${i.checked_at ? "확인함" : "확인 전"}</span>` },
     { key: "check", label: "확인", act: true, value: () => "", cell: (i) => d.admin && !i.checked_at
-      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : "" },
+      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} ?disabled=${CHK.busy} @click=${() => check(app, i)}>확인</button>` : "" },
     { key: "edit", label: "고치기", act: true, value: () => "", cell: (i) => i.mine && ed
       ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 고치기`} @click=${() => editIncident(app, i)}>고치기</button>` : "" },
   ];
@@ -140,10 +140,12 @@ export function incidentsMain(app: App): TemplateResult {
   </div>`;
 }
 
-async function check(app: App, i: Inc): Promise<void> {
+/** [확인]을 보내고 목록을 다시 받을 때까지 표의 [확인]을 모두 막는다 — '확인 전'만 보는 표는 답이 오면 그 줄이 빠지고 같은 자리에 다음 글이 온다 */
+const CHK = busyFlag();
+const check = (app: App, i: Inc): Promise<void> => CHK.run(() => app.redraw(), async () => {
   try { await api("incidentCheck", { id: i.id, ver: i.ver }); toast("확인했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
   await reload(app);
-}
+});
 
 /** 확인한 글의 내용이나 중요도를 고쳤나 — 저장하면 확인이 풀린다(서버 board_notes.ts unchecks 와 같은 셈) */
 const unchecks = (r: Inc | null, f: { body: string; level: string }): boolean => !!r?.checked_at && (r.body !== f.body.trim() || r.level !== f.level);
