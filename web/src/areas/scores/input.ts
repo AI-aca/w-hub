@@ -13,6 +13,7 @@ import { href, withQ } from "../../shared/core/route";
 import { gridMove, viewOnlyLine } from "../../shared/ui/grid";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
+import { refused } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
@@ -218,7 +219,7 @@ function addDialog(app: App): void {
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         const ids = [...st.pick];
         st.busy = true; st.err = "";
-        const r = await addTakers(ids, (student_ids) => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids }), (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
+        const r = await addTakers(ids, (student_ids) => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids }), refused, (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
         if (r.sheet && M.id === id) M.sheet = r.sheet;
         if (!r.stop) { toast(addedText(r), "ok"); close(); await loadList(app); return; }
         // 멈춤: 들어간 학생은 목록과 고른 것에서 빼고, 남은 학생은 고른 채로 둔다

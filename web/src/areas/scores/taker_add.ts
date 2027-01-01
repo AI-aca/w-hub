@@ -1,6 +1,5 @@
 // 모의고사 › 성적 입력 › [학생 넣기]: 서버(mockTakerAdd)는 한 번에 500명까지 받으므로 나눠서 차례로 보낸다(학생 등록의 bulkGroups 와 같은 식).
 // 이미 들어간 학생은 서버가 건너뛰므로(두 번 들어가지 않음) 답을 받지 못한 묶음은 그대로 다시 보내면 된다.
-import { refused } from "../../shared/ui/save_state";
 
 /** 서버가 한 번에 받는 수 */
 export const TAKERS_AT_ONCE = 500;
@@ -14,8 +13,8 @@ export interface Added<S> {
   stop: { e: unknown; sure: boolean; size: number } | null;
 }
 
-/** 500명씩 차례로 보낸다. 한 묶음이 막히면 거기서 멈춘다. tell = 답을 받은 학생 수 */
-export async function addTakers<S extends { added: number }>(ids: string[], send: (part: string[]) => Promise<S>, tell: (done: number) => void): Promise<Added<S>> {
+/** 500명씩 차례로 보낸다. 한 묶음이 막히면 거기서 멈춘다. refused = 서버가 답하고 막은 것인가(shared/ui/save_state.ts) · tell = 답을 받은 학생 수 */
+export async function addTakers<S extends { added: number }>(ids: string[], send: (part: string[]) => Promise<S>, refused: (e: unknown) => boolean, tell: (done: number) => void): Promise<Added<S>> {
   const all = [...new Set(ids)], out: Added<S> = { sheet: null, added: 0, done: [], stop: null };
   for (let at = 0; at < all.length; at += TAKERS_AT_ONCE) {
     const part = all.slice(at, at + TAKERS_AT_ONCE);

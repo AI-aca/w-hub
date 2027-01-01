@@ -3,11 +3,12 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { addedText, addTakers, stopText, TAKERS_AT_ONCE } from "../../web/src/areas/scores/taker_add";
-import { ApiError } from "../../web/src/shared/core/api";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
 
+class Refuse extends Error {}
+const no = (e: unknown) => e instanceof Refuse;
 const ids = (k: number) => Array.from({ length: k }, (_, i) => `s${i}`);
 /** 가짜 서버: 이미 있는 학생은 건너뛰고 새로 들어간 수를 답한다. how(몇 번째 묶음) = 막는 꼴 */
 function server(how: (n: number) => "refuse" | "cut" | "lost" | void = () => {}) {
@@ -15,7 +16,7 @@ function server(how: (n: number) => "refuse" | "cut" | "lost" | void = () => {})
   const send = (part: string[]) => {
     sizes.push(part.length);
     const h = how(sizes.length), put = () => { const was = inside.size; for (const x of part) inside.add(x); return { added: inside.size - was }; };
-    if (h === "refuse") return Promise.reject(new ApiError("가상 거절", "forbidden", 403));
+    if (h === "refuse") return Promise.reject(new Refuse("가상 거절"));
     if (h === "lost") put(); // 들어갔는데 답이 오지 않음
     return h ? Promise.reject(new Error("가상 끊김")) : Promise.resolve(put());
   };
@@ -23,28 +24,28 @@ function server(how: (n: number) => "refuse" | "cut" | "lost" | void = () => {})
 }
 
 test("1,201명은 500 · 500 · 201 로 나눠 모두 들어가고 알림은 들어간 수", async () => {
-  const s = server(), told: number[] = [], r = await addTakers(ids(1201), s.send, (n) => told.push(n));
+  const s = server(), told: number[] = [], r = await addTakers(ids(1201), s.send, no, (n) => told.push(n));
   expect([s.sizes, s.inside.size, r.added, r.stop, told]).toEqual([[TAKERS_AT_ONCE, 500, 201], 1201, 1201, null, [0, 500, 1000]]);
   expect(addedText(r)).toBe("1,201명을 넣었습니다.");
 });
 
 test("이미 들어 있던 학생은 넣은 수에 세지 않음 · 같은 학생을 두 번 골라도 한 번", async () => {
   const s = server(); s.inside.add("s0"); s.inside.add("s1");
-  expect(addedText(await addTakers([...ids(5), "s4"], s.send, () => {}))).toBe("3명을 넣었습니다. 2명은 이미 들어 있었습니다.");
-  expect(addedText(await addTakers(ids(5), s.send, () => {}))).toBe("새로 넣은 학생이 없습니다. 5명은 이미 들어 있었습니다.");
+  expect(addedText(await addTakers([...ids(5), "s4"], s.send, no, () => {}))).toBe("3명을 넣었습니다. 2명은 이미 들어 있었습니다.");
+  expect(addedText(await addTakers(ids(5), s.send, no, () => {}))).toBe("새로 넣은 학생이 없습니다. 5명은 이미 들어 있었습니다.");
 });
 
 test("서버가 거절하면 거기서 멈추고 몇 명까지 들어갔는지 · 한 묶음뿐이면 까닭만", async () => {
-  const s = server((n) => (n === 2 ? "refuse" : undefined)), r = await addTakers(ids(1201), s.send, () => {});
+  const s = server((n) => (n === 2 ? "refuse" : undefined)), r = await addTakers(ids(1201), s.send, no, () => {});
   expect([s.sizes.length, r.done.length, r.stop?.sure]).toEqual([2, 500, true]);
   expect(stopText(r, 1201, "가상 거절")).toBe("1,201명 가운데 500명까지 넣고 멈췄습니다. 나머지 701명은 넣지 않았습니다. [701명 넣기]를 누르면 이어서 넣습니다(이미 들어간 학생은 두 번 들어가지 않습니다). 까닭: 가상 거절");
-  expect(stopText(await addTakers(ids(3), server(() => "refuse").send, () => {}), 3, "가상 거절")).toBe("가상 거절");
+  expect(stopText(await addTakers(ids(3), server(() => "refuse").send, no, () => {}), 3, "가상 거절")).toBe("가상 거절");
 });
 
 test("답을 못 받으면 들어갔는지 모른다고 알리고, 남은 학생을 다시 보내면 두 번 들어가지 않음", async () => {
-  const s = server((n) => (n === 2 ? "lost" : undefined)), all = ids(1201), r = await addTakers(all, s.send, () => {});
+  const s = server((n) => (n === 2 ? "lost" : undefined)), all = ids(1201), r = await addTakers(all, s.send, no, () => {});
   expect(stopText(r, 1201, "가상 끊김")).toContain("500명까지 넣고 멈췄습니다. 그다음 500명은 들어갔는지 알 수 없습니다(나머지 201명은 보내지 않음). [701명 넣기]");
-  const again = await addTakers(all.filter((x) => !r.done.includes(x)), s.send, () => {});
+  const again = await addTakers(all.filter((x) => !r.done.includes(x)), s.send, no, () => {});
   expect([again.stop, s.inside.size, addedText(again)]).toEqual([null, 1201, "201명을 넣었습니다. 500명은 이미 들어 있었습니다."]);
 });
 
