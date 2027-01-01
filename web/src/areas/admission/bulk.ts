@@ -19,7 +19,7 @@ import { can, centersOf, myCenters } from "../../shell/app";
 import { centerPick, head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { type Job, L, label, type ListResp, type OwnerInfo, type RecordReady, type Row, sch, shownIn, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { type Job, L, label, type ListResp, type OwnerInfo, REC_MAX, type RecordReady, type Row, sch, shownIn, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { aiWhy, blockOf } from "./ailock";
 import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
@@ -27,7 +27,6 @@ import { askShort } from "./termcheck";
 import { okText, OWNER_OK, ownerNote, ownerOk, whyText } from "./owner";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
-const MAX = 18 * 1024 * 1024;
 const RANK = STAGE_RANK;
 
 // ── ① 올리기 ─────────────────────────────────────────────
@@ -118,11 +117,11 @@ function targets(): UpItem[] { return B.items.filter((it) => it.sid && !dupOf(it
 function build(files: File[]): void {
   B.err = "";
   if (!B.stage) { B.err = "먼저 어느 학기까지인지 고르세요."; flow.redraw(); return; }
-  const big = files.filter((f) => f.size > MAX);
-  if (big.length) B.err = "18MB를 넘는 파일은 제외했습니다: " + big.map((f) => f.name).join(", ");
+  const big = files.filter((f) => f.size > REC_MAX);
+  if (big.length) B.err = "20MB를 넘는 파일은 제외했습니다: " + big.map((f) => f.name).join(", ");
   B.phase = "ready"; B.logs = [];
   // 파일 이름 → 학생 연결(원본 820~824줄과 같은 식, 원본 대조 시험 있음 — bulkmatch.ts)
-  B.items = files.filter((f) => f.size <= MAX).map((file) => ({ file, ...matchFile(file.name, B.students), state: "wait" as UpState, msg: "" }));
+  B.items = files.filter((f) => f.size <= REC_MAX).map((file) => ({ file, ...matchFile(file.name, B.students), state: "wait" as UpState, msg: "" }));
   flow.redraw();
 }
 
@@ -143,7 +142,7 @@ function upCard(app: App): TemplateResult {
           <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${B.stage === k}>${STAGE_KO[k]}</option>`)}</select>
         <span class="note" style="font-size:var(--fs-s);margin-top:4px">학기가 같은 파일끼리만 한 번에 올립니다. 진행 중에는 창을 닫지 마세요.</span></label>
       <div class="fld"><span>생기부 PDF (여러 개 고르기)</span>
-        <div>${filePick({ name: "생기부 PDF 여러 개", accept: "application/pdf,.pdf", multiple: true, disabled: run, label: "PDF 고르기", hint: "18MB까지", onFiles: build })}</div></div>
+        <div>${filePick({ name: "생기부 PDF 여러 개", accept: "application/pdf,.pdf", multiple: true, disabled: run, label: "PDF 고르기", hint: "20MB까지", onFiles: build })}</div></div>
     </div>
     <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" .checked=${B.redo} ?disabled=${run}
       @change=${(e: Event) => { B.redo = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 해당 학기까지 진단된 학생도 다시 올리기</label>

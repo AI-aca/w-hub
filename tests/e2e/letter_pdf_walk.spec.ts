@@ -1,4 +1,4 @@
-// 327 학부모 안내장: 받는 분 없는 공용 PDF — 모든 반 공용(옛 '3개 반 공용 PDF') · 한 반 공용. [인쇄·PDF]가 연 인쇄 종이로 진짜 PDF 를 만들어 쪽 수 · 쪽 번호 · 반 이름 · 날짜 줄을 읽는다.
+// 327 학부모 안내장: 받는 분 없는 공용 PDF — 모든 반 공용(옛 '3개 반 공용 PDF') · 한 반 공용. [인쇄]가 연 인쇄 종이로 진짜 PDF 를 만들어 쪽 수 · 쪽 번호 · 반 이름 · 날짜 줄을 읽는다.
 //   있던 시험(class_175a)은 한 반 공용의 종이 글만 본다. 자료는 모두 가상: 반 셋 · 학생 넷 · 회차 30날(두 쪽으로 넘어가게) · 안내 글.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
@@ -37,11 +37,11 @@ test.beforeAll(async ({ playwright }) => {
   for (const n of ["대수", "물리", "화학"]) await call("syllabusSave", { term_id: S.term, subject_id: sub(n), field: "summary", value: `${n} 가상 요약`, from: "" });
 });
 
-/** [인쇄·PDF]를 누르고, 붙은 종이로 PDF 를 만들어 쪽마다 글을 돌려준다(쪽 그림도 남김) */
-async function pdfOf(page: Page, name: string, btn = "인쇄·PDF"): Promise<{ title: string; pages: string[] }> {
+/** [인쇄]를 누르고, 붙은 종이로 PDF 를 만들어 쪽마다 글을 돌려준다(쪽 그림도 남김) */
+async function pdfOf(page: Page, name: string, btn = "인쇄"): Promise<{ title: string; pages: string[] }> {
   const W = () => page.evaluate(() => (window as unknown as { __t: string[] }).__t), n = (await W()).length;
   await page.getByRole("button", { name: btn, exact: true }).click();
-  if (btn !== "인쇄·PDF") await expect(page.locator("#toasts")).toContainText("학생마다 새 쪽에서 시작해 한 파일로 저장됩니다.");
+  if (btn !== "인쇄") await expect(page.locator("#toasts")).toContainText("학생마다 새 쪽에서 시작해 한 파일로 저장됩니다.");
   await expect.poll(async () => (await W()).length, { timeout: 15_000 }).toBe(n + 1);
   expect(await page.locator("dialog[open]").count(), "다 채운 안내장은 묻지 않음").toBe(0);
   const title = (await W())[n]!, pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true }), lib = `${import.meta.dirname}/../../node_modules/pdfjs-dist/legacy/build`;
@@ -63,6 +63,14 @@ async function pdfOf(page: Page, name: string, btn = "인쇄·PDF"): Promise<{ t
   for (let i = 0; i < pages.length; i++) await p.locator("canvas").nth(i).screenshot({ path: `${OUT}/${name}_${i + 1}쪽.png` });
   await p.close();
   return { title, pages };
+}
+/** 누르면 저장되는 PDF 파일: 이름과 쪽 수(파일은 사진 폴더에 남김) */
+async function savedPdf(page: Page, name: string, btn = page.locator(".head").getByRole("button", { name: "PDF로 저장", exact: true })): Promise<{ file: string; pages: number }> {
+  const dl = page.waitForEvent("download", { timeout: 60_000 });
+  await btn.click();
+  const f = await dl, b = readFileSync((await f.path())!);
+  writeFileSync(`${OUT}/${name}.pdf`, b);
+  return { file: f.suggestedFilename(), pages: b.toString("latin1").split("/Type /Page ").length - 1 };
 }
 const tight = (s: string) => s.replace(/\s+/g, "");
 
@@ -114,4 +122,27 @@ test("327 옆 단추 [모든 학생 인쇄]: 학생마다 새 쪽에서 시작�
     expect(t, `${i + 1}쪽: 쪽 번호 없음`).not.toMatch(/\d\/8(?!\d)/);
     expect(t.split(`${n}학생학부모님께·`).length - 1, `${i + 1}쪽: 꼬리에 누구 것인지(첫 쪽은 머리에도 한 번)`).toBe(t.includes("반배정안내") ? 2 : 1);
   });
+});
+
+test("[PDF로 저장]은 인쇄 창 없이 파일로 · 쪽 수는 인쇄와 같음 · 한 학생 것은 파일 이름에 그 이름 — [종이로 보기] 창 안의 단추도 같음", async ({ page }) => {
+  await page.addInitScript(() => { const w = window as unknown as { print: () => void; __t: string[] }; w.__t = []; w.print = () => { w.__t.push(document.title); }; });
+  await openAs(page, OWNER, `/#/${WS}/class/${S.term}/letter/letter/0`);
+  const to = page.locator(".head .cond").getByLabel("받는 분", { exact: true }), art = page.locator('article[aria-label="학부모 안내장"]');
+  await expect(art).toContainText("가상 개요 글");
+  await expect(to.locator("option")).toHaveCount(5);
+  expect(await savedPdf(page, "저장_모든반"), "모든 반 공용").toEqual({ file: "가상 안내장과정 통합 안내장.pdf", pages: 2 });
+  await to.selectOption({ label: "가상하나" });
+  await expect(page.getByTestId("letter-to")).toContainText("가상하나 학생 학부모님께");
+  const kid = await savedPdf(page, "저장_한학생");
+  expect(kid, "한 학생").toEqual({ file: "가상 안내장과정 통합 가상하나 안내장.pdf", pages: 2 });
+  await page.getByRole("button", { name: "종이로 보기", exact: true }).click();
+  const v = page.locator("dialog.pv"), sheet = v.locator(".paper.lt-page");
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet).toContainText("가상하나 학생 학부모님께");
+  await expect(v.locator(".pv-who")).toHaveText("가상하나 · 모든 반");
+  await one(page, "종이로보기_한학생");
+  expect(await savedPdf(page, "저장_창안", v.getByRole("button", { name: "PDF로 저장", exact: true })), "창 안의 [PDF로 저장]").toEqual(kid);
+  expect(await page.evaluate(() => (window as unknown as { __t: string[] }).__t), "인쇄 창은 열리지 않음").toEqual([]);
+  await v.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __t: string[] }).__t.length), "창 안의 [인쇄]").toBe(1);
 });

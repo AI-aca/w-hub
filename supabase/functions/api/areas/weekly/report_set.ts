@@ -207,7 +207,8 @@ export default [
         const P = await mergePlan(tx, end, kidsAt, hits, every, row.class_on!), sum = `${P.day}|${P.lost}|${P.changed}|${P.fresh}|${P.over}`; // 묻는 창에 적은 것(반을 보는 날 · 빠지는 수 …)이 그사이 달라졌으면 다시 묻는다
         if (!how || list(seen) !== list(hits.map((x) => `${x.s.no}:${x.s.ver}`)) || (how === "merge" && (P.lost || P.changed || P.fresh || P.over) && body.sum !== sum)) {
           const cn = new Map((await tx`select id::int as id, name from class.classes where course_id = ${t.course_id} order by sort, name, id`).map((x) => [x.id as number, x.name as string]));
-          return { ok: true, dup: { again: !!how, total: mine.size, in: mine.size - rest.length, rest: rest.length, merged: every.length - P.lost, day: P.day, lost: P.lost, changed: P.changed, fresh: P.fresh, over: P.over, sum,
+          // need_ack = 저장하지 않고 되물음(화면 api.ts notSaved 가 저장 안 됨으로 셈 — 앞서 안 된 저장의 붉은 알림을 거두지 않게)
+          return { ok: true, need_ack: true, dup: { again: !!how, total: mine.size, in: mine.size - rest.length, rest: rest.length, merged: every.length - P.lost, day: P.day, lost: P.lost, changed: P.changed, fresh: P.fresh, over: P.over, sum,
             sets: hits.map(({ s, kids }) => { const on = new Set(kidsAt.of(s, dayOf(s, termAt(s.term_id))).map((k) => k.cls)); return { no: s.no, ver: s.ver, n: kids.length, both: kids.filter((k) => mine.has(k)).length, mocks: list(s.mock_ids) !== list(mock_ids), classes: [...cn].filter(([id]) => on.has(id)).map(([, x]) => x) }; }) } };
         }
         if (how === "apart") {
