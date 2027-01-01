@@ -16,6 +16,7 @@ import { dropOldUrls, type Parts, type Question, S, setParts } from "./state";
 import { mediaField, type Uploading, upLeave, upNote } from "./media";
 import { aiPanel, aiState, type QForm } from "./qai";
 import { bankHelp } from "./words";
+import { withTaking } from "./taking";
 import { type Side, sideButtons, sidePanel } from "./qside";
 import "./bank.css";
 
@@ -50,7 +51,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     err = ""; kept = false;
     const more = typedMore(() => f);
     try {
-      const r = await sv.run(redraw, async () => api<Parts>(action, body));
+      const r = await withTaking((taking) => sv.run(redraw, async () => api<Parts>(action, { ...body, taking })));
       if (!r) return;
       setParts(paperId, r);
       app.redraw();

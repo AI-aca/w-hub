@@ -42,7 +42,7 @@ export function statsMain(app: App): TemplateResult {
   const tab = app.route.q.t === "students" ? "students" : "questions";
   const base = withQ(href(app.ws, "diag", "stats"), S.pid ? { p: S.pid } : {});
   const tabs: Tab[] = [{ key: "questions", label: "문항 통계", href: base }, { key: "students", label: "학생 통계", href: withQ(href(app.ws, "diag", "stats"), { ...(S.pid ? { p: S.pid } : {}), t: "students" }) }];
-  if (!S.pid) return withHead(head({ title: "통계", tabs, tab }), pickFirst("이 시험지의 통계", app.ws));
+  if (!S.pid) return withHead(head({ title: "통계", tabs, tab }), pickFirst("이 시험지의 통계", app));
   if (tab === "students") return studentStats(app, tabs);
   if (C.pid !== S.pid) { C.data = null; void load(app); } else if (C.at !== enterNo()) void load(app);
   const d = C.data;
