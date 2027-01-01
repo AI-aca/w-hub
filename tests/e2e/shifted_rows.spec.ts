@@ -100,7 +100,7 @@ for (const how of ["지움", "넣음"] as const) test(`문항 입력: 치는 사
   await expect(page.locator("#toasts")).toContainText("다른 분이 고친 내용을 반영했습니다.");
   await expect(text(page, how === "지움" ? 3 : 5), "커서와 친 글은 그 문항에 그대로").toBeFocused();
   await expect(text(page, how === "지움" ? 3 : 5)).toHaveValue("원래 4 덧");
-  if (how === "지움") for (const w of [1707, 1280] as const) await prPhoto(page, 0, "row-removed-by-other", w);
+  if (how === "지움") for (const w of [1707, 1280] as const) await prPhoto(page, 0, `row-removed-by-other${w === 1280 ? "-1280" : ""}`, w);
   await page.keyboard.type("붙임"); await page.keyboard.press("Tab");
   await saved(page); await page.waitForTimeout(1500);
   const rest = how === "지움" ? {} : { 0: "다른 분 문항", 1: "원래 1" };
@@ -122,7 +122,7 @@ test("문항 입력: 치던 줄을 다른 분이 지움 → 옆 문항에 들어
   expect(await now(request, x)).toEqual({ 1: "원래 1", 2: "원래 2", 3: "원래 3", 5: "원래 5", 6: "원래 6" });
 });
 
-test("문항 입력: 새 줄이 저장되어 번호를 받아도, 윗줄을 지우는 사이 이어 친 글과 커서가 그 줄에", async ({ page, request }) => {
+test("문항 입력: 새 줄이 저장되어 번호를 받아도 이어 친 글과 커서가 그 줄에", async ({ page, request }) => {
   const x = await paper(page, request, "가상나중", 2, "기말");
   await page.getByRole("button", { name: "+ 1문항" }).click();
   const h = await hold(page, "anaRowAdd");
@@ -164,7 +164,7 @@ test("성적 입력: 학교 · 학년을 고르거나 바꾼 뒤 첫 줄에 붙�
   await expect(page.locator("#toasts")).toContainText("표 밖으로 넘친 1칸");
   await scores(page).first().focus(); await page.keyboard.press("ArrowDown");
   await expect(of(page, "12")).toBeFocused();
-  await cond(page, "학교").selectOption({ index: 0 });
+  await cond(page, "학교급").selectOption({ index: 0 }); await cond(page, "학교").selectOption({ index: 0 }); // 학교를 고르면 그 학교급으로 좁혀져 있다
   await cond(page, "학년").selectOption({ label: "1학년" });
   await expect(scores(page)).toHaveCount(3);
   await of(page, "23").fill("81"); await page.keyboard.press("Tab");
