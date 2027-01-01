@@ -39,13 +39,14 @@ import brand from "./areas/brand/actions.ts";
 import bank from "./areas/bank/actions.ts";
 import diag from "./areas/diag/actions.ts";
 import diagExam from "./areas/diag/exam.ts";
+import ask from "./areas/ask/actions.ts";
 import { type Action, type Ctx, runAction } from "./lib/registry.ts";
 import { Fail } from "./lib/util.ts";
 import { config } from "./lib/config.ts";
 import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
-for (const a of [...core, ...admin, ...adminMerge, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classPlanGrid, ...classTtView, ...classRoster, ...classMoves, ...classBoard, ...classNext, ...classNotes, ...classSyllabus, ...classReportMore, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...weeklyExam, ...weeklyReview, ...weeklyCarried, ...weeklyWeek, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
+for (const a of [...core, ...admin, ...adminMerge, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classPlanGrid, ...classTtView, ...classRoster, ...classMoves, ...classBoard, ...classNext, ...classNotes, ...classSyllabus, ...classReportMore, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...weeklyExam, ...weeklyReview, ...weeklyCarried, ...weeklyWeek, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam, ...ask]) {
   if (ACTIONS.has(a.name)) throw new Error(`액션 이름 중복: ${a.name}`);
   ACTIONS.set(a.name, a);
 }

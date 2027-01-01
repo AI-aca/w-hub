@@ -6,6 +6,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import "./ask_test.ts"; // 물어보기(챗봇): 볼 수 있는 화면만 답하는지(CI 가 이 파일을 부르므로 함께 돈다)
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";

@@ -11,7 +11,7 @@
     "응시_열기: '저장'에 그대로 두는 진단 응시 동작 가운데 학생이 한 일은 시험지 열기이고 서버는 들은 횟수(assess.attempts.audio_plays)만 비우는 것. 화면이 읽기로 다룬다. 그 밖의 쓰기가 있으면 검사가 막는다."
   ],
   "학생_읽기": ["stuAsgGet", "stuEssayGet", "stuHome", "stuIqGet", "stuMatList", "stuMatUrl"],
-  "기록만_남기는_읽기": ["admBackup", "admDiagGet", "admExFileUrl", "admRecordText", "admRecordUrl", "admReport", "anaSpell"],
+  "기록만_남기는_읽기": ["admBackup", "admDiagGet", "admExFileUrl", "admRecordText", "admRecordUrl", "admReport", "anaSpell", "guideAsk"],
   "응시_열기": ["diagLoad"],
   "아직없음_기준선": 22,
   "읽기": [
@@ -321,6 +321,7 @@
     "eventSave": "있음",
     "followupDelete": "있음",
     "followupSave": "있음",
+    "guideAsk": "있음",
     "guideTextSave": "있음",
     "homeroomRotate": "있음",
     "hopeSave": "있음",
