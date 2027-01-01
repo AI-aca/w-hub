@@ -30,8 +30,10 @@ test.beforeAll(async ({ request }) => {
 
 for (const ws of ["weiz", "yonsei"] as const) {
   const T = ws === "weiz" ? "A" : "B";
-  test(`${T} 1 메뉴: 보이는 메뉴 = 권한 · 하나씩 눌러 열림 · 숨은 메뉴는 주소로 들어와도 까닭과 [홈으로 가기]`, async ({ page, request }) => {
+  test(`${T} 1 메뉴: 보이는 메뉴 = 권한 · 하나씩 눌러 열림 · 숨은 메뉴는 주소로 들어와도 까닭과 [홈으로 가기]`, async ({ browser, request }) => {
+    // 계정마다 새 창: 한 창에서 로그인 값을 지우고 다시 열면 아직 오가던 홈의 부름이 401 을 받아, 화면이 스스로 다시 불러오는 것과 다음 계정의 첫 열기가 부딪힌다(net::ERR_ABORTED)
     for (const email of [OWNER.email, ONE]) {
+      const ctx = await browser.newContext({ viewport: { width: 1707, height: 897 } }), page = await ctx.newPage();
       const me = await call(request, await token(request, email), "me"), names = want(me, ws);
       await openAs(page, email, `/#/${ws}/home`); await calm(page);
       const seen = [...new Set((await links(page).allInnerTexts()).map((x) => x.trim()).filter(Boolean))];
@@ -50,7 +52,7 @@ for (const ws of ["weiz", "yonsei"] as const) {
         await no.getByRole("link").first().click(); await expect(page).toHaveURL(new RegExp(`#/${ws}/home$`));
       }
       if (email === ONE) await shot(page, `${T}1_한쪽선생님_홈`);
-      await page.evaluate(() => localStorage.clear());
+      await ctx.close();
     }
   });
 
