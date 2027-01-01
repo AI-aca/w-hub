@@ -106,7 +106,7 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await expect(said(page)).toContainText("그사이 다른 분이 이 주차의 이름이나 진도를 고쳐 삭제하지 않았습니다");
     expect((await plan())[`3주차/${CLS[1]}`], "못 본 글이 그대로").toBe("지우면 안 되는 글");
     await expect(page.getByLabel(`3주차 ${CLS[1]}`, { exact: true }), "그 글이 표에 보임").toHaveValue("지우면 안 되는 글");
-    await prPhoto(page, 0, "주차삭제_다른분글", w);
+    await prPhoto(page, 0, `주차삭제_다른분글_${w}`, w);
     // 보고 나서 다시 누르면 칸 수를 대며 묻고, 그때는 삭제된다
     await dlg(page, "주차 이름 바꾸기").getByRole("button", { name: "삭제", exact: true }).click();
     await expect(a).toContainText("3주차 줄과 그 주 진도 1칸을 모두 삭제할까요?");
@@ -294,7 +294,7 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     const names = (await rows.locator("td:nth-child(2)").allInnerTexts()).map((x) => x.trim());
     expect(names.filter((x) => x === "-"), "이름이 안 보이는 줄").toEqual([]);
     expect(names.join(" ")).toContain("가상늦게온");
-    await prPhoto(page, 0, "담임나누기_늦게온학생", w);
+    await prPhoto(page, 0, `담임나누기_늦게온학생_${w}`, w);
   });
 
   // ── 특이사항 · 요청 ──
