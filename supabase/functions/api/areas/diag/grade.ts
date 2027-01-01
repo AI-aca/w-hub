@@ -6,12 +6,12 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numOpt } from "../../lib/util.ts";
 import { verIn } from "../../lib/bank_data.ts";
+import { cut, sinceIn, wantIn } from "../../lib/diag_more.ts";
 import { resum, resumMany } from "../../lib/diag_grade.ts";
 import { lockAttempts, lockPaper } from "../../lib/diag_locks.ts";
 import { regradePlan, regradeWrite } from "../../lib/diag_regrade.ts";
 import { afterAi, aiGradeAttempt, diagAiOff } from "../../lib/diag_ai.ts";
-import { attemptOf, DIAG, paperAssessment, scoreIn, testDateIn } from "../../lib/diag_data.ts";
-import { cut, wantIn } from "../../lib/diag_more.ts";
+import { attemptOf, DIAG, paperAssessment, scoreIn } from "../../lib/diag_data.ts";
 
 const plain = (h: unknown) => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
@@ -54,7 +54,7 @@ export default [
     run: async ({ tx, ws, body }) => {
       const st = typeof body.status === "string" && ["ungraded", "graded", "confirmed"].includes(body.status) ? body.status : "";
       const year = typeof body.year === "string" && /^\d{4}$/.test(body.year) ? body.year : "";
-      const c = { paperId: numOpt(body.paper_id, "시험지 번호"), status: st, year, since: testDateIn(body.since), auto: body.auto === true, want: wantIn(body.want) };
+      const c = { paperId: numOpt(body.paper_id, "시험지 번호"), status: st, year, since: sinceIn(body.since), auto: body.auto === true, want: wantIn(body.want) };
       return { ok: true, ...(await list(tx, ws, c)), ai_off: await diagAiOff(tx, ws) };
     },
   }),
