@@ -759,4 +759,25 @@ Deno.test({ name: "답만 잃은 뒤 고친 표를 다시 붙임(틀193): 지금
   ok200(await W(T.adm, "mockDelete", { id, ver: ok200(await W(T.adm, "mockGet", { id })).exam.ver }));
 } });
 
+// 학년도는 사람이 고른 값이고 날짜가 바꾸지 않는다. 날짜가 하는 일은 둘: 기간 밖 알림(8월은 새 학년도 쪽) · 학기 기간 안의 시험을 그 학기에 넣기(0064)
+Deno.test({ name: "학년도가 바뀌는 날(7월 31일 · 8월 1일 · 8월 31일 · 9월 1일): 시행일 · 보는 날을 넣고 고쳐도 학년도는 그대로 · 기간 밖 알림 · 드는 학기", ...opts, fn: async () => {
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2028, round: 77, title: "가상 바뀌는 날" })).id as number;
+  const [c] = await sql`insert into class.courses (workspace_id, name, sort, school_year) values ('weiz', '가상 바뀌는 날 과정', 98, 2028) returning id::int as id`;
+  const [t] = await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${c.id}, '한 해', '2026-09-01', '2027-07-31') returning id::int as id`;
+  const get = async () => ok200(await W(T.ed, "mockGet", { id })).exam, inTerm = async () => (await sql`select 1 from class.term_mock_plan where term_id = ${t.id} and assessment_id = ${id}`).length === 1;
+  const days: [string, boolean, boolean][] = [["2026-07-31", false, false], ["2026-08-01", true, false], ["2026-08-31", true, false], ["2026-09-01", true, true],
+    ["2027-07-31", true, true], ["2027-08-01", false, false], ["2027-08-31", false, false], ["2027-09-01", false, false]];
+  let from = "";
+  for (const [day, inside, term] of days) {
+    ok200(await W(T.ed, "mockExamCell", { id, field: "date", value: day, from })); from = day;
+    const e = await get(); eq([e.date, e.school_year, dayOut(e.school_year, e.date) === "", await inTerm()], [day, 2028, inside, term], day);
+  }
+  ok(dayOut(2029, "2027-08-01") === "" && dayOut(2029, "2027-07-31") !== "" && dayOut(2027, "2026-07-31") === "" && dayOut(2027, "2026-08-01") !== "", "앞 · 뒤 학년도와 맞물림");
+  // 시행일이 비었을 때 실전특강에서 적는 날(보는 날)도 같은 학기에 든다
+  ok200(await W(T.ed, "mockExamCell", { id, field: "date", value: "", from })); eq(await inTerm(), false, "날이 없으면 들지 않음");
+  let ver = 0;
+  for (const [day, , term] of days) { ver = ok200(await W(T.wk, "termMockSave", { term_id: t.id, assessment_id: id, on_date: day, ver })).ver; eq([(await get()).school_year, await inTerm()], [2028, term], `보는 날 ${day}`); }
+  await sql`delete from class.courses where id = ${c.id}`; ok200(await W(T.adm, "mockDelete", { id, ver: (await get()).ver }));
+} });
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
