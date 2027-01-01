@@ -4259,7 +4259,10 @@
   "textarea:안내 사항",
   "h3:리포트 안내 문구 틀",
   "textarea:과정 틀",
-  "textarea:이 학기만 따로(비우면 과정 틀)"
+  "textarea:이 학기만 따로(비우면 과정 틀)",
+  "h3:바로가기 주소",
+  "input[url]:구글 채팅 주소",
+  "input[url]:자료 공유 주소"
  ],
  "c-set-2": [
   "a:W-HUB",
@@ -4338,7 +4341,10 @@
   "textarea:안내 사항",
   "h3:리포트 안내 문구 틀",
   "textarea:과정 틀",
-  "textarea:이 학기만 따로(비우면 과정 틀)"
+  "textarea:이 학기만 따로(비우면 과정 틀)",
+  "h3:바로가기 주소",
+  "input[url]:구글 채팅 주소",
+  "input[url]:자료 공유 주소"
  ],
  "c-set-3": [
   "a:W-HUB",
