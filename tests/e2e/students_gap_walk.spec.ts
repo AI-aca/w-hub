@@ -7,10 +7,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { gradeYear } from "../../web/src/shared/core/grade";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "default", timeout: 120_000 });
 const OWNER = "owner@test.kr", A = "weiz", B = "yonsei", shot = shooter("students_gap"), S: J = {};
-const Y = new Date().getFullYear(), AY = Y + 1; // 고를 수 있는 학년도는 네 해(1 · 2월에는 지난해부터) — AY + 1 까지 늘 들어 있게
+const Y = calYear, AY = Y + 1; // 고를 수 있는 학년도는 네 해(1 · 2월에는 지난해부터) — AY + 1 까지 늘 들어 있게
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 let on: (ws: string, a: string, b?: J) => Promise<J>;
 const list = async (ws: string, name: string) => ((await on(ws, "studentList", { q: name })).rows as J[]).filter((r) => r.name === name);

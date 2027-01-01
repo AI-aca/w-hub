@@ -5,10 +5,11 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 const WS = "yonsei", OWNER = "owner@test.kr", shot = shooter("students_b_walk"), S: J = {};
-const AY = new Date().getFullYear() + 2;
+const AY = calYear + 2;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const ready = (on: boolean) => sql(`update core.workspace_areas set ready = ${on} where workspace_id = '${WS}' and area in ('admission', 'daily')`);
 let call: (a: string, b?: J) => Promise<J>;

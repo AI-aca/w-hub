@@ -7,10 +7,11 @@ import { execFileSync } from "node:child_process";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 import { back, day, fresh, goto, noDialog, OWNER, seedCourse, slow, top } from "./class_walk_kit";
 
 test.describe.configure({ mode: "default", timeout: 150_000 });
-const A = "weiz", B = "yonsei", shot = shooter("students_c_walk"), S: J = {}, AY = String(new Date().getFullYear() + 1);
+const A = "weiz", B = "yonsei", shot = shooter("students_c_walk"), S: J = {}, AY = String(calYear + 1);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 let on: (ws: string, a: string, b?: J) => Promise<J>;
 const head = (page: Page) => page.locator("main .head"), toasts = (page: Page) => page.locator("#toasts");
