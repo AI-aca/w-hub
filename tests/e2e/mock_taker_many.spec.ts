@@ -57,6 +57,9 @@ test("화면: 501명을 고르고 둘째 묶음이 끊기면 창에 남은 1명,
     insert into people.students (workspace_id, name, center_id) select 'weiz', '가상' || lpad(g::text, 3, '0'), (select id from org.centers where workspace_id = 'weiz' order by sort limit 1) from generate_series(1, 501) g;`);
   const owner = await token(rq, "owner@test.kr", "가상원장"), call = (a: string, b: J = {}) => apiCall(rq, a, b, owner, "weiz");
   const id = (await call("mockCreate", { school_year: 2047, round: 1, title: "가상 많은 학생" })).id as number;
+  const g = await call("mockGet", { id });
+  await call("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2047, round: 1, title: g.exam.title, date: null, conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+    items: { math: [{ id: null, no: "1", area: g.exam.areas.math[0], max: 10 }], sci: [] }, cutoffs: [] });
   let cut = true; const sent: number[] = [];
   await page.route((u) => u.href === API, async (r) => {
     const b = r.request().postDataJSON() as J | null;
