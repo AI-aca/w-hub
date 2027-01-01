@@ -67,6 +67,23 @@ test("5-1. 내가 줄의 이름을 다른 학생으로 바꾸고 그 답이 오�
   await expect.poll(() => w.scores(E)).toEqual({ 가하나: 71, 가세나: 55 }); await expect(page.getByRole("dialog", { name: "치는 사이 학생이 바뀌었습니다" })).toHaveCount(0);
 });
 
+test("5-2. 점수를 치다 멈춰 그때까지 친 글이 저장된 뒤 다른 분이 이름을 바꾸면, 이어 친 점수도 바뀐 학생에게 말없이 들어가지 않는다", async ({ page }) => {
+  const w = await walk({ [E]: { 가하나: 71, 가두리: 82 } }); await open(page, w);
+  await begin(page, "가두리", "5"); await expect.poll(() => w.scores(E)).toEqual({ 가하나: 71, 가두리: 5 });
+  await edit(w, "가두리", "student_id", S.kids.가세나.id, S.kids.가두리.id); await expect(cellOf(page, "가세나")).toBeVisible();
+  await page.keyboard.type("5"); await page.keyboard.press("Tab"); await page.waitForTimeout(1500);
+  expect(await w.scores(E), "내가 55 를 친 학생은 가두리").toEqual({ 가하나: 71, 가세나: 5 });
+  await page.getByRole("dialog", { name: "치는 사이 학생이 바뀌었습니다" }).getByRole("button", { name: "넣지 않기" }).click(); await expect(cellOf(page, "가세나")).toHaveValue("5");
+});
+
+test("5-3. 점수를 치는 사이 다른 분이 바꾼 이름이 뒤 차례라 줄이 아래로 옮겨져도, 친 점수가 바뀐 학생에게 말없이 들어가지 않는다", async ({ page }) => {
+  const w = await walk({ [E]: { 가하나: 71, 가두리: 82 } }); await open(page, w);
+  await begin(page, "가두리", "5"); await edit(w, "가두리", "student_id", S.kids.나하나.id, S.kids.가두리.id); await expect(cellOf(page, "나하나")).toBeVisible();
+  await page.keyboard.type("5"); await page.keyboard.press("Tab"); await page.waitForTimeout(1500);
+  expect(await w.scores(E), "내가 55 를 친 학생은 가두리").not.toMatchObject({ 나하나: 55 });
+  const dlg = page.getByRole("dialog", { name: "치는 사이 학생이 바뀌었습니다" }); await expect(dlg).toContainText("나하나"); await dlg.getByRole("button", { name: "넣지 않기" }).click();
+});
+
 test("6. [삭제]를 묻는 사이 다른 분이 그 줄에 점수와 비고를 넣으면, 지우지 않고 바뀐 것을 보이며 다시 묻는다", async ({ page }) => {
   const w = await walk({ [E]: { 가하나: 71, 가두리: null } }); await open(page, w);
   await page.getByRole("button", { name: /가두리 줄 삭제$/ }).click(); const dlg = page.getByRole("dialog", { name: "줄 삭제" }); await expect(dlg).toBeVisible();

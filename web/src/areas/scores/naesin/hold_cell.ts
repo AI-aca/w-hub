@@ -25,8 +25,8 @@ export function holdCell(unsent: (id: number, f: string) => boolean, here: (id: 
 const KID = new Map<string, { id: string | null; name: string }>();
 export function kidTyped(key: string, r: Row, name: string): void { if (!KID.has(key)) KID.set(key, { id: r.student_id, name }); }
 export const kidLeft = (key?: string): void => { if (key === undefined) KID.clear(); else KID.delete(key); };
-/** 치는 사이 그 줄이 다른 학생의 것이 됐으면 처음 이름(아니면 ""). 한 번 읽으면 지운다 */
-export function kidWas(key: string, r: Row): string { const k = KID.get(key); KID.delete(key); return k && k.id !== r.student_id ? k.name : ""; }
+/** 치는 사이 그 줄이 다른 학생의 것이 됐으면 처음 이름(아니면 ""). 그때만 지운다: 잠깐 멈춰 저장된 뒤에도 칸을 떠날 때까지는 이어 치는 글의 학생을 안다 */
+export function kidWas(key: string, r: Row): string { const k = KID.get(key); if (!k || k.id === r.student_id) return ""; KID.delete(key); return k.name; }
 /** 바뀐 학생에게 넣을지 묻는다. 닫으면 넣지 않는다 */
 export const askKid = (was: string, now: string, what: string, v: string): Promise<boolean> =>
   ask("치는 사이 학생이 바뀌었습니다", html`<p style="margin-top:0">다른 분이 이 줄의 학생을 <b>${was}</b>에서 <b>${now}</b>${josa(now, "으로").slice(now.length)} 바꿨습니다.</p>
