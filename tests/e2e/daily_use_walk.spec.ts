@@ -208,7 +208,7 @@ test("10 두 사람: 내가 기록을 쓰는 사이 다른 분이 그 줄을 삭
 test("11 날짜 칸을 글자판으로 침 · 새로 고침 · 뒤로 가기", async ({ page }) => {
   await openAs(page, ED, url("2026-03-19"), 45_000);
   const keys = await digits(page, "2026", "0311"), d = page.getByLabel("날짜", { exact: true }).first(); await d.click({ position: { x: 12, y: 10 } });
-  await page.keyboard.type(keys, { delay: 120 }); await page.waitForTimeout(2500);
+  await page.keyboard.type(keys, { delay: 120 }); await page.keyboard.press("Enter"); await page.waitForTimeout(2500); // 날짜 칸이 떠나거나 Enter 를 누를 때만 보내도 같게
   console.log("11 친 날짜", await d.inputValue(), page.url().split("#")[1]); await shot(page, "11_날짜");
   await expect.soft(d).toHaveValue("2026-03-11"); await expect.soft(cell(page, 1, "학생")).toHaveValue("가상두얼굴", LOAD);
   await page.reload(); await expect.soft(page.getByLabel("날짜", { exact: true }).first()).toHaveValue("2026-03-11", LOAD);
