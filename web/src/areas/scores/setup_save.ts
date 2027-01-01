@@ -19,7 +19,7 @@ import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, loadSheet
 import { josa } from "../../shared/core/josa";
 import { OTHER, saidOther } from "./said_other";
 import { type Over, OverMax, overMsg, type Turn, TurnGrade, turnMsg } from "./setup_ask";
-import { EXAM_KO, FIELD_KO, isText, labelOfCell, toValue, txt } from "./setup_value";
+import { EXAM_KO, FIELD_KO, idsOf, isText, labelOfCell, MOVED, sameRows, toValue, txt } from "./setup_value";
 
 export const SD = drafts();
 /** 서버가 받지 않은 글(시험 이름 · 메모 · 영역 이름 · 커트라인 이름) */
@@ -349,16 +349,16 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return;
   e.preventDefault();
-  const id = M.id, ws = app.ws; // 붙여넣은 때의 시험: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
+  const id = M.id, ws = app.ws, was = idsOf(M.sheet, table, sb); // 붙여넣은 때의 시험과 줄 차례: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
   await mySaves(() => UI.pend);
   if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
   const s = M.sheet; if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
-  const rows: { id?: number | null }[] = table === "item" ? s.items[sb] : s.cutoffs;
+  const rows = sameRows(was, idsOf(s, table, sb), r0, lines.length); if (!rows) return toast(MOVED, "bad", { keep: true });
   const cells: { table: string; row_id: number; field: string; value: unknown; from: unknown }[] = [], extra: Record<string, string>[] = [], over: string[] = []; // over = 표 오른쪽 밖이라 넣을 칸이 없는 글
   let kept = 0; // 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로)
   lines.forEach((vals, i) => {
-    const row = rows[r0 + i], add: Record<string, string> = {};
+    const row = rows[i], add: Record<string, string> = {};
     vals.forEach((v, j) => {
       const f = fields[c0 + j];
       if (!f) { if (v.trim() !== "") over.push(`붙여넣은 글 ${i + 1}번째 줄 ‘${v.trim().length > 20 ? `${v.trim().slice(0, 20)}…` : v.trim()}’`); return; }

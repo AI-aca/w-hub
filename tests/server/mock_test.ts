@@ -659,7 +659,11 @@ Deno.test({ name: "모의고사 학년도 기간 글 · 받지 않는 세 가지
   eq((await get()).cutoffs.map((x: J) => [x.name, x.math, x.sci]), [["가상고", 9999, null], ["다상고", 5000, null], ["나상고", 9999, null]]); eq((await get()).items.math.map((x: J) => x.no), ["1", "6", "5"]);
   // 배점이 아직 없으면 만점을 모르므로 견주지 않는다
   eq(overCuts([{ name: "가", math: 300, sci: null }], cutLimit({ math: [], sci: [] }, g.exam.areas, g.exam.conv)), []);
-  eq(cutLimit({ math: [{ area: "대수", max: 50 }], sci: [] }, g.exam.areas, g.exam.conv), { math: 200, sci: null }, "한 과목 시험은 200점 눈금");
+  eq(cutLimit({ math: [{ area: "대수", max: 50 }], sci: [] }, g.exam.areas, g.exam.conv), { math: 60, sci: null }, "한 과목 시험도 그 과목 만점 × 비율");
+  // 과학 문항을 모두 지운 한 과목 시험: 수학 커트라인은 수학 환산 만점까지만(전에는 200 까지 받았다)
+  for (const x of (await get()).items.sci) ok200(await W(T.ed, "mockItemDelete", { id, item_id: x.id }));
+  g = await get(); const top = cutLimit(g.items, g.exam.areas, g.exam.conv).math as number; ok(top > 0 && top < 200, String(top));
+  ok200(await cut(1, "math", null, 5000)); ok200(await cut(1, "math", top)); no(await cut(1, "math", 200, top), "bad_cutoff", `수학 200이 수학 환산 만점 ${top}점보다 큽니다`);
   ok200(await W(T.adm, "mockDelete", { id, ver: (await get()).exam.ver }));
 } });
 Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 · 적힌 날 · 다른 학년도 · 다른 작업공간은 그대로 · 다시 실행해도 같음 · impact.sql 이 새로 들어올 학기를 미리 알려 줌", ...opts, fn: async () => {
