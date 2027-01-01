@@ -62,3 +62,35 @@ for (const c of CASES) test(`${c.name}: 답만 잃은 뒤 글을 고쳐 다시 �
   await page.getByRole("button", { name: c.open }).click(LOAD); await c.fill(d, "가상셋 다른 글"); await sent(page, c.action, () => save.click()); await expect(d).toHaveCount(0, LOAD);
   expect((await mine("가상셋")).map(c.text).sort(), "둘 다 남음").toEqual(["가상셋 다른 글", "가상셋 앞 글"]);
 });
+
+// 있던 줄을 고치다 답만 잃음: 다시 저장하면 '다른 분이 먼저 고쳤습니다' 없이 저장 · 그 뒤 정말 다른 곳에서 바뀌었으면 전처럼 알림
+type Edit = { name: string; scr: string; dlg: string; action: string; add: J; open: (p: Page) => Promise<void>; put: (d: Locator, n: number) => Promise<void>; now: (rq: APIRequestContext) => Promise<J>; val: (r: J) => string; of: (n: number) => string; other: (r: J) => J };
+const on = "2026-06-13", hm = (n: number) => `12:${n}0`, rowOf = async (rq: APIRequestContext) => (await call(rq, "classTerm", { term_id: S.term }));
+const EDITS: Edit[] = [
+  { name: "특이사항", scr: "incidents", dlg: "특이사항 고치기", action: "incidentSave", add: { on_date: on, kind: "학생 생활", level: "normal", body: "가상고침 0" }, open: (p) => p.locator("main table.t tbody tr", { hasText: "가상고침" }).getByRole("button", { name: /고치기$/ }).click(LOAD),
+    put: (d, n) => d.getByLabel("내용").fill(`가상고침 ${n}`), now: async (rq) => (await notes(rq)).incidents.find((r: J) => r.body.startsWith("가상고침")), val: (r) => r.body, of: (n) => `가상고침 ${n}`, other: (r) => ({ id: r.id, ver: r.ver, on_date: r.on_date, kind: r.kind, level: r.level, class_id: "", student_id: "", body: "가상고침 9" }) },
+  { name: "요청", scr: "requests", dlg: "요청 고치기", action: "requestSave", add: { on_date: on, kind: "물품", title: "가상고침 0", body: "" }, open: async (p) => { await p.getByRole("link", { name: /^가상고침/ }).click(LOAD); await p.getByRole("button", { name: "고치기", exact: true }).click(LOAD); },
+    put: (d, n) => d.getByLabel("제목").fill(`가상고침 ${n}`), now: async (rq) => (await notes(rq)).requests.find((r: J) => r.title.startsWith("가상고침")), val: (r) => r.title, of: (n) => `가상고침 ${n}`, other: (r) => ({ id: r.id, ver: r.ver, on_date: r.on_date, kind: r.kind, title: "가상고침 9", body: "" }) },
+  { name: "회차", scr: "detail", dlg: "회차 고치기", action: "sessionSave", add: { on_date: on, start_t: "10:00", end_t: hm(0), week_label: "1주차", note: "", cells: [] }, open: (p) => p.locator("table.g.tt tbody tr", { hasText: on }).getByRole("button", { name: /날짜·시간 고치기/ }).click(LOAD),
+    put: (d, n) => d.getByLabel("끝").fill(hm(n)), now: async (rq) => (await rowOf(rq)).sessions.find((r: J) => r.on_date === on), val: (r) => r.end_t, of: hm, other: (r) => ({ id: r.id, ver: r.ver, on_date: on, start_t: "10:00", end_t: "13:00", week_label: "1주차", note: "" }) },
+  { name: "시간대", scr: "summary", dlg: "시간대 고치기", action: "slotSave", add: { weekday: 6, start_t: "10:00", end_t: hm(0), cells: [] }, open: (p) => p.getByRole("button", { name: /시간 고치기$/ }).click(LOAD),
+    put: (d, n) => d.getByLabel("끝").fill(hm(n)), now: async (rq) => (await rowOf(rq)).slots[0], val: (r) => r.end_t, of: hm, other: (r) => ({ id: r.id, ver: r.ver, weekday: 6, start_t: "10:00", end_t: "13:00" }) },
+];
+for (const c of EDITS) test(`${c.name} 고치기: 답만 잃은 뒤 그대로 · 더 고쳐 다시 저장 → 알림 없이 저장 · 정말 다른 곳에서 바뀌었으면 알림`, async ({ page, request }) => {
+  const tt = /session|slot/.test(c.action) ? { term_id: S.term } : {}, val = async () => c.val(await c.now(request));
+  await call(request, c.action, { ...(tt.term_id ? tt : { course_id: S.course }), ...c.add });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/${c.scr}`, 45_000);
+  const d = page.getByRole("dialog", { name: c.dlg, exact: true }), save = d.getByRole("button", { name: "저장", exact: true }), clash = page.getByText("다른 분이 먼저 고쳤습니다");
+  const lose = async (n: number) => { await c.open(page); await c.put(d, n); const x = await lostReply(page, c.action); await save.click(); await expect.poll(() => x.n, LOAD).toBe(1); await expect(save).toBeEnabled(LOAD); expect(await val(), "서버에는 이미 들어감").toBe(c.of(n)); };
+  const shut = async () => { for (let i = 0; i < 4 && await page.locator("dialog[open]").count(); i++) { await page.keyboard.press("Escape"); const y = page.getByRole("button", { name: "버리고 닫기", exact: true }); if (await y.count()) await y.click(); await page.waitForTimeout(300); } await expect(page.locator("dialog[open]")).toHaveCount(0); };
+  // 그대로 다시
+  await lose(1); await sent(page, c.action, () => save.click()); await expect(d, "한 번에 닫힘").toHaveCount(0, LOAD); await expect(clash).toHaveCount(0); expect(await val()).toBe(c.of(1)); await shut();
+  // 더 고쳐 다시(답을 두 번 잃음)
+  await lose(2); await c.put(d, 3); const y = await lostReply(page, c.action); await save.click(); await expect.poll(() => y.n, LOAD).toBe(1); await expect(save).toBeEnabled(LOAD);
+  await c.put(d, 4); await sent(page, c.action, () => save.click()); await expect(d).toHaveCount(0, LOAD); await expect(clash).toHaveCount(0); expect(await val()).toBe(c.of(4)); await shut();
+  await page.reload(); await expect(page.locator(".loading")).toHaveCount(0, LOAD); expect(await val()).toBe(c.of(4));
+  // 그 뒤 정말 다른 곳에서 바뀜 → 덮지 않고 알림, 쓴 값은 창에
+  await lose(5); await call(request, c.action, { ...tt, ...c.other(await c.now(request)) }); const moved = await val();
+  await c.put(d, 2); await save.click(); await expect(clash.first()).toBeVisible(LOAD); await expect(d).toHaveCount(1); await shot(page, `고치기_${c.name}_다른곳에서바뀜`);
+  expect(await val(), "덮지 않음").toBe(moved); await shut();
+});

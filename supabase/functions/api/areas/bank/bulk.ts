@@ -3,6 +3,7 @@
 //   문항 칸 검사·서식 거름은 문항 하나 저장(bankQuestionSave)과 같은 qValuesIn · richIn. 번호는 시험지 맨 뒤부터 이어 매긴다.
 //   권한: 문제은행 편집. 같은 시험지 잠금(lockPaper) · 다시 보내기 열쇠(같은 열쇠는 한 번만 더함).
 import { log } from "../../lib/audit.ts";
+import { askTaking } from "../../lib/diag_taking.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { Fail, fail } from "../../lib/util.ts";
@@ -17,7 +18,8 @@ function at<T>(what: string, f: () => T): T {
 }
 
 export default [
-  /** { paper_id, client_key, bundles: [{ title, body_html }], questions: [{ values, bundle: 묶음 차례(0부터) | null }] } → 시험지의 문항·묶음 + added */
+  /** 학생이 풀고 있는 시험지면 { taking, what } 으로 답하고 더하지 않는다(lib/diag_taking.ts).
+   *  { paper_id, client_key, taking, bundles: [{ title, body_html }], questions: [{ values, bundle: 묶음 차례(0부터) | null }] } → 시험지의 문항·묶음 + added */
   defineAction({
     name: "bankQuestionBulk", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -40,6 +42,8 @@ export default [
       await lockPaper(tx, p.id);
       const rs = await resendOf(tx, ws, "bankQuestionBulk", body.client_key, me.email);
       if (rs.had) return { ok: true, again: true, added: Number(rs.had), ...(await paperParts(tx, ws, p.id)) };
+      const asked = await askTaking(tx, p.id, body.taking, ["add"]);
+      if (asked) return { ok: true, ...asked };
       const [n] = await tx`select count(*)::int as n from bank.questions where paper_id = ${p.id}`;
       if (n.n + items.length > 999) fail(`문항은 시험지 하나에 999개까지입니다(지금 ${n.n}개).`);
       const [s] = await tx`select coalesce(max(sort), -1)::int + 1 as n from bank.bundles where paper_id = ${p.id}`;
