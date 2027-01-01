@@ -47,7 +47,7 @@ Deno.test({ name: "딱 100명이면 다 보이고 잘렸다는 줄이 없음 →
   const a = await find(); eq([a.rows.length, a.total, addCut(a.total, a.rows.length)], [100, 100, ""]);
   await kids(101, 101, "가상둘중");
   const b = await find(); eq([b.rows.length, b.total, b.rows[0].name, b.rows.at(-1).name], [100, 101, "가상001", "가상100"]);
-  eq(addCut(b.total, b.rows.length), "학생 101명 중 이름 차례로 앞 100명만 보입니다. 위 칸에 이름이나 학교를 넣어 찾으세요.");
+  eq(addCut(b.total, b.rows.length), "학생 101명 중 이름 차례로 앞 100명만 보입니다. 맨 위 칸에 이름이나 학교를 넣어 찾으세요.");
   eq(Object.keys(b.rows[0]).sort(), ["center_id", "id", "name", "name_no", "same_no", "school_name"], "줄마다의 칸은 전과 같음");
 }});
 Deno.test({ name: "이름 · 학교로 찾으면 찾은 학생만 셈 · 없으면 0 · 이미 넣은 학생과 명단에서 뺀 학생은 셈에서도 빠짐", ...opts, fn: async () => {
@@ -57,6 +57,6 @@ Deno.test({ name: "이름 · 학교로 찾으면 찾은 학생만 셈 · 없으�
   await sql`update people.students set status = 'archived' where id = ${all[1].id}`; eq((await find()).total, 99);
 }});
 Deno.test({ name: "화면의 한 줄: 서버가 수를 보내지 않으면 말하지 않음", ...opts, fn: () => {
-  eq(addCut(1234, 100), "학생 1234명 중 이름 차례로 앞 100명만 보입니다. 위 칸에 이름이나 학교를 넣어 찾으세요."); eq([addCut(undefined, 100), addCut(0, 0)], ["", ""]);
+  eq(addCut(1234, 100), "학생 1234명 중 이름 차례로 앞 100명만 보입니다. 맨 위 칸에 이름이나 학교를 넣어 찾으세요."); eq([addCut(undefined, 100), addCut(0, 0)], ["", ""]);
 }});
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
