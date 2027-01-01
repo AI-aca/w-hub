@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { call, seedBase, seedNormal, type J } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { execFileSync } from "node:child_process";
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 
@@ -278,5 +279,6 @@ test("공통과제 · 공통면접질문(작업공간 B): 넣고 저장 → 한 
   await expect(qq).toBeVisible();
   note("공통면접질문 삭제", "2번째 질문 빼고 저장", `확인 창: ${(await qq.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
   await page.waitForTimeout(500); await shot(page, "09_공통면접질문_삭제_확인창");
+  await prPhoto(page, 965, "words-common-iq"); await prPhoto(page, 965, "words-common-iq-1280", 1280);
   await qq.getByRole("button", { name: "취소" }).click();
 });
