@@ -5,6 +5,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { refused } from "../../shared/ui/save_state";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
@@ -68,16 +70,24 @@ function leftOf(cat: Cat, w: Week): string {
   const n = own ? t.sessions.filter((s) => s.kind === "class" && s.week_label === w.label).length : 0;
   return n ? ` 이 주의 수업 ${n}회는 삭제되지 않고 '주차 없음'으로 남습니다. 시간표의 [고치기]에서 주차를 다시 정할 수 있습니다.` : "";
 }
+const KEYS = sendKeys();
 function editWeek(app: App, cat: Cat, w: Week | null): void {
-  const f = { label: w?.label ?? "" };
-  const call = (body: Record<string, unknown>, msg: string | ((r: Record<string, unknown>) => string), sent?: () => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent);
+  // 새 주차의 열쇠는 창을 열 때 보이던 주차까지 넣어 정한다 — 이름을 비운 추가는 내용이 늘 같아, 앞 주차를 본 뒤 하나 더 넣는 것까지 '이미 넣은 것'이 되지 않게
+  const f = { label: w?.label ?? "" }, keys = lostKeys(KEYS), seen = S.term!.weeks.map((x) => x.id).join();
+  const call = (body: Record<string, unknown>, msg: string | ((r: Record<string, unknown>) => string), sent?: () => void, lost?: (e: unknown) => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent, (e) => { lost?.(e); return false; });
+  const save = async (sent: () => void): Promise<boolean> => {
+    const b = { category: cat, id: w?.id, label: f.label }, k = { ...b, seen };
+    const ok = await call(w ? b : { ...b, ...keys.of(k) }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent, (e) => { if (!w) keys.lost(k, refused(e)); });
+    if (ok && !w) keys.done(k);
+    return ok;
+  };
   const sv = busyFlag(), L = longCells("week", { label: ["주차 이름은", 30] });
   openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" aria-invalid=${L.bad("label")} .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; L.input("label", f.label, redraw); }}>${L.why("label")}</label>
   </div></div><div class="df">
     ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요?${leftOf(cat, w)} 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (L.stop()) return; if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (L.stop()) return; if (await sv.run(redraw, save)) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 글 칸 키보드: 글 안에서 위·아래 줄로 옮길 수 있으면 그쪽이 먼저, Shift+Enter 는 줄바꿈. 마지막 줄 Enter 는 칸을 벗어나 저장 */
