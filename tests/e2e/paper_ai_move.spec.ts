@@ -90,3 +90,25 @@ test("한글 변환의 [분석·총평 이어 하기] 답이 늦은 사이 옮�
   h.go(); await page.waitForTimeout(800);
   await expect(card(page), "1학기 기말에는 분석이 없다").toHaveCount(0);
 });
+
+/** 그 분석의 읽은 쪽 n 개(쪽마다 문항 하나) */
+const pagesIn = (e: string, n: number, label: string) => { const id = `(select id from exam_analysis.ai_runs where period = '${e.slice(2)}')`;
+  sql(`with f as (insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path) values (${id}, 1, 'png', 'ana', '가상/${e}.png') returning id)
+    insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, status, transcript) select ${id}, f.id, k, 'f1p' || k, '가상/t.jpg', '가상/i.jpg', 'read', jsonb_build_object('kind', '문제', 'questions', jsonb_build_array(jsonb_build_object('number', k::text, 'blocks', jsonb_build_array(jsonb_build_object('type', 'text', 'text', '${label} ' || k || '번'))))) from f, generate_series(1, ${n}) k`); };
+
+test("한글 변환의 [한글 내려받기]: 답이 늦은 사이 다른 시험으로 옮겨도 파일 이름은 누른 시험의 것이다", async ({ page }) => {
+  put("1-중간", "review", "", "hwpx"); pagesIn("1-중간", 1, "중간 원문"); await openAs(page, OWNER, url("1-중간"), 30_000); await expect(card(page).first()).toContainText("1학기 중간");
+  let free = () => {}, n = 0; const gate = new Promise<void>((ok) => { free = ok; });
+  await page.route(API, async (r) => { if ((r.request().postDataJSON() as J)?.action !== "anaAiHwpx") return r.fallback(); const res = await r.fetch(); n++; await gate; return r.fulfill({ response: res }); });
+  const file = page.waitForEvent("download"); await page.locator(".ai-card").getByRole("button", { name: /한글.*내려받기/ }).click(); await expect.poll(() => n).toBe(1);
+  await go(page, "1-기말"); await expect(card(page)).toHaveCount(0); free(); const more = page.getByRole("button", { name: "그래도 내려받기" }); await Promise.race([file, more.click({ timeout: 15_000 }).catch(() => {})]);
+  const name = (await file).suggestedFilename(); expect(name).toContain("중간"); expect(name).not.toContain("기말");
+});
+
+test("원문의 [고친 기록]: 답이 늦은 사이 다른 쪽으로 가면 앞 쪽의 기록이 뜨지 않고 그 쪽의 원문이 보인다", async ({ page }) => {
+  put("1-중간", "review"); pagesIn("1-중간", 2, "쪽 글"); await openAs(page, OWNER, url("1-중간"), 30_000); await page.getByRole("button", { name: "원문 보기·고치기" }).click();
+  const d = page.getByRole("dialog", { name: "시험지 원문 보기·고치기" }); await expect(d.getByLabel("1번 문항 1번째 글")).toHaveValue("쪽 글 1번");
+  const h = await grip(page, "anaAiPageEdits", { edits: [] }); await d.getByRole("button", { name: "고친 기록" }).click(); await held(h);
+  await d.getByLabel("원문 쪽").selectOption("1"); await expect(d.getByLabel("2번 문항 1번째 글")).toHaveValue("쪽 글 2번"); h.go(); await page.waitForTimeout(800);
+  await expect(d.getByLabel("2번 문항 1번째 글")).toHaveValue("쪽 글 2번"); await expect(d.getByText("아직 고친 적이 없습니다")).toHaveCount(0);
+});
