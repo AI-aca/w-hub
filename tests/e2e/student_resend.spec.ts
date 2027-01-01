@@ -83,3 +83,55 @@ test("학생 화면 [입시 등록] · 입시 메뉴 '입시 명단에 넣기': 
   await r.getByRole("radio", { name: /가상있던이/ }).check(); await r.getByLabel("입시 학년도").selectOption(Y(1)); L.next("studentBulkSave"); await put.click(); await expect.poll(L.n).toBe(2); await expect(put).toBeEnabled();
   await r.getByLabel("입시 학년도").selectOption(Y(3)); await put.click(); await expect(r).toHaveCount(0); expect(await regs()).toEqual([Y(2), Y(3)].sort().reverse());
 });
+
+// 101명 이상(옛 생기부분석은 줄 수를 막지 않음): 화면이 100명씩 나눠 차례로 보낸다. 251줄 = 세 번
+test("여러 명 251줄: 한 번 누르면 나눠서 끝까지 · 가운데에서 답을 잃거나 막히면 어디까지 들어갔고 어느 줄이 왜 안 됐는지 보임 · 다시 누르면 이어서, 둘이 되지 않음", async ({ page, request }) => {
+  test.setTimeout(240_000); const long = { timeout: 60_000 };
+  const nm = (i: number) => `가상줄${String(i).padStart(3, "0")}`, kids = async () => (await names(request)).filter((n) => n.startsWith("가상줄"));
+  await start(page, "students"); const d = page.getByRole("dialog", { name: "학생 등록" }), go = d.getByRole("button", { name: /^등록/ }), row = (i: number) => d.getByRole("row").nth(i - 1);
+  const sent: J[][] = []; let plan: ("ok" | "lost" | "busy")[] = [], hold: Promise<void> | undefined;
+  await page.route(API, async (r) => {
+    const b = r.request().postDataJSON() as J | null; if (b?.action !== "studentBulkSave") return r.fallback();
+    sent.push(b.rows as J[]); const how = plan.shift() ?? "ok"; if (hold && sent.length === 2) await hold;
+    if (how === "busy") return r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.", code: "busy" }) });
+    if (how === "ok") return r.fallback(); await r.fetch(); await r.abort("internetdisconnected");
+  });
+  await page.getByRole("button", { name: "+ 학생 등록" }).first().click(); await d.getByRole("tab", { name: "여러 명" }).click();
+  const all = d.getByLabel("모두 이 센터로"); if (await all.isEnabled()) await all.selectOption({ index: 1 });
+  const text = Array.from({ length: 251 }, (_, i) => `${nm(i === 250 ? 4 : i + 1)}\t가상중\t중2`).join("\n"); // 마지막 줄은 넷째 줄과 같은 학생
+  await d.getByLabel("1번째 줄 이름").evaluate((el, t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+  await expect(d.getByRole("row")).toHaveCount(251, long);
+  // ① 가운데 묶음의 답을 잃음
+  let free = () => {}; hold = new Promise((f) => { free = f; }); plan = ["ok", "lost"]; await go.click();
+  await expect(go).toHaveText("등록 중… 100 / 251명", long); await shot(page, "06_나눠_보내는_중"); free(); await expect(go).toHaveText("등록", long);
+  expect(sent.map((x) => x.length), "멈춘 뒤 셋째 묶음은 보내지 않음").toEqual([100, 100]); expect((await kids()).length, "서버에는 200명").toBe(200);
+  await expect(d).toContainText("100명을 등록했고, 그다음에서 멈췄습니다. 서버의 답을 받지 못했습니다(인터넷 연결을 확인해 주세요). 들어갔는지 모르는 줄: '가상줄101' ~ '가상줄200' 100줄 · 아직 보내지 않은 줄: '가상줄201' ~ '가상줄004' 51줄. [등록]을 다시 누르면 남은 줄만 이어서 등록합니다(이미 들어간 학생은 두 번 넣지 않음).");
+  await expect(d.locator(".dlg-err"), "줄이 많아도 창 맨 위에 보임").toBeInViewport(); await expect(d.locator(".dlg-err")).toContainText("100명을 등록했고, 그다음에서 멈췄습니다.");
+  await expect(d.getByRole("row")).toHaveCount(151); await expect(d.getByLabel("1번째 줄 이름", { exact: true })).toHaveValue(nm(101));
+  await expect(row(100)).toContainText("답을 받지 못해 들어갔는지 모릅니다."); await expect(row(101)).toContainText("아직 보내지 않았습니다."); await shot(page, "07_답을_잃고_멈춤");
+  await row(100).scrollIntoViewIfNeeded(); await shot(page, "08_줄마다_까닭");
+  // ② 앞 묶음을 다시 보냈는데 이번에는 막힘 — 앞 것이 들어갔는지는 아직 모르므로 '등록되지 않은 줄'이라고 하지 않음
+  plan = ["busy"]; await go.click(); await expect(d).toContainText("등록하다가 멈췄습니다. 다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요. 들어갔는지 모르는 줄: '가상줄101' ~ '가상줄200' 100줄", long);
+  await expect(row(1)).toContainText("앞서 보낸 것이 들어갔는지는 아직 모릅니다."); expect(sent.pop()).toEqual(sent[1]);
+  // 다시 누르면 앞 묶음 그대로 먼저, 이어서 나머지 — 나머지가 막히면 그 까닭
+  plan = ["ok", "busy"]; await go.click(); await expect(d).toContainText("100명을 등록했고, 그다음에서 멈췄습니다. 다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요. 등록되지 않은 줄: '가상줄201' ~ '가상줄004' 51줄.", long);
+  expect(sent[2], "같은 줄 · 같은 열쇠").toEqual(sent[1]); expect((await kids()).length).toBe(200); await expect(page.locator("#net .net-band"), "앞 저장이 어떻게 됐는지 알았으니 붉은 줄을 거둠").toHaveCount(0);
+  await expect(d.getByRole("row")).toHaveCount(51); await expect(row(1)).toContainText("다른 분이 같은 학생을 저장하는 중입니다."); await shot(page, "09_막혀서_멈춤");
+  // ③ 끝까지: 같은 학생 한 줄만 남아 사람이 고름
+  await go.click(); await expect(d).toContainText("50명을 등록했습니다. 표에 남은 1줄은 등록되지 않았습니다(줄 아래 사유 확인).", long);
+  await expect(d.getByRole("row")).toHaveCount(1); await expect(d).toContainText("같은 학생으로 보입니다: 가상줄004"); await expect(d).not.toContainText("다른 분이 같은 학생을 저장하는 중입니다."); await shot(page, "10_한_줄_남음");
+  const k = await kids(); expect([k.length, new Set(k).size]).toEqual([250, 250]);
+  await d.getByLabel(/^이름이 같은 다른 학생으로 새로/).check(); await go.click(); await expect(d).toHaveCount(0, long); await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다."); expect((await kids()).length).toBe(251);
+});
+
+test("여러 명 101줄: 막힘 없이 한 번 누르면 끝남 · 창이 닫히고 101명을 등록했다고 알림", async ({ page, request }) => {
+  test.setTimeout(120_000); const long = { timeout: 60_000 };
+  await start(page, "students"); const d = page.getByRole("dialog", { name: "학생 등록" });
+  await page.getByRole("button", { name: "+ 학생 등록" }).first().click(); await d.getByRole("tab", { name: "여러 명" }).click();
+  const all = d.getByLabel("모두 이 센터로"); if (await all.isEnabled()) await all.selectOption({ index: 1 });
+  const text = Array.from({ length: 101 }, (_, i) => `가상백${String(i + 1).padStart(3, "0")}\t가상중\t중2`).join("\n");
+  await d.getByLabel("1번째 줄 이름").evaluate((el, t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+  await expect(d.getByRole("row")).toHaveCount(101, long); await d.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(d).toHaveCount(0, long); await expect(page.locator("#toasts")).toContainText("101명을 등록했습니다."); await shot(page, "11_101명_끝");
+  expect((await names(request)).filter((n) => n.startsWith("가상백")).length).toBe(101);
+});
