@@ -178,6 +178,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
     return html`<div class="db">
     <div class="note" data-rules style="display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3)">${RULES.map((x) => html`<div>${x}</div>`)}</div>
     <div class="note" style="margin-bottom:var(--sp-2)">앞 시험 = ${exLabel(pair.a)} · 뒤 시험 = ${exLabel(pair.b)} (조건 줄에서 바꿉니다)</div>
+    <div class="note" data-testid="hr-all" style="margin-bottom:var(--sp-2)">화면에서 고른 담임과 상관없이 수강 중인 학생 전체를 나눕니다.</div>
     ${fullDiff(pair)}
     <ol aria-label="맡을 선생님 차례" style="list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1)">${order.map((id, i) => { const t = d.staff.find((x) => x.id === id)!; return html`
       <li draggable="true" data-staff=${id} style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);cursor:grab"

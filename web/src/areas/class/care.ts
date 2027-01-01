@@ -144,7 +144,7 @@ function summaryText(L: Row[], title: string, today: string): string {
     return `- ${classText(r)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${al ? ` ${al.rs.map((x) => x.x).join(", ")}` : ""} [${al ? stText(al) : "조치 전"}]`; }).join("\n");
 }
 async function copy(text: string): Promise<void> {
-  try { await navigator.clipboard.writeText(text); toast("요약을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
+  try { await navigator.clipboard.writeText(text); toast("처리할 것을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
   catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
 }
 /** '어떤 학생이 여기 나오나요?' — 조건마다 한 줄 */
@@ -180,7 +180,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;
   const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기를 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
-  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => copy(summaryText(L, title, d.a.today))}>요약 복사</button>` : undefined });
+  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => copy(summaryText(L, title, d.a.today))}>처리할 것 복사</button>` : undefined });
   if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.a.cfg;
