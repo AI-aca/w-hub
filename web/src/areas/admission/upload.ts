@@ -167,8 +167,8 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
       app.redraw();
     } catch (e) {
       toast(errMsg(e), "bad");
-      // 그사이 다른 선생님이 진단한 경우: 목록을 새로 읽어 [다시 진단]으로 바뀌게
-      if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) { await loadStudent(app, D.id); app.redraw(); }
+      // 그사이 다른 선생님이 진단했거나 이미 읽은 파일: 목록을 새로 읽어 [다시 진단] · [진단]으로 바뀌게
+      if (e instanceof ApiError && (e.code === "already_diagnosed" || e.code === "already_text") && D.id) { await loadStudent(app, D.id); app.redraw(); }
     }
   });
 }
