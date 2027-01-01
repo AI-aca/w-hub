@@ -265,6 +265,45 @@ Deno.test({ name: "1차도 2차와 같은 칸(원장님 답 12-31): 전에 든 A
   eq((await rv())[0], { no: 1, score: 80, state: "응시", s: I.s1 }, "점수를 넣으면 응시로");
 }});
 
+Deno.test({ name: "복습 점수도 바뀐 내역에(전수조사 26번): 테스트 칸 · 붙여넣기 · 복습 표에서 고친 것 모두 남고, 날짜 붙은 것은 그 점수로 되돌림 · 날짜 없는 것은 보기만 · 셈에 두 번 들지 않음", ...opts, fn: async () => {
+  const logs = async () => ok200(await W("owner", "classLog", { term_id: I.term, screen: "input", class_id: I.A })).rows as J[];
+  const top = async () => { const [l] = await logs(); return [l.field_ko, l.kind_ko, l.before_ko, l.after_ko, l.can_undo]; };
+  const rv = async (no: number) => (await sql`select score::float as score from class.review_scores where student_id = ${I.가} and subject_id = ${I.alg} and no = ${no}`)[0]?.score ?? null;
+  const own = async (ses: number) => (await sql`select test::float as test from class.records where session_id = ${ses} and student_id = ${I.가}`)[0]?.test ?? null;
+  const put = (value: unknown, from: unknown) => rec1({ value, from });
+  const rec1 = async (b: J) => ok200(await W("owner", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가, field: "test", ...b }));
+  const undo = async () => ok200(await W("owner", "classUndo", { log_id: (await logs())[0].id }));
+  await put(66, 80);
+  eq(await top(), ["테스트", "고침", "80", "66", true]);
+  const n = (await logs()).length;
+  await put(66, 66); eq((await logs()).length, n, "같은 값은 남기지 않음");
+  eq([(await undo()).value, await rv(1), await own(I.s1)], [80, 80, null], "되돌리면 복습 점수가 돌아오고 주간 기록에 겹쳐 넣지 않음");
+  eq(await top(), ["테스트", "되돌리기", "66", "80", true]);
+  await undo(); eq(await rv(1), 66, "되돌린 것을 다시 되돌림");
+  ok200(await W("owner", "recordsPaste", { session_id: I.s2, class_id: I.A, field: "test", rows: [{ student_id: I.가, value: 88, from: 95 }] }));
+  eq(await top(), ["테스트", "붙여넣기", "95", "88", true]);
+  await undo(); eq([await rv(2), await own(I.s2)], [95, null]);
+  // 복습 표에서: 날짜가 붙은 차수는 그 수업의 테스트 칸으로
+  ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.가, no: 1, score: 77, from: { score: 66 } }));
+  eq(await top(), ["테스트", "고침", "66", "77", true]);
+  const old = (await logs())[0].id;
+  await put(78, 77);
+  eq((await W("owner", "classUndo", { log_id: old })).json.code, "not_latest", "그 뒤 테스트 칸에서 고쳤으면 막음");
+  await undo(); eq(await rv(1), 77);
+  // 다른 길로 바뀐 값이면 막음
+  await sql`update class.review_scores set score = 11 where student_id = ${I.가} and subject_id = ${I.alg} and no = 1`;
+  eq([(await logs())[0].can_undo, (await W("owner", "classUndo", { log_id: (await logs())[0].id })).json.code], [false, "cell_conflict"]);
+  // 날짜가 없는 차수: 보기만
+  await sql`update class.review_scores set session_id = null where student_id = ${I.가} and subject_id = ${I.alg} and no = 2`;
+  ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.가, no: 2, score: 60, from: { score: 95 } }));
+  eq(await top(), ["복습 2회", "고침", "95", "60", false]);
+  eq((await W("owner", "classUndo", { log_id: (await logs())[0].id })).status, 400);
+  ok200(await W("owner", "reviewPaste", { term_id: I.term, subject_id: I.alg, no: 2, rows: [{ student_id: I.가, score: 61 }] }));
+  eq(await top(), ["복습 2회", "붙여넣기", "60", "61", false]);
+  await sql`update class.review_scores set score = 80 where student_id = ${I.가} and subject_id = ${I.alg} and no = 1`;
+  await sql`update class.review_scores set score = 95, session_id = ${I.s2} where student_id = ${I.가} and subject_id = ${I.alg} and no = 2`;
+}});
+
 Deno.test({ name: "홈 '성적 미입력' = 입력 현황과 같은 셈(총괄 결정 12-26): 복습만 넣어도 입력 · 그 수업 날 학생에서 휴회 뺌 · 시작한 수업부터(수요일 · 토요일 · 시각 없음)", ...opts, fn: async () => {
   // 날짜를 고정: 홈을 부르는 동안만 서버의 '지금'을 옮긴다(어느 날 돌려도 같음)
   const real = Date.now;
