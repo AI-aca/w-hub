@@ -316,8 +316,8 @@ test("다른 분이 먼저 삭제 · 추가 · 마감 풀기, 또는 답만 잃�
   const d = dlg(page, "학생수 보정 넣기"), put = d.getByRole("button", { name: "넣기", exact: true });
   const fill = async (n: string) => { await page.locator(".head .btn.pri").click(); await d.getByLabel("학생수 보정 날짜(그 날 끝)").fill(FIX); await expect(d.getByTestId("daily-base-now")).toContainText("지금 센 이 날 끝 학생수"); await d.getByLabel("정규 학생수").fill(n); };
   await fill("77"); b = await add(); await put.click();
-  await expect(toasts(page).filter({ hasText: "기준값이 이미 있습니다. 목록에서 그 줄을 고치세요. 목록을 다시 불러왔습니다." })).toBeVisible();
-  await expect(rows).toHaveCount(2); await expect(d.getByRole("alert")).toHaveText("2026-03-09 (월) 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요."); await page.setViewportSize({ width: 1707, height: 897 }); await shot(page, "setup_taken"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "setup_taken_1280"); await page.setViewportSize({ width: 1707, height: 897 }); expect(await fixes()).toEqual([101]);
+  await expect(d.getByRole("alert").filter({ hasText: "기준값이 이미 있습니다. 목록에서 그 줄을 고치세요. 목록을 다시 불러왔습니다." })).toBeVisible(); // 창이 열려 있으면 알림도 창 안에
+  await expect(rows).toHaveCount(2); await expect(d.getByTestId("daily-base-dlg").getByRole("alert")).toHaveText("2026-03-09 (월) 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요."); await page.setViewportSize({ width: 1707, height: 897 }); await shot(page, "setup_taken"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "setup_taken_1280"); await page.setViewportSize({ width: 1707, height: 897 }); expect(await fixes()).toEqual([101]);
   await d.getByRole("button", { name: "취소" }).click(); await drop(b); await page.reload(); await expect(rows).toHaveCount(1);
   // 넣기: 서버에는 들어갔는데 답만 잃음 → 다시 누르면 한 줄로 끝남
   let lost = 0; await page.route("**/*", async (r) => { if (r.request().postData()?.includes("dailyBaselineSave")) { await r.fetch(); lost++; return r.abort(); } return r.fallback(); });
