@@ -847,15 +847,7 @@
   {
    "action": "termMockSave",
    "area": "scores_weekly",
-   "does": "학기에 모의고사 한 회 잇기·고치기(관리, class.term_mocks): 회차 번호·모의고사·학기 칸 날짜(모의고사 날짜가 비면 필수)·석차 기준. 같은 모의고사 두 번은 400, ver 다르면 409, 번호를 바꾸면 옛 커트라인 칸도 옮김, 모의고사를 바꾸면 빼기 표시 지움. 점수는 모의고사 영역 값을 읽기만(실전특강 시험 = 모의고사, 총괄 결정 12-19)",
-   "from": [
-    "새 기능"
-   ]
-  },
-  {
-   "action": "termMockDelete",
-   "area": "scores_weekly",
-   "does": "학기와 모의고사 잇기 풀기(관리). 모의고사 점수는 남고, 그 회 옛 커트라인 칸·빼기 표시를 함께 지움",
+   "does": "과정에서 쓰는 모의고사 한 회의 석차 기준·회차 번호·해설 날·시험 날(모의고사 날짜가 비면 필수) 고치기(관리, class.course_mocks). ver 다르면 409. 평가에 드는지는 고르지 않는다 — 그 학기 기간에 봤고 과정 학생의 점수가 있는 시험이 저절로 든다(보기 class.term_rounds, 0064, 원장님 12-31. 체크로 빼던 termMockDelete 는 없앰). 점수는 모의고사 영역 값을 읽기만(실전특강 시험 = 모의고사, 총괄 결정 12-19)",
    "from": [
     "새 기능"
    ]
@@ -2398,7 +2390,7 @@
   {
    "action": "anaPushHomepage",
    "area": "analysis",
-   "does": "문항 리포트 → 홈페이지로 보내기(항목 99, whub-ingest exam_analysis): 관리 이상·작업공간 A·센터 범위, 수학·과학만, 허용 칸만 조립(메모·작성자·문항 비고·원문 없음)·개인정보 꼴 400, 설정 없으면 503, 서명(HMAC)·멱등 키(같은 내용 = deduplicated), 보내기는 트랜잭션 밖(after), core.audit_log 기록. 설정 WHUB_HOMEPAGE_QUESTION_DETAIL=on 이면 유형 분포(type_dist) · 문항별 표(questions — 비고 없이 세부 내용만, 그 센터 학생 이름이 있으면 400 student_name)도 보냄, 기본 꺼짐(꺼져 있으면 보내는 글자가 그대로)",
+   "does": "문항 리포트 → 홈페이지로 보내기(항목 99, whub-ingest exam_analysis): 관리 이상·작업공간 A·센터 범위, 수학·과학만, 허용 칸만 조립(메모·작성자·문항 비고·원문 없음, 총평은 '[메모]' 줄 앞까지)·개인정보 꼴 400, 설정 없으면 503, 서명(HMAC)·멱등 키(같은 내용 = deduplicated), 보내기는 트랜잭션 밖(after), core.audit_log 기록. 설정 WHUB_HOMEPAGE_QUESTION_DETAIL=on 이면 유형 분포(type_dist) · 문항별 표(questions — 비고 없이 세부 내용만, 그 센터 학생 이름이 있으면 400 student_name)도 보냄, 기본 꺼짐(꺼져 있으면 보내는 글자가 그대로)",
    "from": [
     "새 기능"
    ]
