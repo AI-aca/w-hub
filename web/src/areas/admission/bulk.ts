@@ -186,7 +186,11 @@ async function upOne(it: UpItem): Promise<void> {
           it.path = p.path;
         }
         return await api<{ record_file_id: number; job_id: string | null; again?: boolean; has_text?: boolean }>("admRecordAdd", { ws: W, student_id: it.sid, stage: B.stage, path: it.path, diagnose: false, bulk: true, src_name: it.file.name });
-      }, s.name + " 올리기", B.logs);
+      }, s.name + " 올리기", B.logs).catch((e) => {
+        // 서버가 분명히 거절했으면 올린 자리를 잊는다 — [다시 올리기]가 파일부터 새로 올리게(upload.ts 와 같음). 연결 끊김 · 서버 오류는 들어갔을 수 있어 같은 자리로
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500) it.path = "";
+        throw e;
+      });
       it.rfId = r.record_file_id;
       // again = 앞 등록의 응답만 끊겨 다시 보낸 경우(서버가 이미 등록된 파일·작업을 알려 줌, PR #53 검수 낮음 3)
       addLog(B.logs, r.again ? `${s.name} 이미 올라간 파일 → 이어서 진행` : `${s.name} 올리기 완료 → PDF 읽기 시작`, "o");
