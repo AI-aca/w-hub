@@ -169,6 +169,9 @@ export async function termPre(tx: Tx, t: { id: number; course_id: number }, give
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
 
+/** 본 모의고사가 한 회도 없음(점수도 없고 시험 날이 지난 회도 없음) — 모의고사 몫을 빼고 셈(원장님 12-31). 고른 범위의 리포트는 거기 넣은 모의고사만 본다. 화면 evaltext.ts anyMock 과 같은 규칙 */
+export const noMock = (rounds: World["rounds"]): boolean => !rounds.some((x) => x.has || (x.date && x.date <= todayKST()));
+
 /** 학생 몇 명의 평가(학기 전체 기록 — 반과 무관, 6절). upto: 이 날짜까지의 기록·시험만. 반 평가(evalData)·주간 기록 항목별 학기 점수(week.ts)가 같이 쓴다. */
 export function evalOf(P: TermPre, students: readonly Record<string, unknown>[], upto = "9999-12-31") {
   const W = P.world, tr = W.track;
@@ -186,7 +189,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
     carried: P.carried, // 날짜가 없으므로 upto 와 상관없이 그 학기 전체에 더한다
-    exam: { none: !P.picked && !W.rounds.some((x) => x.has || (x.date && x.date <= todayKST())), rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval, badOf: (no, sid) => badTook(W.statsOf(no), sid) },
+    exam: { none: noMock(W.rounds), rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval, badOf: (no, sid) => badTook(W.statsOf(no), sid) },
     subjectsOf,
   });
 }

@@ -163,6 +163,10 @@ Deno.test({ name: "기록 따라가기: 0~5점 학기의 발표는 숫자와 전
   const [a, ra] = await two("발표점수", { act_g: "A" }, { act: 4 }); eq([ra, await act(a), (await sheet("같", F.W2)).row(a).act], [{ moved: 1, kept: 0, clash: 1 }, [["W2", null, 4, null]], 4]);
   const log = (await O("classLog", { course_id: F.c, student_id: a })).rows.find((x: J) => x.target === "record"); eq([log.field, log.before, log.after], ["act", 5, 4]);
   ok200(await W("owner", "classUndo", { log_id: log.id })); eq((await sheet("같", F.W2)).row(a).act, 5, "되돌리면 앞 반의 값");
+  // 복습 테스트로도 세는 학기: 날짜 붙은 복습 점수의 내역도 새 칸을 따라가, 옮긴 뒤에도 되돌리고 다시 되돌린다
+  const v = await kid("복습옮김", F.W1), top = async () => (await O("classLog", { term_id: F.t, screen: "input", session_id: S.같, class_id: F.W2, student_id: v })).rows[0], seen = async () => (await sheet("같", F.W2)).row(v).test;
+  ok200(await W("owner", "reviewSave", { term_id: F.t, subject_id: F.alg, student_id: v, no: 1, score: 70, session_id: S.같 })); ok200(await mv(v, { to_class: F.W2, on_date: day(-35) }));
+  const l = await top(); eq([l.field, l.after_ko, l.can_undo], ["test", "70", true]); await O("classUndo", { log_id: l.id }); eq(await seen(), null); await O("classUndo", { log_id: (await top()).id }); eq(await seen(), 70);
   const [b, rb] = await two("발표같음", { act_g: "A" }, { act: 5 }); eq([rb.clash, await act(b)], [0, [["W2", null, 5, null]]]);
   const [c, rc] = await two("발표빈칸", { act_g: "B" }, { hw: "D" }); eq([rc.clash, await act(c), (await sheet("같", F.W2)).row(c).act], [0, [["W2", "D", null, "B"]], 3], "빈칸이면 든 그대로 채움");
   const s = await kid("복습만", F.W1); ok200(await W("owner", "reviewSave", { term_id: F.t, subject_id: F.alg, student_id: s, no: 1, score: 80, session_id: S.없 }));
@@ -231,6 +235,7 @@ Deno.test({ name: "기록 따라가기: 회차의 날짜를 옮긴 날 너머로
   const r = ok200(await at("날1", -20)); eq(r.records, { moved: 3, kept: 0, clash: 1 }, "과제 둘 · 복습 하나");
   eq([await recsOf(s), await recsOf(c), await recsOf(z)], [["날3 W1 C", "날2 W2 B"], ["날2 W2 D"], ["날1 W1 B"]]);
   const sh = await sheet("날2", F.W2); eq([sh.row(s).hw, sh.row(s).moved_out, (await sheet("날1", F.W1)).row(s), sh.review[0].rows.find((x: J) => x.student_id === s)?.score], ["B", undefined, undefined, 70], "새 반 장에 보임");
+  const lg = (await O("classLog", { term_id: F.t, screen: "input", session_id: S.날2, class_id: F.W2, student_id: s })).rows.find((x: J) => x.field === "rv1"); eq([lg?.after_ko, lg?.can_undo], ["70", false], "복습 점수의 바뀐 내역도 새 칸으로");
   // 옮기기 전에는 날2 의 빈 줄도 과제 B 로 세었다(lib/week_default.ts). 옮긴 뒤에는 그 줄이 날1 에서 온 기록이라 B 하나가 줄 뿐, 나머지는 같다
   const ev = await final(s, F.W2); eq([ev[0], Math.round(ev0[2] / 20 * 6) - Math.round(ev[2] / 20 * 5), Math.round(ev[2])], [ev0[0], 3, 52], "평가 값은 그대로"); ok200(await rec("날2", F.W2, s, "A")); ok200(await rec("날2", F.W2, s, "B"));
   // 날짜를 되돌려도 날1 에는 옮겨 간 줄이 없다. 기록이 든 날2 를 앞으로 보내면 그날의 반(W1)으로
