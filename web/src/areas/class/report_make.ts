@@ -45,12 +45,12 @@ async function load(app: App): Promise<void> {
   L.busy = false; app.redraw();
 }
 export const setsAgain = (): void => { L.dirty = -1; };
-/** 목록(없으면 받는다). 받는 중이면 null */
+/** 목록(없으면 받는다). 받는 중이면 null. 못 받은 까닭은 그 학기에만 보인다 — 다른 학기로 옮기면 새로 받는다 */
 export function setsOf(app: App): SetsResp | null {
-  if (!L.busy && !L.err && (L.term !== S.termId || L.dirty !== weeklyDirty.n)) void load(app);
+  if (!L.busy && (L.term !== S.termId || (!L.err && L.dirty !== weeklyDirty.n))) void load(app);
   return L.term === S.termId ? L.d : null;
 }
-export const setsErr = (app: App): TemplateResult | null => (L.err ? failHere(L.err, () => { L.err = ""; L.dirty = -1; app.redraw(); }) : null);
+export const setsErr = (app: App): TemplateResult | null => (L.err && L.term === S.termId ? failHere(L.err, () => { L.err = ""; L.dirty = -1; app.redraw(); }) : null);
 export const setAt = (app: App, no: number): RSet | undefined => setsOf(app)?.sets.find((s) => s.term_id === S.termId && s.no === no);
 
 /** 리포트에 넣은 뒤 삭제한 시험(종이에는 나오지 않음) */
