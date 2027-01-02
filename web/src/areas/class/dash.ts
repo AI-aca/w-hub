@@ -284,7 +284,7 @@ const opened = { key: "", was: "" };
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
   const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f], hold = () => { Object.assign(opened, { key, was: r[f] ?? "" }); }; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
   return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")} @focus=${hold} @mousedown=${hold}
-    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = opened.key === key ? opened.was : r[f] ?? ""; opened.was = r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
+    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, mine = opened.key === key, prev = mine ? opened.was : r[f] ?? ""; r[f] = el.value; if (mine) opened.was = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
 
