@@ -74,6 +74,39 @@ test("켰을 때: 나갈 문항별 표를 창에서 읽고, 읽은 그대로 나
   expect((sent[0].analysis.questions as J[]).map((r) => [r.no, r.difficulty, r.form, r.type, r.unit, r.note ?? "-"])).toEqual(cells);
 });
 
+test("켰을 때: 짧은 칸은 가운데 · 긴 글(세부 내용)만 왼쪽, 휴대폰 폭에서는 옆으로 밀지 않고 다 읽힌다", async ({ page }) => {
+  const long = "가상 그래프 두 개를 견주어 만나는 점을 찾고\n그 뜻을 글로 풀어 쓰는 문항";
+  await save(page, [...ROWS, q("서술형 10", { form: "서술형", difficulty: "최상", qtype: "그래프 해석과 활용", unit: "[중2] 일차함수와 일차방정식의 관계", content: long })]);
+  await turn(page, true); await open(page);
+  await btn(page).click(); await expect(table(page)).toContainText("풀어 쓰는 문항");
+  const box = table(page).locator(".tbox");
+  const look = () => box.evaluate((b) => ({
+    over: b.scrollWidth - b.clientWidth,
+    align: [...b.querySelectorAll("tbody td")].map((c) => [getComputedStyle(c).textAlign, (c as HTMLElement).innerText]),
+    cut: [...b.querySelectorAll("th, td")].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent),
+    head: [...b.querySelectorAll("th")].map((c) => getComputedStyle(c).textAlign),
+  }));
+  for (const w of [1707, 1280, 768, 390, 360]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await expect.poll(async () => (await look()).over, { message: `폭 ${w}: 표가 상자 밖으로 넘친 px` }).toBeLessThanOrEqual(0);
+    const r = await look();
+    expect(r.cut, `폭 ${w}: 칸 밖으로 나간 글`).toEqual([]);
+    expect(new Set(r.head), `폭 ${w}: 머리`).toEqual(new Set(["center"]));
+    const left = r.align.filter(([a]) => a !== "center");
+    expect(left.map(([a]) => a), `폭 ${w}: 왼쪽은 세부 내용 네 칸뿐`).toEqual(["left", "left", "left", "left"]);
+    expect(left[3][1], `폭 ${w}: 세부 내용의 줄바꿈 그대로`).toContain(long);
+    await expect(table(page).getByText("세부 내용").first(), `폭 ${w}`).toBeVisible();
+  }
+  // 글자가 이 기기보다 넓은 글꼴로 그려지는 휴대폰: 글자마다 2px 씩 넓혀도 옆으로 넘치지 않는다(1170 의 GitHub 검사에서 폭 360 이 7px 넘침)
+  await box.evaluate((b) => { (b as HTMLElement).style.letterSpacing = "2px"; });
+  for (const w of [390, 360]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await expect.poll(async () => (await look()).over, { message: `넓은 글꼴 · 폭 ${w}: 표가 상자 밖으로 넘친 px` }).toBeLessThanOrEqual(0); expect((await look()).cut, `넓은 글꼴 · 폭 ${w}: 칸 밖으로 나간 글`).toEqual([]);
+  }
+  await box.evaluate((b) => { (b as HTMLElement).style.letterSpacing = ""; });
+  for (const w of [1707, 1280, 390] as const) await prPhoto(page, 9013, `align-${w}`, w);
+});
+
 test("켰을 때: 창을 연 뒤 다른 분이 문항을 고치면 보내지 않고, 다시 열면 고친 표가 보인다", async ({ page }) => {
   await save(page); await turn(page, true); await open(page);
   await btn(page).click(); await expect(table(page)).toContainText("가상 기울기 구하기");
