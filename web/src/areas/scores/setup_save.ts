@@ -14,7 +14,7 @@ import { keptAny, keptDetail, keptTexts, toBadCell } from "../../shared/ui/kept_
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { askCell } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict"; import { pressEnd } from "../../shared/ui/leave_wait";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, loadSheet, M, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
 import { OTHER, saidOther } from "./said_other";
@@ -129,7 +129,7 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   if (RQ.skip(key, now === txt(before), () => now === txt(last), SD)) { app.redraw(); return; }
   // 이미 넣은 점수의 계산 값이 바뀌는 칸이면 먼저 묻는다(총괄 결정 12-23: 다시 세는 것은 그대로, 묻지 않고 바뀌는 것만 막음). 걸리는 학생이 없으면 묻지 않는다
   const why = recalcWhy(kind, row, field, last, raw);
-  if (why && !(await ask(why.title, why.msg, "바꾸기"))) { SD.drop(key); app.redraw(); return; }
+  pressEnd(); if (why && !(await ask(why.title, why.msg, "바꾸기"))) { SD.drop(key); app.redraw(); return; }
   if (field === "in_mock_total") M.sheet.exam.in_mock_total = raw === "1"; // 체크 칸은 보관 글이 없어 누른 값을 먼저 보인다(실패하면 다시 받아 되돌림)
   await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? (going && txt(cur(kind, row, field)) === txt(last) ? cur(kind, row, field) : from), ...RQ.stamp(), exam: M.id, fails: 0 });
 }
@@ -174,13 +174,13 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   return null;
 }
 
-/** 줄인 배점보다 큰 점수가 있을 때(옛 화면과 같은 물음): 누구의 몇 점인지 보이고 [만점으로 맞추고 저장] · [취소]. 본 목록(cap)을 같이 보내 그사이 달라졌으면 서버가 새 목록을 다시 준다 */
+/** 줄인 배점보다 큰 점수가 있을 때(옛 화면과 같은 물음): 누구의 몇 점인지 보이고 [만점으로 맞추고 저장] · [취소]. 본 목록(cap)을 같이 보내 그사이 달라졌으면 서버가 새 목록을 다시 준다. pressEnd = 칸에 넣은 값을 두고 묻는 것이라, 답이 온 때 다른 화면이어도 묻는다(막으면 넣은 값이 말없이 버려진다 — 할 일 142번) */
 async function overAsk(q: Q, over: Over[]): Promise<void> {
-  const yes = await ask("배점보다 큰 점수", overMsg(q.label, q.raw, over), "만점으로 맞추고 저장");
+  pressEnd(); const yes = await ask("배점보다 큰 점수", overMsg(q.label, q.raw, over), "만점으로 맞추고 저장");
   if (yes && M.id === q.exam) { await sendSetup({ ...q, cap: over, fails: 0 }); if (!RQ.has(q.key) && cur("item", q.row, "max") === Number(q.raw)) { toast(`점수 ${over.length}개를 만점으로 맞추고 저장했습니다.`, "ok"); await syncSheet(q.app, M.id); } }
 }
 /** 시행일을 바꾸면 저절로 채워진 학년도 바뀔 때: 누가 어떻게 바뀌는지 보이고 [바꾸고 저장] · [취소] */
-async function turnAsk(q: Q, t: Turn): Promise<void> { if (await ask("시행일과 함께 바뀌는 학년", turnMsg(q.raw, t), "바꾸고 저장") && M.id === q.exam) await sendSetup({ ...q, regrade: t.n, fails: 0 }); }
+async function turnAsk(q: Q, t: Turn): Promise<void> { pressEnd(); if (await ask("시행일과 함께 바뀌는 학년", turnMsg(q.raw, t), "바꾸고 저장") && M.id === q.exam) await sendSetup({ ...q, regrade: t.n, fails: 0 }); }
 
 async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }

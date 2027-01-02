@@ -28,11 +28,13 @@ async function watch(page: Page): Promise<{ sent: Promise<void>; free: () => Pro
   });
   return { sent, reads, free: async () => { const back = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"action":"nextPlace"')); reads.length = 0; open(); await (await back).finished(); } };
 }
-/** 저장하는 중에 주소를 옮기고 [그래도 옮기기] */
-async function away(page: Page, to: string): Promise<void> {
+/** 저장하는 중에 주소를 옮기고 [그래도 옮기기]. 주소는 곧바로 바뀌고 표는 조금 뒤에 바뀐다 — 옮겨 간 표를 받으러 나갈 때까지 기다린다(앞 표를 보고 이어 가면 그 첫 받기를 늦은 답 뒤의 것으로 셌다) */
+async function away(page: Page, to: string, reads: string[]): Promise<void> {
   await page.evaluate((h) => { location.hash = h; }, to.slice(1));
   await page.getByRole("dialog", { name: "화면을 옮길까요?", exact: true }).getByRole("button", { name: "그래도 옮기기" }).click({ timeout: 25_000 });
   await expect(page).toHaveURL(new RegExp(to.replace(/^\/#/, "") + "$"));
+  const [, from, next] = /class\/(\d+)\/roster\/next\/(\d+)/.exec(to)!;
+  await expect.poll(() => reads, LOAD).toContain(`${from}:${next}`);
 }
 
 test("준비: 가상 과정 · 학기 넷 · 반 둘 · 학생 둘", async ({ request }) => {
@@ -56,7 +58,7 @@ test("답을 기다리다 다른 다음 학기로 옮김 → 늦은 답이 그 �
   await pick(page).selectOption(String(S.cls[1]), LOAD);
   const w = await watch(page);
   await save(page).click(); await w.sent;
-  await away(page, url(S.now, S.far));
+  await away(page, url(S.now, S.far), w.reads);
   await expect(pick(page)).toBeVisible(LOAD);
   const locked = await pick(page).isDisabled();
   console.log(`[재기] 답을 기다리는 동안 옮겨 간 표의 칸: ${locked ? "잠김" : "열림"}`);
@@ -80,7 +82,7 @@ test("넣을 학기가 같은 다른 표로 옮김 → 보고 있는 표를 다�
   await pick(page).selectOption(String(S.cls[0]), LOAD);
   const w = await watch(page);
   await save(page).click(); await w.sent;
-  await away(page, url(S.past, S.next));
+  await away(page, url(S.past, S.next), w.reads);
   await expect(pick(page)).toBeVisible(LOAD);
   await w.free();
   await expect(pick(page)).toHaveValue(String(S.cls[0]), LOAD);
@@ -90,4 +92,30 @@ test("넣을 학기가 같은 다른 표로 옮김 → 보고 있는 표를 다�
   await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
   await expect(page.getByTestId("next-late")).toHaveCount(0);
   await expect.poll(() => planned(request, S.next), LOAD).toEqual([["가상옮김이", S.cls[1]], ["가상옮김일", S.cls[0]]]);
+});
+
+test("저장한 뒤 표를 다시 받는 사이 [지금 반]에 갔다 옴 → 저장하기 전 반이 남지 않고 저장한 반이 보임", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url(S.now, S.next), 60_000);
+  const old = await pick(page).inputValue(), want = String(S.cls.find((c: number) => String(c) !== old));
+  let saved = false, n = 0, open!: () => void;
+  const gate = new Promise<void>((f) => { open = f; });
+  await page.route(API, async (r) => {
+    const b = r.request().postData() ?? "";
+    if (b.includes('"action":"nextPlace"')) saved = true;
+    if (!saved || !b.includes('"action":"classBoard"')) return r.fallback();
+    n++; const a = await r.fetch(); await gate; await r.fulfill({ response: a }); // 저장 뒤의 다시 받기가 늦다
+  });
+  await pick(page).selectOption(want, LOAD);
+  await save(page).click();
+  await expect.poll(() => n, LOAD).toBe(1);
+  await page.getByRole("tab", { name: "지금 반", exact: true }).click();
+  await expect(pick(page)).toHaveCount(0, LOAD);
+  await page.getByRole("tab", { name: "새 학기 반", exact: true }).click();
+  await expect(pick(page)).toBeVisible(LOAD);
+  open();
+  await expect(pick(page)).toBeEnabled(LOAD);
+  await shot(page, "저장뒤_나갔다옴_1707");
+  await expect(pick(page), "저장한 반이 보임").toHaveValue(want);
+  await expect(page.getByTestId("next-late")).toHaveCount(0);
+  expect((await planned(request, S.next)).find(([k]) => k === "가상옮김일")?.[1]).toBe(Number(want));
 });

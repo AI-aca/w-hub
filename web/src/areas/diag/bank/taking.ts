@@ -2,6 +2,7 @@
 //   무엇이 달라지는지 알리고, [그래도 저장]을 누르면 본 수(taking)를 함께 다시 보낸다. 그사이 수가 늘었으면 서버가 새 수로 답해 다시 묻는다.
 import { html, type TemplateResult } from "lit-html";
 import { ask } from "../../../shared/ui/ui";
+import { pressEnd } from "../../../shared/ui/leave_wait";
 
 /** 늘 적는 글: 학생은 시작할 때의 시험지로 풀고 채점된다(서버 lib/diag_paper.ts). 시험지 삭제만 새로 시작할 학생이 없어 아래 paper 한 줄로 */
 const KEEP = "그 학생들은 고치기 전 시험지로 풀고 채점됩니다. 이어하기 코드로 다시 들어와도 같습니다. 고친 시험지는 이 뒤에 시작하는 학생부터 나옵니다.";
@@ -24,6 +25,7 @@ export async function withTaking<R extends object>(send: (seen: number) => Promi
   for (let seen = 0;;) {
     const r = await send(seen), t = r as Taking | null | undefined;
     if (!r || !t?.taking) return r ?? null;
+    if (!t.what?.some((k) => ["delete", "move", "clear", "paper"].includes(k))) pressEnd(); // 쓴 글(고치기 · 붙여넣기)을 두고 묻는 것만 화면을 옮겼어도 묻는다. 삭제 · 순서 · 비우기는 다시 누르면 된다
     if (!await ask("풀고 있는 시험지", words(t.taking, seen, t.what ?? []), "그래도 저장")) return null;
     seen = t.taking;
   }

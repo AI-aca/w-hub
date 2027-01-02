@@ -5,7 +5,7 @@ import { html, type TemplateResult } from "lit-html";
 import { errMsg, ymd } from "../../shared/ui/ui";
 import { openMat } from "./matview";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
-import { redraw, sapi } from "./studentpage";
+import { redraw, sapi, ST } from "./studentpage";
 import { retryable, stuFail } from "./stufail";
 
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string }
@@ -19,7 +19,7 @@ async function load(kind: MatKind): Promise<void> {
   try { const { rows } = await sapi<{ rows: Mat[] }>("stuMatList", { kind }); if (M.kind !== kind) return; M.rows = rows; M.err = ""; } catch (e) { if (M.kind !== kind) return; M.err = errMsg(e); M.again = retryable(e); }
   redraw();
 }
-const view = (m: Mat): void => void openMat(m.file_name, async () => (await sapi<{ url: string }>("stuMatUrl", { id: m.id })).url);
+const view = (m: Mat): void => { const at = ST.menu; void openMat(m.file_name, async () => (await sapi<{ url: string }>("stuMatUrl", { id: m.id })).url, () => ST.menu !== at); };
 
 export function matPage(kind: MatKind, fo = false): TemplateResult {
   if (M.kind !== kind) { Object.assign(M, { kind, rows: null, err: "", year: "", school: "" }); void load(kind); }
@@ -66,7 +66,7 @@ export function helpPage(fo = false): TemplateResult {
         <li>각 질문을 옮겨 다니며 편하게 답을 쓰세요. 작성 중인 글은 창을 닫기 전까지 남아 있습니다.</li>
         <li>답을 모두 쓴 뒤 [답 저장] 단추를 한 번 눌러 전체를 저장합니다.</li></ol>
       <h3>3. 입학요강 및 기출문제 열람</h3>
-      <p>위쪽 [입학요강] 및 [기출문제] 메뉴를 통해 지원하시는 학교의 모집요강과 최근 3개년 기출문제 PDF를 열람하고 면접에 대비할 수 있습니다.</p>
+      <p>위쪽 [입학요강] 및 [기출문제] 메뉴에서 올려 둔 학교별 모집요강과 기출문제 PDF를 연도와 학교로 골라 열람하고 면접에 대비할 수 있습니다.</p>
       <h3>쓰기 좋은 기기와 주의할 것</h3>
       <p>긴 글은 PC 의 크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다(휴대폰에서도 쓸 수 있습니다).
         공용 PC 에서는 다 쓴 뒤 브라우저를 닫아 주세요. 이 화면의 주소(링크)는 나만 쓰는 열쇠입니다. 다른 사람에게 보내지 마세요.</p>
