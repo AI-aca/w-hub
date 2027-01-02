@@ -11,7 +11,7 @@ import { go, href, onlyHere } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { behind } from "../../shared/ui/behind";
 import { guardLeave } from "../../shared/ui/dialog";
-import { saveWait } from "../../shared/ui/leave_wait";
+import { leftScreen, saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
@@ -151,6 +151,7 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
   const here = onlyHere(); // 기다리는 사이 학기 · 화면을 옮겼으면 다른 표 위에 앞 학기의 창을 열지 않는다
   let p: Preview;
   try { p = await api<Preview>("nextPreview", { term_id: from, next_term_id: nt.id }); } catch (e) { if (here()) toast(errMsg(e), "bad"); return; }
+  if (leftScreen("save")) return;
   if (!here()) return;
   // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
   const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));

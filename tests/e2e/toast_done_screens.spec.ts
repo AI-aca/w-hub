@@ -74,15 +74,15 @@ async function refuseNext(page: Page, action: string): Promise<void> {
   await page.route(API, (r) => left && (r.request().postData() ?? "").includes(`"action":"${action}"`) && left-- ? r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ ok: false, error: NO, code: "bad" }) }) : r.fallback());
 }
 const red = (page: Page) => page.locator("#toasts .toast.bad:not(.out)");
-/** save = 저장 누르기 · other = 다른 학생의 같은 저장. 막힘 → 알림 → 다른 학생의 저장이 됨(그대로) → 같은 저장이 됨(거둠) */
-async function walk(page: Page, name: string, action: string, save: (n: number) => Promise<void>, other?: () => Promise<void>): Promise<void> {
+/** save = 저장 누르기 · other = 다른 학생의 같은 저장 · text = 알림 글(까닭 앞에 칸 이름을 적는 화면). 막힘 → 알림 → 다른 학생의 저장이 됨(그대로) → 같은 저장이 됨(거둠) */
+async function walk(page: Page, name: string, action: string, save: (n: number) => Promise<void>, other?: () => Promise<void>, text = NO): Promise<void> {
   const passed = () => page.waitForResponse((r) => r.url() === API && r.status() === 200 && r.request().postDataJSON()?.action === action);
   await refuseNext(page, action);
   await save(0);
-  await expect(red(page)).toHaveText(NO);
+  await expect(red(page)).toHaveText(text);
   if (other) {
     const done = passed(); await other(); await done; await page.waitForTimeout(400);
-    await expect(red(page), "다른 학생의 저장이 된 것으로는 남음").toHaveText(NO);
+    await expect(red(page), "다른 학생의 저장이 된 것으로는 남음").toHaveText(text);
   }
   for (const w of [1707, 1280] as const) await prPhoto(page, 0, `${name}-before${w === 1707 ? "" : "-1280"}`, w);
   const done = passed(); await save(1); await done;
@@ -105,7 +105,7 @@ test("모의고사 성적 입력: 막힌 점수를 고쳐 다시 넣으면 거�
 test("실전특강 주간 기록: 막힌 칸을 고쳐 다시 넣으면 거둠", async ({ page }) => {
   await openAs(page, OWNER, S.week);
   const cell = (n: string) => page.getByLabel(`${n} 태도 지적`, { exact: true }), put = async (n: string, v: string) => { await cell(n).fill(v); await cell(n).blur(); };
-  await walk(page, "week", "recordSave", (i) => put(A, ["1", "2"][i]!), () => put(B, "3"));
+  await walk(page, "week", "recordSave", (i) => put(A, ["1", "2"][i]!), () => put(B, "3"), `${A} 태도 지적: 1회를 저장하지 않았습니다. ${NO}`); // 칸 이름과 친 값을 앞에 적는다(할 일 167번)
 });
 test("학생: 막힌 [명단에 다시 넣기]를 다시 누르면 거둠", async ({ page }) => {
   await openAs(page, OWNER, `/#/${WS}/students/${S.out}`);
