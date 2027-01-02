@@ -303,6 +303,14 @@ Deno.test({ name: "⑦ 입학요강·지난 입학시험: 숨기지 않은 파�
   ok(!/download=/.test(u.url), "내려받기 주소가 아님");
   eq((await P("stuMatUrl", L.A, { id: h.id })).status, 404, "숨긴 파일");
   eq((await P("stuMatList", L.A, { kind: "record" })).status, 400);
+  // 사용안내 글과 실제 목록이 같이 가는가: 기출문제는 해와 상관없이 올려 둔 것이 모두 나온다 — 글이 '최근 몇 개년'이라고 적으면 안 된다
+  const years = [2019, 2022, 2025, 2026, 2028], files = years.map((y) => `${y}_가상기출.pdf`);
+  for (const f of files) await sql`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, created_by)
+    values ('weiz', 'exam', ${SCH}, ${f}, 'materials', ${"exam/" + f}, 10, 'sad@test.kr')`;
+  eq((ok200(await P("stuMatList", L.A, { kind: "exam" })).rows as J[]).map((r) => r.file_name as string).sort(), files, "올려 둔 해 모두");
+  await sql`delete from admission.materials where kind = 'exam' and file_name = any(${files})`;
+  const help = Deno.readTextFileSync(new URL("../../web/src/areas/admission/stumore.ts", import.meta.url)).split("\n").find((x) => x.includes("[입학요강] 및 [기출문제] 메뉴"))!;
+  ok(!/최근\s*\d+\s*개년/.test(help) && /올려 둔/.test(help) && /연도와 학교로/.test(help), help.trim());
 }});
 
 Deno.test({ name: "⑧ 기록(감사)·오류 출력에 링크 값·학생 글이 없음 · 사람 칸은 '학생 링크'", ...opts, fn: async () => {
