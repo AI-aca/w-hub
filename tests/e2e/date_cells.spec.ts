@@ -75,6 +75,7 @@ async function walk(p: Page, c: Cell) {
   const el = c.at(p), k = p.keyboard, is = (v: string, why: string) => expect(el, `${c.what}: ${why}`).toHaveValue(v);
   await expect(el, c.what).toBeVisible(LOAD); await p.waitForLoadState("networkidle"); await sent(p);
   await p.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((x) => x.remove())); // 앞 칸의 알림을 이 칸의 것으로 세지 않게
+  await el.evaluate((e: HTMLInputElement) => { e.blur(); if (e.min > "2026-03-15") e.min = "2025-12-31"; }); // 오늘 둘레 날짜로 만든 자료라 칸의 앞 제한(그만둔 날 등)이 치는 날짜보다 뒤면 막는 것이 맞다 → 제한을 앞으로 당긴다. 먼저 떠남: 창이 열리며 커서가 든 칸은 지킴이가 제한을 떼어 두었다가 떠날 때 도로 붙인다
   await enter(el); await k.type(typed("2026-03-15"), { delay: 20 });
   await is("2026-03-15", "이어 치기"); expect(await el.evaluate((e) => document.activeElement === e), `${c.what}: 치는 동안 커서가 그 칸에`).toBe(true);
   expect(await sent(p), `${c.what}: 치는 동안에는 보내지 않음`).toEqual([]);
@@ -132,7 +133,7 @@ walks("작업공간 A 학생 · 반편성의 날짜 칸", () => [
   { what: "휴회 중인 학생의 복귀 날", path: cl("roster"), open: steps(press(`반 옮기기·쉬기: ${kid(0)}`), tab("휴회 · 복귀")), at: inDlg("복귀 날") },
   { what: "그만둔 날", path: cl("roster"), open: press(`${kid(1)} 그만둠`), at: inDlg("그만둔 날") },
   { what: "다시 듣는 날", path: cl("roster"), open: steps(leftToo, press(`${kid(2)} 다시 수강`)), at: inDlg("다시 듣는 날") },
-  { what: "다시 듣는 날(앞뒤 제한이 같은 해)", path: cl("roster"), open: steps(leftToo, press(`${kid(2)} 다시 수강`), (p) => inDlg("다시 듣는 날")(p).evaluate((e: HTMLInputElement) => { e.min = "2026-01-01"; e.max = "2026-12-31"; })), at: inDlg("다시 듣는 날") },
+  { what: "다시 듣는 날(앞뒤 제한이 같은 해)", path: cl("roster"), open: steps(leftToo, press(`${kid(2)} 다시 수강`), (p) => inDlg("다시 듣는 날")(p).evaluate((e: HTMLInputElement) => { e.blur(); e.min = "2026-01-01"; e.max = "2026-12-31"; })), at: inDlg("다시 듣는 날") },
   { what: "들어온 날", path: cl("roster"), open: (p) => p.locator("main table").getByLabel("가상늦은이 반", { exact: true }).selectOption({ index: 1 }), at: inDlg("들어온 날") },
 ]);
 walks("작업공간 A 평가 · 리포트 · 특이사항 · 모의면접 · 모의고사 · 바뀐 내역의 날짜 칸", () => [

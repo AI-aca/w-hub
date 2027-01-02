@@ -46,7 +46,8 @@ export function openUploadDialog(app: App, sid: string, name: string, file: File
     const rd = D.data?.ready, fo = app.ws === "yonsei", admin = can(app, "admission", "admin");
     const why = blockOf(rd && (admin && !fo ? [rd.parse, rd.diag] : [rd.parse]), D.data?.ai);
     return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? html`${aiWhy(sub, why, UP_OFF)}${uploadCard(sub, sid, true)}` : nothing}</div>`;
-  }, { leave: savingLeave(() => !!D.up.busy) });
+  }, { leave: (how) => (D.up.busy === CHECKING && how === "move" // 아직 올리기 전 — '저장은 끝까지 됩니다'가 아니다(할 일 142번)
+    ? { msg: "생기부의 학기를 확인하는 중입니다. 옮긴 뒤 빠진 학기가 보이면 올리지 않고 알립니다.", go: "옮기기", stay: "기다리기" } : savingLeave(() => !!D.up.busy)(how)) });
 }
 
 const UP_OFF = "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
@@ -94,6 +95,7 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
   </div>`;
 }
 
+const CHECKING = "생기부의 학기를 확인하는 중…";
 /** 올리기: 확인 → 올릴 주소 → 저장소에 바로 올림 → 등록(서버가 작업 시작). 작업공간 B 는 학기 없이(서버가 '생기부 전체') */
 async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   const u = D.up, fo = app.ws === "yonsei";
@@ -102,10 +104,14 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
   if (u.file.size > REC_MAX) { u.err = `파일이 20MB를 넘습니다(지금 ${mbOf(u.file.size)}MB). 용량을 줄여 주세요.`; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
-  const stage = fo ? "ALL" : u.stage as Stage, file = u.file;
+  const stage = fo ? "ALL" : u.stage as Stage, file = u.file, here = onlyHere(), name = D.data && D.id === sid ? label(D.data.student) : "고른";
   if (diagnose && !fo) { // 고른 반영 학기보다 PDF 의 학기가 모자라면 올리기 전에 한 번 묻는다(막지 않음)
-    u.busy = "생기부의 학기를 확인하는 중…"; app.redraw();
+    u.busy = CHECKING; app.redraw();
     const short = await fileShortTerms(file, stage);
+    if (short.length && !here()) { // 읽는 사이 옮김: 옮긴 화면 위에 묻지 않고 알린다. 그사이 다른 학생의 올리기 창을 열었으면 그 창의 표시는 두고
+      if (u.file === file) u.busy = "";
+      leftTerms(name, short, "생기부를 올리지 않았습니다"); app.redraw(); return;
+    }
     if (short.length && await askShort(short, stage) !== "go") { u.busy = ""; app.redraw(); return; }
   }
   u.busy = "원본 올리는 중…"; uploading = true; app.redraw();
@@ -142,12 +148,16 @@ export function ownFile(app: App, f: FileRow): Promise<void> {
   });
 }
 
+/** 답을 기다리는 사이 화면을 옮겨 '반영 학기 확인'을 묻지 못했다(할 일 142번) — 하지 않은 일이라 [닫기]까지 남긴다 */
+const leftTerms = (name: string, short: string[], what: string): void =>
+  toast(`${name} 학생: 생기부 글에 ${short.join(" · ")} 내용이 보이지 않는데 화면을 옮기셔서 묻지 못했습니다. ${what}.`, "bad", { away: true, keep: true });
 type Started = { job_id: string; running?: boolean; short_terms?: undefined } | { short_terms: string[]; stage: Stage };
 /** 이미 올린 파일로 진단 시작. 고른 반영 학기보다 글의 학기가 모자라면 한 번 묻고, [반영 학기 다시 고르기]면 다시 올리기 창을 연다(파일의 학기는 올릴 때 정해짐).
  *  돌려줌 = 시작한 작업, 시작하지 않았으면 null */
-async function startChecked(app: App, sid: string, name: string, body: Record<string, unknown>): Promise<{ job_id: string; running?: boolean } | null> {
+async function startChecked(app: App, sid: string, name: string, body: Record<string, unknown>, here: () => boolean): Promise<{ job_id: string; running?: boolean } | null> {
   const r = await api<Started>("admDiagStart", { ...body, check: true });
   if (!r.short_terms) return r;
+  if (!here()) { leftTerms(name, r.short_terms, "진단을 시작하지 않았습니다"); return null; }
   const v = await askShort(r.short_terms, r.stage);
   if (v === "go") return await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
   if (v === "pick") openUploadDialog(app, sid, name, null, true);
@@ -156,14 +166,14 @@ async function startChecked(app: App, sid: string, name: string, body: Record<st
 
 /** 이미 올린 파일로 진단(관리) 또는 PDF 다시 읽기(입력) */
 export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
-  const sid = D.id, who = D.data?.student; // 누른 때의 학생 — 답을 기다리는 사이 다른 학생을 열 수 있다
+  const sid = D.id, here = onlyHere(), who = D.data?.student; // 누른 때의 학생 — 답을 기다리는 사이 다른 학생을 열 수 있다
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
     const redo = diagnose && f.diagnosed;
     if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
     try {
       const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
-      const r = diagnose && who ? await startChecked(app, sid, label(who), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
+      const r = diagnose && who ? await startChecked(app, sid, label(who), body, here) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
       if (!r) return;
       toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? diagStarted(app.ws === "yonsei") : "PDF 읽기를 시작했습니다.", "ok");
       watchJob(app, sid, r.job_id);
@@ -223,7 +233,7 @@ export function diagLatest(app: App, sid: string): Promise<void> {
       const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
       if (f?.check === "ask") toast("올린 생기부의 이름 · 학교 확인이 필요합니다. 파일 줄에서 확인한 뒤 진단해 주세요.", "bad");
       else if (f) {
-        const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true });
+        const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true }, here);
         if (!r) return;
         toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagStarted(app.ws === "yonsei"), "ok");
       } else toast(`진단할 수 있는 파일이 없습니다(읽지 못한 PDF). 학생 화면에서 확인해 주세요.`, "bad");

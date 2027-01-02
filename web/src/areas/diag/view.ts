@@ -11,6 +11,7 @@ import { href, markQ, qChanged, withQ } from "../../shared/core/route";
 import { askLeaveFor } from "../../shared/ui/dialog";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { head, screenNav, type Tab, withHead } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { papersMain } from "./bank/papers";
@@ -22,9 +23,10 @@ import { issueDialog, sessionsMain } from "./sessions";
 import { gradingMain } from "./grading";
 import { reportMain } from "./report";
 import { manualMain } from "./manual";
+import { paperGone } from "./common";
 import { attemptsMain } from "./attempts";
 import { statsMain } from "./stats";
-import { loadParts, loadPapers, pickPaper, resetFor, retryPapers, S } from "./bank/state";
+import { loadParts, loadPapers, pickPaper, refreshPapers, resetFor, retryPapers, S } from "./bank/state";
 import { wordsTab } from "./bank/words";
 import { loadClasses } from "./classpick";
 import { entered } from "./bank/fresh";
@@ -57,12 +59,15 @@ function shown(app: App): Set<Key> {
 }
 /** 시험지를 골라야 내용이 나오는 화면 */
 const ONE_PAPER = new Set<Key>(["sessions", "report", "manual", "stats", "questions"]);
+/** 고른 시험지에 새로 넣는 화면: 그 시험지가 지워졌으면 본문 대신 알린다(채점 · 성적표 · 기록은 지워진 시험지의 것도 그대로 본다) */
+const PUTS = new Set<Key>(["sessions", "manual", "questions"]);
 /** 이 화면에 필요한 권한(막힘 안내 글) */
 const NEED: Record<Key, string> = {
   questions: "문제은행 관리", papers: "문제은행 열람", sessions: "성적·온라인 진단 입력", grading: "성적·온라인 진단 입력", manual: "성적·온라인 진단 입력",
   report: "성적·온라인 진단 입력", attempts: "성적·온라인 진단 열람", stats: "성적·온라인 진단 입력", settings: "문제은행 관리 또는 성적·온라인 진단 입력",
 };
 
+const SEEN = newSeen();
 export function diagView(app: App): View {
   resetFor(app.ws);
   S.bankOk = can(app, "bank", "viewer");
@@ -75,9 +80,14 @@ export function diagView(app: App): View {
     if (p !== S.pid) { S.pid = p; S.parts = null; S.partsFor = 0; }
   }
   // 시험지가 하나뿐이면 고를 것이 없으므로 바로 그 시험지로(시험지를 골라야 하는 화면만)
-  if (!S.pid && S.papers?.length === 1 && ONE_PAPER.has(scr)) S.pid = S.papers[0].id;
+  //   보던 시험지가 지워져 하나만 남은 때는 말없이 그것으로 넘어가지 않는다
+  if (S.pid && S.gone && S.pid !== S.gone.id) S.gone = null;
+  const gone = !!S.gone && S.pid === S.gone.id;
+  if (!S.pid && !S.gone && S.papers?.length === 1 && ONE_PAPER.has(scr)) S.pid = S.papers[0].id;
   const pickOk = ok.has("papers") || ok.has("report");
+  const back = cameBack(SEEN); // 다른 메뉴에 다녀옴([시험지 관리]는 들어올 때마다 스스로 받는다)
   if (pickOk && S.papers === null && !S.err) void loadPapers(app);
+  else if (pickOk && S.papers && back && scr !== "papers") void refreshPapers(app);
   if (S.pid && S.partsFor !== S.pid && can(app, "bank", "viewer")) { S.partsFor = S.pid; void loadParts(app); }
   // 설정 탭: 학급 목록(문제은행 관리) · 학급 평균(성적·온라인 진단 편집) · AI 지시문(성적·온라인 진단 관리)
   const tabsOk = { classes: can(app, "bank", "admin"), words: can(app, "bank", "admin"), avg: can(app, DG, "editor"), ai: can(app, DG, "admin") };
@@ -112,6 +122,7 @@ export function diagView(app: App): View {
     ...(tabsOk.ai ? [{ key: "ai", label: "AI 지시문", href: withQ(base, { ...q, t: "ai" }) }] : []),
   ];
   const main: TemplateResult = scr === "settings" ? (tab === "avg" ? avgMain(app, tabs) : tab === "ai" ? aiMain(app, tabs) : tab === "words" ? wordsMain(app, tabs) : settingsMain(app, tabs))
+    : gone && PUTS.has(scr) ? withHead(head({ title: DIAG_SCREENS.find((s) => s.key === scr)!.label }), paperGone())
     : scr === "questions" ? questionsMain(app) : scr === "papers" ? papersMain(app)
     : scr === "sessions" ? sessionsMain(app) : scr === "grading" ? gradingMain(app) : scr === "report" ? reportMain(app)
     : scr === "manual" ? manualMain(app) : scr === "attempts" ? attemptsMain(app) : statsMain(app);
@@ -155,5 +166,5 @@ function paperPick(app: App, side: boolean, again: boolean): TemplateResult {
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
     </select>${S.err ? html`<span class="note bad" role=${again ? "alert" : nothing}>${S.err}</span>` : nothing}</label>
     ${again && S.err && !S.papers ? html`<button class="btn sm diag-gap" @click=${() => retryPapers(app)}>다시 불러오기</button>` : nothing}
-    ${side && S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
+    ${side && S.pid && S.pid !== S.gone?.id && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
 }
