@@ -6,7 +6,7 @@ import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import { parseRoute } from "../../shared/core/route";
 import type { App } from "../../shell/app";
-import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
+import { cameBack, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -104,19 +104,16 @@ export const D = {
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
 
-const LIST = newFresh();
-/** 학생 메뉴 등 다른 화면에서 저장하고 돌아왔는지(shell/fresh.ts) — 참이면 보이던 줄은 그대로 두고 뒤에서 새로 받는다(자소서 · 면접 · 공통과제 칸도) */
-export const staleList = (): boolean => !!L.data && cameBackStale(LIST);
 // 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
   // 저장 답을 기다리는 사이 작업공간을 옮김: 지금 부르면 옮긴 작업공간의 학생이 앞 작업공간 자리에 실린다(틀299). 비워 두면 돌아올 때 새로 받는다
   if (L.ws && L.ws !== app.ws) { L.data = null; return; }
-  const my = ++L.seq, got = freshStart(LIST);
+  const my = ++L.seq;
   L.loading = true;
   try {
     const d = await api<ListResp>("admList", { include_done: L.withDone });
     if (my !== L.seq) return;
-    L.data = d; L.err = ""; got();
+    L.data = d; L.err = "";
   } catch (e) { if (my !== L.seq) return; L.err = errMsg(e); }
   L.loading = false;
   app.redraw();

@@ -99,7 +99,7 @@ export function classLine(rows: Row[]): TemplateResult {
 }
 
 // ── [면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────
-interface AsgRow { track_id: number; school_year: number; total: number; answered: number; generated: boolean }
+export interface AsgRow { track_id: number; school_year: number; total: number; answered: number; generated: boolean }
 // ws = 부른 열쇠 · seq = 요청 번호(자소서 칸 EL 과 같은 꼴 — 검수 Es150)
 export const AL = { ws: "", seen: -1, data: null as Map<number, AsgRow> | null, loading: false, err: "", seq: 0 };
 export async function loadAsgList(app: App): Promise<void> {

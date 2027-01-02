@@ -14,7 +14,7 @@ import { foEditDialog } from "./foreign_pass";
 import { classCell, targetCell } from "./foreign_list";
 import { foTarget, isFo } from "./fowords";
 
-interface Contact { track_id: number; parent_phone: string; student_phone: string }
+export interface Contact { track_id: number; parent_phone: string; student_phone: string }
 export const INFO = { on: false, ws: "", done: false, data: null as Map<number, Contact> | null, loading: false, err: "", seq: 0 };
 
 export async function loadContacts(app: App, withDone: boolean): Promise<void> {
