@@ -173,10 +173,12 @@ function otherFinal(r: Row): "합" | "불" | null {
   return (v === "합" || v === "불") && !(o === "sci" && giftedPassed(r)) ? v : null;
 }
 
+/** 문자 글에 적을 학생(누를 때 서버가 주는 지금 이름 · 센터) */
+type Who = Pick<Row, "name" | "center_id">;
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
-export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
-  const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: t.expires_at ? ymd(lastDay(t.expires_at)) : "", head: t.sms_head };
+export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string; who?: Who }> {
+  const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string; who?: Who }>("admLink", { track_id: r.track_id, ...o });
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: t.expires_at ? ymd(lastDay(t.expires_at)) : "", head: t.sms_head, who: t.who };
 }
 /** 링크가 열리는 마지막 날(서버 expires_at 바로 앞 날, 공용 날짜 형식) — 복사 알림 끝에 붙인다. 학생 화면의 복사(students/tab_admission.ts)도 같은 글 */
 export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
@@ -194,10 +196,12 @@ export async function copyRenewed(who: string, last: () => boolean, l: { url: st
   if (last()) await copy(l.url, `${who} 학생의 새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다.` + untilNote(l.until));
   else toast(`${who} 학생의 새 링크를 만들었지만, 그사이 다른 것을 복사해 이 링크는 복사하지 않았습니다. 앞 링크는 이제 열리지 않으니 [링크]를 눌러 복사해 보내 주세요.`, "warn");
 }
-export async function copySms(app: App, r: Row): Promise<void> {
+/** 이름 · 센터는 목록에 보이던 것이 아니라 누를 때 서버가 준 것으로(틀394 — 목록을 연 사이 다른 분이 고친 이름). 목록과 다르면 목록도 새로 받는다 */
+export async function copySms(app: App, r0: Row): Promise<void> {
   const last = copyTurn(), ws = app.ws;
   try {
-    const l = await linkOf(r, { sms: true });
+    const l = await linkOf(r0, { sms: true }), r = { ...r0, ...l.who };
+    if (r.name !== r0.name || r.center_id !== r0.center_id) void loadList(app);
     if (!last()) return;
     // 작업공간 B: 머리말은 설정 글(sms_head, 코드에 기관 글자를 적지 않음 — 54번 E-8 ②)
     await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined, app.me.workspaces.find((w) => w.id === ws)?.name ?? ""), `${label(r)} 학생의 문자 글과 링크를 복사했습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요.` + untilNote(l.until));
