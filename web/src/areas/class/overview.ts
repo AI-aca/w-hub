@@ -15,7 +15,7 @@ import { classes, dlabel, S, type Session, staffName, subjName, today, WD } from
 import { classCond, termGo } from "./cond";
 import { mdw, nw } from "../../shared/ui/ui";
 import { viewTabs } from "./inner";
-import { dayMarks, editEvent, mockList, planCard } from "./ov_more";
+import { CAL, dayMarks, editEvent, mockList, planCard } from "./ov_more";
 import { mockDays } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { saveView } from "./log";
@@ -90,8 +90,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export function calendarMain(app: App, want?: string): TemplateResult {
   const d = S.term!;
   const md = mockDays(app);
-  const ms = monthsOf(d.sessions, [...(d.events ?? []).map((e) => e.on_date), ...md.map((x) => x.date)]);
+  const months = () => monthsOf(S.term!.sessions, [...(S.term!.events ?? []).map((e) => e.on_date), ...md.map((x) => x.date)]), ms = months();
   const ym = pickMonth(ms, want);
+  CAL.shown = () => (want === "mock" ? "mock" : pickMonth(months(), want));
   const goIn = can(app, "scores_weekly", "viewer");
   const now = today();
   const byDay = new Map<string, Session[]>();

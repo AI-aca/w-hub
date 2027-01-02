@@ -77,7 +77,7 @@ test("자소서를 본 뒤 지원·합격에서 지원학교를 바꾸고 다시
   await p.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
   await p.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(p.locator("#paper-print .paper")).toContainText(`${B} 문항 내용입니다.`);
-  expect(await p.evaluate(() => (window as unknown as { __pt: string[] }).__pt), "파일 이름도 지금 학교").toEqual([expect.stringContaining(B)]);
+  await expect.poll(() => p.evaluate(() => (window as unknown as { __pt: string[] }).__pt), "파일 이름도 지금 학교(종이를 그린 조금 뒤에 인쇄를 부른다)").toEqual([expect.stringContaining(B)]);
   await p.evaluate(() => dispatchEvent(new Event("afterprint")));
   // 목록 위 큰 창
   const big = p.getByRole("dialog", { name: "자소서 보기" });

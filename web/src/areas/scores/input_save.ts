@@ -12,7 +12,8 @@ import { guardLeave } from "../../shared/ui/dialog";
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, openChoice, openDialog, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, onHeld, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
+import { busy, dropCalc, type Item, labelOf, layTakers, loadList, loadSheet, M, onHeld, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
+import { setQ } from "./cond";
 import { askCell } from "../../shared/ui/conflict";
 import { OTHER, saidOther } from "./said_other";
 import { pickSaved, seenPick } from "../../shared/ui/pick_seen";
@@ -50,6 +51,17 @@ token.onChange(() => { BAD.clear(); ROUND.clear(); }); // 앞 사람이 쓰다 �
 const fromInput = (old: string): boolean => new RegExp(`/mock/${M.id}(/input)?$`).test(old);
 guardLeave({ dirty: () => badCount() > 0, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] && fromInput(old.split("?")[0]), discard: () => BAD.clear(),
   msg: "저장하지 않은 점수(빨간 칸)가 남아 있습니다. 옮기면 쓴 값이 없어지고 저장된 점수만 남습니다." });
+/** 머리의 [저장 안 됨]: 첫 틀린 칸으로. 화면은 거른 줄 · 고른 과목만 그리므로, 가려져 있으면 그 칸이 보이게 센터 · 학년 · 과목 탭을 푼 뒤 간다(전에는 눌러도 아무 일이 없었다) */
+async function goBad(app: App): Promise<void> {
+  const find = () => document.querySelector<HTMLInputElement>("[data-bad-score] input"), s = M.sheet;
+  if (!find() && s) {
+    const at = s.takers.flatMap((t) => (["math", "sci"] as Subj[]).filter((sb) => s.items[sb].some((it, i) => badOf(t, it, sb, i))).map((sb) => ({ t, sb })))[0];
+    if (!at) return;
+    setQ(app, () => { if (!shown(at.t)) { M.center = ""; M.grade = ""; M.showPast = M.showPast || !shown(at.t); } if (M.view !== "all" && M.view !== at.sb) M.view = at.sb; });
+    for (let n = 0; n < 120 && !find(); n++) await new Promise((ok) => requestAnimationFrame(ok)); // 큰 표는 나눠 그린다
+  }
+  const el = find(); el?.scrollIntoView({ block: "center" }); el?.focus(); el?.select();
+}
 /** 저장 중인 칸(td.inp.saving) */
 export const SAVING = new Set<string>();
 
@@ -158,8 +170,7 @@ function status(): void {
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨' */
 export function mockSave(app: App) {
   const bad = UI.pend || RQ.size ? 0 : badCount();
-  if (bad) return saveState("failed", { detail: `틀린 점수라 저장하지 않은 칸 ${bad}개 · 누르면 그 칸으로 갑니다`, retry: () => { // 보이는 칸 가운데 첫 칸으로(화면은 거른 줄만 그린다)
-    const el = document.querySelector<HTMLInputElement>('[data-bad-score] input'); el?.scrollIntoView({ block: "center" }); el?.focus(); el?.select(); } });
+  if (bad) return saveState("failed", { detail: `틀린 점수라 저장하지 않은 칸 ${bad}개 · 누르면 그 칸으로 갑니다`, retry: () => void goBad(app) });
   return saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
   { detail: UI.saved, retry: RQ.size ? () => void retryNow(app) : undefined });
 }
@@ -327,10 +338,14 @@ export const TAKER_DEL = busyFlag();
 const cellsOf = (s: Sheet, t: Taker) => (["math", "sci"] as const).flatMap((sb) => s.items[sb].flatMap((it, i) => { const v = (sb === "math" ? t.m : t.s)[i]; return v == null || it.id == null ? [] : [{ item_id: it.id, score: v }]; }));
 /** 응시자 삭제(점수까지 삭제 — 확인 창에 적는다, 화면_기준 4-4). 지운 점수·응시 줄은 [바뀐 내역]에 남는다.
  *  확인한 뒤 지우기 직전에 다시 받아, 그사이 다른 분이 넣은 점수로 칸 수가 달라졌으면 지우지 않고 새 수로 다시 묻는다(저장 걷기, 총괄 승인 12-23) */
+let delWait = false; // 저장을 기다리는 사이 [삭제]를 또 눌러 확인 창이 둘 뜨지 않게
 export async function removeTaker(app: App, t: Taker): Promise<void> {
-  if (TAKER_DEL.busy) return;
+  if (TAKER_DEL.busy || delWait) return;
   const id = M.id;
-  let seen = cellsOf(M.sheet!, t), n = seen.length;
+  delWait = true; await mySaves(() => UI.pend); delWait = false; // 방금 넣은 점수가 저장된 뒤의 수로 묻는다(옛 수로 물으면 내 점수를 '다른 분이 고쳤습니다'라고 말한다 — 커트라인 삭제와 같게)
+  if (M.id !== id || TAKER_DEL.busy || !M.sheet) return;
+  t = M.sheet.takers.find((x) => x.id === t.id) ?? t;
+  let seen = cellsOf(M.sheet, t), n = seen.length;
   const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `${was === n ? "그사이 다른 분이 점수를 고쳤습니다. " : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}`}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(삭제한 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
   if (!(await askDel()) || M.id !== id) return;
   await TAKER_DEL.run(() => app.redraw(), async () => {
@@ -346,7 +361,7 @@ export async function removeTaker(app: App, t: Taker): Promise<void> {
         if (!(await askDel(was)) || M.id !== id) return;
       }
       const left = await saving(app, () => api<Sheet>("mockTakerDelete", { id, attempt_id: t.id, seen }));
-      if (M.id === id) M.sheet = left;
+      if (M.id === id) layTakers(left);
       toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.code === "conflict") await loadSheet(app, M.id, true); }
   });
 }
