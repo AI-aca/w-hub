@@ -209,6 +209,7 @@ function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): T
   return html`<div class="callout al-in" role="alert" data-testid="stu-conflict" style="margin-bottom:var(--sp-3)"><div>
     <p style="margin:0 0 var(--sp-2)"><b>${conflictMsg}</b> 내가 고친 칸은 아직 저장되지 않았습니다. 아래 두 가지 중에서 고르세요.</p>
     <ul style="margin:0 0 var(--sp-3);padding-left:var(--sp-4)">
+      ${latest.status === base.status ? nothing : html`<li data-testid="stu-conflict-status"><b>${latest.status === "active" ? "다른 분이 이 학생을 명단에 다시 넣었습니다." : "다른 분이 이 학생을 명단에서 뺐습니다."}</b> ${latest.status === "active" ? "" : "여기서 저장해도 명단에서 뺀 채로 있습니다."}${latest.updated_by ? html` <span class="note">(${who(app, latest.updated_by, latest.updated_by_name)})</span>` : nothing}</li>`}
       ${theirs.map((k) => html`<li>다른 분이 바꾼 칸 — ${COL_KO[k]}: ${val(k, base[k])} → <b>${val(k, latest[k])}</b>${latest.updated_by ? html` <span class="note">(${who(app, latest.updated_by, latest.updated_by_name)})</span>` : nothing}</li>`)}
       ${mine.map((k) => html`<li>내가 고친 칸 — ${COL_KO[k]}: <b>${val(k, S.form?.[k])}</b></li>`)}
     </ul>
