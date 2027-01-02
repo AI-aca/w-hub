@@ -7,13 +7,14 @@ import { api, ApiError } from "../../shared/core/api";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
-import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, openIs, save, startAi, SPLIT, toSave } from "./essaystate";
+import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, limitOf, load, openIs, save, startAi, SPLIT, toSave } from "./essaystate";
 import { label } from "./state";
 import { parseRoute } from "../../shared/core/route";
 import { md } from "./mdview";
 import { noPicText } from "./nopic";
 import { checklistView } from "./checklist";
 import { UNASSIGNED } from "./fowords";
+import { aiNeed } from "./essaywords";
 import { grow } from "../../shared/ui/textbox";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { refused } from "../../shared/ui/save_state";
@@ -76,7 +77,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
   const r = d.ai.find((x) => x.kind === kind && x.school_name === it.school && x.question_label === it.label);
   const what = kind === "help" ? "AI 의견 받기" : "AI로 빠진 것 점검하기";
   const off = blockOf(d.ready && [d.ready[kind]], d.ai_ready); // 잠금 = 서버 판정(AI 키 · 이 종류의 지시문) — ailock.ts
-  return html`<p class="note" style="margin:8px 0">${kind === "help" ? "학생에게 안 보임 · " : ""}제한 글자 수의 60% 이상이면 받을 수 있음</p>
+  return html`<p class="note" style="margin:8px 0">${kind === "help" ? "학생에게 안 보임 · " : ""}${aiNeed(limitOf(it.q), kind)}</p>
     <div class="ps-row">
       ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !!off || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 의견 받기" : "AI로 빠진 것 점검하기"}</button>` : nothing}
       ${admin && r ? html`<button class="btn sm" ?disabled=${!!job || !canEdit || ONE.busy} @click=${() => reset(app, kind, it, what)}>결과 삭제</button>` : nothing}
