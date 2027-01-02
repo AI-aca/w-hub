@@ -118,8 +118,8 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
     sent = null;
     Object.assign(u, { open: false, stage: "", file: null, busy: "" });
     toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? `올렸습니다. ${diagStarted(app.ws === "yonsei")}` : "올렸습니다. PDF 읽기를 시작했습니다.", "ok");
-    if (r.job_id) watchJob(app, r.job_id);
-    await loadStudent(app, sid);
+    if (r.job_id) watchJob(app, sid, r.job_id);
+    if (D.id === sid) await loadStudent(app, sid); // 그사이 다른 학생을 열었으면 그 학생 화면을 비우지 않게
   } catch (e) {
     u.err = errMsg(e); u.busy = "";
     // 서버가 4xx 로 확실히 거절했으면 올린 위치를 잊는다 — 다음 [업로드]는 새 위치로 다시 올린다(같은 실패를 되풀이하지 않게, #168 확인 검수 N7).
@@ -154,16 +154,17 @@ async function startChecked(app: App, sid: string, name: string, body: Record<st
 
 /** 이미 올린 파일로 진단(관리) 또는 PDF 다시 읽기(입력) */
 export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
+  const sid = D.id, who = D.data?.student; // 누른 때의 학생 — 답을 기다리는 사이 다른 학생을 열 수 있다
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
     const redo = diagnose && f.diagnosed;
     if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
     try {
       const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
-      const r = diagnose && D.data ? await startChecked(app, D.id, label(D.data.student), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
+      const r = diagnose && who ? await startChecked(app, sid, label(who), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
       if (!r) return;
       toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? diagStarted(app.ws === "yonsei") : "PDF 읽기를 시작했습니다.", "ok");
-      watchJob(app, r.job_id);
+      watchJob(app, sid, r.job_id);
       app.redraw();
     } catch (e) {
       toast(errMsg(e), "bad");
@@ -232,10 +233,11 @@ export function diagLatest(app: App, sid: string): Promise<void> {
   });
 }
 
-/** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다 */
-export function watchJob(app: App, id: string): void {
+/** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다.
+ *  sid = 그 작업의 학생(누른 때의 학생). 답을 기다리는 사이 다른 학생을 열었으면 켜지 않는다 — 그 학생 화면에 앞 학생의 진행 · 결과가 뜨지 않게. 그 학생을 다시 열면 서버가 준 작업 번호로 이어 보인다 */
+export function watchJob(app: App, sid: string, id: string): void {
+  if (D.id !== sid) return;
   D.jobStop?.();
-  const sid = D.id;
   D.job = { id, kind: "", status: "queued", step: 0, steps: 1, message: "시작 대기", error: null, result: null, created_at: "", started_at: null, finished_at: null, now: "" };
   const tick = async (): Promise<boolean> => {
     if (D.id !== sid) return false;
@@ -249,7 +251,7 @@ export function watchJob(app: App, id: string): void {
       stuSlot.changed?.(sid); // 서버에서 끝난 일이라 저장 수로는 모른다: 탭 이름 아래 '진단 전' → '진단 월.일'
       const did = Number(j.result?.diagnosis_id ?? 0);
       // 작업공간 B 의 AI 자동 채점 결과는 [생기부 채점] 화면이 새로 읽는다(foreign_basis.ts) — 400점 진단 요약은 없음
-      if (did && j.kind !== "record_fo") await loadDiag(app, did);
+      if (did && j.kind !== "record_fo" && D.id === sid) await loadDiag(app, did); // 새로 받는 사이 다른 학생을 열었으면 그 학생 화면에 이 결과를 싣지 않는다
       if (L.data) void loadList(app); // 목록 줄의 '진단 중'·점수를 바로 바꾼다(목록에서 올린 경우, 항목 117)
       app.redraw();
       return false;
@@ -271,17 +273,18 @@ function restartable(app: App, j: Job): boolean {
   return !!fid && !!D.data?.ai && can(app, "admission", isDiag(j) ? "admin" : "editor");
 }
 function restart(app: App, j: Job): Promise<void> {
+  const sid = D.id; // 누른 때의 학생(startDiag 와 같음)
   return startOnce(app, async () => {
     try {
       if (j.kind === "record_advice") {
         const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id) });
         toast("다시 시작했습니다.", "ok");
-        watchJob(app, r.job_id);
+        watchJob(app, sid, r.job_id);
         return;
       }
       // 글자 바꾸기만 하던 작업: 멈춘 뒤에 글자가 이미 저장돼 있으면 할 일이 없다(재검수 낮음 2) — 새로 읽어 보고 쉬운 말로 알린다
-      if (!isDiag(j) && D.id) {
-        await loadStudent(app, D.id);
+      if (!isDiag(j) && sid) {
+        await loadStudent(app, sid);
         if (D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.has_text) {
           toast("이 파일은 이미 읽어 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
           D.job = null; app.redraw();
@@ -290,8 +293,8 @@ function restart(app: App, j: Job): Promise<void> {
       }
       // 작업공간 B AI 자동 채점: 이 파일로 이미 채점한 것이 있으면(다시 AI 채점이 멈춘 경우) [다시 AI 채점]과 같은 확인 뒤 redo(검수 L-1)
       let redo = false;
-      if (j.kind === "record_fo" && D.id) {
-        await loadStudent(app, D.id);
+      if (j.kind === "record_fo" && sid) {
+        await loadStudent(app, sid);
         if ((D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.diagnosed ?? 0) > 0) {
           if (!await ask(...FO_REDO_ASK)) return;
           redo = true;
@@ -299,7 +302,7 @@ function restart(app: App, j: Job): Promise<void> {
       }
       const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: isDiag(j), ...(redo ? { redo: true } : {}) });
       toast("다시 시작했습니다.", "ok");
-      watchJob(app, r.job_id);
+      watchJob(app, sid, r.job_id);
     } catch (e) { toast(errMsg(e), "bad"); }
   });
 }
