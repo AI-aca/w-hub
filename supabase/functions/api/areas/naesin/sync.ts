@@ -7,30 +7,32 @@ import { fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
 import { applyCell } from "../../lib/naesin_cell.ts";
 import { tagged } from "../../lib/same_name.ts";
-import { bump, type Field, isField, lockRow, logCmp, logRow, rowCmp, rowsOf, sameRow, tagsOf } from "../../lib/naesin_rows.ts";
+import { bump, type Field, isField, lockRow, logCmp, logRow, peopleSum, rowCmp, rowsOf, sameRow, tagsOf } from "../../lib/naesin_rows.ts";
 
 const AREA = "scores_naesin";
 const LOG_MAX = 300;
 
 export default [
   defineAction({
-    // 변경 번호만 가볍게(화면이 5초마다). 다른 분 저장으로 바뀌면 화면이 naesinChanged 로 바뀐 줄만 받는다.
+    // 변경 번호만 가볍게(화면이 5초마다). 다른 분 저장으로 바뀌면 화면이 naesinChanged 로 바뀐 줄만 받는다. people = 명부에서 이름 · 학교를 고친 것을 아는 수.
     name: "naesinRev", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id);
-      return { ok: true, rev: e.rev };
+      return { ok: true, rev: e.rev, people: await peopleSum(tx, e.id) };
     },
   }),
 
   defineAction({
     // 어느 시각 이후 바뀐 줄(30초 겹쳐, 삭제된 줄은 deleted=true). 원본 resultChanged. same = 바뀐 줄이 있을 때 시험 전체의 같은 이름 구별 글(학생 번호 → 글).
+    //   people(앞 응답의 people)이 지금과 다르면 그사이 명부를 고친 학생의 줄도 준다. 안 보내는 옛 화면은 전과 같은 답을 받는다.
     name: "naesinChanged", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id);
       const since = str(b.since, 40);
       if (!since || Number.isNaN(Date.parse(since))) fail("since 가 올바르지 않습니다.");
-      const rows = await rowsOf(tx, e.id, { since });
-      return { ok: true, rows, rev: e.rev, ...(rows.length ? { same: await tagsOf(tx, e.id) } : {}) };
+      const people = await peopleSum(tx, e.id); // 줄보다 먼저 읽는다(나중에 읽으면 그사이 고친 이름이 빠진 채 새 번호만 간다)
+      const rows = await rowsOf(tx, e.id, { since, renamed: b.people != null && Number(b.people) !== people });
+      return { ok: true, rows, rev: e.rev, people, ...(rows.length ? { same: await tagsOf(tx, e.id) } : {}) };
     },
   }),
 

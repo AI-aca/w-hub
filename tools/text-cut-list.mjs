@@ -65,7 +65,6 @@ export const KEEP = [
   { file: "naesin/blank.ts", has: "rest.slice(0, FEW)", why: ROWS },
   { file: "admin/ai_models.ts", has: "m.slice(0, 40)", why: LOG },
   { file: "admission/exemplars.ts", has: "rows.slice(0, PAGE)", why: ROWS },
-  { file: "admission/report.ts", has: "POOL_MAX", why: ROWS },
   { file: "admission/records.ts", has: "str(b.src_name, 200)", why: FILE },
   { file: "analysis/ai.ts", has: "slice(0, 40)", why: LOG },
   { file: "analysis/cells_log.ts", has: "LOG_MAX", why: ROWS },
@@ -135,7 +134,6 @@ export const KEEP = [
   { file: "shared/core/xlsx.ts", has: ".slice(0, ", why: "엑셀 시트 이름(엑셀 한도 31자) · 칸 너비 셈" },
   { file: "shared/ui/dlgerr.ts", has: "msg.slice(0, 24)", why: "같은 오류 글인지 견주는 값" },
   { file: "shared/ui/homepage_push.ts", has: "slice(0, 120)", why: "뒤에 … 을 붙여 줄여 보임" },
-  { file: "shell/table_fit.ts", has: "slice(0, ROWS)", why: ROWS },
 ];
 
 export const TODO = [

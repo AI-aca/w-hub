@@ -1,6 +1,7 @@
 // 온라인 진단 › 시험지 하나의 되살리기(문항·묶음 = 관리, 시험지 비우기·학생 기록 비우기 = 관리)와 학생 기록 비우기 창(대조서 S-18 · 문항·묶음 되살리기).
 //   되살리기 창은 시험지 창과 문항 관리 머리에서 연다. 되살리면 문항·묶음 목록과 시험지 목록(문항 수)을 바로 바꾼다.
 //   학생 기록 비우기는 시험지 이름을 그대로 다시 적어야 단추가 켜진다. 열 때 비울 수(응시·입장 코드·쓰는 중인 코드)를 먼저 보여 준다.
+//     창을 연 사이 학생이 시작 · 제출했으면 비우지 않고 지금 수를 알린 뒤 이름을 다시 적게 한다(틀378).
 // 서버: bankTrash · bankTrashRestore · bankRecordsClear(dry 로 수만 세기).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -53,17 +54,28 @@ export function trashDialog(app: App, paperId: number, paperName: string): void 
   void load(h.redraw);
 }
 
+interface Count { attempts: number; sessions: number; live: number }
+/** 창에서 본 수 → 지금 수(달라진 것만) */
+function moved(a: Count, b: Count): string {
+  const one = (what: string, x: number, y: number, unit: string) => x === y ? "" : `${what} ${x}${unit} → ${y}${unit}`;
+  return [one("응시 기록", a.attempts, b.attempts, "건"), one("입장 코드", a.sessions, b.sessions, "개"), one("다시 쓸 수 없게 될 코드", a.live, b.live, "개")].filter(Boolean).join(" · ") || "수는 같지만 다른 기록입니다";
+}
 /** 학생 기록 비우기 창(문제은행 관리 + 성적·온라인 진단 관리) */
 export function recordsDialog(app: App, paper: { id: number; name: string }): void {
   const sv = busyFlag();
-  let typed = "", err = "", n: { attempts: number; sessions: number; live: number } | null = null;
+  let typed = "", err = "", seen = "", n: Count | null = null;
   const h = openDialog("학생 기록 비우기", (close, redraw) => {
     const okName = typed.trim() === paper.name.trim();
     const run = async () => {
       err = "";
       try {
-        const r = await sv.run(redraw, async () => api<{ attempts: number; same?: boolean }>("bankRecordsClear", { id: paper.id, name: typed.trim() }));
+        const r = await sv.run(redraw, async () => api<{ attempts: number; same?: boolean; need_ack?: boolean; ask_now?: Count; seen?: string }>("bankRecordsClear", { id: paper.id, name: typed.trim(), seen }));
         if (!r) return;
+        if (r.need_ack && r.ask_now && n) { // 못 본 기록은 비우지 않는다: 지금 수를 보이고 이름부터 다시
+          err = `창을 연 사이 기록이 바뀌어 비우지 않았습니다. ${moved(n, r.ask_now)}. 확인하고 시험지 이름을 다시 적은 뒤 누르세요.`;
+          n = r.ask_now; seen = r.seen ?? ""; typed = "";
+          return redraw();
+        }
         toast(r.same ? "비울 기록이 없습니다." : `응시 기록 ${r.attempts}건을 비웠습니다. ‘되살리기’에서 되돌릴 수 있습니다.`, r.same ? "" : "ok");
         app.redraw();
         close();
@@ -80,8 +92,8 @@ export function recordsDialog(app: App, paper: { id: number; name: string }): vo
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn bad" data-testid="diag-records-go" ?disabled=${sv.busy || !okName || !n} @click=${() => void run()}>학생 기록 비우기</button></div>`;
   }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
-  void api<{ attempts: number; sessions: number; live: number }>("bankRecordsClear", { id: paper.id, dry: true })
-    .then((r) => { n = r; }, (e) => { toast(errMsg(e), "bad"); }).then(() => h.redraw());
+  void api<Count & { seen?: string }>("bankRecordsClear", { id: paper.id, dry: true })
+    .then((r) => { n = r; seen = r.seen ?? ""; }, (e) => { toast(errMsg(e), "bad"); }).then(() => h.redraw());
 }
 
 /** 시험지 창 아래 줄에 붙는 단추(되살리기 · 학생 기록 비우기). go = 시험지 창을 닫고 다음 창을 여는 길(창 위에 보통 창을 열지 않음 — 화면 기준 '겹침') */

@@ -185,7 +185,7 @@ const TX = "시험지 원문 보기·고치기", txBox = (page: Page) => page.ge
 test("원문 고치기: 원문을 받는 사이 다른 시험으로 옮기면, 앞 시험의 원문 창이 옮긴 시험 위에 뜨지 않는다", async ({ page }) => {
   for (const [e, t] of [["1-중간", "중간 원문"], ["1-기말", "기말 원문"]]) { put(e, "review"); page1(e, text(t)); }
   await openAs(page, OWNER, url("1-중간"), 30_000); const h = await holdText(page, 1), open = page.getByRole("button", { name: "원문 보기·고치기" });
-  await open.click(); await held(h); await page.evaluate((x) => { location.hash = x; }, url("1-기말").slice(1)); await expect(page.getByLabel("1번째 줄 세부 내용")).toBeVisible(); await expect(open).toBeVisible();
+  await open.click(); await held(h); await page.evaluate((x) => { location.hash = x; }, url("1-기말").slice(1)); await expect(card(page).first()).toContainText("1학기 기말"); await expect(open).toBeVisible();
   h.go(); await page.waitForTimeout(1000); await expect(page.getByRole("dialog", { name: TX })).toHaveCount(0);
   await open.click(); await expect(txBox(page)).toHaveValue("기말 원문");
 });

@@ -51,16 +51,47 @@ Deno.test({ name: "이름이 같아도 학년이나 학급이 다르면 고치�
   for (const [name, diff] of [["가상학년", { grade: "중3" }], ["가상학급", { class_name: "가상A반" }]] as [string, J][]) {
     const k = key(), a = ok200(await put(vals(name, 1), { client_key: k })), v = { ...vals(name, 3), ...diff }, k2 = key();
     const r = ok200(await put(v, { client_key: k2, was_keys: [k] }));
-    eq([r.ask_same, r.had, await rows(name)], [true, { grade: "중2", class_name: "", total: 1 }, [[a.id, 1]]], "앞 기록 그대로");
-    ok200(await put(v, { client_key: k2, was_keys: [k], same_student: true }));
+    eq([r.ask_same, r.need_ack, r.had, await rows(name)], [true, true, { grade: "중2", class_name: "", total: 1 }, [[a.id, 1]]], "앞 기록 그대로 · 저장 안 됨 표시(need_ack)");
+    eq(ok200(await put(v, { client_key: k2, was_keys: [k], same_student: true })).need_ack, undefined);
     eq(await rows(name), [[a.id, 3]], "같은 학생");
   }
   const k = key(), k2 = key(), a = ok200(await put(vals("가상동명", 1), { client_key: k })), v = { ...vals("가상동명", 2), class_name: "가상B반" };
   eq(ok200(await put(v, { client_key: k2, was_keys: [k] })).ask_same, true);
-  const b = ok200(await put(v, { client_key: k2 }));
+  const b = ok200(await put(v, { client_key: k2 })); eq(b.need_ack, undefined);
   eq(await rows("가상동명"), [[a.id, 1], [b.id, 2]], "다른 학생");
   // 앞 기록이 들어가지 않았으면 물을 것이 없다
   eq(ok200(await put({ ...vals("가상없던", 2), grade: "중3" }, after(key()))).ask_same, undefined); eq((await rows("가상없던")).length, 1);
+}});
+
+// 같은 기록을 한 번 더 넣기(목록 90번): 막지 않고 한 번 묻는다. 화면이 dup_ok: false 를 보낸 때만 — 보내지 않는 옛 화면은 물음을 몰라 전처럼 넣는다
+const dup = async (v: J, more: J = {}) => ok200(await put(v, { client_key: key(), dup_ok: false, ...more }));
+Deno.test({ name: "같은 시험지에 이름 · 응시일 · 총점이 같은 기록이 있으면 넣지 않고 묻는다 · 넣겠다고 하면 같은 열쇠로 하나 더 · 그 뒤 다시 보낸 것은 묻지 않음", ...opts, fn: async () => {
+  const n = "가상둘째같음", a = await dup({ ...vals(n, 2), class_name: "가상A반" }), k = key(); eq(a.need_ack, undefined, "처음");
+  const r = await dup({ ...vals(n, 2), grade: "중3" }, { client_key: k }), { at, ...had } = r.ask_dup ?? {};
+  eq([r.need_ack, r.id, had, await rows(n)], [true, undefined, { grade: "중2", class_name: "가상A반", n: 1 }, [[a.id, 2]]], "넣지 않고 물음");
+  eq(Math.abs(Date.now() - Date.parse(at)) < 120_000, true, `넣은 때 ${at}`);
+  const b = await dup({ ...vals(n, 2), grade: "중3" }, { client_key: k, dup_ok: true }); eq(await rows(n), [[a.id, 2], [b.id, 2]], "하나 더");
+  const c = await dup({ ...vals(n, 2), grade: "중3" }, { client_key: k }); eq([c.again, c.id, c.need_ack, (await rows(n)).length], [true, b.id, undefined, 2], "같은 보냄");
+  const d = (await dup(vals(n, 2))).ask_dup; eq([d.n, d.grade, d.class_name], [2, "중3", ""], "여럿이면 마지막에 넣은 것과 건수");
+}});
+
+Deno.test({ name: "이름 · 응시일 · 총점 가운데 하나라도 다르거나 · 다른 시험지거나 · 지운 기록이면 묻지 않음 · 응시일이 없는 것끼리와 입력 꼴이 다른 것은 물음 · dup_ok 를 보내지 않는 옛 화면은 전처럼 넣음", ...opts, fn: async () => {
+  const n = "가상셋째같음", a = await dup(vals(n, 2)), ask = async (v: J, more: J = {}) => (await dup(v, more)).ask_dup?.n ?? 0;
+  eq([await ask(vals(n, 2)), await ask(vals(n, 3)), await ask({ ...vals(n, 2), test_date: "2026-12-02" }), await ask({ ...vals(n, 2), test_date: null }), await ask(vals(`${n}둘`, 2))], [1, 0, 0, 0, 0], "점수 · 날짜 · 이름");
+  eq(await ask({ ...vals(n, 2), test_date: null }), 1, "응시일이 없는 것끼리");
+  const other = await paper("가상 다른 시험지"); eq(await ask(vals(n, 2), { paper_id: other.pid }), 0, "다른 시험지");
+  const two = P.q as number[], it = { ...vals("가상꼴", 2), mode: "items", sections: {}, items: { [two[0]]: 2 } }, t = (await dup(it)).id as number;
+  const [{ total }] = await sql`select total_score::float8 as total from assess.attempts where id = ${t}`; eq(total, 2);
+  eq([await ask(it), await ask(vals("가상꼴", 2))], [1, 1], "문항별 · 영역별");
+  await sql`update assess.attempts set deleted_at = now() where id = ${a.id}`; eq(await ask(vals(n, 2)), 0, "지운 기록");
+  eq([(await put(vals(n, 2), { client_key: key() })).json.need_ack, (await rows(n)).filter((x) => x[1] === 2).length], [undefined, 5], "옛 화면(날짜 다른 것 · 날짜 없는 것 · 다른 시험지 · 지운 뒤 넣은 것에 하나 더)");
+  eq((await put(vals(n, 999), { client_key: key(), dup_ok: false })).status, 400, "만점 넘는 점수는 전처럼 거절");
+}});
+
+Deno.test({ name: "답을 못 받은 앞 기록을 고치는 길은 그대로: 이름만 같으면 같은 학생인지 묻고(중복 물음 아님) · 점수를 고쳐 다시 넣으면 묻지 않고 그 기록을 고침", ...opts, fn: async () => {
+  const n = "가상넷째같음", k = key(), a = await dup(vals(n, 1), { client_key: k });
+  const r = await dup({ ...vals(n, 1), class_name: "가상A반" }, { was_keys: [k] }); eq([r.ask_same, r.ask_dup], [true, undefined]);
+  await dup(vals(n, 3)); const c = await dup(vals(n, 3), { was_keys: [k] }); eq([c.need_ack, c.id, (await rows(n)).map((x) => x[1])], [undefined, a.id, [3, 3]]);
 }});
 
 Deno.test({ name: "치우기", ...opts, fn: async () => { await sql.end(); }});

@@ -115,11 +115,11 @@ export function setupSave(app: App) {
 }
 const ok = () => { UI.saved = `자동 저장됨 ${hm()}`; UI.failed = false; };
 
-/** 칸 하나 저장(change·고르기). 화면 검사(번호 꼴·숫자)에 걸리면 보내지 않고 알린다 */
-export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string): Promise<void> {
+/** 칸 하나 저장(change·고르기). 화면 검사(번호 꼴·숫자)에 걸리면 보내지 않고 알린다. saw = 겹침 창에 보인 다른 분 값(고치기 전 값으로 보낸다 — 창이 떠 있는 사이 또 바뀌었으면 서버가 막아 다시 묻게) */
+export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string, saw?: { value: unknown }): Promise<void> {
   if (!M.sheet) return;
   const key = sKey(kind, row, field), before = cur(kind, row, field), kept = SK.take(key), seen = SD.from(key); // seen = 쓰기 시작할 때 보이던 글
-  const from = kept ? kept.before : seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
+  const from = saw ? saw.value : kept ? kept.before : seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
   CARRY.drop(key); const it = kind === "item" && field === "max" && raw.trim() === "" ? itemOf(row) : null; // 빈 배점은 서버가 0점으로 읽는다 — 든 점수가 모두 0점으로 깎이는 물음이 뜨지 않게 보내지 않는다
   const bad = it && scored(it.sb, it.i) ? "이미 점수가 들어간 문항이라 배점을 비울 수 없습니다. 배점을 숫자로 넣어 주세요" : kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
@@ -187,7 +187,7 @@ async function conflict(q: Q, r: Res): Promise<void> {
   apply(q.kind, q.row, { ...r, ver: undefined }); q.app.redraw();
   const a = await askCell({ what: q.label, theirs: txt(r.value), mine: q.raw });
   q.app.redraw(); // 머리의 저장 표시
-  if (a && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
+  if (a && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label, r);
 }
 
 /** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜).

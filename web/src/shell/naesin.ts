@@ -18,7 +18,7 @@ import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { keyOf as nKeyOf, loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
 import { applyBlankQ, blankQ } from "../areas/scores/naesin/blank";
 import { applyHonorQ, honorExam, honorQ } from "../areas/scores/naesin/honor";
-import { applyStudentQ, fewWhy, manyTakers, qRows, studentQ, takersOf } from "../areas/scores/naesin/results";
+import { applyStudentQ, enterResults, fewWhy, manyTakers, qRows, studentQ, takersOf } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
 import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, shownSchools, statsLevel, yearOptions } from "../areas/analysis/state";
 
@@ -173,6 +173,7 @@ export function naesinMenu(app: App): View {
   }
   if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); if (want === "student") applyStudentQ(app.route.q); applyBlankQ(want === "input" ? app.route.q : {}); pend.n = false; }
   if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
+  if (!paper) enterResults(want);
   if (paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws) seeExam(app, paper, paper ? paperKey ?? "input" : want);
   const why = moved?.why ? html`<p class="note" role="status" data-testid="exam-why" style="margin:0 0 12px">${moved.why}</p>` : undefined;
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab), why) : naesinView(app, want, () => cond(app, false, want), why);

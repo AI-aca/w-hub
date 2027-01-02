@@ -7,6 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { guard } from "lit-html/directives/guard.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { href, withQ } from "../../shared/core/route";
@@ -17,8 +18,9 @@ import { refused } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
-import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, nameIn, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
+import { calcOf, GRADES, isPast, type Item, labelOf, layTakers, loadList, M, nameIn, ownItem, qOf, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { badOf, D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, roundOf, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
+import { leftPick, seePick } from "../../shared/ui/pick_seen";
 import { addedText, addTakers, stopText } from "./taker_add";
 import { mockHref } from "./cond";
 import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
@@ -121,7 +123,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         <tr class="mx"><th class="fx mk-rl" style="left:0">만점</th><th class="fx" style="left:40px"></th><th></th><th></th><th></th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
         <tr class="av"><th class="fx mk-rl" style="left:0">평균</th><th class="fx" style="left:40px"></th><th></th><th></th><th></th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
       </thead>
-      <tbody>${rows.slice(0, n).map((t, r) => {
+      <tbody>${repeat(rows.filter((_, i) => i < n), (t) => t.id, (t, r) => { // 응시 번호로 그림: 학년으로 거른 채 학년을 고쳐 앞 줄이 빠져도, 열어 둔 칸 · 치던 칸이 옆 학생 것이 되지 않는다
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm) && (!cids || (t.center_id != null && cids.includes(t.center_id)));
         // 60,000칸 입력표에서 칸 하나 저장할 때마다 모든 줄을 다시 그리면 몇 초 멈춘다 → 그 줄의 값·학년·순서·보기·보관 글 상태가 그대로면 다시 그리지 않는다
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, t.school, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0, TAKER_DEL.busy, s.own?.map((o) => o.name).join()].join("|");
@@ -158,7 +160,8 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
     <td title=${t.center}>${t.center || "-"}</td>
     <td title=${t.school || nothing}>${t.school || "-"}</td>
-    <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
+    <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @mousedown=${(e: Event) => seePick(e, gk, gv, t.ver)} @keydown=${(e: Event) => seePick(e, gk, gv, t.ver)} @blur=${leftPick}
+      @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
       <option value="" .selected=${live(!gv)}>-</option>${GRADES.map((g) => html`<option .selected=${live(gv === g)}>${g}</option>`)}</select></td>
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
@@ -182,10 +185,13 @@ const TK: Record<string, string> = { manage: "입시 관리", record: "생기부
 function addDialog(app: App): void {
   const id = M.id; // 창을 연 때의 시험
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
-  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false, more: false, prog: "" };
+  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), names: new Map<string, string>(), err: "", ferr: "", busy: false, searched: false, more: false, prog: "" };
+  /** 고른 학생 가운데 지금 목록에 없는 학생(앞서 찾아 고름)의 이름 */
+  const unseen = () => { const on = new Set(st.rows?.map((r) => r.id)); return [...st.pick].filter((x) => !on.has(x)).map((x) => st.names.get(x) ?? ""); };
+  let no = 0; // 찾기 번호: 먼저 부른 목록의 답이 늦게 와 나중에 찾은 결과를 덮지 않게
   const load = async (redraw: () => void) => {
-    st.rows = null; st.ferr = ""; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean; more?: boolean }>("mockStudents", { id, q: st.q }); st.rows = r.rows; st.searched = r.searched; st.more = !!r.more; } catch (e) { st.ferr = errMsg(e); }
+    const me = ++no; st.rows = null; st.ferr = ""; redraw();
+    try { const r = await api<{ rows: Cand[]; searched: boolean; more?: boolean }>("mockStudents", { id, q: st.q }); if (me !== no) return; st.rows = r.rows; st.searched = r.searched; st.more = !!r.more; } catch (e) { if (me !== no) return; st.ferr = errMsg(e); }
     redraw();
   };
   /** [학생 등록] 창에서 만든 학생을 목록 맨 위에 골라 둔 채로 보인다 */
@@ -202,7 +208,10 @@ function addDialog(app: App): void {
     }, () => {}).then(next); };
     for (let n = 0; n < 4; n++) next();
   };
-  const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
+  const d = openDialog("학생 넣기", (close, redraw) => {
+    for (const r of st.rows ?? []) st.names.set(r.id, withTag(r.name, r.tag));
+    const out = st.rows ? unseen() : [];
+    return html`<div class="db">
       <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 검색" placeholder="이름으로 검색(명부 전체)" .value=${st.q}
         @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void load(redraw); }}>
         <button class="btn" @click=${() => load(redraw)}>검색</button>
@@ -211,19 +220,20 @@ function addDialog(app: App): void {
       ${st.more ? html`<p class="note" data-testid="taker-more"><b>학생이 많아 이름 차례로 앞쪽만 보입니다.</b> 보이지 않는 학생은 이름으로 찾아 넣으세요.</p>` : nothing}
       ${M.sheet?.exam.date ? nothing : html`<p class="note" data-testid="no-day">이 시험에 시행일이 없어 학년은 빈칸으로 들어갑니다. [모의고사 설정]에서 시행일을 넣으면 그날의 학교 학년으로 채웁니다.</p>`}
       ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름을 쓰고 [검색]을 누르세요.</div>` : html`
-        <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
-          @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>
+        <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${live(st.rows.every((r) => st.pick.has(r.id)))}
+          @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of st.rows!) if (on) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}> 모두 고르기</label>
         <div style="max-height:320px;overflow:auto">${st.rows.map((r) => html`<label class="item" style="cursor:pointer"><input type="checkbox" .checked=${st.pick.has(r.id)}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
           <b>${withTag(r.name, r.tag)}</b><span class="note">${r.center}</span>${r.tracks.map((x) => html`<span class="chip">${TK[x] ?? x}</span>`)}</label>`)}</div>`}
+      ${out.length ? html`<p class="note" data-testid="taker-unseen" style="margin:8px 0 0"><b>안 보이는 고른 학생 ${out.length}명</b>도 함께 넣습니다: ${out.slice(0, 5).join(" · ")}${out.length > 5 ? ` 외 ${out.length - 5}명` : ""}. 빼려면 이름으로 찾아 체크를 푸세요.</p>` : nothing}
       ${st.err ? html`<div class="note" style="color:var(--bad)"><b>${st.err}</b></div>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>닫기</button>
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         const ids = [...st.pick];
         st.busy = true; st.err = "";
-        const r = await addTakers(ids, (student_ids) => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids }), refused, (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
-        if (r.sheet && M.id === id) M.sheet = r.sheet;
+        const r = await addTakers(ids, (student_ids) => saving(app, () => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids })), refused, (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
+        if (r.sheet && M.id === id) layTakers(r.sheet);
         if (!r.stop) { toast(addedText(r), "ok"); close(); await loadList(app); return; }
         // 멈춤: 들어간 학생은 목록과 고른 것에서 빼고, 남은 학생은 고른 채로 둔다
         const done = new Set(r.done);
@@ -231,6 +241,7 @@ function addDialog(app: App): void {
         st.rows = st.rows?.filter((x) => !done.has(x.id)) ?? null;
         st.err = stopText(r, ids.length, errMsg(r.stop.e)); st.busy = false; redraw();
         if (done.size) await loadList(app);
-      }}>${st.busy ? `넣는 중…${st.prog}` : `${st.pick.size}명 넣기`}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
+      }}>${st.busy ? `넣는 중…${st.prog}` : `${st.pick.size}명 넣기`}</button></div>`;
+  }, { leave: savingLeave(() => st.busy), lock: () => st.busy });
   void load(d.redraw);
 }

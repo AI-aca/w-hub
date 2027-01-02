@@ -123,7 +123,7 @@ test("같은 학생으로 보이는 줄: 저장하지 않고 고르게 — 이�
   await form(page).getByRole("row").nth(1).getByLabel("이름이 같은 다른 학생으로 새로(이름 뒤 번호 1)").check();
   await form(page).getByRole("row").nth(2).getByLabel("빼기").check();
   await regBtn(page).click();
-  await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다. 뺀 줄 1개는 등록하지 않았습니다.");
+  await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다. 이미 있는 학생 벌크가를 골라 새로 만들지 않았습니다. 뺀 줄 1개는 등록하지 않았습니다."); // 새로 만든 학생과 고른 학생을 따로 센다
   expect([await count(request, "벌크가"), await count(request, "벌크나"), await count(request, "벌크다")]).toEqual([1, 2, 1]);
   expect((await people(request, "벌크나")).map((r) => r.name_no).sort()).toEqual([0, 1]);
 });
