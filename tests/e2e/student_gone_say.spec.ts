@@ -4,7 +4,9 @@ import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "default", timeout: 90_000 });
-const WS = "weiz", OWNER = "owner@test.kr", S: J = {}, LOAD = { timeout: 30_000 }, A = "가상빠질하나", B = "가상넣을두리", shot = shooter("student_gone_say");
+const WS = "weiz", OWNER = "owner@test.kr", S: J = {}, LOAD = { timeout: 30_000 }, A = "가상빠질하나", B = "가상넣을두리", snap = shooter("student_gone_say");
+/** 사진은 두 너비로(1707 · 1280) */
+const shot = async (p: Page, n: string): Promise<void> => { await snap(p, `${n}_1707`); await p.setViewportSize({ width: 1280, height: 720 }); await snap(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeAll(async ({ playwright }) => {
   resetDb();

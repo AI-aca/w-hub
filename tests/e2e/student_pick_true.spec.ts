@@ -6,7 +6,9 @@ import { resetDb } from "./fixtures";
 import { calYear as Y } from "./naesin_year";
 
 test.describe.configure({ mode: "default", timeout: 120_000 });
-const WS = "weiz", OWNER = "owner@test.kr", S: J = {}, LOAD = { timeout: 30_000 }, AY = Y + 2, shot = shooter("student_pick_true"), MOVE = "가상옮길하나", TRACK = "가상관리하나";
+const WS = "weiz", OWNER = "owner@test.kr", S: J = {}, LOAD = { timeout: 30_000 }, AY = Y + 2, snap = shooter("student_pick_true"), MOVE = "가상옮길하나", TRACK = "가상관리하나";
+/** 사진은 두 너비로(1707 · 1280) */
+const shot = async (p: Page, n: string): Promise<void> => { await snap(p, `${n}_1707`); await p.setViewportSize({ width: 1280, height: 720 }); await snap(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 const day = (n: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(Date.now() + n * 86_400_000);
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeAll(async ({ playwright }) => {
