@@ -25,7 +25,7 @@ import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { stuBack } from "./stutabs";
 import { cameBackStale } from "../../shell/fresh";
-import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, shownIn, staleOne, toList, toOne, toTab } from "./state";
+import { byCenter, centerName, defaultPicks, dropList, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, shownIn, staleOne, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, specialParts, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { qtip } from "../../shared/ui/qtip";
@@ -57,6 +57,7 @@ function filtered(): Row[] {
 
 export function studentsView(app: App): View {
   if (S.ws !== app.ws) {
+    dropList();
     Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", once: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);

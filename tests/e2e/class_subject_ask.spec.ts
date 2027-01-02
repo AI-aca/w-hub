@@ -78,3 +78,17 @@ test("설정: 점수가 든 과목의 구분을 바꾸면 물음 → 취소면 �
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   expect([(await sub()).category, await log(request)]).toEqual(["과학", n + 1]);
 });
+
+test("설정: 구분을 '기타'로 고르면 총점에 들어가지 않는다는 한 줄 · 수학 · 과학이면 없음", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/setup`, 45_000);
+  await page.getByRole("button", { name: "가상기하 고치기" }).click(long);
+  const note = dlg(page).getByTestId("etc-note");
+  await expect(field(page, "구분")).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await field(page, "구분").selectOption("기타");
+  await expect(note).toHaveText("구분이 ‘기타’인 과목은 과목 점수만 보이고 총점에는 들어가지 않습니다.");
+  await both(page, "4_구분_기타");
+  await field(page, "구분").selectOption("수학");
+  await expect(note).toHaveCount(0);
+});

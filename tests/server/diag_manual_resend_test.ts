@@ -51,13 +51,13 @@ Deno.test({ name: "이름이 같아도 학년이나 학급이 다르면 고치�
   for (const [name, diff] of [["가상학년", { grade: "중3" }], ["가상학급", { class_name: "가상A반" }]] as [string, J][]) {
     const k = key(), a = ok200(await put(vals(name, 1), { client_key: k })), v = { ...vals(name, 3), ...diff }, k2 = key();
     const r = ok200(await put(v, { client_key: k2, was_keys: [k] }));
-    eq([r.ask_same, r.had, await rows(name)], [true, { grade: "중2", class_name: "", total: 1 }, [[a.id, 1]]], "앞 기록 그대로");
-    ok200(await put(v, { client_key: k2, was_keys: [k], same_student: true }));
+    eq([r.ask_same, r.need_ack, r.had, await rows(name)], [true, true, { grade: "중2", class_name: "", total: 1 }, [[a.id, 1]]], "앞 기록 그대로 · 저장 안 됨 표시(need_ack)");
+    eq(ok200(await put(v, { client_key: k2, was_keys: [k], same_student: true })).need_ack, undefined);
     eq(await rows(name), [[a.id, 3]], "같은 학생");
   }
   const k = key(), k2 = key(), a = ok200(await put(vals("가상동명", 1), { client_key: k })), v = { ...vals("가상동명", 2), class_name: "가상B반" };
   eq(ok200(await put(v, { client_key: k2, was_keys: [k] })).ask_same, true);
-  const b = ok200(await put(v, { client_key: k2 }));
+  const b = ok200(await put(v, { client_key: k2 })); eq(b.need_ack, undefined);
   eq(await rows("가상동명"), [[a.id, 1], [b.id, 2]], "다른 학생");
   // 앞 기록이 들어가지 않았으면 물을 것이 없다
   eq(ok200(await put({ ...vals("가상없던", 2), grade: "중3" }, after(key()))).ask_same, undefined); eq((await rows("가상없던")).length, 1);
