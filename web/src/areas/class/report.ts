@@ -23,7 +23,7 @@ import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
 import { ACT_WORD, carPaper, f1, MOCK_OFF, pvPaper, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
-import { classes, dupName, mdText, S } from "./state";
+import { classes, className, dupName, mdText, S } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { classCond, condRow, EVC, setupGo } from "./cond";
@@ -36,7 +36,9 @@ import { viewTabs } from "./inner";
 import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repClass, repName, type Resp } from "./report_paper";
 import { ALL, type Draw, type Now, printAll, printReps, repJob } from "./report_out";
 import { rangeText, reportListMain, setAt, setsErr, setsOf } from "./report_make";
-import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
+import { freshNames } from "./out_ready";
+import type { FreshSend } from "./send_extra";
+import { SEL_FIT, type Send, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, PLAN_F, type PlanF, planOf } from "./report_extra";
@@ -74,7 +76,7 @@ const reportHref = (app: App, cid: number, k: KP, o = "") => withQ(href(app.ws, 
 /** 학생 하나의 종이(11월 진단 · 모의고사만의 리포트는 두 쪽) */
 const draw: Draw = (app, r, cname, d) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d);
 /** 내보낼 때 쓸 지금 반의 리포트(report_out.ts) */
-const nowOf = (app: App, cname: string): Now => { const key = R.key; return { kept: R, stale: () => R.dirty !== weeklyDirty.n, here: () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "report", cname, draw }; };
+const nowOf = (app: App, was: string): Now => { const key = R.key, cname = () => className(Number(key.split(":")[1])) || was; return { kept: R, stale: () => R.dirty !== weeklyDirty.n, here: () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "report", cname, draw }; };
 const idsOf = (reps: Rep[]): string[] => reps.map((r) => r.student_id);
 
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
@@ -308,6 +310,16 @@ function setSelect(L: NonNullable<ReturnType<typeof setsOf>>, k: KP, on: (k: KP)
     ${xs.map(([v, t]) => html`<option value=${v} .selected=${live(v === String(k))}>${t}</option>`)}</select>`);
 }
 
+/** 안내 문구 틀에 넣을 것(학생마다 다른 이름 · 반은 표가 넣음) */
+const guideOf = (d: Resp, tpl: string): FreshSend["guide"] => ({ tpl, 리포트: kName(d), 범위: d.set ? rangeText(d.set) : d.nov ? kName(d) : `모의 ${kRounds(d)}회` });
+/** [글 복사]를 누를 때 이 학생의 이름 · 반 · 안내 문구를 새로 받는다(틀395). 화면의 것과 다르면 표도 새로 받는다 */
+async function freshSend(app: App, d: Resp, cls: number, k: KP, sid: string): Promise<FreshSend | null> {
+  const term_id = S.termId, [, n, x] = await Promise.all([freshNames(), api<Resp>("reportData", { term_id, class_id: cls, k: k === NOV ? 0 : k || null }), api<{ guide: string; sends: Send[] }>("reportExtra", { term_id, k: d.k })]);
+  const kid = n.students.find((s) => s.student_id === sid), was = d.students.find((s) => s.student_id === sid), own = (L: Send[]): string | null => L.find((s) => s.student_id === sid)?.guide ?? null;
+  if (S.termId === term_id && (kid?.name !== was?.plain || x.guide !== E.guide || own(x.sends) !== own(E.sends))) { R.dirty = -1; extraAgain(app, term_id); app.redraw(); }
+  return kid && n.reports.some((r) => r.student_id === sid) ? { plain: kid.name, sci_class_id: kid.sci_class_id, own: own(x.sends), guide: guideOf(n, x.guide) } : null;
+}
+
 /** 학생 리포트 › 발송 기록(보기 탭): 반 · 차수마다 학생별 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 안내장 발송 기록과 같은 표) */
 export function reportSendMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   const L = setsOf(app), kq: KP = kPart === "nov" ? NOV : Number(kPart) || (L?.sets.find((s) => s.term_id === S.termId)?.no ?? 0);
@@ -332,7 +344,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
   if (!real(d)) return html`${hd}<div class="content">${goneCard(app)}</div>`;
-  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, none: (sid) => !d.reports.some((r) => r.student_id === sid), guide: { tpl: E.guide, 리포트: kName(d), 범위: d.set ? rangeText(d.set) : d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
+  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, none: (sid) => !d.reports.some((r) => r.student_id === sid), guide: guideOf(d, E.guide), fresh: (sid) => freshSend(app, d, c.id, kq, sid) })}</div>`;
 }
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */

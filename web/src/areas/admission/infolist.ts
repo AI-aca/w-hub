@@ -8,19 +8,22 @@ import { errMsg } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { Col } from "../../shared/ui/table";
 import { type App, can, centersOf } from "../../shell/app";
-import { L, label, type Row, sch, shownIn } from "./state";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { L, label, type ListResp, type Row, sch, shownIn } from "./state";
 import { editDialog } from "./scilist";
 import { foEditDialog } from "./foreign_pass";
 import { classCell, targetCell } from "./foreign_list";
 import { foTarget, isFo } from "./fowords";
 
 interface Contact { track_id: number; parent_phone: string; student_phone: string }
-export const INFO = { on: false, ws: "", done: false, data: null as Map<number, Contact> | null, loading: false, err: "", seq: 0 };
+export const INFO = { on: false, ws: "", done: false, data: null as Map<number, Contact> | null, loading: false, err: "", seq: 0,
+  /** 어느 목록(L.data)과 함께 받은 연락처인지. 비우면 다음에 그릴 때 새로 받는다 */ of: null as ListResp | null };
+const SEEN = newSeen();
 
 export async function loadContacts(app: App, withDone: boolean): Promise<void> {
   const my = ++INFO.seq;
   if (INFO.ws !== app.ws || INFO.done !== withDone) INFO.data = null;
-  INFO.ws = app.ws; INFO.done = withDone; INFO.loading = true;
+  INFO.ws = app.ws; INFO.done = withDone; INFO.of = L.data; INFO.loading = true;
   try {
     const r = await api<{ rows: Contact[] }>("admContacts", { include_done: withDone });
     if (my !== INFO.seq) return;
@@ -29,12 +32,17 @@ export async function loadContacts(app: App, withDone: boolean): Promise<void> {
   INFO.loading = false;
   app.redraw();
 }
-/** 지금 [연락처·담당] 표인지(ok = 지원·합격 목록). 입력 이상만 — 맞으면 열쇠(작업공간·끝낸 학생 보기)가 바뀌었거나 아직 없을 때 연락처를 받는다 */
+/** 지금 [연락처·담당] 표인지(ok = 지원·합격 목록). 입력 이상만 — 맞으면 열쇠(작업공간·끝낸 학생 보기)가 바뀌었거나 아직 없을 때 연락처를 받는다.
+ *  보고 전화하는 번호라 학생 목록을 새로 받았을 때([정보 고치기] 뒤 등), 이 표를 다시 열었을 때, 다른 화면에 갔다가 돌아왔을 때도 새로 받는다 — 보이던 번호는 답이 올 때까지 그대로(틀403) */
 export function infoMode(app: App, ok: boolean, withDone: boolean): boolean {
   const on = ok && INFO.on && can(app, "admission", "editor");
-  // 열쇠가 바뀌면 앞 실패는 지운다(다른 작업공간·끝낸 학생 보기로 옮겨도 앞 오류가 남아 다시 받지 않던 것 — PR #195 검수 4)
-  if (on && INFO.err && (INFO.ws !== app.ws || INFO.done !== withDone)) INFO.err = "";
-  if (on && (INFO.ws !== app.ws || INFO.done !== withDone || (!INFO.data && !INFO.loading)) && !INFO.err) void loadContacts(app, withDone);
+  if (cameBack(SEEN, on ? "on" : "")) INFO.of = null;
+  if (!on) return false;
+  const other = INFO.ws !== app.ws || INFO.done !== withDone, old = INFO.of !== L.data;
+  // 열쇠가 바뀌거나 새로 받을 때가 되면 앞 실패는 지운다(다른 작업공간·끝낸 학생 보기로 옮겨도 앞 오류가 남아 다시 받지 않던 것 — PR #195 검수 4)
+  if (other || old) INFO.err = "";
+  // 목록을 받는 중이면 그 목록이 온 뒤에 한 번만 받는다
+  if (!INFO.err && (other || (old ? !(L.loading && INFO.data) : !INFO.data && !INFO.loading))) void loadContacts(app, withDone);
   return on;
 }
 /** 표 고르기 [합격·링크 | 연락처·담당](입력 이상 — 학생 한 명 화면의 '학생 정보' 탭과 헷갈리지 않게 이 이름) + 합격·링크면 그 오른쪽에 학교 구분(kind), 연락처·담당이면 연락처를 받지 못했을 때 알림 */
