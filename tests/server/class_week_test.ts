@@ -474,4 +474,26 @@ Deno.test({ name: "주차 삭제: 그 주의 수업과 점수는 지워지지 �
   eq([(await sql`select week_id from class.sessions where id = ${s}`)[0].week_id, (await sql`select count(*)::int as n from class.records where session_id = ${s} and beh = 1`)[0].n], [null, 2]);
 }});
 
+Deno.test({ name: "주차 삭제: 화면이 본 이름 · 글(반:과목:판)과 달라졌으면 지우지 않고 409, 지금 값으로 다시 보내면 삭제. 보내지 않는 옛 화면은 전처럼 삭제", ...opts, fn: async () => {
+  const term = () => W("owner", "classTerm", { term_id: I.term }).then(ok200), add = async (label: string) => (ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", label })).weeks as J[]).find((x) => x.label === label)!.id as number;
+  const m = ok200(await W("owner", "classMeta")), t0 = (m.terms as J[]).find((x) => x.id === I.term)!;
+  const cls = (m.classes as J[]).find((x) => x.course_id === t0.course_id)!.id, sub = (m.subjects as J[]).find((x) => x.course_id === t0.course_id && x.category === "수학")!.id;
+  const id = await add("지움 41주차"), put = (value: string, from: string) => W("owner", "currSave", { week_id: id, subject_id: sub, class_id: cls, field: "content", value, from }).then(ok200);
+  const drop = (b: J) => W("owner", "weekSave", { term_id: I.term, category: "수학", id, remove: true, ...b }), left = async () => ((await term()).weeks as J[]).some((x) => x.id === id);
+  const seen = async () => ((await term()).curriculum as J[]).filter((x) => x.week_id === id && x.content).map((x) => `${x.class_id}:${x.subject_id}:${x.ver}`);
+  await put("첫 글", "");
+  const no = async (b: J, why: string) => { const r = await drop(b); eq([r.status, r.json.code, String(r.json.error).startsWith("그사이 다른 분이"), await left()], [409, "conflict", true, true], why); };
+  await no({ seen: [] }, "못 본 글이 있음");
+  const was = await seen();
+  await put("고친 글", "첫 글");
+  await no({ seen: was }, "글이 고쳐짐");
+  await no({ seen: await seen(), from: "옛 이름" }, "이름이 바뀜");
+  ok200(await drop({ seen: await seen(), from: "지움 41주차" }));
+  eq(await left(), false);
+  eq((await drop({ seen: [] })).status, 404, "이미 삭제됨");
+  const old = await add("지움 42주차");
+  ok200(await W("owner", "currSave", { week_id: old, subject_id: sub, class_id: cls, field: "content", value: "글", from: "" }));
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: old, remove: true }));
+} });
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
