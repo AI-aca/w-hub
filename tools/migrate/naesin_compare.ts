@@ -70,10 +70,16 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
                              and jsonb_typeof(detail->'report'->'school_map') = 'object' order by id desc limit 1`;
   const schoolMap = (mapRow?.m ?? {}) as Record<string, number>;
   const made = new Set((await sql`select jsonb_array_elements_text(detail->'report'->'new_school_ids')::int as id from core.migration_runs where result = 'ok' and detail->>'job' = 'naesin_papers'`).map((x) => x.id as number));
+  // 새 사이트에서 삭제한 학교(removed.ts SCHOOL_REMOVED 와 같은 규칙): 옛 시험 · 저장본 · 성적이 쓰지 않는 것만
+  const cut = await sql`select workspace_id as ws, detail->>'center_id' as c, detail->>'name' as name from core.audit_log where action = ${LOGS.school}` as unknown as J[];
+  const cutSchool = (s: J, c: J) => !s.scored && !rows.some((x) => (x.t === "exam" || x.t === "backup") && x.school === s.id)
+    && cut.some((l) => l.ws === wsOf(s.region) && l.c === String(c.id) && (l.name === s.name
+      || (schoolMap[s.id] && !schoolById.has(Number(schoolMap[s.id])) && !rows.some((x) => x.t === "school" && x.region === s.region && x.name === l.name))));
   const oldSchool = new Map<number, J>();
   for (const s of rows.filter((x) => x.t === "school")) {
     const c = centerOf(s.region), m = schoolById.get(Number(schoolMap[s.id])), w = c && (m?.center_id === c.id ? m : schoolBy.get(`${c.id}|${s.name}`));
     oldSchool.set(s.id, { ...s, w });
+    if (!w && c && cutSchool(s, c)) { note("새 사이트에서 삭제한 학교(다시 만들지 않음)"); continue; }
     if (!w) { bad(`학교 #${s.id}`, "학교 없음"); continue; }
     chk(`학교 #${s.id}`, "학교급", w.level, s.level);
     if (w.name !== s.name) note("학교 이름이 옛 사이트와 다름(같은 학교로 이어짐)");
