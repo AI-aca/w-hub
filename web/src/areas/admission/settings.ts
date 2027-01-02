@@ -253,22 +253,26 @@ async function cutDel(app: App, i: number): Promise<void> {
 }
 /** 목표·구간 저장(SV4): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 기준을 다시 읽어 칸을 되돌리고 알린다(거절된 값을 칸에 남기지 않음) */
 async function saveScoring(app: App): Promise<void> {
-  const more = typedMore(() => [S.target, S.cuts]);
+  const more = typedMore(() => [S.target, S.cuts]), ws = S.ws;
+  /** 답을 기다리는 사이 다른 작업공간의 설정을 열었다 — 그쪽 값을 건드리지 않는다(돌아오면 새로 받음) */
+  const other = (): boolean => { if (S.ws === ws) return false; S.sBusy = false; svSet(""); app.redraw(); return true; };
   S.sBusy = true; S.sMsg = ""; svSet("saving"); app.redraw(); pDlg?.redraw();
-  const done = SW.start();
+  const done = SW.start(), wait = SW.now();
   try {
     const last = S.cuts.length - 1, sent = S.cuts.map((c, i) => ({ min: i === last ? null : c.min === "" ? "" : Number(c.min), label: c.label }));
     const r = await api<{ scoring: Scoring; updated_at: string }>("admScoringSave", {
       target: S.target === "" ? "" : Number(S.target), base_at: S.data!.scoring_at ?? "",
       cutoffs: sent,
     });
-    const kept = more(); // 저장하는 동안 더 고친 값은 칸에 그대로 둔다
+    if (other()) { done(true); return; }
+    // 저장하는 동안 더 고친 값은 칸에 그대로 둔다. [그래도 옮기기]로 떠났으면 칸에는 버리고 남은 앞 값이 있다 — 돌아와 새로 고친 것이 있을 때만(틀438)
+    const kept = SW.now() === wait ? more() : typing();
     const moved = r.scoring.cutoffs.some((c, i) => i < last && String(c.min) !== String(Number(sent[i].min))); // 서버가 높은 점수부터 다시 세웠다
     if (!kept) putScoring(r.scoring);
     S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
     S.sMsg = kept ? MORE : `저장했습니다.${moved ? " 점수가 높은 구간부터 차례를 바꿨습니다." : ""} 이후 진단부터 적용됩니다.`; S.sOk = true; svSet(kept ? "" : "saved", "목표 점수와 구간 기준을 저장했습니다."); done(true);
   } catch (e) {
-    done(false);
+    done(false); if (other()) return;
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
       if (S.data!.scoring) putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)

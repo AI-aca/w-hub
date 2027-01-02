@@ -10,6 +10,7 @@ import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { failHandled, failHere } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 import { grow } from "../../shared/ui/textbox";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
@@ -37,7 +38,7 @@ guardLeave({ dirty: () => C.dirty, leaves: (old, now) => old.split("?")[0] !== n
 async function load(app: App, mine = false): Promise<void> {
   const y = C.year, ws = C.ws;
   try {
-    const d = await api<Resp>("admCiqGet", { school_year: Number(y) });
+    const d = await api<Resp>("admCiqGet", { ws, school_year: Number(y) });
     if (C.year !== y || C.ws !== ws) return;
     C.data = d; C.err = ""; if (!mine) pick(C.school);
   } catch (e) { if (C.year !== y || C.ws !== ws) return; C.err = errMsg(e); }
@@ -93,17 +94,21 @@ async function save(app: App): Promise<void> {
   const here = () => `${C.ws}|${C.year}|${C.school}`, at = `${to.ws}|${to.year}|${to.school}`, now = () => JSON.stringify([C.qs, C.ex]), sent = now();
   if (here() !== at) return; // 묻는 사이 옮김
   C.busy = true; clearMsg(); app.redraw();
-  const done = SW.start();
+  const done = SW.start(), wait = SW.now(), left = () => SW.now() !== wait; // left = 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다(done 을 부르기 전에 봄)
   try {
     await api("admCiqSave", { ws: to.ws, school_year: Number(to.year), school_name: to.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
     // 저장하는 동안 더 고친 질문을 새로 받은 글로 덮지 않는다(그사이 다른 학교로 옮겼으면 그 학교에서 고친 것)
-    const more = at === here() ? now() !== sent : C.dirty;
+    //   떠났으면 칸에는 버리고 남은 앞 글이 있다 — '더 고친 것'이 아니다(틀438). 돌아와 새로 고친 것이 있을 때만 남긴다
+    const more = at === here() && !left() ? now() !== sent : C.dirty;
     C.msg = more ? "저장했습니다. 저장하는 동안 더 고친 내용은 아직 저장 전입니다." : "저장했습니다."; C.bad = false; C.more = more; toast(more ? C.msg : "공통면접질문을 저장했습니다.", more ? "warn" : "ok"); C.dirty = more; done(true);
     await load(app, more);
   } catch (e) {
+    const gone = left() && !C.dirty;
     done(false); C.bad = true; C.stale = e instanceof ApiError && e.status === 409;
     if (C.stale) failHandled("admCiqSave"); // 까닭과 [다시 불러오기]를 이 화면이 보여 준다 — 위 붉은 줄에 또 적으면 다시 불러온 뒤에도 남는다
     C.msg = C.stale ? `다른 분이 ${to.school === ALL ? "모든 학교 질문" : `${to.school} 질문`}을 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요.` : errMsg(e);
+    // 떠난 뒤 거절됨: 카드의 알림은 안 보이고 고친 글도 없다 — 지금 화면에서 알리고 다른 분의 글을 받아 둔다
+    if (gone && C.stale) { toast(saidAs(`다른 분이 ${to.year}학년도 입시 공통면접질문(${to.school === ALL ? "모든 학교" : to.school})을 먼저 고쳐 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 고쳐 주세요.`, { why: errMsg(e) }), "bad", { away: true }); clearMsg(); await load(app); }
   }
   C.busy = false; app.redraw(); showMsg();
 }
