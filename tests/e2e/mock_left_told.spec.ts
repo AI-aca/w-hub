@@ -39,13 +39,17 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 test.afterAll(async () => { await S.rq?.dispose(); await db.end(); });
 
 const start = async (p: Page, tab: string, label: string) => { await openAs(p, OWNER, `/${at(S.a, tab)}`, 60_000); await expect(p.getByLabel(label, { exact: true })).toBeVisible(); };
-/** 다른 시험(B)의 화면이 뜬 뒤 붙잡은 답을 놓는다 */
-const moveTo = async (p: Page, tab: string, h: { free: () => void }) => { await go(p, at(S.b, tab)); await expect(p.locator("main")).toContainText(`${S.n}차`); h.free(); };
+/** 다른 시험(B)의 자료가 와서 그 화면이 된 뒤 붙잡은 답을 놓는다(시험 고르기 칸에는 모든 시험의 이름이 있어 글로는 옮겼는지 모른다) */
+const moveTo = async (p: Page, tab: string, h: { free: () => void }) => {
+  const got = p.waitForResponse((r) => { const b = r.request().postDataJSON() as J | null; return b?.action === "mockChanged" && b.id === S.b; });
+  await go(p, at(S.b, tab)); await got; await expect(p.getByLabel("시험", { exact: true })).toHaveValue(String(S.b)); await p.waitForTimeout(500); h.free();
+};
 /** 알림 하나 · 창 없음 · 5초 넘게 지나도 남고 [닫기]로 닫힌다 */
-const told = async (p: Page, what: string, photo = "", menu = false) => {
-  const t = p.locator("#toasts .toast").filter({ hasText: `[${S.name}] ${menu ? "화면을 옮기셔서" : "다른 시험을 고르셔서"} ${what} 않았습니다.` });
+const told = async (p: Page, what: string, photo = "", why = "다른 시험을 고르셔서") => {
+  const t = p.locator("#toasts .toast").filter({ hasText: `[${S.name}] ${why} ${what} 않았습니다.` });
   await expect(t).toHaveCount(1);
   await expect(p.locator("dialog[open]")).toHaveCount(0);
+  await expect(t, "노란 알림에서는 [닫기]가 흰 글자라 안 보인다").not.toHaveClass(/warn/);
   await expect(p.locator("#toasts .toast"), "같은 일을 두 번 알리지 않는다").toHaveCount(1);
   if (photo) for (const [width, height] of [[1280, 800], [1707, 897]] as const) { await p.setViewportSize({ width, height }); await shot(p, `${photo}_${width}`); }
   await t.getByRole("button", { name: "알림 닫기" }).click();
@@ -102,17 +106,31 @@ test("커트라인 삭제: 앞 칸이 저장되는 사이 다른 시험으로 �
   expect((await exam()).cutoffs[0].name).toBe(S.cut);
 });
 
-for (const [k, to] of [["다른 시험", () => at(S.b, "settings")], ["다른 메뉴", () => "#/weiz/students"]] as const) test(`시험 삭제: 점수를 세는 사이 ${k}으로 옮김`.replace("메뉴으로", "메뉴로"), async ({ page: p }) => {
+for (const [k, to] of [["다른 시험", ""], ["다른 메뉴", "#/weiz/students"]] as const) test(`시험 삭제: 점수를 세는 사이 ${k}으로 옮김`.replace("메뉴으로", "메뉴로"), async ({ page: p }) => {
   await start(p, "settings", "시험 이름");
   const h = await holdNext(p, "mockGet"), del = p.getByRole("button", { name: "시험 삭제", exact: true });
   await del.click(); await expect.poll(h.held).toBe(true);
-  await go(p, to()); await expect(del).toHaveCount(k === "다른 메뉴" ? 0 : 1); if (k === "다른 시험") await expect(p.locator("main")).toContainText(`${S.n}차`);
-  h.free();
-  await told(p, "시험을 삭제하지", k === "다른 메뉴" ? "174_exam_menu" : "174_exam", k === "다른 메뉴");
+  if (k === "다른 시험") await moveTo(p, "settings", h); else { await go(p, to); await expect(del).toHaveCount(0); h.free(); }
+  await told(p, "시험을 삭제하지", k === "다른 메뉴" ? "174_exam_menu" : "174_exam", k === "다른 메뉴" ? "화면을 옮기셔서" : undefined);
   await go(p, at(S.a, "settings")); await expect(p.getByLabel("시험 이름", { exact: true })).toHaveValue(`가상 옮김 ${S.n - 1}`);
   await del.click(); // 돌아와 다시 누르면 전처럼 묻는다
   const q = p.getByRole("dialog", { name: "시험 삭제" }); await expect(q).toContainText("넣은 점수 2칸"); await q.getByRole("button", { name: "취소" }).click();
   await expect(p.locator("#toasts .toast"), "[취소]는 알리지 않는다").toHaveCount(0);
+});
+
+for (const [what, tab, press, did] of [
+  ["점수 표 붙여넣기", "input", (p: Page) => paste(p, "가상파 수학 1번", "3\t4"), "점수 표를 붙여넣지"],
+  ["응시자 삭제", "input", (p: Page) => p.getByRole("button", { name: "가상파 응시자 삭제" }).click(), "가상파 학생을 응시자에서 삭제하지"],
+  ["엑셀로 내보내기", "total", (p: Page) => p.getByRole("button", { name: "엑셀로 내보내기" }).click(), "내보내지"],
+] as const) test(`${what}: 앞 저장이 끝난 때 옮겨 간 시험의 자료가 아직 오는 중이어도 알림`, async ({ page: p }) => {
+  await start(p, "input", "가상하 수학 1번");
+  const h = await holdNext(p, "mockCell");
+  await p.getByLabel("가상하 수학 2번", { exact: true }).fill("5"); await p.keyboard.press("Tab"); await expect.poll(h.held).toBe(true);
+  if (tab === "total") await go(p, at(S.a, tab));
+  await press(p); const next = await holdNext(p, "mockChanged");
+  await go(p, at(S.b, tab)); await expect.poll(next.held).toBe(true); h.free();
+  await told(p, did); next.free(); await expect(p.getByLabel("시험", { exact: true })).toHaveValue(String(S.b));
+  expect(await marks(), "앞 점수만 저장").toBe("가상파:7,- 가상하:7,5"); expect(await marks(S.b)).toBe("가상파:7,- 가상하:7,-");
 });
 
 for (const [tab, btn, did] of [["total", "엑셀로 내보내기", "내보내지"], ["report", "고른 학생 인쇄", "인쇄하지"]] as const) test(`${btn}: '저장한 뒤 …'라고 알린 뒤 다른 시험으로 옮김`, async ({ page: p }) => {
@@ -126,6 +144,22 @@ for (const [tab, btn, did] of [["total", "엑셀로 내보내기", "내보내지
   await moveTo(p, tab, h);
   await told(p, did, `174_${tab}`);
   expect([down, await p.evaluate(() => (window as unknown as { printed: number }).printed)], "파일도 인쇄도 없음").toEqual([0, 0]);
+});
+
+for (const [k, why, move] of [
+  ["다른 메뉴로 옮김", "화면을 옮기셔서", async (p: Page) => { await go(p, "#/weiz/students"); await expect(p.getByRole("button", { name: "엑셀로 내보내기" })).toHaveCount(0); }],
+  ["같은 시험의 다른 탭으로 옮김", "화면을 옮기셔서", async (p: Page) => { await go(p, at(S.a, "settings")); await expect(p.getByLabel("시험 이름", { exact: true })).toBeVisible(); }],
+  ["조건을 바꿈", "조건을 바꾸셔서", async (p: Page) => { const was = p.url(); await p.getByLabel("학년", { exact: true }).selectOption({ index: 1 }); await expect.poll(() => p.url()).not.toBe(was); }],
+  ["그대로 있음", "", async () => {}],
+] as const) test(`엑셀로 내보내기: '저장한 뒤 …'라고 알린 뒤 ${k}`, async ({ page: p }) => {
+  let down = 0; p.on("download", () => { down++; });
+  await start(p, "input", "가상하 수학 1번");
+  const h = await holdNext(p, "mockCell");
+  await p.getByLabel("가상하 수학 2번", { exact: true }).fill("5"); await p.keyboard.press("Tab"); await expect.poll(h.held).toBe(true);
+  await go(p, at(S.a, "total")); await p.getByRole("button", { name: "엑셀로 내보내기" }).click(); await expect(p.locator("#toasts")).toContainText("방금 고친 것을 저장한 뒤");
+  await move(p); h.free();
+  if (!why) { await expect.poll(() => down).toBe(1); return expect(p.locator("#toasts")).not.toContainText("내보내지 않았습니다"); }
+  await told(p, "내보내지", k === "다른 메뉴로 옮김" ? "174_total_menu" : "", why); expect(down, "파일은 나오지 않음").toBe(0);
 });
 
 test("옮기지 않으면 전과 같다: 기다린 뒤 붙여넣기가 들어가고 이 알림은 없다", async ({ page: p }) => {

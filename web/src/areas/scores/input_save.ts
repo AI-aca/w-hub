@@ -12,7 +12,7 @@ import { guardLeave } from "../../shared/ui/dialog";
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, openChoice, openDialog, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { busy, dropCalc, type Item, labelOf, layTakers, leftExam, loadList, loadSheet, M, onHeld, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
+import { busy, dropCalc, type Item, labelOf, layTakers, leftExam, loadList, loadSheet, M, movedFrom, onHeld, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { setQ } from "./cond";
 import { askCell } from "../../shared/ui/conflict";
 import { OTHER, saidOther } from "./said_other";
@@ -263,7 +263,7 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   const id = M.id, left = leftExam("점수 표를 붙여넣지 않았습니다"); // 붙여넣은 때의 시험
   if (UI.pend) {
     await mySaves(() => UI.pend);
-    if (M.id !== id) return left(); // 기다리는 사이 다른 시험으로 옮김
+    if (movedFrom(id)) return left(); // 기다리는 사이 다른 시험으로 옮김
     rows = rows.map((t) => M.sheet?.takers.find((x) => x.id === t.id) ?? t);
   }
   const s = M.sheet;
@@ -348,7 +348,7 @@ export async function removeTaker(app: App, t: Taker): Promise<void> {
   if (TAKER_DEL.busy || delWait) return;
   const id = M.id, moved = leftExam(`${labelOf(t)} 학생을 응시자에서 삭제하지 않았습니다`);
   delWait = true; await mySaves(() => UI.pend); delWait = false; // 방금 넣은 점수가 저장된 뒤의 수로 묻는다(옛 수로 물으면 내 점수를 '다른 분이 고쳤습니다'라고 말한다 — 커트라인 삭제와 같게)
-  if (M.id !== id) return moved();
+  if (movedFrom(id)) return moved();
   if (TAKER_DEL.busy || !M.sheet) return;
   t = M.sheet.takers.find((x) => x.id === t.id) ?? t;
   let seen = cellsOf(M.sheet, t), n = seen.length;

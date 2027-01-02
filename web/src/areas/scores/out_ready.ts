@@ -4,14 +4,14 @@
 import { mySaves } from "../../shared/ui/cell_queue";
 import { ask, toast } from "../../shared/ui/ui";
 import { leftCells, UI } from "./input_save";
-import { busy, leftExam, M, type Sheet } from "./state";
+import { busy, leftExam, M, movedFrom, type Sheet } from "./state";
 
 const pend = () => UI.pend + (busy() ? 1 : 0); // busy = 모의고사 설정의 저장까지
 /** 내 저장이 끝난 시험을 돌려준다(없으면 null — 그사이 다른 시험으로 옮겼거나(알린다) 그만둠). get = 지금 연 시험이 아닌 것을 내보낼 때 그 시험 받기 */
 export async function outReady(what: "인쇄" | "내보내기", get?: () => Promise<Sheet>): Promise<Sheet | null> {
   const id = M.id, left = leftExam(what === "인쇄" ? "인쇄하지 않았습니다" : "내보내지 않았습니다");
   if (pend()) { toast(`방금 고친 것을 저장한 뒤 ${what === "인쇄" ? "인쇄합니다" : "내보냅니다"}.`); await mySaves(pend); }
-  if (!get && M.id !== id) { left(); return null; } // 저장한 뒤 한다고 알렸으므로 하지 않은 것도 알린다
+  if (!get && movedFrom(id)) { left(); return null; } // 저장한 뒤 한다고 알렸으므로 하지 않은 것도 알린다
   const s = get ? await get() : M.sheet, n = s ? leftCells(s) : 0;
   if (n && !(await ask("저장하지 못한 점수", `이 시험에 저장하지 못한 점수 ${n}칸이 있습니다. 그대로 ${what === "인쇄" ? "인쇄하면" : "내보내면"} 그 점수는 빠집니다. [성적 입력]에서 먼저 저장해 주세요.`, `그대로 ${what}`))) return null;
   return get ? s : M.id === id ? M.sheet : null;
