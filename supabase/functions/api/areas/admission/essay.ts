@@ -152,7 +152,7 @@ export default [
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const r = await setLock(tx, c, me.email, b.lock === true, String(b.note ?? ""));
-      return { ok: true, changed: r.changed, locked: b.lock === true };
+      return { ok: true, changed: r.changed, note_lost: !!r.note_lost, locked: b.lock === true };
     },
   }),
 

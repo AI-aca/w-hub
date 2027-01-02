@@ -279,7 +279,7 @@ function restart(app: App, j: Job): Promise<void> {
   return startOnce(app, async () => {
     try {
       if (j.kind === "record_advice") {
-        const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id) });
+        const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id), seen: j.result?.advice_sum }); // 이 작업을 시작할 때의 조언 — 그사이 새로 만들어졌으면 서버가 막음
         toast("다시 시작했습니다.", "ok");
         watchJob(app, sid, r.job_id);
         return;

@@ -25,7 +25,7 @@ import { AREA, isForeign, RECORD_BUCKET, RECORD_MAX, scoringOf } from "./admissi
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
 import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
 import { FO_KEYS, FO_PROMPT_WHERE, foScore } from "./admission_foai.ts";
-import { exAutoForStudent, inPool } from "./admission_exauto.ts";
+import { exAutoForStudent, inPool } from "./admission_exauto.ts"; import { adviceSum } from "./admission_aiseen.ts";
 import { holdMsg, markOwner, mustOwn } from "./admission_owner.ts";
 
 /** ex_parse·ex_extract = 합격 사례 파일(6-6, 대상 = exemplar_file_id, 학생 없음 — 관리만 보는 admExJobGet 으로 진행 확인)
@@ -326,17 +326,19 @@ async function advise(ws: string, diagId: number, by: string, until: number, onl
 
 /** 조언만 다시 만들기 작업(6-4, 원본 viewResult [조언 다시 만들기] → advise). 점수·항목·권장 학기·사례는 코드가 정하고 문장만 AI 가 새로 쓴다.
  *  학생마다 작업 하나(진행 중이면 막음). 시작 전에 AI 키·조언 지시문(새 형식)을 확인한다. 돌려줌 = 작업 번호·잡은 단계 */
-export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: number; student_id: string; record_file_id: number | null; stage: Stage }) {
+export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: number; student_id: string; record_file_id: number | null; stage: Stage }, seen?: unknown) {
   await lockStudentJobs(tx, d.student_id);
   // 품질 2차: 잠금 뒤 진단이 아직 보이는지 다시 본다(진단 숨기기와 동시에 와도 숨긴 진단에 조언을 만들지 않게)
-  if (!(await tx`select 1 from admission.diagnoses where id = ${d.id} and status = 'active'`).length) fail("없는 진단입니다.", 404, "not_found");
+  const [now] = await tx`select ${adviceSum(tx)} as sum from admission.diagnoses d where d.id = ${d.id} and d.status = 'active'`;
+  if (!now) fail("없는 진단입니다.", 404, "not_found");
   if (await runningJob(tx, ws, d.student_id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
+  if (typeof seen === "string" && seen !== now.sum) fail("그사이 다른 분이 이 조언을 새로 만들었습니다. 다시 만들지 않았습니다.", 409, "advice_changed");
   if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const tpl = (await promptsOf(tx, ws, ["advice"])).advice ?? "";
   if (!tpl) fail("조언 AI 지시문이 아직 없습니다. 원장님이 지시문을 넣은 뒤 다시 해 주세요.", 409, "prompt_missing");
   if (!tpl.includes("{{PLAN}}")) fail("조언 AI 지시문이 새 형식({{PLAN}} 표지)이 아닙니다. 지시문을 고친 뒤 다시 해 주세요.", 409, "prompt_missing");
   const t: JobTarget = { student_id: d.student_id, record_file_id: d.record_file_id ?? 0, stage: d.stage, diagnose: true, diagnosis_id: d.id };
-  const result = { plan: ["advice"], record_file_id: d.record_file_id, student_id: d.student_id, diagnosis_id: d.id, only_advice: true };
+  const result = { plan: ["advice"], record_file_id: d.record_file_id, student_id: d.student_id, diagnosis_id: d.id, only_advice: true, advice_sum: now.sum };
   const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by)
     values (${ws}, ${AREA}, ${"record_advice" satisfies JobKind}, ${tx.json(t as never)}, 'queued', 1, '시작 대기', ${tx.json(result as never)}, ${by}) returning id::text as id`;
   const id = j.id as string;
