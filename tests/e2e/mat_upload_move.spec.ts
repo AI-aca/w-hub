@@ -71,3 +71,19 @@ for (const [from, to] of [["yonsei", "weiz"], ["weiz", "yonsei"]]) {
     expect(g.added).toEqual(F.map((x) => `${from} guide ${x}`));
   });
 }
+
+test("못 올린 입학요강이 남은 채 [기출문제]에서 [빼기]: 누른 기출 파일이 빠지고, 안 보이는 요강 줄은 그대로", async ({ page }) => {
+  const file = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+  const names = (kind: string) => page.getByLabel(`${kind} 올리기`, { exact: true }).locator("tbody tr td:first-child").allInnerTexts();
+  await openAs(page, OWNER, "/#/weiz/apply/materials", 30_000);
+  await page.getByLabel("입학요강 PDF 고르기").setInputFiles({ name: "2027 가상 요강.hwp", mimeType: "application/octet-stream", buffer: Buffer.from("가상") });
+  await expect.poll(() => names("입학요강"), "PDF 가 아니라 실패 줄로 남음").toEqual(["2027 가상 요강.hwp"]);
+  await tab(page, "기출문제");
+  await page.getByLabel("기출문제 PDF 고르기").setInputFiles([file("가상 기출 하나.pdf"), file("가상 기출 둘.pdf")]);
+  await expect.poll(() => names("기출문제")).toEqual(["가상 기출 하나.pdf", "가상 기출 둘.pdf"]);
+  await page.getByRole("button", { name: "1번째 파일 빼기" }).click();
+  await expect.poll(() => names("기출문제"), "누른 기출 파일이 빠짐").toEqual(["가상 기출 둘.pdf"]);
+  await shot(page, "5_기출빼기");
+  await tab(page, "입학요강");
+  await expect.poll(() => names("입학요강"), "안 보이던 요강 줄은 그대로").toEqual(["2027 가상 요강.hwp"]);
+});

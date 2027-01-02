@@ -8,10 +8,11 @@ import { live } from "lit-html/directives/live.js";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { EV } from "../../shared/core/class_words";
 import { href } from "../../shared/core/route";
-import { ask, busyFlag, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { type App, can } from "../../shell/app";
 import { termGo } from "./cond";
+import { isCode } from "./log";
 import { lostOr, rowBase } from "./rowbase";
 import { classes, dlabel, type Ev, loadRoster, S, type Session, subjName, termCall, today, WD } from "./state";
 import { type MockDay, mockMarks } from "./tt_more";
@@ -80,6 +81,8 @@ function savedEvent(app: App, on: string, term: number): void {
 export function editEvent(app: App, e: Ev | null, date = ""): void {
   const f = { on_date: e?.on_date ?? date, title: e?.title ?? "", note: e?.note ?? "", important: e?.important ?? false };
   const sv = busyFlag(), keys = lostKeys(KEYS), base = rowBase(e, f, (id) => S.term?.events?.find((x) => x.id === id)), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
+  /** 창을 연 뒤 다른 분이 고친 일정의 삭제는 서버가 막는다: 창을 닫고 까닭을 알린다(달력은 새로 받아 바뀐 일정을 보인다) */
+  const stale = (er: unknown, close: () => void): boolean => { if (!isCode(er, "conflict")) return false; close(); toast(errMsg(er), "bad"); return true; };
   let tried = false; // 날짜나 제목을 비운 채 [저장]을 눌렀음
   const need = () => (!f.on_date ? "날짜를 넣으세요." : !f.title.trim() ? "제목을 넣으세요." : "");
   openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${dlabel(x.on_date)} ${x.title}${x.note ? ` · ${x.note}` : ""}`)}<div class="form">
@@ -89,7 +92,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.important)} @change=${(ev: Event) => { f.important = (ev.target as HTMLInputElement).checked; }}>달력에 ‘중요’ 딱지 붙이기</label>
     ${tried && need() ? html`<p class="note bad full" role="alert" style="margin:0">${need()}</p>` : nothing}
   </div><p class="note">달력의 그날 칸에 제목이 붙고, 학부모 안내장 일정 표에도 제목이 나갑니다(메모는 나가지 않습니다). 휴강은 시간표 › 날짜별 수업의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
-    ${e ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("일정 삭제", `${dlabel(e.on_date)} ‘${e.title}’ 일정을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다.", undefined, sent))) close(); }}>삭제</button>` : nothing}
+    ${e ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("일정 삭제", `${dlabel(e.on_date)} ‘${e.title}’ 일정을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => termCall(app, "eventSave", { id: e.id, remove: true, ver: base.row()?.ver }, "삭제했습니다.", undefined, sent, (er) => stale(er, close)))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (need()) { tried = true; redraw(); return; }

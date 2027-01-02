@@ -151,11 +151,12 @@ export async function termCall(app: App, action: string, body: Record<string, un
   /** 실패를 창이 스스로 보이면 true(알림을 띄우지 않음 — rowbase.ts 의 409 상자) */
   told?: (e: unknown) => boolean): Promise<boolean> {
   // 응답 전에 학기가 바뀌면(뒤로 가기 등) 늦게 온 앞 학기 자료로 새 학기 화면을 덮지 않는다(loadTerm 과 같은 비교, #183 검수 7)
-  const t = S.termId;
+  //   기다리는 사이 다른 저장이 학기 자료를 바꿨으면(저장하는 중에 창을 닫고 다음 일을 함) 이 답에는 그것이 없을 수 있다 — 덮지 않고 새로 받는다
+  const t = S.termId, n = termDirty.n, p = planEdit.n;
   try {
     const r = await wrap(() => api<TermData & Record<string, unknown>>(action, { term_id: t, ...body }));
     sent?.();
-    if (S.termId === t) setTerm(r);
+    if (S.termId === t) { if (termDirty.n === n && planEdit.n === p) setTerm(r); else void loadTerm(app, t); }
     const msg = typeof okMsg === "function" ? okMsg(r) : okMsg;
     if (msg) toast(msg, "ok");
     app.redraw();
