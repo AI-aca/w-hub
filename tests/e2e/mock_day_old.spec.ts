@@ -86,3 +86,22 @@ for (const ws of ["weiz", "yonsei"] as const) test(`${ws === "weiz" ? "작업공
   await val(page, "날짜").fill("2027-10-19"); await dlg(page).getByRole("button", { name: "저장", exact: true }).click(); await expect(dlg(page)).toHaveCount(0);
   expect((await db`select interviewers from admission.mock_interview_days where workspace_id = ${ws} and day_date = '2027-10-19'`)[0].interviewers).toEqual([I3, I1]);
 });
+
+for (const ws of ["weiz", "yonsei"] as const) test(`${ws === "weiz" ? "작업공간 A" : "작업공간 B"} 실제 면접일: 저장이 거절되어 일정을 다시 받는 사이에 새로 넣은 날짜가 지워지지 않고 저장됨`, async ({ page }) => {
+  const sc = "가상날학교", saved = async () => (await db`select actual_date from admission.mock_interview_schools where workspace_id = ${ws} and school_name = ${sc}`)[0]?.actual_date ?? "";
+  await db`delete from admission.mock_interview_schools where workspace_id = ${ws}`;
+  await db`insert into admission.targets (track_id, school_name) select id, ${sc} from people.student_tracks where student_id = ${S[`${ws} 가상날가`]}::uuid and not exists (select 1 from admission.targets x where x.track_id = people.student_tracks.id)`;
+  await open(page, ws);
+  const iv = page.getByLabel(`${sc} 실제 면접일`), save = page.getByRole("button", { name: `${sc} 면접일 저장` });
+  let no = true, go: () => void = () => {}, got = false; const wait = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => {
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a === "admMockSchoolSave" && no) { no = false; await r.fulfill({ status: 400, json: { ok: false, error: "가상으로 거절함" } }); return; }
+    if (a === "admMockGet" && !no && !got) { got = true; await wait; }
+    await r.fallback();
+  });
+  await iv.fill("2027-10-07"); await save.click(); await expect(page.locator("#toasts")).toContainText("가상으로 거절함"); await expect.poll(() => got, "거절된 뒤 일정을 다시 받는 중").toBe(true);
+  await expect(iv).toBeEnabled(); await iv.fill("2027-10-08");
+  const back = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "admMockGet"); go(); await back; await page.waitForTimeout(500);
+  await expect(iv, "다시 받는 사이에 넣은 날짜").toHaveValue("2027-10-08"); await save.click(); await expect.poll(saved).toBe("10/8"); await expect(save).toHaveCount(0);
+});
