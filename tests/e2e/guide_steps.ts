@@ -1721,7 +1721,7 @@ export const TASKS: Task[] = [
     "i-mk-2": async (p) => {
       await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 0), { exact: true }), "2027-10-09");
       await point(p, dlg(p).getByLabel(ui("i-mk-2", 1), { exact: true }));
-      await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 2), { exact: true }), "11:00");
+      await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 2), { exact: true }), "19:00");
       await choose(p, dlg(p).getByLabel(ui("i-mk-2", 3), { exact: true }), "30");
       const who = dlg(p).getByLabel(ui("i-mk-2", 4), { exact: true });
       await click(p, who); await who.fill(""); await who.pressSequentially("면접관 1, 면접관 2", { delay: pace ? 90 : 0 }); await rest(p, 500);
@@ -1729,7 +1729,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "i-mk-3": async (p) => {
-      await choose(p, p.locator('select[aria-label$=" 09:00 면접관 1 학생"]'), AD.fo);
+      await choose(p, p.locator('select[aria-label$=" 17:00 면접관 1 학생"]'), AD.fo);
       await expect(p.locator(".head .savest")).toHaveText("저장됨", LOAD);
       await point(p, p.getByRole("button", { name: ui("i-mk-3", 0), exact: true }));
       await click(p, p.getByRole("button", { name: ui("i-mk-3", 0), exact: true }));
