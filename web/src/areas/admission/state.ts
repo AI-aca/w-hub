@@ -6,7 +6,7 @@ import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import { parseRoute } from "../../shared/core/route";
 import type { App } from "../../shell/app";
-import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
+import { cameBack, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -100,23 +100,22 @@ export const L = {
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",
+  /** 보던 진단이 그사이 숨겨지거나 삭제됨(다른 분): 첫 진단으로 넘기지 않고 결과 요약 자리에 알린다(할 일 목록 143번) */
+  gone: null as { id: number; at: string } | null,
   job: null as Job | null, jobStop: null as (() => void) | null,
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
 
-const LIST = newFresh();
-/** 학생 메뉴 등 다른 화면에서 저장하고 돌아왔는지(shell/fresh.ts) — 참이면 보이던 줄은 그대로 두고 뒤에서 새로 받는다(자소서 · 면접 · 공통과제 칸도) */
-export const staleList = (): boolean => !!L.data && cameBackStale(LIST);
 // 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
   // 저장 답을 기다리는 사이 작업공간을 옮김: 지금 부르면 옮긴 작업공간의 학생이 앞 작업공간 자리에 실린다(틀299). 비워 두면 돌아올 때 새로 받는다
   if (L.ws && L.ws !== app.ws) { L.data = null; return; }
-  const my = ++L.seq, got = freshStart(LIST);
+  const my = ++L.seq;
   L.loading = true;
   try {
     const d = await api<ListResp>("admList", { include_done: L.withDone });
     if (my !== L.seq) return;
-    L.data = d; L.err = ""; got();
+    L.data = d; L.err = "";
   } catch (e) { if (my !== L.seq) return; L.err = errMsg(e); }
   L.loading = false;
   app.redraw();
@@ -163,10 +162,13 @@ export async function loadStudent(app: App, id: string, again = false): Promise<
     if (D.id !== id || d.student.id !== id) return;
     if (!stillHere(id)) { D.id = ""; return; } // 주소가 다른 학생으로 옮겨 감: 버리고, 다시 이 학생을 열면 새로 받게
     if (my < usedNo) return;
+    const was = D.data?.diagnoses.find((x) => x.id === D.diag);
     usedNo = my; D.data = d; D.err = "";
     const first = D.data.diagnoses[0]?.id ?? 0;
-    if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
-    if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
+    if (D.data.diagnoses.some((d) => d.id === D.diag)) D.gone = null;
+    else if (again && was) { D.gone = { id: was.id, at: was.created_at }; D.diagData = null; }
+    else if (!again || D.gone?.id !== D.diag) { D.diag = first; D.diagData = null; }
+    if (D.diag && D.gone?.id !== D.diag && (again || D.diagData?.id !== D.diag)) void loadDiag(app, D.diag, again); // 돌아오면 결과 요약도 새로(그사이 다른 분이 만든 조언 · 총평)
   } catch (e) { if (D.id !== id || my < usedNo) return; if (!stillHere(id)) { D.id = ""; return; } if (!again || !D.data) D.err = errMsg(e); }
   app.redraw();
 }
@@ -179,12 +181,12 @@ export function regSaved(app: App, id: string, rows: (Partial<Reg> & { id: numbe
   if (askNo > usedNo) { void loadStudent(app, id, true); usedNo = askNo; }
 }
 
-export async function loadDiag(app: App, id: number): Promise<void> {
+export async function loadDiag(app: App, id: number, again = false): Promise<void> {
   D.diag = id; D.diagErr = "";
   try {
     const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
     if (D.diag === id) D.diagData = g;
-  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
+  } catch (e) { if (D.diag !== id || (again && D.diagData?.id === id)) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
   app.redraw();
 }
 

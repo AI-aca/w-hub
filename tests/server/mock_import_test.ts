@@ -312,12 +312,22 @@ Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차
   eq((await W(T["imp-wk"], "mockTrend", { school_year: Y })).status, 403);
   eq((await W(T["imp-vw"], "mockTrend", { school_year: 1999 })).status, 400);
   eq(ok200(await W(T["imp-vw"], "mockTrend", { school_year: 2031 })).exams, []);
+  // 이름만 고친 것을 10초 확인이 알게: 추이를 받을 때의 수 = 목록(보고 있는 학년도)의 수, 이름을 고치면 오르고 시험의 변경 번호는 그대로
+  const seen = async (y?: unknown) => { const r = ok200(await W(T["imp-vw"], "mockList", y === undefined ? {} : { people_year: y })); return [r.people, (r.rows as J[]).filter((e) => e.school_year === Y).map((e) => [e.id, e.ver, e.updated_at])]; };
+  const [n0, e0] = await seen(Y); ok(vw.people > 0); eq(n0, vw.people, "추이 = 목록"); eq((await seen())[0], undefined, "학년도를 묻지 않으면 세지 않음"); eq((await seen(2031))[0], 0);
+  await sql`update people.students set name = '가온바뀜', ver = ver + 1 where id = ${S.가온}`;
+  eq(await seen(Y), [n0 + vw.exams.filter((x: J) => x.takers.some((t: J) => t.student_id === S.가온)).length, e0]);
+  const re = ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y })); eq([re.people, re.students.find((s: J) => s.id === S.가온).name], [(await seen(Y))[0], "가온바뀜"]);
+  await sql`update people.students set name = '가온', ver = ver + 1 where id = ${S.가온}`;
+  eq((await W(T["imp-vw"], "mockList", { people_year: 1999 })).status, 400);
   // 종합성적의 반 칸: 연 사이 반을 옮기거나 반 이름을 바꾸면 5초 확인이 안다(받을 때의 값 = 확인의 값, 묻지 않으면 세지 않음)
   const one = vw.exams.find((x: J) => x.takers.some((t: J) => t.student_id === S.가온)).exam.id, rev = async (v: J = { classes: true }) => ok200(await W(T["imp-vw"], "mockRev", { id: one, ...v })).classes;
   const got = async () => { const r = ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: one })); return [r.classes, r.students.find((s: J) => s.id === S.가온).classes]; };
   const a = await rev(); ok(typeof a === "string" && a.length > 0); eq(await got(), [a, [I.cls]]); eq([await rev({}), vw.classes], [undefined, undefined]);
   eq(ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: 999999 })).classes, undefined, "그 학년도에 없는 시험");
-  await sql`update class.classes set name = name || '새' where name = ${I.cls}`; const b = await rev(); ok(a !== b, "반 이름"); eq(await got(), [b, [`${I.cls}새`]]);
+  const year = async (v: J = { classes: true }) => [ok200(await W(T["imp-vw"], "mockList", { people_year: Y, ...v })).classes, ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: "year" })).classes];
+  const [y0, y1] = await year(); ok(typeof y0 === "string"); eq(y0, y1, "성적 추이: 받을 때 = 확인"); eq((await year({}))[0], undefined);
+  await sql`update class.classes set name = name || '새' where name = ${I.cls}`; const b = await rev(); { const [z0, z1] = await year(); ok(z0 !== y0); eq(z0, z1); } ok(a !== b, "반 이름"); eq(await got(), [b, [`${I.cls}새`]]);
   await sql`update class.classes set name = ${I.cls} where name = ${`${I.cls}새`}`; eq(await rev(), a);
   const was = await sql`update class.enrollments set status = 'paused' where student_id = ${S.가온} and status = 'active' returning course_id`; ok(was.length > 0); const c = await rev(); ok(c !== a, "휴회 · 옮김"); eq(await got(), [c, []]);
   await sql`update class.enrollments set status = 'active' where student_id = ${S.가온} and course_id = any(${was.map((x) => x.course_id)}::bigint[])`; eq(await rev(), a);

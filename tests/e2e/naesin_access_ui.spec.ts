@@ -111,11 +111,20 @@ test("(나) 권한 없는 선생님: 위 메뉴에 내신 없음 · 주소를 �
   await shot(page, "C1_권한없음_내신주소");
 });
 
-test("(다) 다른 센터 선생님: 센터 고르기 없음 · 주소에 센터 1 번호를 넣어도 센터 2 만 · 선택 목록(공통)은 보기만", async ({ page }) => {
+test("(다) 다른 센터 선생님: 주소에 센터 1 번호를 넣으면 알리고 센터 2 만 고를 수 있음 · 고르면 센터 고르기 없음 · 선택 목록(공통)은 보기만", async ({ page }) => {
   await open(page, "ac-oc@test.kr");
+  // 볼 수 없는 센터가 적힌 주소: 내 센터를 말없이 대신 열지 않고 알린다(할 일 143번 · 틀436). 센터 1 의 이름은 어디에도 없음
+  const ctr = page.getByLabel("센터", { exact: true }), lost = async (h1: string) => {
+    await expect(page.locator(".main h1")).toHaveText(h1);
+    await expect(page.getByTestId("pick-gone")).toHaveText("보던 센터가 꺼졌거나 담당에서 빠졌습니다. 다시 골라 주세요.");
+    await expect(ctr.locator("option")).toHaveText(["센터를 고르세요", S.cB.name]);
+    await noMark(page);
+    await ctr.selectOption({ label: S.cB.name });
+    await expect(page.getByTestId("pick-gone")).toHaveCount(0);
+  };
   await page.goto(naesinUrl("weiz", S.A));
-  await expect(page.locator(".main h1")).toHaveText("성적 입력");
-  await expect(page.getByLabel("센터", { exact: true })).toHaveCount(0);
+  await lost("성적 입력");
+  await expect(ctr).toHaveCount(0);
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
   await noMark(page);
   await shot(page, "C1_다른센터_성적입력");
@@ -123,6 +132,8 @@ test("(다) 다른 센터 선생님: 센터 고르기 없음 · 주소에 센터
     "/#/weiz/naesin/qreport", "/#/weiz/naesin/qlist", "/#/weiz/naesin/qstats", "/#/weiz/naesin/stats", "/#/weiz/naesin/school", "/#/weiz/naesin/student", "/#/weiz/naesin/honor"]) {
     await page.goto(u);
     await expect(page.locator(".main h1")).toBeVisible();
+    if (u.includes("?c=")) await lost("문항 입력");
+    await expect(ctr).toHaveCount(0);
     await noMark(page);
     const sc = page.getByLabel("학교", { exact: true });
     if (await sc.count()) await expect(sc.locator("option", { hasText: "접근소라중" })).toHaveCount(0);
