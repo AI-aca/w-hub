@@ -69,6 +69,11 @@ const PLACES: Place[] = [
   { what: "진단 점수 직접 넣기(다른 학생)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_same", first: put("k1", "가상 A"), again: put("k2", "가상 B", ["k1"]), sure: put("k3", "가상 B"), quiet: true },
   // 앞 저장이 들어가지 않은 것을 서버가 열쇠로 본 뒤에, 같은 이름 · 응시일 · 총점의 다른 기록이 있는지 묻는다
   { what: "진단 점수 직접 넣기(같은 기록이 이미 있음)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_dup", first: { ...put("k1", "가상 A"), dup_ok: false }, sure: { ...put("k1", "가상 A"), dup_ok: true }, quiet: true },
+  // 점수를 치는 사이 다른 분이 시험지의 문항을 바꿈: 새 문항을 보이고 다시 누르게 한다
+  { what: "진단 점수 직접 넣기(그사이 문항이 바뀜)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_items", first: { ...put("k1", "가상 A"), seen: { a: 1 }, dup_ok: false }, sure: { ...put("k1", "가상 A"), seen: { a: 1, b: 5 }, dup_ok: false }, quiet: true },
+  // 목록을 받은 뒤 학생이 시작했거나 다른 분이 코드를 줌: 지금 상태를 알리고 다시 묻는다
+  { what: "진단 코드 못 쓰게 하기(그사이 바뀜)", act: "diagSessionRevoke", file: "diag/sessions.ts", kind: "ask_now", first: { id: 5, ver: 1, want: 500 }, sure: { id: 5, ver: 2, want: 500 } },
+  { what: "진단 이어하기 코드(그사이 바뀜)", act: "diagSessionResume", file: "diag/sessions.ts", kind: "ask_now", first: { id: 5, ver: 2, want: 500 }, sure: { id: 5, ver: 3, want: 500 } },
   { what: "진단 학급 목록(평균이 이미 있음)", act: "diagClassesSave", file: "bank/classes.ts", kind: "avg_ask", first: { ...cls, avg_seen: "" }, sure: { ...cls, avg_seen: "가상" }, of: () => ["grade"] },
 ];
 test.beforeEach(() => { boxes = []; });

@@ -18,6 +18,7 @@ import { refused } from "../../shared/ui/save_state";
 import { saidAs } from "../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import { type LinkAsk, sendRename } from "./link_ask";
+import { paperMoved, seenOf } from "./manual_moved";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
@@ -185,20 +186,26 @@ async function put(app: App): Promise<boolean> {
   const pid = S.pid, who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
   let keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
-    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: pid, ...keys.of(sig), values, dup_ok: false };
-    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had; ask_dup?: Dup; ask_link?: LinkAsk }>("diagManualSave", b));
+    const seen = seenOf(f.mode), body = f.id ? { id: f.id, ver: f.ver, values, seen } : { paper_id: pid, ...keys.of(sig), values, seen, dup_ok: false };
+    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had; ask_dup?: Dup; ask_link?: LinkAsk; ask_items?: boolean }>("diagManualSave", b));
     let r = f.id ? await sendRename(values.taker_name, (link) => send({ ...body, link })) : await send(body);
     if (r?.ask_same && r.had) {
       const same = await sameKid(values, r.had);
       if (same === null) return false; // 쓴 값은 칸에 그대로
       if (!same) { lost = null; keys = lostKeys(KEYS); } // 앞 기록은 두고 새로 넣는다
-      r = await send({ paper_id: pid, ...keys.of(sig), values, ...(same ? { same_student: true } : { dup_ok: true }) }); // 다른 학생이라고 답했으면 같은 기록인지 또 묻지 않음
+      r = await send({ paper_id: pid, ...keys.of(sig), values, seen, ...(same ? { same_student: true } : { dup_ok: true }) }); // 다른 학생이라고 답했으면 같은 기록인지 또 묻지 않음
     }
     if (r?.ask_dup) {
       if (!(await addMore(values, r.ask_dup))) return false; // 쓴 값은 칸에 그대로
       r = await send({ ...body, dup_ok: true });
     }
     if (!r) return false;
+    if (r.ask_items) { // 넣은 것 없음 — 새 문항을 보이고 친 점수는 칸에 남긴다
+      const why = await paperMoved(app, pid, f, f.id ? "저장" : "넣기");
+      if (C.f === f && S.pid === pid) C.err = why;
+      app.redraw();
+      return false;
+    }
     if (r.conflict) { toast(saidAs("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", { of: ["id"] }), "bad"); return false; }
     if (!f.id) { keys.done(sig); lost = null; }
     const next = f.id ? null : typedSince(f, sent);
