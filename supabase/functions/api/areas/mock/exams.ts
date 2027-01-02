@@ -12,7 +12,7 @@ import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
-import { areasOf, clearOldLink, convOf, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
+import { areasOf, clearOldLink, convOf, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, stuSum, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areaListed, areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
 import { tell, tellLines, tellOdd } from "../../lib/mock_tell.ts";
 import { ownPart } from "../../lib/mock_own.ts";
@@ -91,7 +91,7 @@ export default [
       const viewers = await tx`select name, email from assess.viewers where assessment_id = ${e.id} and email <> ${me.email}
                                and at > now() - interval '40 seconds' order by name`;
       const rev = (k: Subj) => Number(secs.find((s) => s.key === k)?.rev ?? 0);
-      return { ok: true, ver: e.ver, revs: { math: rev("math"), sci: rev("sci") }, viewers: viewers.map((v) => v.name || String(v.email).split("@")[0]) };
+      return { ok: true, ver: e.ver, revs: { math: rev("math"), sci: rev("sci") }, people: await stuSum(tx, e.id), viewers: viewers.map((v) => v.name || String(v.email).split("@")[0]) };
     },
   }),
 

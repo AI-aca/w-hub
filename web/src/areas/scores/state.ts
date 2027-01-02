@@ -32,7 +32,7 @@ export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutof
 export const ownItem = (s: Sheet, sb: Subj, it: Item): boolean =>
   !s.own || s.own.some((o) => o.key === sb && (subjKey(o.name) === SUBJ_KO[sb] || sameSubj(it.area, o.name)));
 /** mockChanged 응답: 처음·전체(full) = 시험 한 장, 아니면 바뀐 줄만 */
-interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: number; revs?: Record<Subj, number>; removed?: number[]; /** 응시자 모두의 구별 글(바뀐 줄이 있을 때) */ same?: Record<string, string> | null; exam?: Exam }
+interface Changed extends Partial<Sheet> { full: boolean; at: string; people?: number; ver?: number; revs?: Record<Subj, number>; removed?: number[]; /** 응시자 모두의 구별 글(바뀐 줄이 있을 때) */ same?: Record<string, string> | null; exam?: Exam }
 
 export const M = {
   ws: "", list: null as ExamRow[] | null, err: "", year: 0,
@@ -52,8 +52,8 @@ export const M = {
   pair: false, pairId: 0,
   /** 종합성적에서 고른 반(주소 k, 지금 수강 중인 반 — class_pick.ts). 빈 값 = 전체 */
   cls: "",
-  /** 바뀐 줄만 받기의 기준 시각(서버가 준 at) */
-  at: "",
+  /** 바뀐 줄만 받기의 기준 시각(서버가 준 at) · 그때 응시자들의 명부 판 번호 합(이름 · 학교를 고친 것을 안다. 배포 전 서버면 없음) */
+  at: "", people: undefined as number | undefined,
   stop: null as null | (() => void),
   /** 5초 확인이 돌고 있는 시험(0 = 멈춤). 다른 메뉴로 갔다 돌아오면 화면이 다시 켠다(ensureWatch) */
   watchId: 0,
@@ -111,7 +111,7 @@ export async function loadSheet(app: App, id: number, keep = false): Promise<voi
     const f = t.fresh(keep && !!M.sheet); // 받는 사이 내 저장이 끼었으면 이 응답은 옛 값일 수 있음 → 버리고 다시(저장 중이면 저장이 끝난 뒤)
     if (f === "stale" || M.loadingId !== id) return;
     if (f === "later") { void loadSheet(app, id, true); return; }
-    M.sheet = sheetOf(r); M.at = r.at; M.id = id; M.sheetErr = ""; owed = false;
+    M.sheet = sheetOf(r); M.at = r.at; M.people = r.people; M.id = id; M.sheetErr = ""; owed = false;
   } catch (e) { if (t.fresh(false) === "use" && M.loadingId === id) M.sheetErr = errMsg(e); }
   watch(app, id); // 다시 그리기 전에 켬: 그리기는 바로 돌아 ensureWatch 가 '멈춤'으로 보고 한 번 더 받던 것을 막음(내신 state.ts 와 같음)
   app.redraw();
@@ -145,7 +145,7 @@ export async function syncSheet(app: App, id: number, tell = false): Promise<voi
   if (!s0 || M.id !== id || !M.at) { await loadSheet(app, id, true); return; }
   const t = G.begin();
   let r: Changed;
-  try { r = await api<Changed>("mockChanged", { id, since: M.at, ver: s0.exam.ver }); } catch { return; }
+  try { r = await api<Changed>("mockChanged", { id, since: M.at, ver: s0.exam.ver, people: M.people }); } catch { return; }
   const f = t.fresh(true);
   if (f === "stale" || M.id !== id || !M.sheet) return;
   if (f === "later") { void syncSheet(app, id, tell); return; }
@@ -157,7 +157,7 @@ export async function syncSheet(app: App, id: number, tell = false): Promise<voi
       .map((x) => { const tag = r.same?.[x.student_id ?? ""] ?? ""; return !r.same || tag === (x.tag ?? "") ? x : { ...x, tag }; }); // 응시자가 늘거나 줄면 다른 줄의 구별 글도 바뀐다
     M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers, own: r.own } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers, own: r.own };
   }
-  M.at = r.at;
+  M.at = r.at; M.people = r.people;
   if (tell && !owed && !long && othersIn(s, M.sheet)) M.fresh = FRESH;
   owed = false;
   app.redraw();
@@ -203,13 +203,13 @@ function watch(app: App, id: number): void {
   M.watchId = id;
   M.stop = every(5000, async () => {
     if (M.id !== id || parseRoute().menu !== "mock") { if (M.watchId === id) M.watchId = 0; return false; }
-    const r = await api<{ ver: number; revs: Record<Subj, number>; viewers: string[] }>("mockRev", { id, ping: true });
+    const r = await api<{ ver: number; revs: Record<Subj, number>; viewers: string[]; people?: number }>("mockRev", { id, ping: true });
     if (M.loadingId && M.loadingId !== id) return true; // 답을 기다리는 사이 다른 시험을 엶: 새 시험의 것과 견주지 않는다(멈출지는 다음 차례에 위에서 정함)
     const s = M.sheet;
     const changed = !!s && (r.ver !== s.exam.ver || r.revs.math !== s.exam.revs.math || r.revs.sci !== s.exam.revs.sci);
     const vChanged = r.viewers.join() !== M.viewers.join();
     M.viewers = r.viewers;
-    if (changed) { await syncSheet(app, id, true); return true; } // 알릴지는 받은 값을 보고 정한다
+    if (changed || (s && r.people !== undefined && M.people !== undefined && r.people !== M.people)) { await syncSheet(app, id, changed); return true; } // 알릴지는 받은 값을 보고 정한다. 명부에서 이름 · 학교만 고친 것은 점수 입력이 아니라 알리지 않고 바꿔 보인다
     if (s && !busy()) owed = false; // 화면이 서버와 같은 판
     if (vChanged) app.redraw();
     return true;

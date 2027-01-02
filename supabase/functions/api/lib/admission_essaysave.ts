@@ -272,6 +272,13 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
   return { ok: true, saved: items.length, feedback: fbs.length, status, last: newLast };
 }
 
+/** 최종 제출로 잠길 글 가운데 학생이 못 본 것(틀353): 고른 지원학교(ctx.target) 문항의 지금 글이 화면을 연 뒤(base 뒤)에 들어왔고 내가 보낸 글도 아니면 그 줄. 없으면 null */
+export async function unseenFinal(tx: Tx, ctx: EssayCtx, base: number, sent: SaveItem[]): Promise<SaveResult | null> {
+  const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[], latest = latestOf(rows, ctx.primary);
+  const r = (ctx.conf?.questions ?? []).map((q) => latest.get(`${ctx.target}|${q.label}`))
+    .find((x) => x && x.id > base && !sent.some((i) => i.school === ctx.target && i.label === x.question_label && i.content === x.content));
+  return r ? { ok: false, conflict: { at: r.saved_at, writer: r.writer || "이름 없음", by_name: r.by_name, what: "essay", last: rows.reduce((m, x) => Math.max(m, x.id), 0) } } : null;
+}
 /** 최종 제출(학생만, 6-11 이 부름 — 원본 #btn-submit-ps-final): 막힘 확인 → 고른 지원학교(ctx.target) 문항이 모두 써졌는지 DB 최신 글로 다시 검사 → 그 학교만 '최종제출'.
  *  영재학교·과학고 둘 다 지원한 학생은 학생이 보고 있는 학교 문항만 검사하고 그 학교만 잠근다(다른 학교 자소서는 계속 쓸 수 있음 — 0026) */
 export async function submitFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
