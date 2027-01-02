@@ -16,7 +16,7 @@ export function askTook(list: TookAsk[], can: boolean): Promise<How | null> {
   return new Promise((done) => openChoice("응시의 배정 반", (close) => {
     const pick = (x: How | null) => () => { done(x); close(); };
     return html`<div class="db" data-testid="diag-took">${list.map((x) => html`<p>'${x.from}'${josa(x.from, "으로").slice(x.from.length)} 적은 <b>${and([x.n > 0 && `응시 ${x.n}건`, x.codes > 0 && `아직 쓰지 않은 입장 코드 ${x.codes}개`], " · ")}</b> → 새 이름 '${x.to}'</p>`)}
-      ${can ? html`<p>이 학급으로 적은 ${and([n > 0 && `응시 ${n}건의 배정 반`, codes > 0 && `입장 코드 ${codes}개의 학급`], "과 ")}도 새 이름으로 바꿀까요?</p><p>그대로 두면 ${where}의 성적표에는 고치기 전 이름이 나옵니다. 점수는 어느 쪽이든 바뀌지 않습니다.</p>`
+      ${can ? html`<p>이 학급으로 적은 ${and([n > 0 && `응시 ${n}건의 배정 반`, codes > 0 && `입장 코드 ${codes}개의 학급`], "과 ")}도 새 이름으로 바꿀까요?</p><p>그대로 두면 ${where}의 성적표에는 고치기 전 이름이 나옵니다. 점수는 바뀌지 않습니다.</p>`
         : html`<p>학급 이름만 바뀌고, ${where}의 성적표에는 고치기 전 이름이 그대로 나옵니다.</p><p>함께 바꾸려면 취소하고, 온라인 진단 입력 권한도 있는 분이 이름을 고쳐야 합니다.</p>`}</div>
     <div class="df"><button class="btn" data-testid="diag-took-cancel" @click=${pick(null)}>취소</button><div class="sp"></div>
       ${can ? html`<button class="btn" data-testid="diag-took-keep" @click=${pick("keep")}>그대로 두기</button><button class="btn pri" data-testid="diag-took-move" @click=${pick("move")}>함께 바꾸기</button>`
