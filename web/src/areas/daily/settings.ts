@@ -12,11 +12,12 @@ import { qtip } from "../../shared/ui/qtip";
 import { grow } from "../../shared/ui/textbox";
 import { ask, dtcell, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { head, withHead } from "../../shell/layout";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { closedWhy, halfDay, monthWhy } from "./period";
-import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, dropLong, DV, editBase, isLong, loadSetup, longWhy, openClosed, saveSetting, ST, setupRetry, tooLong, type SetupResp } from "./setup";
+import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, dropLong, DV, editBase, isLong, loadSetup, longWhy, openClosed, refreshSetup, saveSetting, ST, setupRetry, tooLong, type SetupResp } from "./setup";
 import { type Counts, nowDay } from "./state";
 import { josa } from "../../shared/core/josa";
 
@@ -231,10 +232,12 @@ function closedCard(app: App, s: SetupResp): TemplateResult {
       : html`<div class="empty">마감한 달이 없습니다. 월별 보고에서 <b>이 달 마감</b>을 누르면 여기에 보입니다.</div>`}</div></div>`;
 }
 
+const SEEN = newSeen();
 /** 일일보고 설정 본문(머리 포함) */
 export function setupMain(app: App): TemplateResult {
-  const s = ST.data && ST.ws === app.ws ? ST.data : null;
+  const s = ST.data && ST.ws === app.ws ? ST.data : null, back = cameBack(SEEN);
   if (!s && !ST.err) void loadSetup(app);
+  else if (s && back) void refreshSetup(app);
   const hd = head({
     title: "일일보고 설정", save: saveState(ST.sv, { retry: setupRetry, detail: ST.svMsg }),
     primary: html`<button class="btn pri" ?disabled=${!s} @click=${() => baseDialog(app)}>${s && !s.baselines.length ? "시작 기준값 넣기" : "+ 학생수 보정"}</button>`,

@@ -15,6 +15,7 @@ import { nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { behind } from "../../shared/ui/behind";
 import { askCell } from "../../shared/ui/conflict";
 import { leavesWs } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -65,6 +66,11 @@ export async function loadSetup(app: App): Promise<void> {
   if (app.ws !== ws) { app.redraw(); return; }
   if (d) { ST.data = d; ST.ws = ws; LAST.set(ws, d); } else ST.err = err;
   app.redraw();
+}
+/** 다른 메뉴 · 다른 화면에 다녀왔을 때: 보이던 설정을 둔 채 뒤에서 새로 받는다(그사이 다른 분이 바꾼 기준값 · 비용 구분 · 마감). 쓰던 글(DV)은 그대로 남고, 무엇을 보고 고쳤는지(SEEN)도 그대로라 그 값으로 덮지 않는다 */
+export async function refreshSetup(app: App): Promise<void> {
+  const ws = app.ws, was = ST.data, d = await behind(() => api<SetupResp>("dailySettingsGet", { ws }), () => ST.ws === ws && app.ws === ws && ST.data === was && !pend);
+  if (d) { put(ws, d); app.redraw(); }
 }
 /** 월별·일별 보고에서 달을 마감하거나 풀었을 때 '마감한 달'을 맞춘다. 응답(설정 화면 전체)에서 마감 목록만 옮긴다 — 설정 칸을 저장하는 중이면 그 값을 옛것으로 되돌리지 않게.
  *  응답을 못 받았으면(r = null, 서버에서는 됐을 수 있음) 설정을 열 때 다시 받게 비운다. 저장 중이거나 못 보낸 칸이 있으면 비우지 않는다 */

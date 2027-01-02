@@ -1,6 +1,7 @@
 // 온라인 진단 화면이 같이 쓰는 상태: 시험지 목록 · 고른 시험지(주소 조건 p=) · 그 시험지의 문항·묶음·파일 · 파일 보기 주소.
 // 서버: supabase/functions/api/areas/bank/*(bankPapers · bankQuestions · bankMediaUrl). 고른 시험지는 메뉴 전체에 걸친다(왼쪽 위 칸 고르기).
 import { api } from "../../../shared/core/api";
+import { behind } from "../../../shared/ui/behind";
 import { markQ, parseRoute } from "../../../shared/core/route";
 import { failHandled } from "../../../shared/ui/net";
 import { errMsg, toast } from "../../../shared/ui/ui";
@@ -70,6 +71,14 @@ export async function loadPapers(app: App, withDeleted = false): Promise<void> {
 }
 /** 처음 받기에 실패한 목록을 다시 받는다 — 안내 글을 지우고 그리면 view.ts 가 처음 열 때처럼 받는다('불러오는 중'이 보인다) */
 export function retryPapers(app: App): void { S.err = ""; app.redraw(); }
+/** 다른 메뉴에 다녀왔을 때: 보이던 목록을 둔 채 뒤에서 새로 받는다(그사이 다른 분이 만들거나 이름을 바꾼 시험지). 고른 시험지를 다른 분이 지웠으면 그 한 줄은 남긴다 — 고른 것이 풀리면 쓰던 점수까지 사라진다 */
+export async function refreshPapers(app: App): Promise<void> {
+  const ws = app.ws, on = papersTurn(), r = await behind(() => api<{ rows: Paper[] }>("bankPapers", { ws }), () => on() && app.ws === ws);
+  if (!r) return;
+  const mine = S.papers?.find((p) => p.id === S.pid);
+  setPapers(mine && !r.rows.some((p) => p.id === mine.id) ? [...r.rows, mine] : r.rows);
+  app.redraw();
+}
 /** 저장 응답의 목록(rows)을 그대로 넣는다 — 지운 시험지는 따로 */
 export function setPapers(rows: Paper[]): void {
   papersTurn(); // 앞서 보낸 목록 답이 늦게 와도 이 목록을 덮지 않게

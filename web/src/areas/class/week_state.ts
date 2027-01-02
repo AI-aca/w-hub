@@ -1,6 +1,7 @@
 // 실전특강 › 주간 기록의 자료 · 칸 저장(week.ts 가 그리고, week_more.ts 가 항목별 · 입력 현황 · 붙여넣기를 그림).
 //   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
 import { api, ApiError } from "../../shared/core/api";
+import { behind } from "../../shared/ui/behind";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
@@ -95,6 +96,11 @@ export async function loadStatus(app: App, term: number, keep = false): Promise<
   try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) { W.st = d; got(); } }
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
   app.redraw();
+}
+/** 다른 메뉴 · 다른 화면에 다녀옴: 보이던 주 고르는 칸을 둔 채 뒤에서 새로 받는다(그사이 다른 분이 처음 기록을 넣은 주의 '기록 있음' · 새 주차) */
+export async function refreshStatus(app: App): Promise<void> {
+  const k = W.skey, was = W.st, n = weeklyDirty.n, got = freshStart(STAT), d = await behind(() => api<Status>("weekStatus", { term_id: S.termId }), () => W.skey === k && W.st === was);
+  if (d) { W.st = d; W.sdirty = n; got(); app.redraw(); }
 }
 /** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
 /** 이 표들을 본 뒤 다른 화면에서 저장이 있었으면 돌아올 때 새로 받는다(shell/fresh.ts) — 반편성에서 그만둠 · 그만둔 날 · 반 · 휴회를 고치고 보던 주로 돌아와도 새로 고칠 때까지 옛 명단이던 것(걷기 01-01) */
