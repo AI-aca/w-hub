@@ -15,7 +15,7 @@ const rows = async (pid: number) => ((await call("diagAttempts", { paper_id: pid
 const box = (p: Page) => p.getByRole("dialog", { name: "학생 기록 비우기" }), go = (p: Page) => box(p).getByTestId("diag-records-go"), typed = (p: Page) => box(p).getByTestId("diag-records-name");
 /** 시험지 창 → [학생 기록 비우기] 창(센 수가 보일 때까지) */
 const open = async (p: Page, name: string, n: number) => {
-  await openAs(p, "cs-owner@test.kr", `/#/${WS}/bank/papers`, 45_000); await listen(p);
+  await openAs(p, "owner@test.kr", `/#/${WS}/diag/papers`, 45_000); await listen(p);
   await p.getByTestId("diag-papers").getByRole("button", { name: `${name} 설정`, exact: true }).click(LOAD); await p.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-records-open").click();
   await expect(box(p).locator(".diag-lead")).toContainText(`응시 기록 ${n}건`, LOAD); await typed(p).fill(name);
 };
