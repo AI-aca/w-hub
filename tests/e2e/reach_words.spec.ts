@@ -19,5 +19,5 @@ test("다시 채점: 창 첫머리에 이 시험지의 모든 응시를 다시 �
 test("월별 보고 엑셀: 구분을 거른 채 내보내면 모든 줄이 들어간다고 알리고, 전체면 알리지 않음", () => {
   for (const g of ["in", "out", "diag", "pre"]) expect(sheetSaid(g), g).toBe("엑셀의 ‘모든 줄’ 시트에는 고른 구분과 상관없이 이 달 모든 줄이 들어갑니다.");
   expect(sheetSaid("all")).toBe("");
-  expect(src("daily/month.ts")).toMatch(/exportMonth\(m\); const said = sheetSaid\(R\.group\); if \(said\) toast\(said\);/);
+  expect(src("daily/range_out.ts"), "월별 파일을 내보낸 뒤에 알림").toMatch(/exportMonth\(r as MonthResp\);\s*const said = sheetSaid\(R\.group\);\s*if \(said\) toast\(said\);/);
 });

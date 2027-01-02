@@ -8,8 +8,9 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { countCard, dailyPaperBtns, reopenedMonthsNote } from "./cards";
-import { exportWeek, weekDays } from "./export";
+import { weekDays } from "./export";
 import { type DayRow, loadRange, R, weekOf, type WeekResp } from "./range";
+import { exportRange, paperReady } from "./range_out";
 import { type Counts, D } from "./state";
 
 const n = (v: number) => v.toLocaleString();
@@ -45,8 +46,8 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
   const range = w ? `${ymd(w.from)} ~ ${ymd(w.to)}` : "";
   const hd = head({
     title: "주별 보고", cond,
-    primary: dailyPaperBtns(app, w ? { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w.from}` } : null, "보고를"),
-    actions: html`<button class="btn" ?disabled=${!w} @click=${() => w && exportWeek(w)}>엑셀로 내보내기</button>`,
+    primary: dailyPaperBtns(app, w ? { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w.from}` } : null, "보고를", true, paperReady(app, "week")),
+    actions: html`<button class="btn" ?disabled=${!w} @click=${() => void exportRange(app, "week")}>엑셀로 내보내기</button>`,
   });
   const reload = () => void loadRange(app, "week", D.day);
   if (R.err && !w) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);

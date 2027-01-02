@@ -8,6 +8,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { leftPick } from "../../shared/ui/pick_seen";
 import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -16,7 +17,7 @@ import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, range } from "./week_paste";
-import { ABS_TIP, AREA, badOf, BOX_SEL, byKid, D, DEF_TIP, type Field, actLine, held, hwLine, hwOf, KO, mark, ntWord, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
+import { ABS_TIP, AREA, badOf, BOX_SEL, byKid, D, DEF_TIP, type Field, actLine, held, hwLine, hwOf, KO, mark, ntWord, numStyle, type Pick, qKey, type Row, RQ, savedVal, seeCell, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
 
 const ATT_HINT = "넣지 않으면 출석으로 셉니다";
 export const BLANK = "흐린 글은 넣지 않은 칸의 기본값: 출석 · 교재 가져옴 · 0회 · 과제 B. 안 본 테스트는 평균에서 뺍니다 · 결석하면 과제는 D";
@@ -51,7 +52,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
   const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string, why: "def" | "abs" | "" = "") => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r) || why === "abs"} data-def=${why || nothing}
     style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f)) || (why === "def" ? DEF_TIP : why === "abs" ? ABS_TIP : "")} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
-    @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
+    @mousedown=${seeCell(k(r.student.id, f), r[f])} @keydown=${(e: KeyboardEvent) => { seeCell(k(r.student.id, f), r[f])(e); mv(ri, ci)(e); }} @blur=${leftPick} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
     aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
     @change=${(e: Event) => save(r, f, String((e.target as HTMLInputElement).checked))}>`;
