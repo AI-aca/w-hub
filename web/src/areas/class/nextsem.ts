@@ -21,6 +21,7 @@ import { can, centersOf } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
 import { type Follow, followText } from "../../shell/record_follow";
 import { cf, head } from "../../shell/layout";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { stuSees } from "../../shell/studentreg";
 import { classCond, setupGo } from "./cond";
 import { f1 } from "./evaltext";
@@ -92,6 +93,17 @@ async function load(app: App, key: string, next: number): Promise<void> {
     const d = await api<Board>("classBoard", { term_id: S.termId, view: "next", next_term_id: next });
     if (N.seq === my) N.data = d;
   } catch (e) { if (N.seq === my) N.err = errMsg(e); }
+  if (N.seq === my) app.redraw();
+}
+
+const SEEN = newSeen();
+/** 다시 들어왔을 때: 보이던 표를 둔 채 새로 받는다. 받는 사이 반을 골랐거나 저장했으면 받은 것을 버린다 — 새 지문을 쥐면 못 본 배정을 말없이 덮는다(옛 지문이면 서버가 알려 준다) */
+async function freshBoard(app: App, key: string, next: number): Promise<void> {
+  const my = ++N.seq, was = N.data;
+  try {
+    const d = await api<Board>("classBoard", { term_id: Number(key.split(":")[0]), view: "next", next_term_id: next });
+    if (N.seq === my && N.data === was && !N.edit.size && !N.busy) N.data = d;
+  } catch (e) { if (N.seq === my) toast(errMsg(e), "bad"); }
   if (N.seq === my) app.redraw();
 }
 
@@ -192,7 +204,7 @@ export function nextMain(app: App, part?: string): TemplateResult {
       primary: admin ? html`<button class="btn" disabled>새 학기에 넣기</button>` : undefined })}<div class="content">${nextWaitLine(app, "roster")}<div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
   }
   const key = `${cur.id}:${nt.id}`;
-  if (N.key !== key) void load(app, key, nt.id);
+  if (cameBack(SEEN) ? true : N.key !== key) void (N.key === key && N.data ? freshBoard(app, key, nt.id) : load(app, key, nt.id)); // 다시 들어올 때마다: 그사이 다른 분이 정한 배정
   const d = N.key === key ? N.data : null, ed = admin && okTerm, n = N.edit.size;
   const cond = classCond(app, { summary: `다음 학기 ${lab(nt)}`, lead, body: termSel });
   const hd = head({ cond, title: "학생·반편성", save: saveView(app, "roster"),

@@ -79,8 +79,10 @@ export async function loadMeta(app: App): Promise<void> {
   } catch (e) { S.metaErr = errMsg(e); }
   app.redraw();
 }
+/** 답에서 화면이 쓰는 것만(enter.ts 가 지금 것과 견줄 때도 같은 모양으로) */
+export const metaOf = (m: Meta): Meta => ({ courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, homerooms: m.homerooms ?? [], staff: m.staff });
 export function setMeta(m: Meta): void {
-  S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, homerooms: m.homerooms ?? [], staff: m.staff };
+  S.meta = metaOf(m);
   metaDirty.n++;
 }
 /** 설정(반 담임·이름·강사 등)이 바뀐 횟수 — 설정에서 받은 값을 들고 있는 다른 화면 자료(관리 대상의 담임 등)가 다시 받게 한다 */
@@ -98,8 +100,9 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
+export const termOf = (d: TermData): TermData => ({ slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] });
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [], /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait, own_else: d.own_else ?? S.term?.own_else };
+  S.term = { ...termOf(d), /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait, own_else: d.own_else ?? S.term?.own_else };
   if (d.same) S.same = d.same;
   if (d.schools) S.schools = d.schools;
   termDirty.n++;

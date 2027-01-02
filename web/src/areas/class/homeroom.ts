@@ -11,6 +11,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { classCond } from "./cond";
 import { classCols, classes, loadRoster, S, staffName, termName, terms } from "./state";
 import { rosterViews } from "./nextsem";
@@ -50,23 +51,24 @@ const exLabel = (e: HExam) => `${e.school_year} ${e.round}차 · ${e.title}`;
 
 /** 받은 자료의 열쇠: '맡은 반 · 과목'이 고른 학기 것이라 학기도 든다 */
 const keyOf = (at = `${S.courseId}:${S.termId}`) => `${at}:${H.ea}:${H.eb}`;
+const SEEN = newSeen();
 let no = 0; // 요청 번호 — 답이 오기 전에 시험 · 학기를 또 바꾸면 늦게 온 앞 답은 버린다
 async function load(app: App, key: string): Promise<void> {
-  const me = ++no, at = key.split(":").slice(0, 2).join(":");
+  const me = ++no, at = key.split(":").slice(0, 2).join(":"), was = H.key;
   H.key = key; H.loading = true; H.err = "";
   try {
     const d = await api<HList>("homeroomList", { course_id: S.courseId, term_id: S.termId || undefined, ...(H.ea && H.eb ? { exam_a: H.ea, exam_b: H.eb } : {}) });
     if (me !== no) return;
     H.data = d; H.at = at;
     if (d.mock?.pair) { H.ea = d.mock.pair.a.id; H.eb = d.mock.pair.b.id; H.key = keyOf(at); }
-  } catch (e) { if (me !== no) return; H.err = errMsg(e); }
+  } catch (e) { if (me !== no) return; if (H.data && H.at === at && was === key) toast(errMsg(e), "bad"); else H.err = errMsg(e); } // 같은 것을 다시 받다 못 받으면 보이던 것을 둔다
   H.loading = false;
   app.redraw();
 }
 
 export function homeroomMain(app: App): TemplateResult {
   const key = keyOf();
-  if (H.key !== key) void load(app, key);
+  if (cameBack(SEEN) || H.key !== key) void load(app, key); // 다시 들어올 때마다: 그사이 다른 분이 바꾼 시험 점수 · 선생님 칸
   const d = H.at === `${S.courseId}:${S.termId}` ? H.data : null, mock = d?.mock ?? null;
   const exams = mock?.exams ?? [];
   // 같은 시험을 둘 다 고르면 두 칸을 맞바꾼다(서로 다른 두 시험만 합계를 낸다)
