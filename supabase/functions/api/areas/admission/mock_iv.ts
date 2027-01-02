@@ -9,7 +9,7 @@
 //   - 칸 길이 20/30분, 끝 시각을 넘는 칸은 만들지 않음(원본 ec4ff04). 휴식 칸·면접관은 그 날짜의 칸 시각·면접관 이름 안에서만.
 //   - 날짜 고치기: 학생이 든 칸이 사라지게 되면(시각이 칸 밖·휴식 칸이 됨·면접관 이름이 빠짐) 거절. 날짜 지우기는 칸도 함께 지움(원본과 같음 — 화면이 확인).
 //   - 칸에 학생 넣기: 그 작업공간의 외고 입시 등록 학생만(PR #120 검수 N-3 ②: 다른 작업공간 학생 번호는 404 — 칸 표는 학생 작업공간을 모르므로 서버가 막는다).
-//     차수는 다른 칸 기준 자동(1차만 있으면 2차). 같은 칸에 두 사람이 동시에 넣으면 한 사람만(칸 하나 = 학생 한 명, DB UNIQUE) — 나머지는 409.
+//     차수는 다른 칸 기준 자동(1차만 있으면 2차). round(1 · 2)를 보내면 그 차수로 — 같은 학생이 든 칸에 보내면 차수만 바꾼다(원본 mock_iv.js 445 '바꿀 수 있음'). 같은 칸에 두 사람이 동시에 넣으면 한 사람만(칸 하나 = 학생 한 명, DB UNIQUE) — 나머지는 409.
 //     칸을 바꿀 때는 화면이 본 그 칸의 번호·ver 를 같이 보낸다(다르면 409). 빈 칸에 넣을 때 이미 누가 있으면 409.
 //   - 센터가 정해진 계정: 다른 센터 학생이 든 칸은 비우기·바꾸기·그 칸이 있는 날짜 지우기 모두 403(항목 116 검수). 날짜 고치기는 학생 든 칸을
 //     없애지 못하고(위, 409) 칸의 학생을 바꾸지 않으므로 그대로 둔다. 차수는 넣는 그 학생 것만 센다(다른 학생 칸을 고치지 않음).
@@ -213,7 +213,7 @@ export default [
   }),
 
   defineAction({
-    // 칸에 학생 넣기·바꾸기·빼기(student_id 빈 값). 칸이 이미 있으면 slot_id·ver 를 보내야 한다(화면이 본 칸과 다르면 409)
+    // 칸에 학생 넣기·바꾸기·빼기(student_id 빈 값). round = 고른 차수(1 · 2, 없으면 자동). 칸이 이미 있으면 slot_id·ver 를 보내야 한다(화면이 본 칸과 다르면 409)
     name: "admMockSlotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const track = trackOfWs(ws);
@@ -221,8 +221,10 @@ export default [
       const time = str(b.slot_time, 5), who = str(b.interviewer, 40);
       if (!slotTimes(d as never).includes(time) || (d.breaks as string[]).includes(time)) fail("이 날짜에 없는 시각이거나 쉬는 시간입니다.");
       if (!(d.interviewers as string[]).includes(who)) fail("이 날짜의 면접관이 아닙니다.");
-      const [cur] = await tx`select id::int as id, ver, student_id::text as student_id from admission.mock_interview_slots
+      const [cur] = await tx`select id::int as id, ver, student_id::text as student_id, round from admission.mock_interview_slots
         where day_id = ${d.id} and slot_time = ${time} and interviewer = ${who} for update`;
+      const picked = b.round == null || b.round === "" ? null : Number(b.round);
+      if (picked !== null && picked !== 1 && picked !== 2) fail("차수는 1차 또는 2차입니다.");
       const sentId = b.slot_id == null || b.slot_id === "" ? null : Number(b.slot_id);
       if ((cur?.id ?? null) !== sentId) fail(CONFLICT, 409, "conflict");
       if (cur) sameVer(cur.ver, b.ver);
@@ -252,9 +254,9 @@ export default [
       const mine = await tx`select x.id::int as id, x.day_id::int as day_id, x.slot_time, x.student_id::text as student_id, x.round
         from admission.mock_interview_slots x join admission.mock_interview_days dd on dd.id = x.day_id
         where x.student_id = ${s.id} and x.workspace_id = ${ws} and dd.school_year = ${d.school_year} and dd.kind = ${d.kind}`; // 같은 구분 칸끼리만 차수를 센다
-      const round = autoRound(mine as unknown as MockSlot[], s.id, cur?.id ?? null);
+      const round = picked ?? autoRound(mine as unknown as MockSlot[], s.id, cur?.id ?? null);
       if (cur) {
-        if (cur.student_id === s.id) return { ok: true, unchanged: true, id: cur.id, ver: cur.ver };
+        if (cur.student_id === s.id && (picked === null || picked === cur.round)) return { ok: true, unchanged: true, id: cur.id, ver: cur.ver };
         const [r] = await tx`update admission.mock_interview_slots set student_id = ${s.id}, round = ${round}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
           where id = ${cur.id} returning id::int as id, ver, round`;
         await log(tx, me.email, "모의면접 칸 바꾸기", { day_id: d.id, slot_id: r.id, round }, ws, AREA);

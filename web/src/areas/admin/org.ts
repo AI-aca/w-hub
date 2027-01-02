@@ -10,9 +10,11 @@ import { failHere } from "../../shared/ui/net";
 import { refused } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { head } from "../../shell/layout";
 import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
 import { josa } from "../../shared/core/josa";
+import { savedRows } from "./saved_rows";
 import "./admin.css";
 
 // stamp: 목록을 받은 때의 지문(서버 orgList). 저장할 때 돌려보내 그사이 다른 창이 바꿨으면 서버가 409 conflict 로 거절한다(SV2).
@@ -26,18 +28,23 @@ const LIST = { center: "centers", school: "schools", staff: "staff" } as const;
 const KO = { center: "센터", school: "학교", staff: "선생님" } as const;
 
 // err = 처음 읽기 실패(받은 자료가 없을 때만 — 그 자리에 까닭 + [다시 시도], #161). 저장 뒤 다시 받기가 실패하면 앞 자료를 두고 알림
-const S = { org: null as Org | null, ws: "", err: "" };
+const S = { org: null as Org | null, ws: "", err: "", loading: false };
 
-/** 작업공간이 바뀌었으면 새로 받는다 */
-export const ensureOrg = (app: App): void => { if (S.ws !== app.ws) { S.org = null; S.err = ""; void loadOrg(app); } };
+/** 작업공간이 바뀌었거나 다른 화면에 갔다가 다시 들어오면 새로 받는다(그사이 다른 분이 넣거나 고친 것이 새로 고칠 때까지 안 보였다). 같은 작업공간이면 다시 받는 동안 앞 명부를 그대로 보인다 */
+const SEEN = newSeen(), SAVED = savedRows();
+export const ensureOrg = (app: App): void => {
+  const back = cameBack(SEEN);
+  if (S.ws !== app.ws) { S.org = null; S.err = ""; void loadOrg(app); } else if (back && S.org && !S.loading) void loadOrg(app);
+};
 /** 받았으면 true(실패면 알림 뒤 false) */
 //   잇달아 저장하면 목록도 겹쳐 받는다. 늦게 온 앞 답은 버리고 뒤의 것을 기다린다 — 뒤에 저장한 줄이 고치기 전 모습으로 돌아갔다(걷기 01-02)
 let no = 0, job: Promise<boolean> = Promise.resolve(false);
 const loadOrg = (app: App): Promise<boolean> => job = readOrg(app, ++no);
 const readOrg = async (app: App, n: number): Promise<boolean> => {
-  S.ws = app.ws;
+  S.ws = app.ws; S.loading = true;
   let ok = false;
-  try { const d = await api<Org>("orgList"); if (n !== no) return job; S.org = d; S.err = ""; ok = true; } catch (e) { if (n !== no) return job; if (S.org) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  try { const d = await api<Org>("orgList"); if (n !== no) return job; S.org = d; S.err = ""; SAVED.clear(); ok = true; } catch (e) { if (n !== no) return job; if (S.org) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  S.loading = false;
   app.redraw();
   return ok;
 };
@@ -86,7 +93,7 @@ export function orgMain(app: App): TemplateResult {
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "-";
   const use = (a: boolean) => a ? "지금 씀" : html`<span class="chip">안 씀</span>`;
   // 명부 셋은 표(항목 117 짜임 글 27 승인 msg_cf40a2eaba08): 줄 누르기 대신 끝 칸 [고치기]. 칸 = 이름 · 그 명부의 구분 · 사용 · 고치기
-  const edit = (kind: OrgKind, r: OrgCenter | OrgSchool | OrgStaff) => html`<td><button class="btn sm" aria-label=${`${r.name} 고치기`} @click=${() => editOrg(app, kind, r)}>고치기</button></td>`;
+  const edit = (kind: OrgKind, r: OrgCenter | OrgSchool | OrgStaff) => html`<td><button class="btn sm" aria-label=${`${r.name} 고치기`} ?disabled=${SAVED.waiting(`${kind}:${r.id}`)} @click=${() => void reEdit(app, kind, r.id)}>${SAVED.waiting(`${kind}:${r.id}`) ? "여는 중…" : "고치기"}</button></td>`;
   const card = (kind: OrgKind, heads: string[], rows: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
     <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>${kind === "staff" ? "+ 선생님 추가" : "+ 추가"}</button></div>
     <div class="cb">${kind === "staff" ? quickRow(app) : nothing}${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th ?data-wrap=${h === "비고"}>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
@@ -105,6 +112,12 @@ export function orgMain(app: App): TemplateResult {
 
 /** 다른 창(또는 다른 분)이 먼저 바꾸거나 지워 거절된 저장(SV2). 내신 성적이 있어 센터·학교급을 못 바꾸는 409 는 일반 거절로 본다 */
 const isChanged = (e: unknown) => e instanceof ApiError && e.code === "conflict" && /^(다른 창|그사이)/.test(e.message);
+
+/** 줄의 [고치기]: 방금 저장한 줄이면 새 명부가 온 뒤의 값으로 연다 */
+const reEdit = (app: App, kind: OrgKind, id: number | string): Promise<void> => SAVED.open(`${kind}:${id}`, () => (S.loading ? job : loadOrg(app)), app.redraw, () => {
+  const r = (S.org?.[LIST[kind]] as (OrgCenter | OrgSchool | OrgStaff)[] | undefined)?.find((x) => x.id === id);
+  if (r) editOrg(app, kind, r); else toast(`이미 삭제된 ${KO[kind]}입니다.`, "bad");
+});
 
 function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff | null): void {
   const o = S.org!;
@@ -130,7 +143,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
         await api(action, { ...body, with_records: true });
       }
       if (!cur) keys.done(body);
-      toast("저장했습니다.", "ok"); close(); await loadOrg(app); if (kind === "center") await app.reloadMe();
+      toast("저장했습니다.", "ok"); close(); if (cur) SAVED.add(`${kind}:${cur.id}`); await loadOrg(app); if (kind === "center") await app.reloadMe();
     }
     catch (e) {
       busy = false;
@@ -143,7 +156,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
   const del = async (close: () => void, redraw: () => void) => {
     if (!cur || !(await ask("학교를 삭제할까요?", `'${cur.name}' 학교를 명부에서 삭제합니다. 삭제한 뒤에는 되돌릴 수 없고, 필요하면 [+ 추가]로 다시 넣습니다. 이 학교를 쓰는 학생 · 성적 · 기출 분석 · 입시 자료가 하나라도 있으면 삭제되지 않습니다.`, "삭제"))) return;
     busy = true; err = null; changed = ""; redraw();
-    try { const r = await api<{ gone?: boolean }>("schoolDelete", { id: cur.id, stamp: cur.stamp }); toast(r.gone ? "이미 삭제된 학교입니다." : "삭제했습니다.", "ok"); close(); await loadOrg(app); }
+    try { const r = await api<{ gone?: boolean }>("schoolDelete", { id: cur.id, stamp: cur.stamp }); toast(r.gone ? "이미 삭제된 학교입니다." : "삭제했습니다.", "ok"); close(); SAVED.add(`${kind}:${cur.id}`); await loadOrg(app); }
     catch (e) { busy = false; if (isChanged(e)) { changed = errMsg(e); redraw(); showChanged("org-changed"); } else { err = formErr(e); redraw(); showErr(title, err); } }
   };
   /** 명부를 새로 받고 그 항목의 지금 값으로 창을 다시 연다. 못 받았으면 창을 그대로(고치던 값 유지), 그사이 지워졌으면 닫고 알린다 */

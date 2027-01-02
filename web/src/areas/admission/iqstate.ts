@@ -137,10 +137,12 @@ function watch(app: App, kind: IqKind, b: IqBasis, id: string): void {
   const stop = every(2000, async () => {
     if (Q.tid !== tid) return false;
     const j = (await api<{ job: IqJob }>("admIqAiJob", { track_id: tid, job_id: id })).job;
+    if (Q.tid !== tid) return false; // 답을 기다리는 사이 다른 학생을 열었다(essaystate.ts watch 와 같음)
     const cur = Q.jobs[key];
     if (cur) cur.msg = j.message;
     if (["queued", "running"].includes(j.status)) { app.redraw(); return true; }
     delete Q.jobs[key];
+    if (Q.loadingTid && Q.loadingTid !== tid) return false;
     if (j.status === "done") { toast(`${ko} 예상질문 ${j.count ?? ""}개를 만들었습니다.`, "ok"); await load(app, tid); } else { toast(j.error || "AI 결과를 받지 못했습니다.", "bad"); app.redraw(); }
     return false;
   });
