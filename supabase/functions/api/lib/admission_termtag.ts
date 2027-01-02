@@ -97,7 +97,11 @@ export function withoutLater(d0: unknown, st: StageSpan): unknown {
   }
   if (d.itemTerms) out.itemTerms = newTags;
   if (Array.isArray(d[VOL_BY])) out[VOL_BY] = firstTwo(out[VOL]); // 학년을 다 모르는 목록: 위에서 거른 것으로 다시
-  else if (d[VOL_BY]) out[VOL_BY] = Object.fromEntries(Object.entries(obj(d[VOL_BY])).filter(([y]) => years.includes(y)));
+  else if (d[VOL_BY]) { // 고른 학기가 학년 가운데서 끝나면(2-1까지인데 그 뒤도 쓰인 생기부) 그 학년은 합계 대신 거른 목록에서 그 학기로 표시된 것만
+    const on = (o: Obj) => Object.entries(o).filter(([y]) => years.includes(y)), a = arr(out[VOL]), t = arr(newTags[VOL]);
+    const part = a.length === t.length ? yearly(a.map((h, i) => [t[i], hours(h)])) : {};
+    out[VOL_BY] = Object.fromEntries([...on(obj(d[VOL_BY])), ...Object.entries(part).filter(([y]) => !years.includes(y))]);
+  }
   const all = Object.entries(obj(d.attendanceByYear)), by = all.filter(([y]) => years.includes(y));
   if (all.length) {
     out.attendanceByYear = Object.fromEntries(by);

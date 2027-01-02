@@ -187,11 +187,14 @@ export function scoreByStage(d0: unknown, stage: Stage, opts: Partial<Scoring> =
   const attPenalty = n0(att.unexcusedAbsences) * 10 + n0(att.unexcusedLates) * 5 + n0(att.unexcusedEarlyLeaves) * 3 + n0(att.otherAbsences) * 2;
   penalty(24, 3, "출결 상태 성실성", 20, Math.max(0, 20 - attPenalty), ["3학년 출결"]);
   add(25, 3, "인문/일반 독서활동", 10, cnt(d.generalBooksExtracted));
-  let vol = 0;
+  const volOf = (h: unknown) => ((h as number) >= 30 ? 5 : (h as number) >= 20 ? 3 : 1);
+  let vol = 0, volMore = remYears * 5;
   // 해마다 더함(원장님 2027-01-03): 학년별 칸이 있는 새 진단은 학년마다 한 번씩. 없는 진단(그 전에 저장 · 옮겨 온 것)은 원본 셈 그대로(같은 시간 수를 하나로) — 저장된 총점과 어긋나지 않게
   const volYears = d.volunteerHoursByYear;
-  for (const h of volYears && typeof volYears === "object" ? Object.values(volYears) : dedupe(d.volunteerHoursExtracted)) vol += (h as number) >= 30 ? 5 : (h as number) >= 20 ? 3 : 1;
-  add(26, 3, "봉사활동 시간 충족도", 10, vol, remYears * 5);
+  for (const h of volYears && typeof volYears === "object" ? Object.values(volYears) : dedupe(d.volunteerHoursExtracted)) vol += volOf(h);
+  // 남은 점수: 남은 학년의 봉사가 이미 셈에 있으면(2-1까지만 쓰인 생기부의 2학년) 한 학년 만점 5점에서 그만큼 뺀다. 학년 없는 목록은 뽑은 차례를 학년으로 본다
+  if (remYears && volYears && typeof volYears === "object") for (const [k, h] of Object.entries(volYears)) if (!(years ?? []).includes(Array.isArray(volYears) ? String(Number(k) + 1) : k)) volMore -= volOf(h);
+  add(26, 3, "봉사활동 시간 충족도", 10, vol, volMore);
   add(27, 3, "예체능 활동 참여도", 5, cnt(d.artsSportsExtracted) * 2);
   add(28, 3, "학생회/임원 활동", 10, cnt(d.leadershipRolesExtracted) * 2);
   add(29, 3, "교우관계 및 사회성", 10, perKey(d.peerRelationsExtracted, years, (v) => (cnt(v.altruisticArr) > 0 ? 5 : cnt(v.friendlyArr) > 0 ? 3 : 2)), remYears * 5);

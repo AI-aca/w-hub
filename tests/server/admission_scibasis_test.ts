@@ -252,6 +252,16 @@ Deno.test({ name: "봉사활동 시간 충족도(26번)는 해마다 더함(원�
   deepStrictEqual([one(tag([30, 25], ["2-2", ""]), "A"), one(tag([30, 25], ["2-2", ""]), "C"), one(W.withinStage(tag([30, 25], ["2-2", ""]), "A"), "A")], [3, 8, 3], "표시가 일부뿐이어도 고른 학기 뒤로 표시된 것은 뺌");
   deepStrictEqual([one(fresh({ volunteerHoursExtracted: [30, 30], volunteerHoursByYear: { 1: 30 }, itemTerms: { volunteerHoursExtracted: ["1", "2"] } }), "C"), one(by({ "1-1": 15, "1-2": 15 }, [30])), one(by({ 1: 20, "1-1": 15, "1-2": 15 }, [20])), one(tag([15, 15], ["1-1", "1-2"]), "C")], [10, 5, 3, 5], "빠진 학년 채움 · 학기로 나눈 것은 더함(학년 합계가 있으면 그것)");
   deepStrictEqual((["A", "B", "C", "ALL"] as W.Stage[]).map((st) => item(by({ 1: 30, 2: 30 }), st)), [[5, 5], [5, 5], [10, 0], [10, 0]], "고른 학기 뒤의 해는 빼고, 남은 학년만큼 더 오를 수 있음");
+  // 남은 점수(171번): 2-1까지만 쓰인 생기부의 '2-1까지' 진단은 2학년 봉사가 이미 셈에 있으므로, 남은 것은 한 학년 만점(5점)에서 그 학년 점수를 뺀 만큼
+  const now = (o: unknown, list?: unknown[]) => ({ ...by(o, list), mathGrades: ["2-1학기 A"] });
+  deepStrictEqual([now({ 1: 10, 2: 30 }), now({ 1: 10, 2: 20 }), now({ 1: 20, 2: 10 }), now({ 1: 30, 2: 30 }), now({ 1: 10 }), now({ 2: 20 }), now({}, [])].map((d) => item(d, "B")), [[6, 0], [4, 2], [4, 4], [10, 0], [1, 5], [3, 2], [0, 5]], "한 학년에 5점을 넘게 잡지 않음");
+  deepStrictEqual([item(now({ 1: 10, 2: 30 }), "A"), item(now({ 1: 10, 2: 30 }), "C"), item(by({ 1: 10, 2: 30 }), "B")], [[1, 5], [6, 0], [1, 5]], "아직 셈에 없는 학년은 5점 그대로");
+  deepStrictEqual([item(now({}, [10, 30]), "B"), item(now({}, [20]), "B"), item({ mathGrades: ["2-1학기 A"], volunteerHoursExtracted: [10, 30] }, "B"), item(now({}, [10, 20]), "A")], [[6, 0], [3, 5], [6, 4], [4, 2]], "학년 없는 목록은 차례를 학년으로 · 이미 저장된 진단은 그대로");
+  // 2-2 이상 쓰인 생기부를 '2-1까지'로 진단: 2학년 봉사 가운데 2-1 에 적힌 것은 남고 그 뒤 것만 빠짐. 학년만 아는 2학년은 전처럼 뺌
+  const half = (list: number[], t: string[], o: unknown) => fresh({ volunteerHoursExtracted: list, volunteerHoursByYear: o, itemTerms: { volunteerHoursExtracted: t } });
+  const H = [half([20, 30], ["1", "2-1"], { 1: 20, 2: 30 }), half([20, 30], ["1", "2-1"], null), half([20, 20, 15], ["1", "2-1", "2-2"], { 1: 20, 2: 35 }), half([20, 30], ["1", "2-2"], { 1: 20, 2: 30 }), half([20, 30], ["1", "2"], { 1: 20, 2: 30 })];
+  deepStrictEqual(H.map((d) => item(d, "B")), [[8, 0], [8, 0], [6, 2], [3, 5], [3, 5]], "고른 학기까지의 봉사는 남고 그 뒤 것만 빠짐(남은 점수도 같은 기준)");
+  for (const d of H) { deepStrictEqual(item(W.withinStage(d, "B"), "B"), item(d, "B"), "두 번 걸러도 같음"); deepStrictEqual([item(d, "A"), item(d, "C")[1]], [[3, 5], 0], "1-2까지 · 2-2까지는 그대로"); }
   for (const st of ["A", "B", "C", "ALL"] as W.Stage[]) { const d = by({ 1: 30, 2: 30 }); deepStrictEqual(W.scoreByStage(W.withinStage(d, st), st), W.scoreByStage(d, st), "두 번 걸러도 같음"); }
   deepStrictEqual([[30, 30], [20, 20], [30, 31], [30]].map((l) => one({ volunteerHoursExtracted: l })), [5, 3, 10, 5], "이미 저장된 진단: 예전 셈 그대로");
   deepStrictEqual(unknownTerms({ ...by({ 1: 30, 2: 30 }), itemTerms: {}, allGrades: [{ term: "3-1", grade: "A" }] }, W.STAGES.C), 0, "학년별 칸이 있으면 '학기를 알 수 없는 기록'이 아님");
