@@ -9,7 +9,7 @@ import { askRatio } from "./ratio_bad";
 import { extraLate, extraReady, extraWhy, madeSheets } from "./report_extra";
 import type { RSet } from "./report_make";
 import { hasK, type Rep, repClass, type Resp } from "./report_paper";
-import { className, dupName, S } from "./state";
+import { dupName, S } from "./state";
 
 /** 학생 하나의 종이 */
 export type Draw = (app: App, r: Rep, cname: string, d: Resp) => TemplateResult;
@@ -39,15 +39,16 @@ export async function printAll(app: App, s: RSet, draw: Draw): Promise<void> {
   const term = S.termId;
   try {
     if (!(await outReady("인쇄", () => S.termId === term))) return;
-    const ds: [Resp, string][] = [];
-    await freshNames();
-    for (const c of s.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), className(c.id) || c.name]);
+    // 반 목록과 이름도 새로: 열어 둔 것으로 돌면 그사이 반을 옮긴 학생의 새 반이 빠지고, 바꾼 반 이름이 옛 이름으로 나갔다
+    const ds: [Resp, string][] = [], [now] = await Promise.all([api<{ sets: RSet[] }>("reportSets", { term_id: s.term_id }), freshNames()]), set = now.sets.find((x) => x.term_id === s.term_id && x.no === s.no);
+    if (!set) { toast("이 리포트는 그사이 삭제되어 인쇄하지 않았습니다.", "bad"); return; }
+    for (const c of set.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), c.name]);
     extraLate(app, s.no);
     if (!(await extraReady(app, s.no, s.term_id))) { toast(extraWhy(s.term_id, "인쇄"), "bad"); return; }
     const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
     if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }
     const none = ds.reduce((a, [d]) => a + d.students.length, 0) - n; if (none) toast(`리포트가 없는 학생 ${none}명은 빼고 ${n}명을 인쇄합니다.`);
     if (!(await askRatio(ds.map(([d]) => ({ reports: d.reports, bad: d.bad_rounds }))))) return;
-    await printPapers(madeSheets(ds.map(([d, cn]) => d.reports.map((r) => draw(app, r, cn, d)))), undefined, `[학습 성취 분석 리포트] ${s.name} ${n}명`);
+    await printPapers(madeSheets(ds.map(([d, cn]) => d.reports.map((r) => draw(app, r, cn, d)))), undefined, `[학습 성취 분석 리포트] ${set.name} ${n}명`);
   } catch (e) { toast(errMsg(e), "bad"); } finally { ALL.busy = false; app.redraw(); }
 }

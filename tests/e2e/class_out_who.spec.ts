@@ -154,3 +154,11 @@ test("리포트 전체 인쇄 · 안내 문구 [글 복사]: 열어 둔 사이 �
   await rename(CLS); await p.reload(); await go(p, `#/weiz/class/${S.t}/report/${S.cls}/1`); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible();
   await printed(p); await rename(CLS2); await press(/^리포트 전체 인쇄/)(p); await expect.poll(() => papers(p)).toHaveLength(2); for (const t of await papers(p)) expect(t).toContain(CLS2);
 });
+test("리포트 전체 인쇄: 열어 둔 사이 비어 있던 반에 학생이 들어오면 그 학생의 종이도 나감", async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/weiz/class/${S.t}/report/${S.cls}/1`, 60_000); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible(); await printed(p);
+  const id = (await call("studentSave", { name: "가상나감병", school_name: OLD })).id; await call("rosterAdd", { course_id: S.course, student_ids: [id] });
+  await call("rosterSave", { course_id: S.course, term_id: S.t, student_id: id, field: "class_id", value: S.empty });
+  const on_date = "2026-03-08", x = await call("sessionSave", { term_id: S.t, on_date, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: S.empty, subject_id: S.sub, staff_id: null, note: "" }] });
+  for (const [field, value] of [["att", "출석"], ["hw", "B"]]) await call("recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === on_date)!.id, class_id: S.empty, field, rows: [{ student_id: id, value }] });
+  await press(/^리포트 전체 인쇄/)(p); await expect.poll(async () => (await papers(p)).map((t) => [A, B, "가상나감병"].find((n) => t.includes(n))).sort()).toEqual([A, "가상나감병", B].sort());
+});
