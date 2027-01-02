@@ -39,7 +39,7 @@ const parseBad = (f: ExFile) => f.parse_status === "failed" || parseStuck(f);
 const nameOf = (f: ExFile) => exDisplayName(f.display_name, f.school_name, f.outcome);
 const mb = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB");
 type XState = "wait" | "ext" | "done" | "fail" | "skip";
-interface XSt extends Timed { state: XState; msg?: string; stopped?: boolean }
+interface XSt extends Timed { state: XState; msg?: string; stopped?: boolean; /** 이미 모은 파일이라 이번에는 하지 않음 — 끝 창에서 '완료'로 세지 않는다 */ had?: boolean }
 export const X = {
   files: [] as ExFile[], hidden: [] as ExFile[], showHidden: false, loaded: false, loadErr: "",
   sel: new Set<number>(), st: {} as Record<number, XSt>, logsX: [] as LogLine[], xPhase: "idle" as "idle" | "run" | "end", stopX: false, stoppingX: false, showAll: false,
@@ -175,7 +175,7 @@ async function exOne(f: ExFile): Promise<void> {
     let r: { job_id: string; running?: boolean };
     try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { ws: W, file_id: f.id, ...(didExtract(f) ? { redo: true, seen_done: seenDone(f) } : {}) }), tag + " 문장 모으기", X.logsX); } catch (e) {
       if (!(e instanceof ApiError && e.code === "already_extracted")) throw e;
-      tEnd(X.st[f.id]!); X.sel.delete(f.id); S({ state: "done", msg: "이미 모음" }); addLog(X.logsX, `${tag} 이미 문장을 모은 파일이라 다시 하지 않았습니다`, "w");
+      tEnd(X.st[f.id]!); X.sel.delete(f.id); S({ state: "done", msg: "이미 모음", had: true }); addLog(X.logsX, `${tag} 이미 문장을 모은 파일이라 다시 하지 않았습니다`, "w");
       return;
     }
     if (r.running) addLog(X.logsX, `${tag} 이미 다른 화면에서 문장 모으기 중 → 그 작업을 이어서 지켜봅니다`, "w");
@@ -219,12 +219,13 @@ async function extractStart(list: ExFile[]): Promise<void> {
   X.xPhase = "end"; X.stoppingX = false;
   await loadFiles().catch(() => {});
   addLog(X.logsX, "문장 모으기 단계 종료", "o");
-  const st = list.map((f) => X.st[f.id]?.state), ok = st.filter((x) => x === "done").length, bad = st.filter((x) => x === "fail").length, skN = st.filter((x) => x === "skip").length;
-  if (X.stopX) await notice("문장 모으기 중지", `문장 모으기를 중지했습니다. 완료 ${ok}건 · ${skN}건 중지됨 · 실패 ${bad}건\n목록은 그대로 남아 있습니다. 중지된 건은 고른 채로 남아 있으니 다시 "문장 모으기"를 누르면 이어서 진행합니다.`);
+  const had = list.filter((f) => X.st[f.id]?.had).length, also = had ? ` · ${had}건은 이미 문장을 모은 파일이라 다시 하지 않음` : "";
+  const st = list.map((f) => X.st[f.id]?.state), ok = st.filter((x) => x === "done").length - had, bad = st.filter((x) => x === "fail").length, skN = st.filter((x) => x === "skip").length;
+  if (X.stopX) await notice("문장 모으기 중지", `문장 모으기를 중지했습니다. 완료 ${ok}건 · ${skN}건 중지됨 · 실패 ${bad}건${also}\n목록은 그대로 남아 있습니다. 중지된 건은 고른 채로 남아 있으니 다시 "문장 모으기"를 누르면 이어서 진행합니다.`);
   else if (!bad) {
-    await notice("문장 모으기 끝", `문장 모으기가 모두 끝났습니다. (${ok}건 완료)\n확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.\n저장된 문장은 아래 ② 저장된 문장에서 확인하세요.`);
+    await notice("문장 모으기 끝", `문장 모으기가 모두 끝났습니다. (${ok}건 완료${also})\n확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.\n저장된 문장은 아래 ② 저장된 문장에서 확인하세요.`);
     Object.assign(X, { st: {}, logsX: [], xPhase: "idle" }); X.sel.clear();
-  } else await notice("문장 모으기 끝", `문장 모으기가 끝났습니다. 완료 ${ok}건 · 실패 ${bad}건\n실패한 파일은 ① 목록에 "실패"로 남아 있습니다. 다시 골라서 모아 주세요.`);
+  } else await notice("문장 모으기 끝", `문장 모으기가 끝났습니다. 완료 ${ok}건 · 실패 ${bad}건${also}\n실패한 파일은 ① 목록에 "실패"로 남아 있습니다. 다시 골라서 모아 주세요.`);
   flow.redraw();
 }
 // ── ② 저장된 합격 사례 ─────────────────────────────────────────────

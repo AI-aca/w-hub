@@ -45,7 +45,7 @@ async function saveEdit(x: ExRow): Promise<void> {
     const st = e instanceof ApiError ? e.status : 0, msg = errMsg(e);
     X.sv = "failed"; X.svMsg = msg;
     if (!here()) toast(`앞서 고친 문장은 저장하지 못했습니다. ${msg}`, "bad", { away: true }); // 지금 열린 창의 일로 읽히지 않게
-    if (st === 409 || st === 403) await reload().catch(() => {});
+    if (st === 409 || st === 403 || st === 404) await reload().catch(() => {}); // 404 = 그사이 삭제된 문장: 없는 줄이 목록에 남지 않게(쓰던 글은 창에 둔다)
     if (st === 403 || (st === 409 && X.rows.find((r) => r.id === x.id)?.ver !== base)) {
       if (here()) exDlg?.close();
       X.clash = st === 403 ? msg : "다른 분이 이 문장을 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";

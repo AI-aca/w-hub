@@ -101,13 +101,14 @@ test("모의고사 응시자 넣기: 넣는 답이 오기 전에 다른 시험�
   await d.locator("label.item", { hasText: "늦음모더하기" }).locator("input").check();
   const h = await hold(page, "mockTakerAdd");
   await d.getByRole("button", { name: "1명 넣기" }).click(); await held(h);
-  await hash(page, `/weiz/mock/${S.m2}/input`); await page.waitForTimeout(1200);
+  await hash(page, `/weiz/mock/${S.m2}/input`);
+  // 보내는 중이라 묻는다 → [옮기기]를 눌러 정말 옮긴다(전에는 물음에 답하지 않아 옮기지 않은 채 통과했다)
+  await page.getByRole("dialog", { name: "화면을 옮길까요?" }).getByRole("button", { name: "옮기기", exact: true }).click(); await expect(page.locator(".main")).toContainText("늦음모두리", { timeout: 40_000 });
   h.go(); await after(page);
   await shot(page, "2_응시자넣기_답온뒤");
-  const at = await page.evaluate(() => location.hash), names = await page.locator(".main").innerText();
-  // 넣는 동안 창이 잠겨 화면이 옮겨지지 않았으면 앞 시험이 그대로, 옮겼으면 옮긴 시험의 응시자만
-  if (at.includes(`/${S.m2}/`)) { expect.soft(names).toContain("늦음모두리"); expect.soft(names).not.toContain("늦음모더하기"); } else expect.soft(names).toContain("늦음모더하기");
-  expect(((await call("mockGet", { id: S.m2 })).takers as J[]).length, "옮긴 시험에는 넣지 않음").toBe(1);
+  const names = await page.locator(".main").innerText(); await expect(page).toHaveURL(new RegExp(`/mock/${S.m2}/`));
+  expect.soft(names).toContain("늦음모두리"); expect.soft(names).not.toContain("늦음모더하기"); // 옮긴 시험의 응시자만
+  expect([((await call("mockGet", { id: S.m1 })).takers as J[]).length, ((await call("mockGet", { id: S.m2 })).takers as J[]).length], "앞 시험에만 넣음").toEqual([2, 1]);
 });
 
 test("일일보고 설정: 두 칸을 잇달아 고치고 곧바로 다른 작업공간으로 옮겨도 둘 다 고친 작업공간에 저장", async ({ page }) => {
