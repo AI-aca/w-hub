@@ -61,11 +61,21 @@ function doneView(r: PushOutcome, what: string, close: () => void) {
     <div class="df"><button class="btn pri" @click=${close}>닫기</button></div>`;
 }
 
-/** 함께 나갈 문항별 표: 사람이 읽고 보내게 줄을 다 보인다(세부 내용의 줄바꿈도 그대로) */
-const Q_COLS: [string, keyof PushQuestion, string][] = [["번호", "no", "white-space:nowrap"], ["난이도", "difficulty", "white-space:nowrap"], ["형태", "form", "white-space:nowrap"], ["유형", "type", "min-width:72px"], ["단원", "unit", "min-width:104px"], ["세부 내용", "note", "min-width:200px;white-space:pre-line;overflow-wrap:anywhere"]];
-const questionTable = (rows: PushQuestion[]) => html`<p style="margin:12px 0 6px"><b>문항별 표 ${rows.length.toLocaleString()}문항이 함께 나갑니다.</b> 학생 이름이나 내부 글이 없는지 읽고 보내 주세요.</p>
-      <div role="region" aria-label="함께 나갈 문항별 표"><div class="tbox"><table class="t" style="width:100%"><thead><tr>${Q_COLS.map(([h]) => html`<th style="padding:4px 8px;white-space:nowrap">${h}</th>`)}</tr></thead>
-        <tbody>${rows.map((r) => html`<tr>${Q_COLS.map(([, k, st]) => html`<td style="padding:4px 8px;text-align:left;${st}">${r[k] || "-"}</td>`)}</tr>`)}</tbody></table></div></div>`;
+/** 함께 나갈 문항별 표: 사람이 읽고 보내게 줄을 다 보인다. 짧은 칸은 표 규칙대로 가운데, 긴 글(세부 내용)만 왼쪽에 줄바꿈 그대로.
+ *  휴대폰 폭에서는 여섯 칸이 들지 않아 세부 내용을 그 문항 아랫줄에 둔다 — 옆으로 밀어야 보이면 읽지 않고 보내게 된다 */
+const Q_COLS: [string, keyof PushQuestion, string][] = [["번호", "no", "white-space:nowrap"], ["난이도", "difficulty", "white-space:nowrap"], ["형태", "form", "white-space:nowrap"], ["유형", "type", "white-space:normal;overflow-wrap:anywhere;min-width:56px"], ["단원", "unit", "white-space:normal;overflow-wrap:anywhere;min-width:76px"]];
+/** 세부 내용의 줄바꿈은 칸이 아니라 안쪽에서 지킨다(긴 글 칸 data-wrap 은 좁은 폭에서 칸의 줄바꿈 꼴을 덮는다) */
+const noteText = (r: PushQuestion) => html`<div style="white-space:pre-line;overflow-wrap:anywhere">${r.note || "-"}</div>`;
+const phoneMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+let rowsRedraw: (() => void) | null = null;
+phoneMq?.addEventListener("change", () => rowsRedraw?.());
+function questionTable(rows: PushQuestion[]) {
+  const phone = !!phoneMq?.matches, pad = "padding:4px 8px"; // 옆 여백은 hd-t 가 지킨다(공용 표 맞춤이 칸에 쓴 옆 여백을 비운다)
+  return html`<p style="margin:12px 0 6px"><b>문항별 표 ${rows.length.toLocaleString()}문항이 함께 나갑니다.</b> 학생 이름이나 내부 글이 없는지 읽고 보내 주세요.</p>
+      <div role="region" aria-label="함께 나갈 문항별 표"><div class="tbox"><table class="t hd-t" style="width:100%"><thead><tr>${[...Q_COLS.map(([h]) => h), ...(phone ? [] : ["세부 내용"])].map((h) => html`<th style="${pad};white-space:nowrap">${h}</th>`)}</tr></thead>
+        <tbody>${rows.map((r) => html`<tr>${Q_COLS.map(([, k, st]) => html`<td style="${pad};${st}${phone ? ";border-bottom:0" : ""}">${r[k] || "-"}</td>`)}${phone ? nothing : html`<td data-wrap style="${pad};min-width:200px">${noteText(r)}</td>`}</tr>
+          ${phone ? html`<tr><td data-wrap colspan=${Q_COLS.length} style="padding:0 8px 8px;height:auto"><span class="note">세부 내용</span>${noteText(r)}</td></tr>` : nothing}`)}</tbody></table></div></div>`;
+}
 
 /** 기출 분석 보내기 확인 창. send = 서버 호출(예: api("anaPushHomepage", …)) */
 export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promise<PushOutcome>): void {
@@ -86,8 +96,8 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
           if (done) toast(done.deduplicated ? "이미 보낸 분석입니다." : "홈페이지로 보냈습니다.", "ok");
         } catch (e) { err = tell(e); }
         busy = false; redraw();
-      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy), lock: () => busy, ...(info.rows ? { size: "l" as const } : {}) });
-  void d;
+      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy), lock: () => busy, ...(info.rows ? { size: "l" as const, onClose: () => { rowsRedraw = null; } } : {}) });
+  rowsRedraw = info.rows ? d.redraw : null; // 폭이 바뀌면(휴대폰을 돌림) 표 꼴을 다시 고른다
 }
 
 // ---- 우수자 명단(exam_honors_list) ----
