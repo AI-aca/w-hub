@@ -140,7 +140,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
   const keys = lostKeys(KEYS); // 답을 못 받고 색 · 메모를 고쳐 다시 달아도 첨삭이 둘이 되지 않게
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   // 그사이 다른 선생님이 고쳤거나 지웠으면(409·404) 창 안에 까닭 + [새로 불러오기], 쓴 메모는 그대로(예상질문 답 첨삭 iqannot.ts 와 같은 알림)
-  let err = "", stale = false, kept = false;
+  let err = "", stale = false, kept = false, base = a?.base_at; // base = 창을 연 때의 판 — 저장 중에 닫고 다시 연 창이 늦게 온 답의 새 판으로 옛 메모를 보내지 않게(틀443)
   openDialog(a ? "첨삭 고치기" : "첨삭 달기", (close, redraw) => html`<div class="db">
     <div class="ps-q" style="margin-bottom:8px">“${quote.length > 80 ? quote.slice(0, 80) + "…" : quote}”</div>
     <div class="seg" role="radiogroup" aria-label="색">${(["red", "green", "blue"] as const).map((c) => html`<button role="radio" aria-checked=${color === c ? "true" : "false"}
@@ -156,7 +156,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
       try {
         let id = a?.id;
         // 고치기는 색·메모만 보낸다. 새 첨삭 몸통(고른 문장 자리 sel)은 달기일 때만 만든다 — 문장을 고르지 않은 채 [수정]을 누르면 sel 이 없다(걸음 시험에서 찾은 오류)
-        if (a) { const sent = { color, memo }, r = await api<{ base_at: string }>("admAnnotSave", { track_id: tid, id: a.id, base_at: a.base_at, ...sent }); Object.assign(a, sent, { base_at: r.base_at }); } // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
+        if (a) { const sent = { color, memo }, r = await api<{ base_at: string }>("admAnnotSave", { track_id: tid, id: a.id, base_at: base, ...sent }); Object.assign(a, sent, { base_at: r.base_at }); base = r.base_at; } // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         else {
           id = (await api<{ id: number }>("admAnnotSave", { ...nb, ...keys.of(nb) })).id; // 새 첨삭은 다시 보내기 열쇠(항목 128)
           keys.done(nb);
@@ -166,7 +166,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
         toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
         if (!openIs(tid)) return; // 그사이 다른 학생을 엶: 그 학생이 고른 문장 · 글은 그대로
         E.sel = null; await load(app, tid);
-        if (kept) a = E.data?.annotations.find((x) => x.id === id) ?? a; // 더 쓴 메모는 방금 저장한 첨삭을 고치는 것으로 이어 저장
+        if (kept) { a = E.data?.annotations.find((x) => x.id === id) ?? a; base = a?.base_at; } // 더 쓴 메모는 방금 저장한 첨삭을 고치는 것으로 이어 저장
       } catch (e) {
         if (nb) keys.lost(nb, refused(e));
         const st = (e as { status?: number }).status;

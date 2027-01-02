@@ -97,6 +97,8 @@ test("다시 수강: 고른 날부터 · 그 앞은 막음 → 바뀐 내역에�
   await roster(page);
   await btn(page, "다시 수강").click(long);
   const d = dlg(page, "다시 수강");
+  // 그만둔 날과 오늘이 같은 해면 그 앞 날짜는 칸이 먼저 되돌린다(dateguard) → 서버가 막는 것을 보게 앞 제한을 뺀다. 먼저 떠남: 창이 열리며 커서가 든 칸은 떼어 둔 제한을 떠날 때 도로 붙인다
+  await d.getByLabel("다시 듣는 날").evaluate((e: HTMLInputElement) => { e.blur(); e.min = ""; });
   await d.getByLabel("다시 듣는 날").fill(day(-6));
   await d.getByRole("button", { name: "다시 수강", exact: true }).click();
   await expect(d.getByRole("alert")).toContainText("전 날짜로는 적을 수 없습니다", long);

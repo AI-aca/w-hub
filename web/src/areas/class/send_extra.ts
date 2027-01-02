@@ -5,6 +5,7 @@ import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
+import { copyLate } from "./copy_late";
 import { classText } from "./state";
 
 type Kid = { student_id: string };
@@ -43,13 +44,17 @@ let pressed = 0;
  *  받는 사이 다른 [복사]를 누르면 나중에 누른 것만 복사하고 앞 것은 알리지 않고 버린다(149번: 나중 누름을 버려, 다음 학생의 것을 눌렀는데 앞 학생의 글이 복사돼 있었다). who = 알림에 적는 학생 이름 */
 async function copyNow(get: () => Promise<Got>, who: string, what: string): Promise<void> {
   const my = ++pressed, at = location.hash, say = (text: string, kind: "ok" | "warn" | "bad", away = false) => { if (my === pressed) toast(text, kind, away ? { away } : undefined); };
+  let done = { text: "", kind: "ok" as "ok" | "warn" };
   try {
-    const g = await get();
-    if (my !== pressed) return;
-    if (location.hash !== at) return say("기다리는 사이 다른 화면으로 옮겨 복사하지 않았습니다. 다시 눌러 주세요.", "bad", true);
-    if ("why" in g) return say(`${who} 학생: ${g.why} 복사하지 않았습니다.`, "bad");
-    try { await navigator.clipboard.writeText(g.text); } catch { return say("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
-    say(g.warn ? `${who} 학생: ${g.warn}` : `${who} 학생의 ${g.fresh ? "그사이 바뀐 " : ""}${what}를 복사했습니다.`, g.warn ? "warn" : "ok");
+    const ok = await copyLate(async () => {
+      const g = await get();
+      if (my !== pressed) return null;
+      if (location.hash !== at) { say("기다리는 사이 다른 화면으로 옮겨 복사하지 않았습니다. 다시 눌러 주세요.", "bad", true); return null; }
+      if ("why" in g) { say(`${who} 학생: ${g.why} 복사하지 않았습니다.`, "bad"); return null; }
+      done = g.warn ? { text: `${who} 학생: ${g.warn}`, kind: "warn" } : { text: `${who} 학생의 ${g.fresh ? "그사이 바뀐 " : ""}${what}를 복사했습니다.`, kind: "ok" };
+      return g.text;
+    });
+    if (ok !== null) say(ok ? done.text : "복사하지 못했습니다. 브라우저 권한을 확인하세요.", ok ? done.kind : "bad");
   } catch (e) { say(`${who} 학생: 새 값을 받지 못해 복사하지 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`, "bad"); }
 }
 const copyBtn = (get: () => Promise<Got>, who: string, what: "안내 문구" | "연락처", label: string, name: string, off = false): TemplateResult =>
