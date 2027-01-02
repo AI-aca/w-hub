@@ -1,6 +1,6 @@
 // 온라인 진단 › 성적표(성적·온라인 진단 보기): 제출한 응시 목록(연도·학년으로 거름) → 줄을 누르면 출력물 보기 창(앞·뒤 학생 · 인쇄 · PDF).
 //   연도·학년·최근 1개월 고르기(원본 onReportYearChange 8216 · onReportGradeChange 8242 · chk-report-recent-1m 8118 — 처음 켜짐)는 목록만 거른다.
-//   백분위·전체 평균은 늘 이 시험지를 본 전체 학생 기준(원본과 같음). 날짜는 응시일(없으면 제출 시각을 한국 날짜로).
+//   백분위·전체 평균은 늘 이 시험지의 채점이 끝난 학생 기준(백분위는 0점을 빼고 셈 — 원본과 같음). 날짜는 응시일(없으면 제출 시각을 한국 날짜로).
 //   종이 = report_sheet.ts, 종이 아래(평균 보이기·인쇄 모양·등록 학급·코멘트) = report_below.ts.
 //   인쇄 · PDF 는 누를 때마다 성적표를 새로 받아 만든다(창을 열어 둔 사이 다른 분이 고친 점수 · 학급 · 코멘트가 앞 값으로 나가지 않게, 못 받으면 나가지 않고 알림).
 //   인쇄(원본 printReport 9572): 세로·가로 · 등록 학급이 비었으면 알리고 학급 칸으로(인쇄 안 함) · 고치던 코멘트가 있거나 학습 TIP 이 없으면 먼저 묻는다.
@@ -85,7 +85,7 @@ export function reportMain(app: App): TemplateResult {
   C.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬·거름 그대로)
   return withHead(hd, html`<div class="content diag">${C.more ? html`<p class="note" role="status" data-testid="diag-report-more">이 시험지의 기록이 5,000건을 넘어 최근 5,000건 안에서만 보입니다. 이전 · 다음 학생 넘기기도 그 안에서 됩니다.</p>` : nothing}<div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
     { redraw: app.redraw, narrow: ["name", "go"], empty: all.length ? `고른 조건에 맞는 응시가 없습니다.${C.recent ? " ‘최근 1개월만’을 끄면 지난 응시도 보입니다." : ""}` : "아직 제출한 응시가 없습니다." })}</div></div>
-    <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지를 본 전체 학생 기준입니다.</p></div>`);
+    <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지의 채점이 끝난 학생 모두가 기준입니다(백분위는 0점을 빼고 셈).</p></div>`);
 }
 
 /** 인쇄하려고 방금 받은 성적표: 창의 종이를 다시 그릴 때 또 받지 않고 이것으로 */

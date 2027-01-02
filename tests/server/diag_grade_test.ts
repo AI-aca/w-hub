@@ -650,6 +650,25 @@ Deno.test({ name: "⑫ 성적표 평균 · 상위 % 는 채점이 끝난 응시�
   for (let i = 0; i < 3; i++) eq(await st().then((t) => [t.total.max, t.total.other_max, t.graded]), [12, 3, 4]);
 }});
 
+// 성적표 아래 글 · 성적표 목록 아래 글이 말하는 기준과 셈이 쓰는 학생이 같은지(목록 147번). 글만 바뀌거나 셈만 바뀌면 진다
+Deno.test({ name: "⑫-2 성적표의 'N명 기준' 글과 셈: 채점이 끝난 학생만 · 전체 평균은 0점도 넣음 · 백분위는 0점을 빼고 셈", ...opts, fn: async () => {
+  const p = await paper("가상 기준 시험지"), [l, r, w, g] = p.q;
+  await sitOn(p.pid, "가상기준열", { [l]: "2", [r]: "apple", [w]: "가상 글", [g]: "1,3" }, 4); // 10
+  const b = await sitOn(p.pid, "가상기준넷", { [l]: "2", [w]: "가상 글" }, 2); // 4
+  const z = await sitOn(p.pid, "가상기준영", { [l]: "1", [w]: "가상 글" }, 0); // 0점, 채점은 끝남
+  const u = await sitOn(p.pid, "가상기준아직", { [l]: "2", [w]: "가상 글" }, null); // 채점 중(부분 점수 2)
+  eq((await Promise.all([b, z, u].map(att))).map((x) => [x.total, x.grade_status]), [[4, "graded"], [0, "graded"], [2, "ungraded"]]);
+  const x = ok200(await W("de", "diagReport", { attempt_id: b }));
+  // 셈이 실제로 쓰는 학생: 채점 중을 넣었으면 4명 · 평균 16/4, 0점을 뺐으면 평균 14/2. 백분위는 0점을 빼면 1/2 → 51, 넣으면 1/3 → 34
+  const calc = { done: x.overall.population === 3, avg0: x.all_avg.total === 14 / 3, pct0: x.overall.pct === 51 ? "뺌" : x.overall.pct === 34 ? "넣음" : `모름(${x.overall.pct})` };
+  eq(calc, { done: true, avg0: true, pct0: "뺌" }, "셈");
+  for (const [f, mark] of [["report_sheet.ts", "백분위·전체 평균은"], ["report.ts", "고르기는 목록만 거릅니다."]]) {
+    const src = await Deno.readTextFile(new URL(`../../web/src/areas/diag/${f}`, import.meta.url));
+    const line = src.split("\n").find((t) => t.includes(mark) && !/^\s*(\/\/|\*|\/\*)/.test(t)) ?? "";
+    eq({ done: line.includes("이 시험지의 채점이 끝난 학생"), avg0: !/전체 평균은 0점|0점을 빼고 평균/.test(line), pct0: line.includes("백분위는 0점을 빼고 셈") ? "뺌" : "넣음" }, calc, `${f} 의 글이 셈과 다름: ${line.trim().slice(0, 160)}`);
+  }
+}});
+
 Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균을 새 이름으로 복사(추천 학급이 틀어지지 않음 · 지난 성적표의 학급 평균도 그대로) · 맞바꾸기 · 새 이름에 전에 넣어 둔 평균이 있으면 덮어쓰지 않고 먼저 알림 · 지난 응시의 학급 이름은 그대로", ...opts, fn: async () => {
   const p = await paper("가상 학급 이름 시험지"), G = "중1", z = { reading: 0, writing: 0, vocab: 0, grammar: 0 };
   const cls = async () => ok200(await W("owner", "diagClasses")).grades.find((g: J) => g.grade === G) as J | undefined;
