@@ -398,8 +398,7 @@ test("빠진 것 점검 결과(작업공간 A): 상태 글은 완료 · 보완 �
   await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'checklist', ${SCH}, ${Q1}, ${body}, 'test-model')`;
   try {
     await open(page, "es-ad@test.kr", edUrl());
-    await page.getByRole("tab", { name: "빠진 것 점검" }).click();
-    await expect(page.locator(".ps-side .ck-st")).toHaveText(["완료", "보완", "위기"]);
+    await expect(page.locator(".ps-chk .ck-st"), "폭 1200 부터는 왼쪽 칸에 늘 보임").toHaveText(["완료", "보완", "위기"]);
     await prPhoto(page, 898, "checklist-a");
   } finally {
     await db`delete from admission.ai_results where track_id = ${S.tA} and kind = 'checklist' and model = 'test-model'`;
