@@ -85,17 +85,19 @@ export default [
   }),
 
   defineAction({
-    // 원본 PDF 보기: 10분짜리 짧은 주소(과학고 원본과 같게) + 열람 기록(원본 view_original)
+    // 원본 PDF 보기: 10분짜리 짧은 주소(과학고 원본과 같게) + 열람 기록(원본 view_original). download = 받는 파일 이름을 붙인 주소
+    //   이름은 옛 외고 사이트(76b8f32 script.js 4841~4843)와 같은 '[생기부] 이름(학교).pdf' — 이름이 없으면 '이름없음', 학교가 없으면 '소속미상'
     name: "admRecordUrl", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
+      const { rec, student } = await recordOf(tx, ws, access!, b.record_file_id);
       if (!rec.storage_path) fail("원본 PDF가 없습니다.", 404, "not_found");
-      await log(tx, me.email, "생기부 원본 보기", { student_id: rec.student_id, record_file_id: rec.id }, ws, AREA);
-      return { bucket: rec.storage_bucket, path: rec.storage_path, name: rec.file_name };
+      const down = b.download === true;
+      await log(tx, me.email, down ? "생기부 원본 내려받기" : "생기부 원본 보기", { student_id: rec.student_id, record_file_id: rec.id }, ws, AREA);
+      return { bucket: rec.storage_bucket, path: rec.storage_path, name: rec.file_name, down: down ? `[생기부] ${student.name || "이름없음"}(${student.school_name || "소속미상"}).pdf` : "" };
     },
     after: async (prep) => {
-      const p = prep as { bucket: string; path: string; name: string };
-      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS), seconds: VIEW_SECONDS, file_name: p.name };
+      const p = prep as { bucket: string; path: string; name: string; down: string };
+      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS, p.down), seconds: VIEW_SECONDS, file_name: p.name };
     },
   }),
 
