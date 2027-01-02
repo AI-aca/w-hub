@@ -1,4 +1,4 @@
-// 저장의 답을 한 번 잃음 → 다시 보냄 → 서버가 쓰지 않고 되물음(need_ack) → 확인하고 저장: 여섯 자리의 띠('저장됐는지 알 수 없습니다')와 붉은 알림 — 셈만 브라우저 없이 본다(net_lost_twice · toast_done_adm 과 같은 방식).
+// 저장의 답을 한 번 잃음 → 다시 보냄 → 서버가 쓰지 않고 되물음(need_ack) → 확인하고 저장: 자리마다 띠('저장됐는지 알 수 없습니다')와 붉은 알림 — 셈만 브라우저 없이 본다(net_lost_twice · toast_done_adm 과 같은 방식).
 //   되묻는 답은 저장이 아니므로 '저장 안 됨' 알림은 남는다. 그러나 서버는 앞 저장이 들어갔는지(판 · 상태 · 앞 값 · 이미 있는 리포트) 본 뒤에 물으므로 앞 저장이 어떻게 됐는지는 그때 안다 → 띠는 걷는다(총괄 2027-01-02).
 //   확인하고 보내는 저장은 내용이 달라(이름 · 본 수 · 넘는 점수 목록) 앞 저장을 풀지 못한다 — 되물을 때 걷지 않으면 다 저장된 뒤에도 띠가 남았다. 이름 · 값은 모두 가상.
 //   모의고사 두 칸은 못 보낸 값을 보관 목록이 알리고 다시 보내므로(net.ts heldSave) 지금은 띠가 뜨지 않는다 — 셈이 같은지만 본다.
@@ -58,6 +58,7 @@ const PLACES: Place[] = [
   { what: "리포트 저장(같은 범위의 리포트가 이미 있음)", act: "reportSetSave", file: "weekly/report_set.ts", kind: "dup", first: make, sure: { ...make, how: "merge", seen: [{ no: 2, ver: 1 }], sum: "가상" } },
   { what: "리포트 되살리기", act: "reportSetRestore", file: "weekly/report_trash.ts", kind: "dup", first: set, sure: { ...set, name: "가상 리포트(2)" }, of: () => trash },
   { what: "리포트 정말 삭제", act: "reportSetPurge", file: "weekly/report_trash.ts", kind: "ask", first: set, sure: { ...set, seen: "1|1|0" }, of: () => trash },
+  { what: "진단 학생 기록 비우기(창을 연 사이 바뀜)", act: "bankRecordsClear", file: "bank/trash.ts", kind: "ask_now", first: { id: 5, name: "가상 시험지", seen: "가" }, sure: { id: 5, name: "가상 시험지", seen: "나" } },
   { what: "모의고사 시행일", act: "mockExamCell", file: "mock/setup.ts", kind: "regrade", first: { ...date, regrade: 0 }, sure: { ...date, regrade: 3 }, of: () => cellOf("exam") },
   { what: "모의고사 배점 줄이기", act: "mockItemCell", file: "mock/setup.ts", kind: "over", first: { ...max, cap: [] }, sure: { ...max, cap: [{ a: 1, who: "가상", score: 9 }] }, of: () => cellOf("item") },
 ];
