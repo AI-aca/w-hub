@@ -94,14 +94,19 @@ type Way = "인쇄" | "PDF";
 /** 할 때 · 하지 않음 */
 const WAY: Record<Way, [string, string]> = { 인쇄: ["인쇄합니다", "인쇄하지"], PDF: ["PDF로 저장합니다", "저장하지"] };
 /** 인쇄 · PDF 로 나갈 성적표: 가는 저장(코멘트 · 학급)을 기다리고 새로 받는다. 못 받았거나 그사이 다른 학생으로 옮겼으면 알리고 null */
-async function freshRep(key: string, what: Way): Promise<Rep | null> {
+async function freshRep(app: App, key: string, what: Way): Promise<Rep | null> {
   const [go, not] = WAY[what], no = (why: string): null => { toast(why, "bad", { away: true }); return null; };
   if (R.busy) { toast(`방금 고친 것을 저장한 뒤 ${go}.`); await mySaves(() => (R.busy ? 1 : 0)); }
   const was = JSON.stringify(R.cache.get(key));
   let r: Rep;
   try { r = await fetchRep(key); } catch (e) { return no(`새 값을 받지 못해 ${not} 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`); }
   if (viewerKey() !== key) return no(`기다리는 사이 다른 학생으로 옮기거나 창을 닫아 ${not} 않았습니다. 다시 눌러 주세요.`);
-  if (JSON.stringify(r) !== was) { got.set(key, r); reloadViewer(); } // 창의 종이도 나가는 것과 같게
+  if (JSON.stringify(r) !== was) { // 창의 종이 · 창 위 이름 줄 · 뒤 목록도 나가는 것과 같게
+    const { taker_name, class_name, total, max, grade_status, ver } = r.attempt, x = C.rows?.find((v) => String(v.id) === key);
+    if (x) { Object.assign(x, { taker_name, class_name, total, max, grade_status, ver }); app.redraw(); }
+    got.set(key, r);
+    reloadViewer();
+  }
   return r;
 }
 async function fetchRep(key: string): Promise<Rep> {
@@ -125,7 +130,7 @@ function open(app: App, id: number): void {
   hooks.classSaved = (aid, cls, ver) => { const x = C.rows?.find((r) => r.id === aid); if (x) { x.class_name = cls; x.ver = ver; } app.redraw(); }; // 창 뒤 목록 줄도 바로
   const list = () => sortRows(shownRows(), C.cols, TS).map((r) => ({ key: String(r.id), label: `${r.taker_name}${r.class_name ? ` (${r.class_name})` : ""}` }));
   const print = async (key: string, what: Way) => {
-    const r = await freshRep(key, what);
+    const r = await freshRep(app, key, what);
     if (!r || noClass(r)) return;
     if (what === "PDF") toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요.");
     if (commentDirty() && !(await ask("인쇄", "저장하지 않고 고치던 코멘트가 있습니다. 저장한 글로 인쇄할까요?", "인쇄"))) return;

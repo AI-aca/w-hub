@@ -36,7 +36,7 @@ for (const [k, way] of [[1, "인쇄"], [2, "PDF로 저장"]] as [number, "인쇄
   test(`${k} [${way}]: 창을 연 사이 다른 분이 점수 · 학급 · 학습 TIP 을 고침 → 새 값으로 나가고 창의 종이도 새 값`, async ({ page }) => {
     const nm = `가상새값${k}`, id = await kid(nm), v = await open(page, nm); await expect(v.locator(".pv-pages .dr-ring b")).toHaveText("3"); await fix(id, 3, "가상B반"); await tip(id, `${nm} 다른 분 글`);
     await press(page, way); has(await one(page), [`${nm} 다른 분 글`, "가상B반"], "5");
-    await expect(v.locator(".pv-pages"), "창의 종이").toContainText(`${nm} 다른 분 글`, LOAD); await expect.soft(v.locator(".pv-pages .dr-ring b")).toHaveText("5"); await shot(page, `${k}_나간뒤`); await none(page, 1); await quiet(page, "혼자 누른 것에 실패 글 없음");
+    await expect(v.locator(".pv-pages"), "창의 종이").toContainText(`${nm} 다른 분 글`, LOAD); await expect.soft(v.locator(".pv-pages .dr-ring b")).toHaveText("5"); await expect.soft(v, "창 위 이름 줄").toContainText(`${nm} (가상B반)`); await expect.soft(page.getByTestId("diag-report-list").locator("tr", { hasText: nm }), "뒤 목록").toContainText("5 / 10"); await shot(page, `${k}_나간뒤`); await none(page, 1); await quiet(page, "혼자 누른 것에 실패 글 없음");
     if (k === 2) { expect.soft((await heard(page)).some((t) => t.includes("‘PDF로 저장’을 고르세요"))).toBe(true); await page.setViewportSize({ width: 1280, height: 720 }); await shot(page, "2_나간뒤_1280"); }
   });
 }
