@@ -16,6 +16,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { settle } from "../../shell/settle";
 import { cameBack, cameBackStale, newSeen } from "../../shell/fresh";
 import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
@@ -25,7 +26,7 @@ import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, 
 import { outReady } from "./out_ready";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
-import { freshWeek, goneOf, goneSession } from "./week_gone";
+import { freshWeek, goneOf, goneSession, pickedFirst } from "./week_gone";
 import { nowView } from "./week_now";
 import { nextWaitLine } from "./next_wait";
 import { SEL_FIT, SEL_LONG } from "./syllabus";
@@ -78,12 +79,12 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     const w = w0 ?? openWeek(st, cls, sub)!;
     let sid = w0 ? Number(old ?? m?.[2] ?? 0) : 0;
     // 그 주의 첫 회차면 주소에 회차를 붙이지 않는다(옛 주소 input/<회차> · 달력 · 홈 링크가 늘 첫 회차 꼴 그대로 — 회차가 둘 이상인 주의 뒤 회차만 붙음)
-    if (sid && firstSid(w, cls, sub) === sid) sid = 0;
+    if (sid && firstSid(w, cls, sub) === sid) { pickedFirst(cls, sub, w.id, sid); sid = 0; }
     x = sid ? `${w.id}.${sid}` : String(w.id);
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
   else x = x === "all" || x === "mine" ? x : st.cols.some((c) => myCol(st, c)) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
-  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { if (!x0) freshWeek(); replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
+  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { if (!x0) freshWeek(); if (parts.length < 4) settle(app, toHref(app, p)); else replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
 
   // 보기 탭(이번 주 · 항목별 · 입력 현황): 조건 줄 맨 앞(lead). 반 · 과목은 보기를 바꿔도 그대로
   const vt = html`<div class="seg" role="tablist" aria-label="보기">${VIEWS.map(([k, l]) => html`<button role="tab" class=${k === view ? "on" : ""} aria-selected=${k === view ? "true" : "false"}

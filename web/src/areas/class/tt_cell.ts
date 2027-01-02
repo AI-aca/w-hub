@@ -3,6 +3,7 @@ import { type Follow, followText } from "../../shell/record_follow";
 import { api } from "../../shared/core/api";
 import { myNextVer } from "../../shared/core/ver";
 import { syncGuard } from "../../shared/ui/cell_queue";
+import { pressEnd } from "../../shared/ui/leave_wait";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type Cell, S, type Session, type Slot, staffName, subjName, type TermData, termDirty } from "./state";
@@ -73,6 +74,7 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
           try { r = await api<CellResp>(action, { ...base, field: k, value: want, from, ...(moved ? { with_records: true } : {}) }); }
           catch (e) { // 점수가 든 칸의 과목: 서버가 준 글로 한 번 묻는다. 과목이 첫 칸이라 [취소]면 아무것도 바뀌지 않는다
             if (moved || !isCode(e, "ask_records")) throw e;
+            pressEnd(); // 넣은 값을 두고 묻는다 — 화면을 옮겼어도 묻는다
             if (!(await ask("점수가 든 수업의 과목", errMsg(e), "과목 바꾸기"))) { stop = true; return { conflict: true }; }
             moved = true; continue;
           }

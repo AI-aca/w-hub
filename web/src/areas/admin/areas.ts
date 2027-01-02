@@ -9,6 +9,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { head } from "../../shell/layout";
 import "./admin.css";
 
@@ -19,15 +20,19 @@ const S = { areas: null as Area[] | null, wss: [] as Ws[], err: "", busy: "", t:
 /** 닫으면 따라 닫히는 학생 쪽 화면(서버가 그 영역의 열림을 같이 본다 — lib/admission_studentlink.ts · lib/diag_exam.ts) */
 const ALSO: Record<string, string> = { admission: "학생 링크 화면(학생이 자소서·과제를 보는 곳)도 열리지 않습니다.", scores_diag: "응시 화면(고정 PC 진단)도 열리지 않습니다." };
 
+const SEEN = newSeen();
+let old = false;
+/** 처음 열 때, 그리고 다른 화면에 갔다가 다시 들어올 때마다 받는다(그사이 다른 원장이 켜고 끈 것이 새로 고칠 때까지 안 보였다). 받는 동안은 앞 표를 보이고 단추만 막는다 */
 export function ensureAreas(app: App): void {
-  if (!S.areas && !S.busy && !S.err) void load(app);
+  old = cameBack(SEEN) || old;
+  if (!S.busy && (S.areas ? old : old || !S.err)) { S.err = ""; void load(app); } // 켜고 끄는 중이면 끝난 뒤 스스로 받는다
 }
 async function load(app: App): Promise<void> {
-  S.busy = "load";
+  S.busy = "load"; old = false;
   try {
     const r = await api<{ areas: Area[]; workspaces: Ws[] }>("areaList");
     S.areas = r.areas; S.wss = r.workspaces; S.err = "";
-  } catch (e) { S.err = errMsg(e); }
+  } catch (e) { if (S.areas) toast(errMsg(e), "bad"); else S.err = errMsg(e); } // 못 받으면 앞 표를 두고 알린다
   S.busy = "";
   app.redraw();
 }
