@@ -96,9 +96,12 @@ export function gradingMain(app: App): TemplateResult {
 
 const shown = (v: string | null | undefined) => (v == null || v === "" ? html`<span class="note">(없음)</span>` : html`<span class="diag-pre">${v}</span>`);
 
+const opening = newest();
 async function gradeDialog(app: App, id: number): Promise<void> {
   let one: One;
-  try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  const on = opening(); // 답이 오기 전에 다른 학생을 또 누르면 나중에 누른 학생의 창만 연다
+  try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { if (on()) toast(errMsg(e), "bad"); return; }
+  if (!on()) return;
   const edit = new Map<number, string>();
   /** 다른 분이 같은 문항을 먼저 저장해 새 점수를 보인 것 → 내가 친 점수(칸 아래 글로 남긴다) */
   const mine = new Map<number, string>();

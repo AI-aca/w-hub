@@ -28,14 +28,16 @@ const rowOf = (e: Event) => (e.target as HTMLElement | null)?.closest("tr") ?? n
 let marked: Element | null = null;
 const mark = (tr: Element | null) => { if (marked === tr) return; marked?.classList.remove("bk-drop"); marked = tr; tr?.classList.add("bk-drop"); };
 
-async function move(app: App, q: Question, to: number): Promise<void> {
-  if (moving) return;
+/** at = 옮길 자리에 보이는 문항. 번호가 아니라 그 문항을 보낸다 — 그사이 다른 분이 문항을 빼거나 되살려도 보던 이웃과 바뀐다 */
+async function move(app: App, q: Question, at?: Question): Promise<void> {
+  if (moving || !at) return;
   moving = true;
+  const pid = S.pid;
   app.redraw();
   try {
-    const r = await withTaking((taking) => api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to, taking }));
+    const r = await withTaking((taking) => api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, over: at.id, dir: at.no < q.no ? "up" : "down", to: at.no, taking }));
     if (!r) return; // 풀고 있는 학생이 있어 그만둠
-    setParts(S.pid, r);
+    if (S.pid === pid) setParts(pid, r); // 답을 기다리는 사이 시험지를 바꿨으면 지금 보는 시험지의 문항을 덮지 않는다(돌아오면 새로 받음)
     if (r.conflict) toast(saidAs("그사이 다른 분이 문항을 고쳤습니다. 다시 불러온 차례를 보고 다시 옮겨 주세요."), "bad");
   } catch (e) {
     toast(errMsg(e), "bad");
@@ -85,15 +87,15 @@ export function questionsMain(app: App): TemplateResult {
     { key: "answer", label: "정답", value: (q) => ansText(q) },
     { key: "bundle", label: "묶음", value: (q) => (q.bundle_id ? bundleNo.get(q.bundle_id) ?? 0 : null), cell: (q) => (q.bundle_id ? bundleTag(bundleNo.get(q.bundle_id) ?? 0, bundleOf.get(q.bundle_id)) : "-") },
     // 칸 하나에 단추 하나(총괄 msg_8d4680aa2bfc): 올리기 · 내리기 두 칸
-    { key: "up", label: "올리기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 위로`} ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, q.no - 1)}>위로</button>` },
-    { key: "down", label: "내리기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 아래로`} ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, q.no + 1)}>아래로</button>` },
+    { key: "up", label: "올리기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 위로`} ?disabled=${moving || q.no <= 1} @click=${() => void move(app, q, qs.find((x) => x.no === q.no - 1))}>위로</button>` },
+    { key: "down", label: "내리기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 아래로`} ?disabled=${moving || q.no >= last} @click=${() => void move(app, q, qs.find((x) => x.no === q.no + 1))}>아래로</button>` },
     { key: "edit", label: "고치기", act: true, value: () => null, cell: (q) => html`<button class="btn sm" aria-label=${`${q.no}번 고치기`} @click=${() => questionDialog(app, S.pid, q)}>고치기</button>` },
   ];
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>문항</h3><span class="note">번호를 끌거나 [위로][아래로]로 순서를 바꿉니다 · 번호는 저절로 매겨집니다</span></div>
       <div class="cb flush" data-testid="diag-questions" @dragover=${(e: DragEvent) => { const t = rowOf(e); if (drag && t) { e.preventDefault(); mark(t); } }}
         @drop=${(e: DragEvent) => { const t = rowOf(e); mark(null); const from = qs.find((x) => x.id === drag), to = qs.find((x) => x.id === Number(t?.querySelector("[data-qid]")?.getAttribute("data-qid"))); drag = 0;
-          if (t && from && to && from.id !== to.id) { e.preventDefault(); void move(app, from, to.no); } }}>${table(qs, cols, ST, { redraw: app.redraw, narrow: ["no", "title", "up", "down", "edit"],
+          if (t && from && to && from.id !== to.id) { e.preventDefault(); void move(app, from, to); } }}>${table(qs, cols, ST, { redraw: app.redraw, narrow: ["no", "title", "up", "down", "edit"],
         empty: "아직 문항이 없습니다. 머리의 ‘+ 새 문항’을 누르세요." })}</div></div>
     ${bundleCard(app, parts.bundles)}
   </div>`);

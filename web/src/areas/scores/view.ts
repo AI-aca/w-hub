@@ -100,7 +100,7 @@ export function mockView(app: App): View {
     return noExam(app, tab);
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;
-  if (M.id !== id && M.loadingId !== id) void loadSheet(app, id);
+  if (M.loadingId !== id) void loadSheet(app, id); // 가장 나중에 부른 시험이 지금 주소의 것이 아니면(다른 시험을 눌렀다 답이 오기 전에 돌아온 때도)
   else ensureWatch(app, id); // 다른 메뉴에 다녀오면 멈춘 5초 확인·함께 보는 중을 다시 켬
   const s = M.id === id ? M.sheet : null;
   // 옛 주소 …/log: 성적 입력 + 바뀐 내역 옆 창(한 번만)

@@ -32,13 +32,16 @@ const TS: TableState = { sort: "", desc: false };
 const bulk = busyFlag();
 const MAX_BULK = 200;
 
+/** 지금 보는 목록(시험지 · 삭제한 기록 보기) */
+const keyNow = (): string => `${S.pid}|${C.deleted}`;
 async function load(app: App): Promise<void> {
-  C.key = `${S.pid}|${C.deleted}`; C.at = enterNo();
+  C.key = keyNow(); C.at = enterNo();
   const on = turn();
   try { const x = await api<Resp>("diagAttempts", { ...(S.pid ? { paper_id: S.pid } : {}), deleted: C.deleted }); if (!on()) return; take(x); C.err = ""; } catch (e) { if (!on()) return; C.err = errMsg(e); }
-  C.sel = new Set((C.rows ?? []).filter((r) => C.sel.has(r.id)).map((r) => r.id)); // 받는 사이 고른 줄은 남긴다
+  keepSel(); // 받는 사이 고른 줄은 남긴다
   app.redraw();
 }
+const keepSel = (): void => { C.sel = new Set((C.rows ?? []).filter((r) => C.sel.has(r.id)).map((r) => r.id)); };
 const CONFLICT = "그사이 다른 분이 이 기록을 고쳤습니다. 목록을 다시 불러왔으니 다시 해 주세요.";
 
 // 응시 연도 = 한국 날짜 기준 공용 규칙(dates.ts — 채점 관리·성적표와 같음)
@@ -50,7 +53,13 @@ function take(x: Resp): void {
   C.rows = mineOf(x.rows);
   C.more = !!x.more;
   C.batches = (x.batches ?? []).filter((b) => !S.pid || b.paper_id === S.pid);
-  C.key = `${S.pid}|${C.deleted}`;
+  C.key = keyNow();
+}
+/** 저장 답의 목록을 받는다. at = 누를 때의 keyNow() — 답을 기다리는 사이 다른 시험지 · 다른 보기로 옮겼으면 앞 화면의 목록이므로 버리고 지금 것을 다시 받는다.
+ *  고른 것은 보낸 줄(ids)과 목록에서 없어진 줄만 푼다(기다리는 사이 고른 줄은 그대로) */
+function got(app: App, x: Resp, at: string, ids: number[]): void {
+  for (const id of ids) C.sel.delete(id);
+  if (at === keyNow()) { take(x); keepSel(); } else void load(app);
 }
 /** 고쳐 저장한 기록이 지금 고른 해 · 학년에서 벗어나 표에 없으면 저장 알림 뒤에 붙이는 말(틀316 — 말없이 사라지면 저장이 안 된 줄 안다) */
 function unseen(r: AttemptRow | undefined): string {
@@ -62,7 +71,7 @@ const recordsOk = (app: App) => can(app, "bank", "admin") && can(app, "scores_di
 
 export function attemptsMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, more: false, batches: [], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() });
-  if (C.key !== `${S.pid}|${C.deleted}`) { C.rows = null; C.sel.clear(); void load(app); } else if (C.at !== enterNo()) void load(app);
+  if (C.key !== keyNow()) { C.rows = null; C.sel.clear(); void load(app); } else if (C.at !== enterNo()) void load(app);
   const ed = can(app, "scores_diag", "editor");
   if (ed) void loadClasses(app.ws, app.redraw);
   const all = C.rows;
@@ -124,20 +133,22 @@ export function attemptsMain(app: App): TemplateResult {
 function batchCard(app: App, rows: AttemptRow[]): TemplateResult {
   const rec = recordsOk(app);
   const one = async (r: AttemptRow) => {
+    const at = keyNow();
     try {
       const x = await bulk.run(app.redraw, () => api<Resp>("diagAttemptDelete", { id: r.id, ver: r.ver, restore: true }));
       if (!x) return;
-      take(x); C.sel.clear();
+      got(app, x, at, [r.id]);
       if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(`${r.taker_name} 학생의 기록을 되살렸습니다.`, "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };
   const all = async (b: Batch) => {
     if (!(await ask("묶음 되살리기", batchAsk(b, !!C.year || !!C.grade), "되살리기"))) return;
+    const at = keyNow();
     try {
       const x = await bulk.run(app.redraw, () => api<Resp>("diagAttemptBatchRestore", { id: b.id }));
       if (!x) return;
-      take(x); C.sel.clear(); C.open.delete(b.id);
+      got(app, x, at, []); C.open.delete(b.id);
       toast(x.same ? "이미 되살린 묶음입니다." : `${x.restored ?? 0}건 되살렸습니다.`, x.same ? "" : "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
@@ -163,7 +174,7 @@ function batchCard(app: App, rows: AttemptRow[]): TemplateResult {
 
 /** 고른 기록 여럿 삭제·되살리기 — 모두 되거나 하나도 안 됨(그사이 바뀐 기록이 있으면 새 목록) */
 async function bulkGo(app: App, picked: AttemptRow[]): Promise<void> {
-  const restore = C.deleted, n = picked.length;
+  const restore = C.deleted, n = picked.length, at = keyNow();
   const names = picked.slice(0, 10).map((r) => r.taker_name).join(", ") + (n > 10 ? ` 외 ${n - 10}명` : "");
   const ok = restore
     ? await ask("고른 기록 되살리기", `고른 ${n}건(${names})을 되살릴까요? 성적표 모집단·통계·학급 평균에 다시 들어갑니다.`, "되살리기")
@@ -172,7 +183,7 @@ async function bulkGo(app: App, picked: AttemptRow[]): Promise<void> {
   try {
     const x = await bulk.run(app.redraw, () => api<Resp>("diagAttemptDelete", { items: picked.map((r) => ({ id: r.id, ver: r.ver })), restore }));
     if (!x) return;
-    take(x); C.sel.clear();
+    got(app, x, at, picked.map((r) => r.id));
     if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(restore ? `${x.done ?? n}건 되살렸습니다.` : `${x.done ?? n}건 삭제했습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
@@ -180,7 +191,7 @@ async function bulkGo(app: App, picked: AttemptRow[]): Promise<void> {
 
 function editDialog(app: App, r: AttemptRow): void {
   const f = { taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
-  const sv = busyFlag();
+  const sv = busyFlag(), from = keyNow();
   let err = "", at = r;
   /** 보냈는데 답을 못 받은 값들. 목록의 지금 줄이 그 가운데 하나와 같으면 내 앞 저장이 들어간 것이다 — 다른 분이 고쳤다고 하지 않고 그 판에서 이어 저장한다 */
   const unsure: string[] = [], sigOf = (n: string, g: string, c: string, d: string) => JSON.stringify([n.trim(), normGrade(g.trim()), c.trim(), d]);
@@ -192,8 +203,8 @@ function editDialog(app: App, r: AttemptRow): void {
   };
   /** 그사이 다른 분이 고침: 창을 닫지 않고, 내가 고친 칸은 그대로 · 나머지는 새 값으로 바꿔 다시 저장할 수 있게(그 기록이 없어졌으면 false) */
   const again = (x: Resp): boolean => {
-    take(x); C.sel.clear(); app.redraw();
-    const now = C.rows?.find((y) => y.id === r.id);
+    got(app, x, from, [r.id]); app.redraw();
+    const now = x.rows.find((y) => y.id === r.id);
     if (!now) return false;
     const lost: string[] = [], one = (k: keyof typeof f, a: string, b: string) => { f[k] = cell3(a, f[k], b, (m) => lost.push(m || "빈 칸")); };
     one("taker_name", at.taker_name, now.taker_name); one("grade", at.grade_at ?? "", now.grade_at ?? ""); one("class_name", at.class_name, now.class_name); one("test_date", ymdIn(at.test_date), ymdIn(now.test_date));
@@ -202,7 +213,7 @@ function editDialog(app: App, r: AttemptRow): void {
     return true;
   };
   const took = (x: Resp, msg: string, close: () => void) => {
-    take(x); C.sel.clear();
+    got(app, x, from, [r.id]);
     app.redraw();
     if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(msg + (gone ? "" : unseen(x.rows.find((y) => y.id === r.id))), "ok");
     close();
