@@ -21,6 +21,8 @@ const CASES: Case[] = [
   sms("weiz", "작업공간 A"), sms("yonsei", "작업공간 B"),
   { ko: "작업공간 A 목표 점수", ws: "weiz", at: "record/settings", act: "admScoringSave", card: "목표 점수 · 몇 점이면 무엇이라고 적을지", cell: (c) => c.getByLabel("목표 점수", { exact: true }), v: ["311", "322", "333", "344"],
     put: async (v) => { const s = await call("weiz", "admSettings"); return call("weiz", "admScoringSave", { target: Number(v), cutoffs: s.scoring.cutoffs, base_at: s.scoring_at ?? "" }); }, stored: () => one(db`select value ->> 'target' as v from core.settings where key = 'admission_scoring'`) },
+  { ...sms("yonsei", "작업공간 B"), ko: "작업공간 B 문자 첫 줄", cell: (c) => c.getByLabel("문자 첫 줄", { exact: true }), v: ["가상 처음 머리", "가상 새 머리", "가상 더 고친 머리", "가상 다른 분 머리"],
+    put: async (v) => call("yonsei", "admSmsNoticeSave", { notice: "가상 같은 글", head: v, base_at: (await call("yonsei", "admSciSettings")).updated_at ?? "" }), stored: async () => (await call("yonsei", "admSciSettings")).sms_head },
 ];
 test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 15_000 });
@@ -58,22 +60,22 @@ async function again(p: Page, c: Case): Promise<void> {
 for (const c of CASES) {
   const away = `#/${c.ws}/students`, back = `#/${c.ws}/${c.at}`;
   test(`${c.ko}: 떠난 뒤 저장이 되면, 돌아왔을 때 저장한 글이 있고 다시 [저장]해도 옛 글로 돌아가지 않음`, async ({ page: p }) => {
-    const free = await leave(p, c, away); await free(); await go(p, back); await p.waitForTimeout(600); await shot(p, `${c.ws}_${c.act}_돌아옴`);
+    const free = await leave(p, c, away); await free(); await go(p, back); await p.waitForTimeout(600); await shot(p, `${c.ko.replaceAll(" ", "_")}_돌아옴`);
     await expect(p.getByRole("dialog", { name: "화면을 옮길까요?" }), "고친 것이 없는 학생 화면을 떠날 때 묻지 않음").toHaveCount(0); await expect(cell(p, c)).toBeVisible();
     await expect.soft(cell(p, c), "저장한 글").toHaveValue(c.v[1]); await expect.soft(card(p, c), "더 고친 것이 없음").not.toContainText("저장 전");
     await again(p, c);
   });
   test(`${c.ko}: 떠났다가 답이 오기 전에 돌아와 고치지 않고 있으면, 저장한 글로 바뀌고 다시 [저장]해도 옛 글로 돌아가지 않음`, async ({ page: p }) => {
-    const free = await leave(p, c, away, true); await go(p, back); await expect(cell(p, c)).toBeVisible(); await free(); await shot(p, `${c.ws}_${c.act}_돌아와_기다림`);
+    const free = await leave(p, c, away, true); await go(p, back); await expect(cell(p, c)).toBeVisible(); await free(); await shot(p, `${c.ko.replaceAll(" ", "_")}_돌아와_기다림`);
     await expect.soft(cell(p, c), "저장한 글").toHaveValue(c.v[1]); await expect.soft(card(p, c), "더 고친 것이 없음").not.toContainText("저장 전"); await again(p, c);
   });
   test(`${c.ko}: 떠났다가 답이 오기 전에 돌아와 고친 글은 덮지 않고 알림`, async ({ page: p }) => {
     const free = await leave(p, c, away); await go(p, back); await expect(cell(p, c)).toBeVisible(); await cell(p, c).fill(c.v[2]); await free();
-    await expect(cell(p, c)).toHaveValue(c.v[2]); await expect(card(p, c)).toContainText("저장 전"); await shot(p, `${c.ws}_${c.act}_돌아와_고침`);
+    await expect(cell(p, c)).toHaveValue(c.v[2]); await expect(card(p, c)).toContainText("저장 전"); await shot(p, `${c.ko.replaceAll(" ", "_")}_돌아와_고침`);
     await press(p, c); await expect.poll(c.stored).toBe(c.v[2]);
   });
   test(`${c.ko}: 떠난 뒤 다른 분이 먼저 고쳐 거절되면 그 자리에서 알리고, 돌아오면 다른 분의 글`, async ({ page: p }) => {
-    const free = await leave(p, c, away, true); await expect(p.locator("main.main"), "옮긴 화면이 다 뜬 뒤").toContainText("가상떠남"); await c.put(c.v[3]); await free(); await expect(p.locator("#toasts, .net-band").filter({ hasText: "먼저" }).first(), "떠난 화면의 알림").toBeVisible(); await shot(p, `${c.ws}_${c.act}_거절`);
+    const free = await leave(p, c, away, true); await expect(p.locator("main.main"), "옮긴 화면이 다 뜬 뒤").toContainText("가상떠남"); await c.put(c.v[3]); await free(); await expect(p.locator("#toasts, .net-band").filter({ hasText: "먼저" }).first(), "떠난 화면의 알림").toBeVisible(); await shot(p, `${c.ko.replaceAll(" ", "_")}_거절`);
     await go(p, back); await expect(cell(p, c)).toHaveValue(c.v[3]); expect(await c.stored()).toBe(c.v[3]);
   });
 }

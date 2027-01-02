@@ -192,12 +192,12 @@ async function saveNotice(app: App): Promise<void> {
   Q.nBusy = true; Q.nMsg = ""; Q.nBad = false; svSet("saving"); app.redraw();
   const done = SW.start(), wait = SW.now();
   try {
-    const r = await api<{ notice: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
+    const r = await api<{ notice: string; head?: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
     if (other()) { done(true); return; }
     // 저장하는 동안 더 쓴 글은 칸에 그대로 둔다. [그래도 옮기기]로 떠났으면 칸에는 버리고 남은 앞 글이 있다 — 돌아와 새로 쓴 것이 있을 때만(틀438)
     const kept = SW.now() === wait ? more() : typing();
-    if (!kept) Q.notice = r.notice;
-    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "학생에게 보낼 문자 글을 저장했습니다."); done(true);
+    if (!kept) { Q.notice = r.notice; Q.head = r.head ?? head; } // 첫 줄도 — 떠났으면 옛 첫 줄로 되돌아가 있다
+    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = r.head ?? head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "학생에게 보낼 문자 글을 저장했습니다."); done(true);
   } catch (e) {
     done(false); if (other()) return;
     svSet("failed", errMsg(e)); Q.nBad = true;
