@@ -13,6 +13,8 @@ test.describe.configure({ mode: "default", timeout: 120_000 });
 const WS = "yonsei", S: J = {}, LOAD = { timeout: 30_000 }, OWNER = "owner@test.kr";
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shot = shooter("daily_out_rows");
+/** 창 · 알림은 1280 너비로도 한 장 */
+const narrow = async (p: Page, name: string) => { await p.setViewportSize({ width: 1280, height: 720 }); await shot(p, `${name}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeAll(async ({ playwright }) => {
   resetDb();
@@ -68,7 +70,7 @@ test("3 저장을 보내지 못한 줄이 있음 → 몇 줄인지 묻고 · [�
   await page.route(`${API}**`, cut);
   await type(cell(page, 1, "수강료"), "330000"); await expect(page.locator(".head .savest").first()).toContainText("저장 안", LOAD);
   await hash(page, "month", D); await out(page).click();
-  await expect(held(page)).toContainText("이 달에 저장하지 못한 줄이 1개", LOAD); await shot(page, "3_묻는_창");
+  await expect(held(page)).toContainText("이 달에 저장하지 못한 줄이 1개", LOAD); await shot(page, "3_묻는_창"); await narrow(page, "3_묻는_창");
   await held(page).getByRole("button", { name: "취소" }).click(); await none(page, a);
   await hash(page, "month", "2026-05-06"); await out(page).click(); await one(a); await expect.soft(held(page), "다른 달").toHaveCount(0);
   await hash(page, "month", D); await out(page).click(); await held(page).getByRole("button", { name: "그대로 내보내기" }).click();
@@ -88,7 +90,7 @@ test("4-2 월별에서 구분을 거른 채 누름 → 친 것을 기다려 내�
   await type(cell(page, 1, "수강료"), "215000"); await h.wait(1); await hash(page, "month", D); await tab("퇴원·휴원").click();
   await out(page).click(); await none(page, a); expect.soft(await said(), "아직 나가지 않았으면 알리지 않음").toBe(0); await h.free();
   expect.soft((await line(await one(a), "모든 줄", "가상세"))[7], "거른 구분이 아닌 줄도 새 값으로 들어 있음").toBe("215000");
-  await expect.poll(said, LOAD).toBe(1); await shot(page, "4_모든줄_알림");
+  await expect.poll(said, LOAD).toBe(1); await shot(page, "4_모든줄_알림"); await narrow(page, "4_모든줄_알림");
   await hash(page, "week", D); await out(page).click(); await one(a, 2); await page.waitForTimeout(500); expect.soft(await said(), "주별").toBe(1);
   await hash(page, "month", D); await tab("전체").click(); await out(page).click(); await one(a, 3); await page.waitForTimeout(500); expect.soft(await said(), "거르지 않음").toBe(1);
 });
