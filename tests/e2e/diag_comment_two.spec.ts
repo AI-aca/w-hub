@@ -25,8 +25,8 @@ const open = async (p: Page, name: string) => {
   const v = p.getByRole("dialog", { name: "진단 성적표" }); await expect(v.locator(".pv-pages")).toContainText(name, LOAD); return v;
 };
 const box = (p: Page, k: string) => p.getByTestId(`diag-comment-${k}`), theirs = (p: Page, k: string) => p.getByTestId(`diag-comment-theirs-${k}`);
-// 가운데로 굴려 누른다: 단추가 화면 맨 아래에 걸치면 방금 뜬 알림이 그 위를 덮는다(알림은 마우스가 올라가 있으면 사라지지 않음)
-const save = async (p: Page, k: string) => { const b = p.locator(`.dr-edit:has([data-testid=diag-comment-${k}])`).getByRole("button", { name: "저장", exact: true }); await b.evaluate((e) => e.scrollIntoView({ block: "center" })); await b.click(); };
+// 앞 저장의 알림(2.5초)이 접힌 뒤 누른다: 알림이 단추 위에 걸치는데, 시험이 그 자리를 거듭 누르려 하면 마우스가 알림에 올라가 접히지 않는다
+const save = async (p: Page, k: string) => { await p.mouse.move(2, 2); await expect(p.locator("#toasts :is(.toast.ok, .toast.warn)")).toHaveCount(0, LOAD); await p.locator(`.dr-edit:has([data-testid=diag-comment-${k}])`).getByRole("button", { name: "저장", exact: true }).click(); };
 
 test("1 총평을 쓰는 중에 선생님 한마디를 저장함 → 그사이 다른 분이 고친 총평을 덮지 않고 그 글을 보임 → [내 글로 바꾸기]", async ({ page }) => {
   const id = S.가상글1; await other(id, "overall", "가상 처음 총평"); await open(page, "가상글1"); await expect(box(page, "overall")).toHaveValue("가상 처음 총평"); await box(page, "overall").fill("가상 내가 길게 쓴 총평"); await other(id, "overall", "가상 다른 분이 고친 총평");
