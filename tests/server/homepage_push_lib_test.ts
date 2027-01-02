@@ -117,11 +117,13 @@ Deno.test("비고 → 세부 내용: '[메모]' 줄로 붙임 · 두 번 붙지 
 Deno.test("학생 이름: 나가는 칸 모두에서 봄 · 총평은 문항별 표를 꺼도 봄 · 어느 칸인지 알리고 이름은 적지 않음", async () => {
   const send = (o: { q?: Partial<Question>; comment?: string; names?: string[]; detail?: boolean }) =>
     buildAnalysisPayload({ ...analysisIn({ comment: o.comment ?? "" }), questions: [q({ no: "6" }), q({ no: "7", ...o.q })], names: o.names ?? ["가람솔"], detail: o.detail ?? true });
-  for (const [o, where] of [[{ q: { no: "가람솔" } }, "2번째 줄의 번호"], [{ q: { qtype: "가람솔 오답" } }, "문항 7의 유형"], [{ q: { unit: "[중2] 가람 솔 단원" } }, "문항 7의 단원"], [{ q: { form: "가람솔" } }, "문항 7의 형태"],
+  for (const [o, where] of [[{ q: { no: "가람솔" } }, "문항별 표 2번째 줄의 번호"], [{ q: { qtype: "가람솔 오답" } }, "문항 7의 유형"], [{ q: { unit: "[중2] 가람 솔 단원" } }, "문항 7의 단원"], [{ q: { form: "가람솔" } }, "문항 7의 형태"],
     [{ q: { difficulty: "상(가람솔)" } }, "문항 7의 난이도"], [{ q: { content: "가람솔이 틀림" } }, "문항 7의 세부 내용"], [{ q: { qtype: "가람솔", content: "가람솔" } }, "문항 7의 유형, 문항 7의 세부 내용"], [{ comment: "첫 줄\n가람솔 학생" }, "총평 2번째 줄"]] as [Parameters<typeof send>[0], string][]) {
     const e = await failOfAsync(send(o));
     assertEquals([e.status, e.code, e.message.includes(`(${where})`), /가람\s?솔/.test(e.message)], [400, "student_name", true, false], `${where}: ${e.message}`);
   }
+  // 번호 칸에 적힌 글은 안내에 그대로 적지 않는다: 세 자리까지의 숫자일 때만 번호로
+  for (const no of ["010 12345678", "가상이름", "서술형 1"]) { const m = (await failOfAsync(send({ q: { no, content: "가람솔이 틀림" } }))).message; assert(m.includes("(문항별 표 2번째 줄의 세부 내용)") && !m.includes(no), m); }
   // 꺼져 있을 때: 나가는 칸(총평 · 단원 · 형태)은 막고, 나가지 않는 칸(번호 · 유형 · 세부 내용)은 보지 않는다
   for (const o of [{ comment: "가람솔 학생" }, { q: { unit: "가람솔" } }, { q: { form: "가람솔" } }]) assertEquals((await failOfAsync(send({ ...o, detail: false }))).code, "student_name");
   await send({ q: { no: "가람솔", qtype: "가람솔", content: "가람솔" }, detail: false });
@@ -652,6 +654,11 @@ Deno.test("한도 ① 글자 수: 세부 내용 300 · 난이도 10 · 형태 30
   // 여럿이면 모두 알림(10개까지), 글 내용은 안내에 넣지 않음
   const e = await failOfAsync(send(many(12, () => ({ content: "다".repeat(412) }))));
   assert(e.message.includes("문항 1의 세부 내용이 300자를 넘습니다(지금 412자)") && e.message.includes("문항 10의") && !e.message.includes("문항 11의") && e.message.includes("밖 2개") && !e.message.includes("다다"), e.message);
+});
+Deno.test("한도를 넘은 문항의 번호가 세 자리까지의 숫자가 아니면 번호를 적지 않고 몇 번째 줄인지로(번호 칸에 적힌 전화번호 · 이름이 안내에 나오지 않게)", async () => {
+  const say = async (no: string) => (await failOfAsync(buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "1" }), q({ no, content: "가".repeat(301) })], detail: true }))).message;
+  for (const no of ["13", "13번", "200"]) assert((await say(no)).includes(`문항 ${no}의 세부 내용이 300자를 넘습니다(지금 301자)`), no);
+  for (const no of ["010 12345678", "가상이름", "서술형 1"]) { const m = await say(no); assert(m.includes("문항별 표 2번째 줄의 세부 내용이 300자를 넘습니다(지금 301자)") && !m.includes(no), m); }
 });
 Deno.test("한도 ② 총평 2,000자: 문항별 표를 꺼도 막음 · [메모] 뒤는 세지 않음", async () => {
   await buildAnalysisPayload(analysisIn({ comment: "가".repeat(2000) + "\n[메모] 내부 글" }));
