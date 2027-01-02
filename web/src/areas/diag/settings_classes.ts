@@ -31,7 +31,7 @@ async function load(app: App): Promise<void> {
     const r = await api<Resp>("diagClasses");
     if (!on()) return;
     C.err = "";
-    if (dirty()) { merge(r); app.redraw(); return; } // 받는 사이 고치기 시작했으면 쓴 것을 남긴다
+    if (dirty()) { const t = told(merge(r)); if (t) toast(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다.${t}`, "bad"); app.redraw(); return; } // 받는 사이 고치기 시작했으면 쓴 것을 남긴다
     C.data = r; C.edit = null;
     if (!C.grade || !C.data.grades.some((g) => g.grade === C.grade)) C.grade = C.data.grades[0]?.grade ?? "";
   } catch (e) { if (!on()) return; C.err = errMsg(e); }
@@ -42,19 +42,25 @@ async function reload(app: App): Promise<void> {
   if (dirty() && !(await ask("다시 불러오기", "고친 학급 목록을 저장하지 않았습니다. 다시 불러오면 고친 내용이 없어집니다.", "버리고 불러오기", "계속 고치기"))) return;
   C.edit = null; void load(app);
 }
-/** 다른 분이 먼저 저장한 목록(r)에 내가 고치던 것을 얹는다. 둘 다 고친 칸은 그분 것 — 내가 쓴 이름은 돌려주는 목록에 */
-function merge(r: Resp): string[] {
-  const base = new Map((cur()?.rows ?? []).map((x) => [x.id, x])), mine = rowsNow(), theirs = r.grades.find((g) => g.grade === C.grade)?.rows ?? [], lost: string[] = [], used = new Set<number | undefined>();
+/** 다른 분이 먼저 저장한 목록(r)에 내가 고치던 것을 얹는다. 둘 다 고친 칸은 그분 것 — 내가 쓴 이름은 lost 에. 그분이 뺀 학급을 내가 고치던 것은 새 줄로 남기고 gone 에 */
+function merge(r: Resp): { lost: string[]; gone: string[] } {
+  const base = new Map((cur()?.rows ?? []).map((x) => [x.id, x])), mine = rowsNow(), theirs = r.grades.find((g) => g.grade === C.grade)?.rows ?? [], lost: string[] = [], gone: string[] = [], used = new Set<number | undefined>();
   const next: Row[] = [];
   for (const m of mine) {
     const b = m.id ? base.get(m.id) : undefined, t = m.id ? theirs.find((x) => x.id === m.id) : theirs.find((x) => x.name === m.name.trim());
     if (t) { used.add(t.id); next.push(b ? { ...t, name: cell3(b.name, m.name, t.name, (v) => lost.push(v)), is_below: cell3(b.is_below, m.is_below, t.is_below, () => {}) } : { ...t, is_below: m.is_below }); }
-    else if (!b || m.name.trim() !== b.name || m.is_below !== b.is_below) next.push({ name: m.name, is_below: m.is_below }); // 그분이 뺐지만 내가 고치던 학급은 새 줄로
+    else if (!b || m.name.trim() !== b.name || m.is_below !== b.is_below) {
+      next.push({ name: m.name, is_below: m.is_below }); // 그분이 뺐지만 내가 고치던 학급은 새 줄로
+      if (b) gone.push(m.name.trim() && m.name.trim() !== b.name ? `${b.name} → ${m.name.trim()}` : b.name);
+    }
   }
   for (const t of theirs) if (!used.has(t.id) && !base.has(t.id)) next.push({ ...t }); // 그분이 새로 넣은 학급. 내가 뺀 학급은 뺀 채로
   C.data = r; C.edit = next;
-  return lost;
+  return { lost, gone };
 }
+/** 합친 뒤 내가 알아야 할 것: 둘 다 고친 이름 · 그분이 뺀 학급이 새 줄로 남은 것(그대로 저장하면 되살아남). 없으면 빈 글자 */
+const told = ({ lost, gone }: { lost: string[]; gone: string[] }): string =>
+  `${lost.length ? ` 둘 다 고친 이름은 그분 것을 보였습니다(내가 쓴 이름: ${lost.join(", ")}).` : ""}${gone.length ? ` 그분이 뺀 학급 가운데 내가 고치던 것은 새 줄로 남겼습니다(${gone.join(", ")}). 저장하면 다시 생기니, 필요 없으면 빼 주세요.` : ""}`;
 
 const cur = (): Grade | undefined => C.data?.grades.find((g) => g.grade === C.grade);
 const rowsNow = (): Row[] => C.edit ?? (cur()?.rows ?? []).map((r) => ({ ...r }));
@@ -101,8 +107,8 @@ async function save(app: App): Promise<void> {
     }
     turn();
     if (r.conflict && C.grade === g) {
-      const lost = merge(r);
-      toast(saidAs(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 그분이 고친 것과 내가 쓴 것을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 둘 다 고친 이름은 그분 것을 보였습니다(내가 쓴 이름: ${lost.join(", ")}).` : ""}`, { of: ["grade"] }), "bad");
+      const note = told(merge(r));
+      toast(saidAs(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 그분이 고친 것과 내가 쓴 것을 함께 보였으니 확인하고 다시 저장해 주세요.${note}`, { of: ["grade"] }), "bad");
       return;
     }
     const left = !r.conflict && C.grade === g && more() ? rowsNow() : null;
