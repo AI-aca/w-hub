@@ -30,8 +30,9 @@ export default [
       const people = await stuSum(tx, list.map((e) => e.id as number)); // 이름보다 먼저 읽는다(나중에 읽으면 그사이 고친 이름이 빠진 채 새 번호만 간다)
       // 시험들을 한꺼번에 읽는다(sheetsOut — 질의 수가 시험 수와 상관없음). 응답 순서·값은 차례로 읽을 때와 같다(시험으로 고정)
       const exams = await sheetsOut(tx, list as unknown as Exam[], seeKeep);
-      // 종합성적(반 칸)이 보고 있는 시험: 그 응시자들의 반을 줄인 값. 반보다 먼저 읽는다(나중에 읽으면 그사이 옮긴 반이 빠진 채 새 값만 간다)
-      const on = Number(body.classes_of) || 0, sum = on && exams.some((x) => x.exam.id === on) ? { classes: await examClassSum(tx, ws, on) } : {};
+      // 종합성적(반 칸)이 보고 있는 시험, 또는 성적 추이("year" = 이 학년도 시험 전부): 그 응시자들의 반을 줄인 값. 반보다 먼저 읽는다(나중에 읽으면 그사이 옮긴 반이 빠진 채 새 값만 간다)
+      const ids = list.map((e) => e.id as number), on = body.classes_of === "year" ? ids : ids.filter((id) => id === Number(body.classes_of));
+      const sum = on.length ? { classes: await examClassSum(tx, ws, on) } : {};
       const sids = [...new Set(exams.flatMap((x) => x.takers.map((t) => t.student_id).filter((v): v is string => !!v)))];
       const r60 = await ready0060(tx); // 과학 반이 다르면 '수학 W1 · 과학 W2'(0060)
       const students = sids.length ? await tx`

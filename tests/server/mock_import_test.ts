@@ -325,7 +325,9 @@ Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차
   const got = async () => { const r = ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: one })); return [r.classes, r.students.find((s: J) => s.id === S.가온).classes]; };
   const a = await rev(); ok(typeof a === "string" && a.length > 0); eq(await got(), [a, [I.cls]]); eq([await rev({}), vw.classes], [undefined, undefined]);
   eq(ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: 999999 })).classes, undefined, "그 학년도에 없는 시험");
-  await sql`update class.classes set name = name || '새' where name = ${I.cls}`; const b = await rev(); ok(a !== b, "반 이름"); eq(await got(), [b, [`${I.cls}새`]]);
+  const year = async (v: J = { classes: true }) => [ok200(await W(T["imp-vw"], "mockList", { people_year: Y, ...v })).classes, ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: "year" })).classes];
+  const [y0, y1] = await year(); ok(typeof y0 === "string"); eq(y0, y1, "성적 추이: 받을 때 = 확인"); eq((await year({}))[0], undefined);
+  await sql`update class.classes set name = name || '새' where name = ${I.cls}`; const b = await rev(); { const [z0, z1] = await year(); ok(z0 !== y0); eq(z0, z1); } ok(a !== b, "반 이름"); eq(await got(), [b, [`${I.cls}새`]]);
   await sql`update class.classes set name = ${I.cls} where name = ${`${I.cls}새`}`; eq(await rev(), a);
   const was = await sql`update class.enrollments set status = 'paused' where student_id = ${S.가온} and status = 'active' returning course_id`; ok(was.length > 0); const c = await rev(); ok(c !== a, "휴회 · 옮김"); eq(await got(), [c, []]);
   await sql`update class.enrollments set status = 'active' where student_id = ${S.가온} and course_id = any(${was.map((x) => x.course_id)}::bigint[])`; eq(await rev(), a);
