@@ -53,6 +53,13 @@ test("평가·경보 기준: 떠났다가 돌아와 다시 고치던 중이면 �
   const ask = p.getByRole("dialog", { name: ASK }); await expect(ask).toBeVisible(); await ask.getByRole("button", { name: "취소" }).click(); await expect(abs(p)).toHaveValue("8"); expect((await now()).points.abs).toBe(6);
 });
 
+test("평가·경보 기준(과정 공통): 저장되지 않았다는 알림은 학기 기준을 저장한 것으로는 남고, 같은 기준을 다시 저장하면 걷힘", async ({ page: p }) => {
+  const h = await leftWhileSaving(p, "9", 3), bad = toasts(p).locator(".toast.bad:not(.out)", { hasText: "평가·경보 기준이 저장되지 않았습니다" }), at = p.getByLabel("기준을 쓸 곳"), save = async (v: string) => { await abs(p).fill(v); const ok = p.waitForResponse((r) => (r.request().postData() ?? "").includes('"action":"rulesSave"')); await p.getByRole("button", { name: "저장", exact: true }).first().click(); expect((await ok).status()).toBe(200); await p.waitForTimeout(800); };
+  h.free(); await expect(bad).toHaveCount(1); await go(p, rulesAt()); await expect(abs(p)).toHaveValue("3"); await expect(at).toHaveValue("0");
+  await at.selectOption(String(S.term)); await expect(at).toHaveValue(String(S.term)); await expect(abs(p)).toHaveValue("3"); await save("7"); await expect(bad, "학기 기준의 저장으로는 걷히지 않음").toHaveCount(1);
+  await at.selectOption("0"); await expect(abs(p)).toHaveValue("3"); await save("2"); await expect(bad, "같은 기준을 다시 저장하면 걷힘").toHaveCount(0); expect((await now()).points.abs).toBe(2);
+});
+
 const cell = (p: Page) => p.getByRole("textbox", { name: /면접 예상질문 모델 차례/ }), card = (p: Page) => p.locator('[aria-label="AI 기능별 모델"]').first();
 async function leftModels(p: Page, v: string) {
   await openAs(p, OWNER, `/#/${WS}/admin/settings`, 45_000); await expect(cell(p)).toBeVisible(); const was = await cell(p).inputValue(); await cell(p).fill(v);
