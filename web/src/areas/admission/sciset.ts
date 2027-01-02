@@ -112,6 +112,8 @@ function editor(app: App): TemplateResult {
   <div class="df"><div class="sp"></div><button class="btn" ?disabled=${Q.busy} @click=${() => dh?.cancel()}>닫기</button>
     <button class="btn pri" ?disabled=${Q.busy} @click=${() => save(app)}>자소서 문항 저장</button></div>`;
 }
+/** 내가 저장해 받은 판 번호: 목록이 새로 오기 전에 바로 [삭제]해도, 내가 고친 것을 '다른 분이 먼저 고쳤습니다'로 막지 않게. [고치기]에는 쓰지 않는다(그 줄의 글은 아직 앞 것이라 방금 고친 것을 덮음) */
+const myVer = new Map<number, number>();
 async function save(app: App): Promise<void> {
   const e = Q.edit;
   if (!e) return;
@@ -126,6 +128,7 @@ async function save(app: App): Promise<void> {
   try {
     const r = await api<{ id: number; ver: number }>("admEssaySchoolSave", e.id ? b : { ...b, ...k.of(b) });
     if (!e.id) k.done(b);
+    myVer.set(r.id, r.ver);
     Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다.");
     // 저장하는 동안 더 쓴 글이 있으면 창을 닫지 않는다: 새 판 번호로 이어 저장
     if (Q.edit === e && more()) { Object.assign(e, { id: r.id, ver: r.ver, old: labels }); Q.more = true; svSet(""); rd(app); } else dh?.close(); // 바쁨을 끈 뒤 닫기
@@ -138,7 +141,7 @@ const moved = (e: unknown): boolean => { const st = (e as { status?: number }).s
 async function remove(app: App, s: School): Promise<void> {
   if (!await ask("문항 삭제", `${s.school_name} ${s.school_year ?? "기본"} 문항 설정을 삭제할까요? 학생이 이미 쓴 자소서 글은 삭제되지 않습니다.`, "삭제")) return;
   Q.busy = true; app.redraw();
-  try { await api("admEssaySchoolDelete", { id: s.id, ver: s.ver }); toast("삭제했습니다.", "ok"); if (Q.edit?.id === s.id) dh?.close(); await load(app); } catch (err) { toast(errMsg(err), "bad"); if (moved(err)) await load(app); }
+  try { await api("admEssaySchoolDelete", { id: s.id, ver: Math.max(s.ver, myVer.get(s.id) ?? 0) }); toast("삭제했습니다.", "ok"); if (Q.edit?.id === s.id) dh?.close(); await load(app); } catch (err) { toast(errMsg(err), "bad"); if (moved(err)) await load(app); }
   Q.busy = false; app.redraw();
 }
 

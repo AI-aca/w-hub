@@ -71,7 +71,7 @@ async function pick(p: Page): Promise<void> {
 }
 /** 을에게 글을 치고 늦은 답을 놓음 → 을의 글 · 고른 문장 · 이름이 그대로 */
 async function typeThen(p: Page, free: () => void, name: string): Promise<void> {
-  await pick(p); await body(p).press("End"); await body(p).pressSequentially(" 더 씀"); free(); await late(p); await shot(p, name);
+  await body(p).press("End"); await body(p).pressSequentially(" 더 씀"); await pick(p); free(); await late(p); await shot(p, name);
   await expect(head(p)).toContainText(B); await expect(body(p), "을에게 치던 글").toHaveValue(`${last(B)} 더 씀`);
 }
 
@@ -143,11 +143,11 @@ for (const ws of BOTH) {
     for (const y of [null, 2028, 2029]) await call(ws, "admEssaySchoolSave", { school_name: W.o, school_year: y, include_spaces: true, questions: [{ label: `가상 ${y ?? "기본"}`, content: "가상 내용", limit_chars: 100, details: [] }] });
     await openAs(p, OWNER, `/#/${ws}/essay/settings`, 60_000); await p.getByRole("tablist", { name: "적용 학년도 거르기" }).getByRole("tab", { name: "2028학년도" }).click();
     const row = p.locator("tr").filter({ hasText: W.o }); await expect(row).toHaveCount(1); await p.getByRole("button", { name: `${W.o} 2028 고치기` }).click();
-    const d = p.getByRole("dialog", { name: "자소서 문항 고치기" }); await expect(d.getByLabel("1번 문항 이름", { exact: true })).toHaveValue("가상 2028"); await d.getByLabel("1번 문항 이름", { exact: true }).fill("가상 고친 2028"); await d.getByRole("button", { name: "자소서 문항 저장" }).click();
+    const d = p.getByRole("dialog", { name: "자소서 문항 고치기" }); await expect(d.getByLabel("1번 문항 이름", { exact: true })).toHaveValue("가상 2028"); await d.getByLabel("1번 문항 이름", { exact: true }).fill("가상 고친 2028"); const g = await hold(p, "admSciSettings"); await d.getByRole("button", { name: "자소서 문항 저장" }).click();
     await p.getByRole("dialog", { name: "문항 이름 확인" }).getByRole("button").last().click(); await expect(d).toHaveCount(0); await expect(row, "거른 채 그대로").toHaveCount(1);
     const now = async () => (await db`select s.school_year as y, q.label as l from admission.essay_schools s join admission.essay_questions q on q.school_id = s.id where s.school_name = ${W.o} and s.workspace_id = ${ws} order by s.school_year nulls first`).map((x) => `${x.y ?? "기본"} ${x.l}`);
     expect(await now()).toEqual(["기본 가상 기본", "2028 가상 고친 2028", "2029 가상 2029"]); await shot(p, `${ws}_165_거른채`);
-    await p.getByRole("button", { name: `${W.o} 2028 삭제` }).click(); await p.getByRole("dialog", { name: "문항 삭제" }).getByRole("button", { name: "삭제", exact: true }).click(); await expect(toasts(p)).toContainText("삭제했습니다"); await expect(row).toHaveCount(0);
+    await p.getByRole("button", { name: `${W.o} 2028 삭제` }).click(); await p.getByRole("dialog", { name: "문항 삭제" }).getByRole("button", { name: "삭제", exact: true }).click(); await expect(toasts(p)).toContainText("삭제했습니다"); await expect(row).toHaveCount(0); g.free(); await late(p); await expect(row, "늦게 온 목록이 지운 줄을 되살리지 않음").toHaveCount(0);
     expect(await now()).toEqual(["기본 가상 기본", "2029 가상 2029"]);
   });
 }
@@ -180,25 +180,25 @@ for (const ws of BOTH) {
   });
 
   test(`${W.name} 204 학생 예상질문: 저장하지 않은 답도 [인쇄] 종이에 나옴`, async ({ page: p }) => {
-    await openStu(p, ws); await menu(p, "예상질문 연습").click(); await p.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).nth(0).click(); await p.getByLabel("내 답").fill("저장하지 않은 가상 답"); await p.evaluate(() => { window.print = () => {}; });
+    await openStu(p, ws); await menu(p, ws === "weiz" ? "예상질문 연습" : "과제 및 예상질문 연습").click(); await p.getByLabel(ws === "weiz" ? "내 예상질문 연습" : "내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).nth(0).click(); await p.getByLabel("내 답").fill("저장하지 않은 가상 답"); await p.evaluate(() => { window.print = () => {}; });
     await p.getByRole("button", { name: "인쇄", exact: true }).click(); await expect(p.locator("#paper-print")).toContainText("저장하지 않은 가상 답");
   });
 
   test(`${W.name} 201 학생 [보기] 답이 오기 전에 닫고 [본인 자소서 쓰기]를 열어 글을 침: 친 글이 그대로`, async ({ page: p }) => {
     await openStu(p, ws); const h = await hold(p, "stuEssayGet"); await p.getByRole("button", { name: "보기", exact: true }).first().click(); await expect.poll(h.sent).toBe(1);
-    await p.getByRole("button", { name: "← 닫기" }).click(); await p.getByRole("button", { name: "본인 자소서 쓰기" }).click(); await expect(body(p)).toHaveValue(last(A)); await body(p).fill("학생이 치던 가상 글"); h.free(); await late(p); await shot(p, `${ws}_201_쓰던글`);
+    await menu(p, "자소서").click(); await p.getByRole("button", { name: "본인 자소서 쓰기" }).click(); h.free(); await expect(body(p)).toHaveValue(last(A)); await body(p).fill("학생이 치던 가상 글"); await late(p); await shot(p, `${ws}_201_쓰던글`);
     await expect(body(p)).toHaveValue("학생이 치던 가상 글");
   });
 
   test(`${W.name} 203 · 204 학생 예상질문: 한 묶음의 답이 오기 전에 닫고 다른 묶음을 엶 → 다른 묶음 · 고른 질문 · 친 답이 그대로`, async ({ page: p }) => {
-    await openStu(p, ws); await menu(p, "예상질문 연습").click(); const go2 = p.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }), h = await hold(p, "stuIqGet");
-    await go2.nth(0).click(); await expect.poll(h.sent).toBe(1); await p.getByRole("button", { name: "← 닫기" }).click(); await go2.nth(1).click(); const list = p.getByLabel("질문 목록"); await expect(list).toBeVisible();
-    const name = await p.getByRole("heading", { name: /예상 질문 연습$/ }).innerText(); await list.getByRole("button").nth(1).click(); await p.getByLabel("내 답").fill("학생이 치던 가상 답"); h.free(); await late(p); await shot(p, `${ws}_203_다른묶음`);
+    await openStu(p, ws); await menu(p, ws === "weiz" ? "예상질문 연습" : "과제 및 예상질문 연습").click(); const go2 = p.getByLabel(ws === "weiz" ? "내 예상질문 연습" : "내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }), h = await hold(p, "stuIqGet");
+    await go2.nth(0).click(); await expect.poll(h.sent).toBe(1); await p.getByRole("button", { name: "← 닫기" }).click(); await go2.nth(1).click(); const list = p.getByLabel("질문 목록"); h.free(); await expect(list).toBeVisible();
+    const name = await p.getByRole("heading", { name: /예상 질문 연습$/ }).innerText(); await list.getByRole("button").nth(1).click(); await p.getByLabel("내 답").fill("학생이 치던 가상 답"); await late(p); await shot(p, `${ws}_203_다른묶음`);
     await expect(p.getByRole("heading", { name: /예상 질문 연습$/ })).toHaveText(name); await expect(list.getByRole("button").nth(1), "고른 질문 그대로").toHaveAttribute("aria-current", "true", { timeout: 1500 }); await expect(p.getByLabel("내 답")).toHaveValue("학생이 치던 가상 답");
   });
 
   test(`${W.name} 203 학생 [답 저장] 답이 오기 전에 닫음: 저장됐다고 알리고 '실패'가 뜨지 않음 · 같은 묶음을 다시 열면 저장한 답`, async ({ page: p }) => {
-    await openStu(p, ws); await menu(p, "예상질문 연습").click(); const go2 = p.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }); await go2.nth(0).click(); await p.getByLabel("내 답").fill("학생이 저장한 가상 답");
+    await openStu(p, ws); await menu(p, ws === "weiz" ? "예상질문 연습" : "과제 및 예상질문 연습").click(); const go2 = p.getByLabel(ws === "weiz" ? "내 예상질문 연습" : "내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }); await go2.nth(0).click(); await p.getByLabel("내 답").fill("학생이 저장한 가상 답");
     const h = await hold(p, "stuIqSave"); await p.getByRole("button", { name: "답 저장" }).click(); await p.getByRole("dialog", { name: "답 저장" }).getByRole("button", { name: "저장", exact: true }).click(); await expect.poll(h.sent).toBe(1);
     await p.getByRole("button", { name: "← 닫기" }).click(); const q = p.getByRole("dialog", { name: "창 닫기" }); if (await q.isVisible().catch(() => false)) await q.getByRole("button", { name: "닫기", exact: true }).last().click();
     await expect(go2.first()).toBeVisible(); h.free(); await late(p); await shot(p, `${ws}_203_닫은뒤`);
