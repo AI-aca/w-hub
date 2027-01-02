@@ -13,10 +13,12 @@ test.beforeAll(async ({ request }) => {
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me));
   // '생기부 · 진단할 학생' 묶음에 뜰 가상 학생: 생기부 파일은 있고 진단은 없음
-  const id = (await call(request, owner, "studentSave", { name: "가상대기", center_id: S.cA, school_name: "가상대기중학교" }, S.wsA)).id;
-  await call(request, owner, "studentTrackSave", { student_id: id, school_year: 2028 }, S.wsA);
-  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-    values ('${id}', 'C', '${id}/1_C_wait.pdf', '[생기부] 가상.pdf', 1000, '가상 생기부 글자', now(), '${OWNER.email}', now())`);
+  for (const [ws, c] of [[S.wsA, S.cA], [S.wsB, S.cB]]) {
+    const id = (await call(request, owner, "studentSave", { name: "가상대기", center_id: c, school_name: "가상대기중학교" }, ws)).id;
+    await call(request, owner, "studentTrackSave", { student_id: id, school_year: 2028 }, ws);
+    sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
+      values ('${id}', 'C', '${id}/1_C_wait.pdf', '[생기부] 가상.pdf', 1000, '가상 생기부 글자', now(), '${OWNER.email}', now())`);
+  }
 });
 test.beforeEach(async ({ page }) => {
   test.setTimeout(300_000);
@@ -27,8 +29,8 @@ test.beforeEach(async ({ page }) => {
   await loginAs(page, OWNER.email, OWNER.name);
 });
 const shot = async (page: Page, n: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `test-results/shots/home_words/${n}.png` }); };
-const home = async (page: Page) => {
-  await page.goto(`/#/${S.wsA}/home`);
+const home = async (page: Page, ws = S.wsA) => {
+  await page.goto(`/#/${ws}/home`);
   await expect(page.locator(".home-todo")).toBeVisible();
   await expect(page.locator(".main .loading")).toHaveCount(0);
 };
@@ -108,4 +110,22 @@ test("할 일 줄: 이름 · 반 이름이 길면 다음 줄로 넘어가고 잘
     return { cut: [...e.querySelectorAll(".ht-tx>*")].filter((q) => q.scrollWidth > q.clientWidth + 1 || getComputedStyle(q).textOverflow === "ellipsis").length, out: Math.max(0, Math.round(g.right - x.right)), side: g.left >= t.right - 1 && g.top < t.bottom }; });
   expect(m).toEqual({ cut: 0, out: 0, side: true });
   await shot(page, "4_긴이름_1280");
+});
+
+test("작업공간 B 홈: 할 일 묶음의 앞 말 · '가기' · 머리 '모두 n건' · 줄이 잘리지 않음 · 그 작업공간에 없는 메뉴(실전특강 · 모의고사)는 없음", async ({ page }) => {
+  await home(page, S.wsB);
+  const g = page.locator(".home-todo .ht-g"), row = page.locator('.ht-g[data-key="admission"] .ht-list li:not([hidden]) .ht-tx>span');
+  await expect(page.locator(".ht-sum")).toHaveText(/^모두 [\d,]+건$/);
+  await expect(page.locator('.ht-g[data-key="admission"] h4')).toHaveText("생기부 · 진단할 학생");
+  for (const x of await row.allInnerTexts()) expect(x).toMatch(/^\d{4}학년도$/);
+  for (const w of await g.locator(".ht-u").allInnerTexts()) expect(["급함", "이번 주", "밀린 입력", "천천히"]).toContain(w);
+  for (const w of await g.locator(".ht-go").allInnerTexts()) expect(w).toBe("가기");
+  await expect(page.locator(".main")).not.toContainText(/실전특강|모의고사|주간 기록/);
+  for (const w of [1707, 1280] as const) {
+    await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 });
+    await page.waitForTimeout(400);
+    const cut = await page.locator(".home-todo .ht-list li:not([hidden]) .ht-tx>:is(b,span)").evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.textContent} ${e.clientWidth}<${e.scrollWidth}`));
+    expect(cut, `폭 ${w}: 잘린 줄`).toEqual([]);
+    await prPhoto(page, 0, `home-b-${w}`, w);
+  }
 });
