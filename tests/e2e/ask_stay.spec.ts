@@ -53,7 +53,12 @@ test("내 점수 저장이 도는 동안 [응시자 삭제]: 화면을 옮기면
   await go(p, "#/weiz/students"); await expect(out).toHaveCount(0); a.free(); await expect(said(p)).toContainText(TOLD, LOAD); await p.waitForTimeout(1200); await expect(p.locator("dialog[open]")).toHaveCount(0); await shot(p, "3_저장뒤_옮김"); expect(await marks()).toBe("7,5,-");
   await p.unrouteAll({ behavior: "ignoreErrors" }); await go(p, input); await expect(box).toHaveValue("5", LOAD); await expect(said(p)).not.toContainText(TOLD, LOAD);
   const b = await press("6"); await p.waitForTimeout(600); b.free(); await expect(sure).toBeVisible(LOAD); await expect(said(p)).not.toContainText(TOLD); await sure.getByRole("button", { name: "취소" }).click(); expect(await marks()).toBe("7,6,-");
-  await p.unrouteAll({ behavior: "ignoreErrors" }); const c = await press("4"); await go(p, `#/weiz/mock/${S.e}/settings`); await expect(del(p)).toBeVisible(LOAD); c.free(); await expect(said(p)).toContainText(TOLD, LOAD);
+  await p.unrouteAll({ behavior: "ignoreErrors" }); const c = await press("4"), list = await holdNext(p, "mockList"); await go(p, `#/weiz/mock/${S.e}/settings`); await expect(del(p)).toBeVisible(LOAD); await expect.poll(list.held, "옮긴 화면이 시험 목록을 새로 받음").toBe(true);
+  // 저장의 답 → 목록의 답('시험 설정에서 누름'을 적음) → 저장을 기다리던 일의 차례로 겹치게 한다(바쁜 PC 에서 생긴 차례 — 전에는 이때 떠난 화면의 확인 창이 떴다): 기다림 타이머(50)는 쥐고, 곧바로 도는 타이머(0)는 늦춘다
+  await p.evaluate(() => { const w = window as unknown as { setTimeout: (f: () => void, ms?: number) => number; go50?: () => void }, real = w.setTimeout.bind(window), held: (() => void)[] = []; w.setTimeout = (fn, ms) => ms === 50 ? held.push(fn) : real(fn, ms || 2000); w.go50 = () => { w.setTimeout = real; held.forEach((fn) => fn()); }; });
+  const got = (action: string) => p.waitForResponse((r) => (r.request().postDataJSON() as { action?: string } | null)?.action === action);
+  await p.waitForTimeout(200); const cell = got("mockCell"); c.free(); await (await cell).finished(); await p.waitForTimeout(200); const rows = got("mockList"); list.free(); await (await rows).finished(); await p.waitForTimeout(200);
+  await p.evaluate(() => (window as unknown as { go50: () => void }).go50()); await expect(said(p)).toContainText(TOLD, LOAD); await expect(sure).toHaveCount(0);
   await del(p).click(); await expect(asked(p)).toBeVisible(LOAD); await asked(p).getByRole("button", { name: "취소" }).click(); expect(await marks()).toBe("7,4,-"); expect(await items(rq)).toBe("1 2 3");
 });
 
@@ -81,13 +86,32 @@ test("칸에 넣은 값을 두고 묻는 것은 화면을 옮겨도 물음: [만
   await d.getByRole("button", { name: "만점으로 맞추고 저장" }).click(); await expect.poll(max, LOAD).toBe(5);
 });
 
+interface Lone { pressOpen: () => void; pressEnd: () => void; pressSent: () => J | null; pressBack: (p: J | null) => void; leftScreen: (k: "view" | "save") => boolean; mySaves: (pend: () => number) => Promise<void> }
+/** leave_wait.ts 와 cell_queue.ts 만 묶는다. 나머지는 흉내: 알림은 saidNow, 타이머는 laterNow 에 쌓아 시험이 부른다 */
+async function lone(): Promise<Lone> {
+  const fake = { name: "fake", setup: (b: { onResolve: (o: { filter: RegExp }, f: () => object) => void; onLoad: (o: { filter: RegExp; namespace: string }, f: () => object) => void }) => {
+    b.onResolve({ filter: /^(\.\/(ui|dialog|net)|\.\.\/core\/.+)$/ }, () => ({ path: "fake", namespace: "fake" }));
+    b.onLoad({ filter: /.*/, namespace: "fake" }, () => ({ contents: "exports.after = (ms, fn) => { globalThis.laterNow?.push(fn); }; exports.toast = (m) => globalThis.saidNow.push(m); exports.guardLeave = () => {};" })); } };
+  const js = (await build({ stdin: { contents: 'export * from "./leave_wait"; export { mySaves } from "./cell_queue";', resolveDir: `${import.meta.dirname}/../../web/src/shared/ui`, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "node", logLevel: "error", plugins: [fake] })).outputFiles[0].text;
+  return await import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`) as Lone;
+}
+test("저장을 기다린 뒤 이어지는 물음(mySaves): 그 순간 옮겨 간 화면의 다른 답이 누름을 적어 두었어도 내가 누른 화면으로 가름. 그 답의 물음은 제 차례대로", async () => {
+  const w = globalThis as unknown as { location?: { hash: string }; laterNow?: (() => void)[] }, had = w.location, to = (hash: string) => { w.location = { hash }; }, lw = await lone();
+  /** 성적 입력에서 누르고 저장을 기다림 → 옮김(또는 그대로) → 그 화면의 목록 답이 온 바로 뒤 저장이 끝남 */
+  const wait = async (at: string, pressed = true) => {
+    const later: (() => void)[] = w.laterNow = []; let pend = 1; to("#/w/a"); lw.pressEnd(); if (pressed) lw.pressOpen(); const mine = lw.mySaves(() => pend), tick = later.at(-1)!; lw.pressEnd();
+    to(at); lw.pressOpen(); const list = lw.pressSent(); lw.pressEnd(); lw.pressBack(list); const listLeft = lw.leftScreen("view"); pend = 0; tick(); await mine; return { listLeft, mineLeft: lw.leftScreen("view"), list };
+  };
+  try {
+    const moved = await wait("#/w/b"); expect([moved.listLeft, moved.mineLeft], "옮겼으면 묻지 않음").toEqual([false, true]);
+    lw.pressBack(moved.list); expect(lw.leftScreen("view"), "옮긴 화면에서 누른 것은 물음").toBe(false);
+    expect((await wait("#/w/a?x=1")).mineLeft, "같은 화면이면 물음").toBe(false); expect((await wait("#/w/b", false)).mineLeft, "누름에서 이어지지 않은 기다림은 막지 않음").toBe(false);
+  } finally { lw.pressEnd(); w.location = had; delete w.laterNow; }
+});
+
 test("다른 창이 쓰는 한 줄(leftScreen): 떠난 뒤의 답에만 true. 안 떠났거나 · 갔다가 돌아왔거나 · 누름에서 이어지지 않으면 false. 알림은 save 만", async () => {
-  // 그 파일만 묶는다(알림 · 타이머는 흉내)
-  const ui = { name: "ui", setup: (b: { onResolve: (o: { filter: RegExp }, f: () => object) => void; onLoad: (o: { filter: RegExp; namespace: string }, f: () => object) => void }) => {
-    b.onResolve({ filter: /^\.\/ui$/ }, () => ({ path: "ui", namespace: "fake" })); b.onLoad({ filter: /.*/, namespace: "fake" }, () => ({ contents: "export const after = () => {}; export const toast = (m) => globalThis.saidNow.push(m);" })); } };
-  const js = (await build({ entryPoints: [`${import.meta.dirname}/../../web/src/shared/ui/leave_wait.ts`], bundle: true, write: false, format: "esm", platform: "node", plugins: [ui] })).outputFiles[0].text;
   const w = globalThis as unknown as { location?: { hash: string }; saidNow?: string[] }, had = w.location, out: string[] = w.saidNow = [], to = (hash: string) => { w.location = { hash }; };
-  const lw = await import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`) as { pressOpen: () => void; pressEnd: () => void; pressSent: () => J | null; pressBack: (p: J | null) => void; leftScreen: (k: "view" | "save") => boolean };
+  const lw = await lone();
   try {
     const back = (...way: string[]) => { to("#/w/a?x=1"); lw.pressOpen(); const p = lw.pressSent(); lw.pressEnd(); way.forEach(to); lw.pressBack(p); return lw.leftScreen("view"); };
     expect([back("#/w/b"), back("#/w/a?x=2"), back(), back("#/w/b", "#/w/a")]).toEqual([true, false, false, false]); expect(lw.leftScreen("save")).toBe(false);
