@@ -49,6 +49,10 @@
 .dr.dr-few .dr-ch-tab table.t :is(th,td){padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
 .dr.dr-few .dr-df{gap:var(--sp-4)}
 .dr.dr-few .dr-df .dr-tr{height:16px}
+/* 키운 판이 첫 쪽에 조금 넘칠 때: 글자는 그대로, 표 · 난이도 막대의 줄 사이만 보통으로(layout · fitPages) */
+.dr.dr-few.dr-snug .dr-ch-tab table.t :is(th,td){padding-top:var(--sp-2);padding-bottom:var(--sp-2)}
+.dr.dr-few.dr-snug .dr-df{gap:var(--sp-2)}
+.dr.dr-few.dr-snug .dr-df .dr-tr{height:12px}
 /* 글: 학습 TIP · 영역별 평 · 선생님 한마디. 상자와 줄은 쪽 사이에서 갈리지 않는다(한 쪽보다 길 때만 줄 사이에서) */
 .dr-rest{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4)}
 .dr-rest:empty{display:none}
