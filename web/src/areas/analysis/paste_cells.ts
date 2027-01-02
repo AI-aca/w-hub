@@ -8,9 +8,10 @@ import { mySaves } from "../../shared/ui/cell_queue";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { isMade, rowNow, rowsWait } from "./add_line";
-import { applySheetRes, cKey, D, E, ensurePaper, hasContent, makeBlank, nextNo, onPaper, openEditor, type PaperRow, paperHere, pasteHold, pasteTried, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
+import { applySheetRes, cKey, D, E, ensurePaper, hasContent, onPaper, openEditor, type PaperRow, paperHere, pasteHold, pasteTried, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
 import { withMemoAsk } from "./memo_ask";
 import { askOff } from "./offlist";
+import { pasteRows } from "./row_keep";
 
 type Sheet = { paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number };
 /** 한글 · 워드 · 웹에서 복사한 여러 줄 글(표가 아님)을 글 칸에 붙이는 것 — 줄로 나누지 않고 평소 붙여넣기처럼 그 칸에 */
@@ -23,21 +24,22 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "", true);
   if (!lines || plainText(e.clipboardData, lines, cols[c0])) return;
   e.preventDefault();
-  const was = paperHere();
+  const was = paperHere(), seen = E.rows.slice(r0, r0 + lines.length); // 누른 때에 보이던 줄: 기다리는 사이 윗줄이 빠지거나 자리가 바뀌면 몇 번째인지로는 다른 문항이 된다
   await mySaves(() => E.pend); if (!onPaper(was)) return; // 기다리는 사이 다른 시험으로 옮김
-  const at = paperHere(), extra: SheetQ[] = []; // extra = 모자라 더 만드는 줄
-  while (E.rows.length + extra.length < r0 + lines.length) extra.push(makeBlank(nextNo([...E.rows, ...extra])));
+  const at = paperHere(), got = pasteRows(seen, lines.length, E.rows);
+  if (!got) { toast("그사이 줄이 바뀌어 아무것도 넣지 않았습니다. 표를 확인한 뒤 다시 붙여넣어 주세요.", "bad"); return; }
+  const { to, extra } = got; // extra = 모자라 더 만드는 줄
   const rows = [...E.rows, ...extra], cells: { q_id: number; field: QField; value: string; from: string }[] = [];
   const news: { row: SheetQ; set: Partial<Record<QField, string>> }[] = [], look: { row: number; field: QField; value: string; from: string }[] = [], over: string[] = [];
   let kept = 0; // 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => {
-    const row = rows[r0 + i], set: Partial<Record<QField, string>> = {};
+    const row = to[i], nth = rows.indexOf(row), set: Partial<Record<QField, string>> = {};
     vals.forEach((raw, j) => {
       const field = cols[c0 + j], value = (field === "content" ? memoLines(raw) : raw.replace(/\n+/g, " ")).trim(), from = field ? String(row[field] ?? "") : "";
-      if (!field) { if (value) over.push(`${r0 + i + 1}번째 줄 ‘${value.length > 20 ? `${value.slice(0, 20)}…` : value}’`); return; }
+      if (!field) { if (value) over.push(`${nth + 1}번째 줄 ‘${value.length > 20 ? `${value.slice(0, 20)}…` : value}’`); return; }
       if (!value && from) { if (row.id || field !== "no") kept++; return; }
       if (row.id) cells.push({ q_id: row.id, field, value, from }); else if (value) set[field] = value; else return;
-      look.push({ row: r0 + i, field, value, from });
+      look.push({ row: nth, field, value, from });
     });
     if (Object.keys(set).length) news.push({ row, set });
   });
