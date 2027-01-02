@@ -4,6 +4,7 @@
 import { html, nothing } from "lit-html";
 import { api } from "../../shared/core/api";
 import { busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import { gradeChip, pt } from "./common";
 import { REGRADE_ALL } from "./reach";
 
@@ -13,6 +14,7 @@ interface Plan { paper: { name: string }; rows: Row[]; questions: { no: number; 
 export async function regradeDialog(paperId: number, after: () => void): Promise<void> {
   let p: Plan;
   try { p = await api<Plan>("diagRegrade", { paper_id: paperId }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  if (leftScreen("view")) return; // 답을 기다리는 사이 화면을 옮겼으면 그 위에 열지 않는다(할 일 142번)
   const sv = busyFlag();
   let err = "", moved = false;
   const go = async (redraw: () => void, close: () => void) => {

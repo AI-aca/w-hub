@@ -9,6 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held, mySaves } from "../../shared/ui/cell_queue";
 import { refused, saveState } from "../../shared/ui/save_state";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import { saidAs } from "../../shared/ui/net_lost";
 import { after, ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import { askConflict } from "../../shared/ui/conflict";
@@ -335,6 +336,7 @@ async function closeAsk(app: App, m: string): Promise<boolean> {
     ${s ? nothing : html`<p style="margin:10px 0 0">앞 달을 마감했는지는 확인하지 못했습니다.</p>`}`;
   if (!left) return ask("이 달 마감", msg, "마감");
   // 끝나지 않은 달: 확인 칸을 눌러야 [마감]이 켜진다(한 번 더 확인 — 창 둘을 잇따라 띄우면 두 번 누름이 둘째 창까지 눌러 버린다)
+  if (leftScreen("save")) return false; // 답을 기다리는 사이 화면을 옮김(할 일 142번)
   return new Promise((resolve) => {
     let sure = false;
     openChoice("이 달 마감", (close, redraw) => html`<div class="db">${msg}

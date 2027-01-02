@@ -131,7 +131,7 @@ function paperDialog(app: App, p: Paper | null): void {
     err = ""; kept = false;
     const more = typedMore(() => f);
     try {
-      const r = await withTaking((taking) => sv.run(redraw, async () => api<Rows>(action, { ...body, taking })));
+      const r = await withTaking((taking) => sv.run(redraw, async () => api<Rows>(action, { ...body, taking })), p?.id);
       if (r?.conflict && action === "bankPaperSave") { setPapers(r.rows); app.redraw(); err = SAVE_CONFLICT; redraw(); return; } // 쓴 글은 창에 남긴다
       if (!r) return;
       if (took(app, r, msg)) done?.(r);

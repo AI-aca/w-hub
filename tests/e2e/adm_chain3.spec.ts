@@ -10,6 +10,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
+import { mergeExtract } from "../../supabase/functions/api/lib/admission_termtag";
 import { makeExtract, rng } from "../server/wadmission/gen";
 
 test.describe.configure({ mode: "serial" });
@@ -22,7 +23,7 @@ const A = "가상묶갑", B = "가상묶을", SCHOOL = "가상묶중학교";
 /** fake_ai.ts FAKE_PROMPTS 와 같은 표지(화면 시험은 Deno 파일을 가져오지 않아 같은 글을 여기 둔다) */
 const PROMPTS: Record<string, string> = { pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}" };
 const AI_CALLS = SIGN.replace(/\/sign$/, "/ai-calls");
-const FULL = makeExtract(rng(63), true);
+const FULL = mergeExtract([makeExtract(rng(63), true)]); // 진단이 저장하는 꼴(봉사활동 학년별 칸을 채움)
 const WANT = scoreByStage(FULL, "B", DEFAULT_SCORING).currentTotal;
 /** 가짜 AI 근거의 모든 문장 — 합격 사례 PDF 에 넣어 서버의 '생기부에 그대로 있는 문장만 저장' 확인을 진짜로 통과시킨다 */
 const SENTENCES: string[] = [];

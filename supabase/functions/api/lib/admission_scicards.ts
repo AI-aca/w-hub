@@ -55,6 +55,7 @@ export function sciCards(d: unknown, scores: Record<string, number>, stage: Stag
     if (!arr || (arr as { length?: number }).length === 0) return [];
     return [...new Set(arr as Iterable<unknown>)];
   };
+  const by = o(d ?? {}).volunteerHoursByYear, volYears = by && typeof by === "object" ? by : null; // 봉사활동을 해마다 더한 진단(admission_score.ts 26번)
   const count = (val: unknown): number => {
     if (!val) return 0;
     const arr = Array.isArray(val) ? val : [val];
@@ -130,7 +131,8 @@ export function sciCards(d: unknown, scores: Record<string, number>, stage: Stag
       return result.length ? result : ["특이사항 없음"];
     }],
     ["area3_item7", "25. 인문/일반 독서활동", 10, "권당 1점 가산 (최대 10점)", () => getArrText(D.generalBooksExtracted)],
-    ["area3_item8", "26. 봉사활동 시간 충족도", 10, "30시간 이상 5점, 20시간 이상 3점, 그외 1점", () => getArrText(D.volunteerHoursExtracted).map((v) => v + "시간")],
+    ["area3_item8", "26. 봉사활동 시간 충족도", 10, volYears ? "학년마다 30시간 이상 5점, 20시간 이상 3점, 그외 1점을 더함" : "30시간 이상 5점, 20시간 이상 3점, 그외 1점",
+      () => volYears ? Object.entries(volYears).map(([y, v]) => `${Array.isArray(volYears) ? "" : `${y}학년 `}${v}시간`) : getArrText(D.volunteerHoursExtracted).map((v) => v + "시간")],
     ["area3_item9", "27. 예체능 활동 참여도", 5, "활동 언급당 2점 가산 (최대 5점)", () => getArrText(D.artsSportsExtracted)],
     ["area3_item10", "28. 학생회/임원 활동", 10, "학기당 2점 가산", () => getArrText(D.leadershipRolesExtracted)],
     ["area3_item11", "29. 교우 관계 및 사회성", 10, "학년별 합산 (이타성: 5점, 원만함: 3점, 기본: 2점) / 최대 10점",
