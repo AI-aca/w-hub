@@ -1,10 +1,12 @@
 // 실전특강 › 주간 기록의 자료 · 칸 저장(week.ts 가 그리고, week_more.ts 가 항목별 · 입력 현황 · 붙여넣기를 그림).
 //   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
 import { api, ApiError } from "../../shared/core/api";
+import { josa } from "../../shared/core/josa";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { seenPick, seePick } from "../../shared/ui/pick_seen";
+import { failHandled } from "../../shared/ui/net";
 import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
@@ -172,14 +174,21 @@ export const RQ = cellQueue<Q>({
     UI.failed = true;
     const here = isHere(q), clash = isCode(e, "cell_conflict");
     // 다시 불러오기 전에 이 칸의 저장과 이어 둔다(1초가 지나면 못 잇는다). 점수 칸(reviewSave)은 받지 않음으로 답하고, 나머지 칸은 오류로 막는다
-    const said = clash ? saidAs(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`,
-      q.t === "rec" ? { why: errMsg(e) } : { of: ["term_id", "subject_id", "student_id", "no"] }) : "";
+    let said = "";
+    if (clash) said = saidAs(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`,
+      q.t === "rec" ? { why: errMsg(e) } : { of: ["term_id", "subject_id", "student_id", "no"] });
+    // 그 밖의 까닭(수업이 삭제됨 · 학생이 반을 옮김 · 복습 횟수가 줄어듦 등)은 서버 글에 칸 이름이 없다: 누구의 무슨 값이 안 들어갔는지 앞에 적는다. 표는 곧 서버 값으로 바뀌므로 친 값은 여기에만 남는다(할 일 167번)
+    else if (!isCode(e, "not_mine")) {
+      const gone = q.t === "rec" && isCode(e, "not_found");
+      if (gone) failHandled("recordSave"); // 아래 알림이 서버 글('없는 회차 칸입니다.')을 쉬운 글로 바꿔 말한다 — 위쪽 띠로 또 알리지 않게
+      toast(saidAs(`${q.label}: ${josa(showVal(q, q.raw), "을")} 저장하지 않았습니다. ${gone ? "수업이 삭제됐거나 이 반이 수업에서 빠졌습니다." : errMsg(e)}`, { why: errMsg(e) }), "bad");
+    }
     if (here) await loadSheet(q.app, q.cid, q.sub, W.sheet!.week.id, true); else refresh(q.app);
     if (clash) void conflict(q, here, said); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
     else if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad");
   },
-  // 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
-  quiet: (e) => isCode(e, "not_mine", "cell_conflict"),
+  // 막힌 까닭은 모두 위(failed)에서 칸 이름을 붙여 알린다. 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
+  quiet: () => true,
   busy: saving,
   cleared: () => { UI.failed = false; W.saved = ""; },
 });
