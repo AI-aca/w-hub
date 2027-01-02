@@ -1,7 +1,7 @@
 // 온라인 진단 설정 › 학급 목록(진단 전용 학급 — assess.diag_classes). 원본: 마스터 코드 설정의 학급 등록(설정 classes 배열, 차례 = 등록 순서).
 // 학급 목록 차례는 학급 추천의 동점 순서(대조표 C-15, 66번 2-2) · 미달반은 칸(is_below, Q-08). 입시 학급 칸과 잇지 않는다(설계서 2-2).
 // 권한: 보기 = 문제은행·성적 온라인 진단 보기 · 저장 = 문제은행 관리. 저장은 학년 하나의 목록을 통째로(이름·차례·미달·빼기), 받은 목록 지문(stamp)이 지금과 다르면 그사이 바뀜.
-// 이름을 고친 학급은 학급 평균 줄을 새 이름으로 복사한다(lib/diag_avg_move.ts).
+// 이름을 고친 학급은 학급 평균 줄을 새 이름으로 복사한다(lib/diag_avg_move.ts). 옛 이름으로 적힌 응시의 배정 반은 화면이 물어 고른 때만 함께 바꾼다(lib/diag_took_move.ts).
 // 뺀 학급은 지우지 않고 표시만(되살리기 = 같은 이름을 다시 넣기). 학급 평균 설정 줄은 남는다(계산에서만 빠짐 — '일부러 다름', 설계서 2-3).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -10,6 +10,7 @@ import { fail, numIn, sha256 } from "../../lib/util.ts";
 import { BANK, textIn, VIEW_AREAS } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
 import { avgRows, copyAvg, planAvgMove } from "../../lib/diag_avg_move.ts";
+import { moveTook, tookRows, tookSig } from "../../lib/diag_took_move.ts";
 import { DIAG } from "../../lib/diag_data.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 
@@ -57,7 +58,9 @@ export default [
   }),
 
   /** 학년 하나 저장: { grade, stamp, rows: [{ id?, name, is_below }](차례대로) } → 목록 · 그사이 바뀜 { conflict: true, 목록 }
-   *  avg_seen = 새 이름에 전에 넣어 둔 평균이 있다고 화면이 이미 보인 것(없으면 빈 글자). 보이지 않은 것이 있으면 저장하지 않고 { avg_ask, avg_sig } 를 준다. 보내지 않는 옛 화면은 묻지 않고 저장(평균은 덮어쓰지 않음) */
+   *  avg_seen = 새 이름에 전에 넣어 둔 평균이 있다고 화면이 이미 보인 것(없으면 빈 글자). 보이지 않은 것이 있으면 저장하지 않고 { avg_ask, avg_sig } 를 준다. 보내지 않는 옛 화면은 묻지 않고 저장(평균은 덮어쓰지 않음)
+   *  took = 이름을 고친 학급의 옛 이름으로 적힌 응시를 어떻게 할지: ask(물어 달라 — 있으면 저장하지 않고 { took_ask: [{ from, to, n }], took_sig, took_can }) · move(배정 반도 새 이름으로, 본 지문 took_seen 과 함께) · keep(그대로).
+   *    took_can = 응시를 바꿀 권한(진단 편집)이 있음. 보내지 않는 옛 화면은 묻지 않고 그대로 둔다 */
   defineAction({
     name: "diagClassesSave", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -79,12 +82,21 @@ export default [
       const keep = new Set(want.filter((w) => w.id != null).map((w) => w.id));
       const gone = cur.filter((c) => !keep.has(c.id));
       const renamed = want.filter((w) => w.id != null && cur.find((c) => c.id === w.id)!.name !== w.name);
-      const avg = renamed.length ? planAvgMove(await avgRows(tx, ws, grade), renamed.map((w) => ({ from: cur.find((c) => c.id === w.id)!.name, to: w.name }))) : { copy: [], clash: [] };
+      const moves = renamed.map((w) => ({ from: cur.find((c) => c.id === w.id)!.name, to: w.name }));
+      const avg = moves.length ? planAvgMove(await avgRows(tx, ws, grade), moves) : { copy: [], clash: [] };
       const sig = avg.clash.length ? (await sha256(JSON.stringify(avg.clash))).slice(0, 16) : "";
       if (sig && typeof body.avg_seen === "string" && body.avg_seen !== sig) {
         // 평균 숫자는 학급 평균을 볼 수 있는 분(진단 편집)에게만
         const see = !!(await areaOpen(tx, me, ws, DIAG, "editor"));
         return { ...(await listOut(tx, ws)), need_ack: true, avg_ask: avg.clash.map((c) => see ? c : { from: c.from, to: c.to }), avg_sig: sig };
+      }
+      const took = body.took === "ask" || body.took === "move" ? await tookRows(tx, ws, grade, moves) : [];
+      if (took.length) {
+        const can = !!(await areaOpen(tx, me, ws, DIAG, "editor")), took_sig = await tookSig(took);
+        if (body.took === "ask" || !can || body.took_seen !== took_sig) {
+          return { ...(await listOut(tx, ws)), need_ack: true, took_ask: took.map((t) => ({ from: t.from, to: t.to, n: t.ids.length })), took_sig, took_can: can };
+        }
+        await moveTook(tx, ws, grade, took, me.email);
       }
       if (gone.length) await tx`update assess.diag_classes set deleted_at = now(), ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = any(${gone.map((g) => g.id)}::bigint[])`;
       // 이름을 서로 바꾸는 저장(A↔B)이 중간에 같은 이름 막기에 걸리지 않게, 이름이 바뀌는 줄은 잠시 임시 이름으로 둔 뒤 제 이름을 준다

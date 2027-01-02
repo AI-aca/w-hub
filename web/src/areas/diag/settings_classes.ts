@@ -8,6 +8,7 @@ import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { askTook, type TookAsk } from "./took_ask";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { cell3, enterNo, newest } from "./bank/fresh";
@@ -16,7 +17,7 @@ import { head, type Tab, withHead } from "../../shell/layout";
 interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver?: number; taken?: number }
 /** graded = 이 학년 응시 중 성적표에 학급 추천 · 학급 평균 비교가 나오는 것(제출 · 총점 있음) 수(서버가 셈, 배포 전 서버는 없음) */
 interface Grade { grade: string; stamp: string; graded?: number; rows: Row[] }
-interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: string }[]; conflict?: boolean; avg_ask?: Clash[]; avg_sig?: string }
+interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: string }[]; conflict?: boolean; avg_ask?: Clash[]; avg_sig?: string; took_ask?: TookAsk[]; took_sig?: string; took_can?: boolean }
 /** 이름을 고친 학급의 새 이름에 전에 넣어 둔 평균이 있음(숫자는 학급 평균을 볼 수 있는 분에게만 옴) */
 interface Clash { from: string; to: string; now?: Avg; kept?: Avg }
 type Avg = { listening: number; reading: number; writing: number; vocab: number; grammar: number; total: number | null };
@@ -84,15 +85,20 @@ async function save(app: App): Promise<void> {
     if (!(await ask("학년 빼기", msg, "모두 빼고 저장"))) return;
   } else if (dirty() && (cur()?.graded ?? 0) > 0) {
     // 학급 이름 · 미달반 · 차례를 바꾸면 이 학년 응시 성적표의 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산된다(총괄 결정 12-23: 묻지 않고 바뀌는 것만 막음)
-    if (!(await ask("학급 목록 바꾸기", `${C.grade} 학년 학급 목록을 바꾸면 이 학년 응시 ${cur()!.graded}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산됩니다. 지난 성적표도 새 목록으로 보입니다. 응시 기록은 그대로입니다. 저장할까요?`, "저장"))) return;
+    if (!(await ask("학급 목록 바꾸기", `${C.grade} 학년 학급 목록을 바꾸면 이 학년 응시 ${cur()!.graded}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산됩니다. 지난 성적표도 새 목록으로 보입니다. 응시의 점수는 그대로입니다. 저장할까요?`, "저장"))) return;
   }
   C.busy = true; app.redraw();
   const g = C.grade, more = typedMore(rowsNow), sent = new Map(rowsNow().map((x) => [x, x.name.trim()]));
   try {
-    const stamp = cur()?.stamp ?? "0", send = (seen: string) => api<Resp>("diagClassesSave", { grade: g, stamp, rows, avg_seen: seen });
-    let r = await send("");
-    // 이름을 고친 학급의 새 이름에 전에 넣어 둔 평균이 있으면 서버가 저장하지 않고 두 평균을 준다 — 보이고 묻는다(묻는 사이 평균이 또 바뀌면 다시)
-    while (r.avg_ask?.length) { if (!(await ask("학급 평균 확인", clashMsg(r.avg_ask), "저장"))) return; r = await send(r.avg_sig ?? ""); }
+    const stamp = cur()?.stamp ?? "0", send = () => api<Resp>("diagClassesSave", { grade: g, stamp, rows, ...said }), said = { avg_seen: "", took: "ask", took_seen: "" };
+    let r = await send();
+    // 서버가 저장하지 않고 되묻는 것 둘. 묻는 사이 평균 · 응시가 또 바뀌면 다시 묻는다
+    //   ① 이름을 고친 학급의 새 이름에 전에 넣어 둔 평균이 있음 → 두 평균을 보임  ② 옛 이름으로 적힌 응시가 있음 → 배정 반도 바꿀지(took_ask.ts)
+    while (r.avg_ask?.length || r.took_ask?.length) {
+      if (r.avg_ask?.length) { if (!(await ask("학급 평균 확인", clashMsg(r.avg_ask), "저장"))) return; said.avg_seen = r.avg_sig ?? ""; }
+      else { const how = await askTook(r.took_ask!, r.took_can === true); if (!how) return; said.took = how; said.took_seen = r.took_sig ?? ""; }
+      r = await send();
+    }
     turn();
     if (r.conflict && C.grade === g) {
       const lost = merge(r);

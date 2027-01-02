@@ -352,7 +352,7 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   // 저장한 뒤에는 새로 고침·화면 옮기기에 묻지 않음(끝에 이름을 되돌려 저장)
   for (const n of ["가상A반고침", "가상A반"]) {
     await first.fill(n);
-    await saved(page, "diagClassesSave", async () => { await page.getByTestId("diag-classes-save").click(); await okIfAsked(page, "학급 목록 바꾸기", "저장"); });
+    await saved(page, "diagClassesSave", async () => { await page.getByTestId("diag-classes-save").click(); await okIfAsked(page, "학급 목록 바꾸기", "저장"); await okIfAsked(page, "응시의 배정 반", "그대로 두기"); });
     await expect(page.getByTestId("diag-classes-save")).toBeDisabled();
     await page.reload();
     await expect(first).toHaveValue(n);
