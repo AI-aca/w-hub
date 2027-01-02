@@ -54,6 +54,7 @@
 .bs-card{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);background:var(--panel)}
 .bs-card h4{display:flex;gap:var(--sp-dense);align-items:center;margin:0 0 var(--sp-dense);font-size:var(--fs-m)}
 .bs-card h4 .sp{flex:1}
+@media print{.bs-tel{display:none}} /* 점수 근거 머리의 연락처는 화면에만 */
 .bs-card .bs-desc,.bs-card .bs-range{font-size:var(--fs-s);color:var(--ink2);margin-bottom:var(--sp-dense);line-height:1.45}
 .bs-card ul{margin:0;padding-left:var(--sp-4);font-size:var(--fs-m);line-height:1.45}
 .bs-sum{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap}

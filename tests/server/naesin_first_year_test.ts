@@ -102,18 +102,19 @@ Deno.test({ name: "① 처음 열리는 학년도: 새 학년도에 시험만 �
 Deno.test({ name: "③ 같은 학생이 그 시험에 다른 학년으로 이미 있으면 넣지 않고 그 줄을 알려 줌 · 따로 넣기는 두 줄 · 옛 화면은 전과 같음", ...opts, fn: async () => {
   const id = await exam("S1", NY, "기말"), n = async () => (ok200(await W("all", "naesinExamGet", { id })).rows as J[]).filter((r) => r.student_id === I.가하나).map((r) => [r.grade_at, r.score]);
   const one = ok200(await add("all", id, "가하나", { score: 88, ask_grade: true }));
-  eq([one.other, one.row.grade_at], [undefined, "중2"], "처음에는 묻지 않음");
+  eq([one.other, one.need_ack, one.row.grade_at], [undefined, undefined, "중2"], "처음에는 묻지 않음");
   const rev = async () => Number((await sql`select rev from assess.assessments where id = ${id}`)[0].rev), was = await rev();
   const two = ok200(await add("all", id, "가하나", { grade_at: "중3", score: 77, ask_grade: true }));
   eq([two.row, two.other.id, two.other.grade_at, two.other.score], [undefined, one.row.id, "중2", 88], "다른 학년으로 이미 있는 줄을 알려 줌");
+  eq(two.need_ack, true, "넣지 않고 먼저 묻는 답 = 저장 안 됨(화면 공용 notSaved)");
   eq([await n(), await rev()], [[["중2", 88]], was], "아무것도 넣지 않음");
   const same = ok200(await add("all", id, "가하나", { score: 77, ask_grade: true }));
-  eq([same.exists, same.other, same.row.id], [true, undefined, one.row.id], "같은 학년이면 전처럼 합치기");
+  eq([same.exists, same.need_ack, same.other, same.row.id], [true, undefined, undefined, one.row.id], "같은 학년이면 전처럼 합치기");
   // 이름이 같아도 다른 학생이면 묻지 않음
   eq(ok200(await add("all", id, "가두리", { grade_at: "중3", ask_grade: true })).other, undefined, "다른 학생");
   // 따로 넣기 = 표시 없이 다시 보냄(옛 화면도 이 길)
   const apart = ok200(await add("all", id, "가하나", { grade_at: "중3", score: 77 }));
-  ok(apart.row && !apart.other, "따로 넣기");
+  ok(apart.row && !apart.other && !apart.need_ack, "따로 넣기");
   eq((await n()).sort(), [["중2", 88], ["중3", 77]]);
   // 이미 두 줄인 학생을 셋째 학년으로: 상세 과목이 같은 줄 가운데 먼저 넣은 줄을 알려 줌, 지운 줄은 세지 않음
   eq(ok200(await add("all", id, "가하나", { grade_at: "중1", ask_grade: true })).other.id, one.row.id);

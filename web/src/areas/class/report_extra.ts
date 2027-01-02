@@ -1,4 +1,5 @@
 // 학생 리포트에 딸린 자료(reportExtra): 손으로 적는 실행 계획 · 발송 기록 · 안내 문구 틀. 받기 · 다시 받기 · 종이의 실행 계획(report.ts 가 씀)
+import { html, type TemplateResult } from "lit-html";
 import { api, saveCount } from "../../shared/core/api";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -31,12 +32,20 @@ export const extraOk = (k: number) => E.ok && E.key === `${S.termId}:${k}`;
 export const extraLate = (app: App, k: number): void => { if (extraOk(k) && E.late && !E.busy && !saving()) E.wait = getExtra(app, k, true); };
 /** 그 학기의 것을 보고 있으면 보이던 것을 둔 채 다시 받는다(학기를 옮긴 사이 끝난 저장 — log.ts again) */
 export const extraAgain = (app: App, term: number): void => { if (term === S.termId && E.key.startsWith(`${term}:`)) E.wait = getExtra(app, Number(E.key.split(":")[1]), true); };
-/** 계획 · 보낸 날이 올 때까지 기다린다(받는 중이면 그것을, 못 받았으면 다시). 고치기 창과 인쇄가 빈 계획으로 그려지지 않게(저장 걷기 12-23) */
-export async function extraReady(app: App, k: number): Promise<boolean> {
+/** 계획 · 보낸 날이 올 때까지 기다린다(받는 중이면 그것을, 못 받았으면 다시). 고치기 창과 인쇄가 빈 계획으로 그려지지 않게(저장 걷기 12-23).
+ *  term = 누른 때의 학기: 기다리는 사이 다른 학기로 옮겼으면 false — 지금 든 것은 옮긴 학기의 계획이다(틀308) */
+export async function extraReady(app: App, k: number, term = S.termId): Promise<boolean> {
+  if (S.termId !== term) return false;
   if (!extraOk(k)) await (E.key === `${S.termId}:${k}` && !E.err ? E.wait : loadExtra(app, k));
   else if (E.busy) await E.wait;
-  return extraOk(k);
+  return S.termId === term && extraOk(k);
 }
+/** 지금 계획으로 종이를 만들어 둠 — 인쇄 창을 여는 사이 계획이 바뀌어도 그대로 */
+export const madeSheets = (sheets: TemplateResult[] | TemplateResult[][]) => () => html`${sheets}`;
+/** 계획을 못 받아 내보내지 않은 까닭 */
+export const extraWhy = (term: number, what: "인쇄" | "저장"): string => S.termId !== term
+  ? `모으는 사이 다른 학기로 옮겨 ${what}하지 않았습니다. 앞 학기에서 다시 눌러 주세요.`
+  : `적어 둔 실행 계획을 받지 못해 ${what}하지 않았습니다. 다시 눌러 주세요. ${E.err}`;
 export const linesOf = (sid: string) => E.plans.filter((p) => p.student_id === sid);
 /** 종이의 실행 계획: 자동 문안 줄(서버 actionPlan) 위에 손으로 적은 칸을 덮는다(적은 칸만). 손으로만 적은 줄은 더한다(3줄까지) */
 export function planOf(r: Rep): Plan[] {

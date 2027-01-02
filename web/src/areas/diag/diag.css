@@ -5,6 +5,7 @@
 .diag-gap{margin-top:var(--sp-3)}
 .diag-lead{margin:0 0 var(--sp-3)}
 .diag-err{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
+.diag-warn{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)} /* 막지는 않지만 꼭 볼 것(문항 없는 시험지의 코드 발급) */
 .diag-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .diag-row>select.sel.fit{flex:none;width:auto;min-width:calc(var(--sp-7) * 3);max-width:100%} /* 학년 고르기는 글자 폭대로(총괄 msg_50e8bd75bd03 — 카드 폭 전체로 늘던 것) */
 .diag-inline{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
