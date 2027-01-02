@@ -140,6 +140,18 @@ test.describe("보낸 날 적기", () => {
     await box(p).fill(`${A} 학생 가상 치던 글`); await edit(0, { name: RE }); await guide(p);
     await expect.poll(o.text).toBe(`${A} 학생 가상 치던 글`); await expect(toasts(p)).toContainText("앞 이름이 남아 있습니다"); await both(p, "7_앞이름_알림");
   });
+  // 149번: 앞 학생 것의 답을 기다리는 사이 누른 것이 버려져, 다음 학생의 것을 눌렀는데 앞 학생의 글 · 번호가 복사돼 있었다
+  //   [글 복사]는 학생이 달라도 서버에 묻는 것이 같아 한 답을 함께 기다리고(api.ts inFlight), [번호 복사]는 저마다 받아 나중 것이 먼저 올 수 있다
+  for (const [what, action, thing] of [["글 복사", "reportExtra", "안내 문구"], ["번호 복사", "studentPhones", "연락처"]]) test(`[${what}]: 답이 오기 전에 다음 학생의 것을 누르면 나중에 누른 학생의 것만 복사되고 알림에 그 이름`, async ({ page: p }) => {
+    await edit(1, { parent_phone: "010-0000-3333" }); const o = await open(p), at = (n: string) => press(`${n} ${what === "글 복사" ? "안내 문구" : "학부모 연락처"} ${what}`)(p);
+    const want = what === "글 복사" ? (await p.getByLabel(`${B} 안내 문구`, { exact: true }).inputValue()).replace(/\r/g, "") : "010-0000-3333"; expect(want).not.toBe("");
+    let n = 0, free = () => {}; const gate = new Promise<void>((ok) => { free = ok; }), done = { late: false };
+    await p.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action !== action || n++) return r.fallback(); const res = await r.fetch(); await gate; await r.fulfill({ response: res }); done.late = true; });
+    await at(A); await expect.poll(() => n, "앞 학생 것의 답을 붙잡음").toBe(1);
+    await at(B); if (what === "번호 복사") await expect.poll(o.text).toBe(want);
+    free(); await expect.poll(() => done.late, "앞 학생 것의 답이 늦게 옴").toBe(true); await expect.poll(o.text).toBe(want); await expect(toasts(p)).toContainText(`${B} 학생의 ${thing}를 복사했습니다`); await both(p, `8_${what.replace(" ", "")}_나중`);
+    expect(await o.text(), "늦게 온 앞 학생 것이 덮지 않음").toBe(want); await expect(toasts(p)).not.toContainText(A);
+  });
 });
 
 // 틀402: 설정에서 반 이름을 바꾼 뒤
