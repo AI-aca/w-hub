@@ -245,7 +245,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th style=${FOLD}>담당 선생님</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th style=${FOLD}>학생 요약</th><th>삭제</th></tr>`;
     // 두 덩이면 칸 폭을 고정(table-layout:fixed — 비고만 남는 폭을 받음): 같은 칸이 세로로 맞게. 두 표 모두 본문 폭을 다 쓰고 중학교 표는 비고가 고등학교만의 세 칸 폭까지 받는다
     //   (총괄 051252 결정 6 — 앞 판 N2 로 중학교 표 상자를 좁혔더니 오른쪽 끝이 다른 상자와 안 맞았다)
-    return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${repeat(body, (x) => x.k, (x) => x.t)}`};
+    return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: rows.length > 350 ? "mk full nr-long" : "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${repeat(body, (x) => x.k, (x) => x.t)}`};
   };
   const note = ed
     ? html`<span data-testid="naesin-fresh">${rowsAll.length < 5 ? "학생은 머리의 [+ 줄 추가]로 넣습니다 · " : ""}Enter·화살표로 이동 · 엑셀 붙여넣기${N.fresh ? ` · ${N.fresh}` : ""}</span>`
