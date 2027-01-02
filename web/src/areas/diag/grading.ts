@@ -11,6 +11,7 @@ import { api } from "../../shared/core/api";
 import { SECTION_KO } from "../../shared/core/diag_calc";
 import { noPicText } from "../../shared/core/nopic";
 import { table, type Col, type TableState } from "../../shared/ui/table";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import { saidAs } from "../../shared/ui/net_lost";
 import { busyFlag, errMsg, nw, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { MORE, moreNote } from "../../shared/ui/typed_more";
@@ -104,7 +105,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
   let one: One;
   const on = opening(); // 답이 오기 전에 다른 학생을 또 누르면 나중에 누른 학생의 창만 연다
   try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { if (on()) toast(errMsg(e), "bad"); return; }
-  if (!on()) return;
+  if (!on() || leftScreen("view")) return; // 답을 기다리는 사이 화면을 옮겼으면 그 위에 열지 않는다(할 일 142번)
   const edit = new Map<number, string>();
   /** 다른 분이 같은 문항을 먼저 저장해 새 점수를 보인 것 → 내가 친 점수(칸 아래 글로 남긴다) */
   const mine = new Map<number, string>();

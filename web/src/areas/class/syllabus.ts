@@ -35,6 +35,7 @@ import { otherOk } from "./own_ask";
 import { letterFresh, noKid, type Out as OutTo, type Part, PART_KO, PARTS } from "./letter_fresh";
 import { letterOn, sendKids } from "./letter_kids";
 import { wipForget, wipKept } from "./syllabus_keep";
+import { afterSaves, DAY, notNew, planBack } from "./plan_fresh";
 import { weeklyDirty } from "./week_state";
 import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
 import "./letter.css";
@@ -58,18 +59,18 @@ const L = { cls: 0, view: "letter" as "letter" | "sends", to: "" };
 const D = drafts();
 
 async function load(app: App): Promise<void> {
-  const tid = S.termId;
+  const tid = S.termId, was = Y.data, here = () => S.termId === tid && Y.data === was; // 받는 사이 내보내기(letter_fresh.ts)가 더 새것을 넣었으면 둔다
   Y.loading = tid;
   try {
-    const r = await api<Resp>("syllabusList", { term_id: tid });
-    if (S.termId === tid) { Y.data = r; Y.err = ""; Y.term = tid; }
-  } catch (e) { if (S.termId === tid) { Y.err = errMsg(e); Y.term = tid; } }
+    const r = await afterSaves(() => api<Resp>("syllabusList", { term_id: tid }), !!was);
+    if (here()) { Y.data = r; Y.err = ""; Y.term = tid; }
+  } catch (e) { if (here()) { if (was && Y.term === tid) notNew(e); else { Y.err = errMsg(e); Y.term = tid; } } }
   finally { if (Y.loading === tid) Y.loading = 0; app.redraw(); }
 }
-/** 지금 학기의 것이 없으면 받는다. 비울 때 학기도 함께 비운다 — 답이 오기 전에 처음 학기로 돌아오면 '이미 받음'으로 읽혀 불러오는 중에 멈췄다 */
-function need(app: App): void { if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; Y.term = 0; void load(app); } }
-function ready(app: App, hd: TemplateResult): TemplateResult | null {
-  need(app);
+/** 지금 학기의 것이 없으면 받고, 있어도 그 화면(place)에 들어올 때마다 뒤에서 새로 받는다. 비울 때 학기도 함께 비운다 — 답이 오기 전에 처음 학기로 돌아오면 '이미 받음'으로 읽혀 불러오는 중에 멈췄다 */
+function need(app: App, place: string): void { const back = planBack(place), now = Y.term === S.termId; if ((back || !now) && Y.loading !== S.termId) { if (!now) { Y.data = null; Y.term = 0; } void load(app); } }
+function ready(app: App, hd: TemplateResult, place: string): TemplateResult | null {
+  need(app, place);
   if (Y.err && Y.term === S.termId) return html`${hd}<div class="content">${failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); })}</div>`;
   if (!Y.data || Y.term !== S.termId) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return null;
@@ -77,12 +78,11 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
 const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
 const none = (s: Sub) => SYL.every(([f]) => s[f].trim() === ""); // 네 칸이 모두 빈 과목
 
-/** 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다) */
-const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
+const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); }; // 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다)
 
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
 /** 쓰기 시작할 때 칸에 보이던 글('고치기 전 값'으로 보냄): 치는 사이 새로 받은 다른 분의 글을 내가 본 글인 것처럼 보내면 묻지 않고 덮는다. 보내지 못해 보관 중인 칸은 그 칸의 앞 값을 그대로 쓴다 */
-const seenAt = (key: string): string | undefined => (heldRaw(key) === undefined ? D.from(key) : undefined);
+const seenAt = (key: string): string | undefined => (heldRaw(key) === undefined ? D.from(key) ?? DAY.get(key) : undefined);
 function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string, at: At) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string; /** 보내기 전에 물을 것(맡지 않은 반 — own_ask.ts) */ gate?: true | Promise<boolean> }): void {
   const at = hereAt(), before = seenAt(o.key) ?? o.before; // 묻는 창(gate)을 기다리기 전에
   D.sending(o.key);
@@ -126,7 +126,7 @@ export function syllabusMain(app: App): TemplateResult {
     <span class="note" style="margin-left:auto">${Y.data ? `네 칸을 다 쓴 과목 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}` : ""}</span>`);
   const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 과목", YF.st === "wip" ? "덜 쓴 과목만" : ""].filter(Boolean).join(" · "), lead: planTabs(app, "syllabus"), body }),
     title: "진도·계획", save: saveView(app, "plan", !!Y.data?.subjects.some((s) => s.can)) });
-  const wait = ready(app, hd);
+  const wait = ready(app, hd, "syllabus");
   if (wait) return wait;
   const d = Y.data!;
   const inCat = d.subjects.filter((s) => !YF.cat || s.category === YF.cat), shown = YF.st === "all" ? inCat : wipKept(inCat, `${app.ws}|${S.termId}|${YF.cat}`, done);
@@ -179,7 +179,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
     // 주 단추 [인쇄], 바로 뒤에 [PDF로 저장](파일로 — 옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF). 단추 이름 · 차례는 사이트 어디서나 같게
     primary: L.view === "letter" && Y.data && S.term && S.roster ? html`<span class="pbtns"><button class="btn pri" @click=${() => void outLetters(app, pickOf(L.to), "인쇄")}>인쇄</button><button class="btn" @click=${() => void outLetters(app, pickOf(L.to), "저장")}>PDF로 저장</button></span>` : undefined,
     actions: L.view === "letter" && Y.data && S.term && S.roster ? html`<button class="btn" @click=${() => void viewLetter(app, pickOf(L.to))}>종이로 보기</button>${kids.length ? html`<button class="btn" @click=${() => void outLetters(app, letterKids, "인쇄")}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
-  const wait = ready(app, hd);
+  const wait = ready(app, hd, L.view);
   if (wait) return wait;
   // 명단이 와야 반 배정 안내 · 받는 분 · 과학 반이 다른 학생을 안다 — 오기 전에 인쇄하면 그 글이 빠진 종이가 말없이 나갔다
   if (L.view === "letter" && !S.roster) return html`${hd}<div class="content">${S.rosterErr ? failHere(S.rosterErr, () => { S.rosterErr = ""; void loadRoster(app, S.courseId); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>`;
@@ -313,7 +313,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
       if (!r.conflict && f === "sent_on") { put(sid, { sent_by: r.sent_by ?? "" }); if (o.kind === "report") weeklyDirty.n++; } // 보낸 때의 종이가 새로 담김 · 비워짐
       return r;
     },
-    set: (x) => put(sid, f === "sent_on" ? { sent_on: x || null } : { [f]: x }),
+    set: (x) => { const key = `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`; if (DAY.has(key)) DAY.set(key, x); put(sid, f === "sent_on" ? { sent_on: x || null } : { [f]: x }); },
   });
   /** 안내 문구 저장. v null = 자동 문구로 되돌리기. from 도 null 이면 '자동이던 줄' — 그사이 다른 분이 고쳤으면 서버가 알려 묻는다 */
   const saveGuide = (sid: string, name: string, v: string | null, before: string | null, auto: string) => {
@@ -339,7 +339,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
         return html`<tr><td class="l">${kidCol(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td>${schoolTd(r.student_id)}${cc.map((c, i) => html`<td>${r.out && !i ? html`<span class="chip warn" data-out>이 학기에서 빠짐</span>` : c.text(r) || "-"}</td>`)}${nc.map((c) => { const e = nowOf(r); return html`<td ?data-now-class=${moved(r, c)}>${e ? c.text(e) || "미배정" : "-"}</td>`; })}${tel ? phoneCell(app, r) : nothing}
           <td class=${sendingCell(kd) ? "c saving" : "c"}>${r.none && !on ? "리포트 없음" : !ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
-            @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
+            @focus=${() => void DAY.set(kd, on)} @blur=${() => void DAY.delete(kd)} @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
           <td>${s?.sent_by || "-"}</td>
           <td data-wrap=${ed || note ? "" : "mid"} class=${sendingCell(kn) ? "l saving" : ed || note ? "l" : "c"}>${!ed ? note || "-" : html`<input class=${rep ? "sel snd-memo" : "sel"} style=${rep ? nothing : "width:100%;max-width:none;min-width:200px"} aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}>${keptNote(kn)}`}</td>
@@ -355,7 +355,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
  *  안내장 손글과 같은 자료(syllabusList) · 같은 저장 길(letterTextSave — from · 충돌 창 · 머리 저장 표시) */
 export function courseTextCard(app: App, p: CoursePart, title: string, hint: string, screen?: "timetable" | "overview"): TemplateResult | typeof nothing {
   if (!S.termId) return nothing;
-  need(app);
+  need(app, p);
   const d = Y.term === S.termId ? Y.data : null;
   if (!d) return nothing; // 받는 중 · 실패는 조용히(시간표 · 현황 본문은 그대로)
   const body = d.texts[p]?.body ?? "";
@@ -371,7 +371,7 @@ export function courseTextCard(app: App, p: CoursePart, title: string, hint: str
 /** 실전특강 설정 › 과정·반 아래 카드: 학부모 안내장의 손글 셋(운영 개요 · 학생 관리 원칙 · 안내 사항). 과정마다, 처음 값 비움. 칸을 옮기면 저장(알림은 머리 오른쪽 저장 표시) */
 export function letterTextsCard(app: App): TemplateResult {
   if (!S.termId) return html``;
-  need(app);
+  need(app, "setup");
   const d = Y.term === S.termId ? Y.data : null;
   return html`<div class="card"><div class="ch"><h3>학부모 안내장 글</h3></div><div class="cb">
     ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
