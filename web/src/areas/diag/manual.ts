@@ -197,7 +197,7 @@ async function put(app: App): Promise<boolean> {
     items: f.mode === "items" ? pick(f.items) : {}, sections: f.mode === "sections" ? pick(f.sections) : {} };
   C.err = "";
   if (f.id && f.keep) return await keepSave(app, f);
-  const pid = S.pid, who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
+  const pid = S.pid, paper = paperOf(pid)?.name ?? "", who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
   let keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
     const seen = seenOf(f.mode), body = f.id ? { id: f.id, ver: f.ver, paper_id: pid, values, seen } : { paper_id: pid, ...keys.of(sig), values, seen, dup_ok: false };
@@ -218,6 +218,7 @@ async function put(app: App): Promise<boolean> {
     if (r.ask_items) { // 넣은 것 없음 — 새 문항을 보이고 친 점수는 칸에 남긴다
       const why = await paperMoved(app, pid, f, f.id ? "저장" : "넣기");
       if (C.f === f && S.pid === pid) C.err = why;
+      else toast(`‘${values.taker_name}’ 점수를 ${f.id ? "저장하지" : "넣지"} 않았습니다. 그사이 ${paper ? `‘${paper}’ ` : ""}시험지의 문항이 바뀌었습니다. 점수 직접 넣기에서 다시 ${f.id ? "고쳐" : "넣어"} 주세요.`, "bad", { away: true, keep: true }); // [그래도 옮기기]로 떠나 칸이 비었다 — 알리지 않으면 들어간 줄 안다
       app.redraw();
       return false;
     }
