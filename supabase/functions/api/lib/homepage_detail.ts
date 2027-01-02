@@ -1,5 +1,6 @@
 // 홈페이지로 보내기(항목 99)에 더하는 유형 분포 · 문항별 표(원장님 12-29). 설정 WHUB_HOMEPAGE_QUESTION_DETAIL 이 on 일 때만 쓴다(기본 꺼짐 — homepage_push.ts loadHomepageConfig). 나가는 칸의 학생 이름 막기(checkNames)는 늘 쓴다
 import { fail } from "./util.ts";
+import { josa } from "./josa.ts";
 import { cleanUnit, type CodeKind, countBy, KIND_LABEL, publicContent, type Question } from "./paper_calc.ts";
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -44,10 +45,29 @@ function checkNos(nos: string[]): void {
   if (long.length) fail(`문항 번호가 ${NO_MAX}자를 넘어 보내지 않았습니다(${some(long)}). 번호를 ${NO_MAX}자까지로 줄여 저장한 뒤 다시 보내 주세요.`, 400, "question_no_long");
   const odd = nos.flatMap((n, i) => (NO_OK.test(n) ? [] : [`${i + 1}번째 줄`]));
   if (odd.length) fail(`문항 번호에 홈페이지가 받지 않는 글자가 있어 보내지 않았습니다(${some(odd)}). 번호는 글자나 숫자로 시작하고 빈칸 · 괄호 · - . , · 만 섞어 쓸 수 있습니다. 고쳐 저장한 뒤 다시 보내 주세요.`, 400, "question_no_char");
+  const out = nos.flatMap((n, i) => { const k = sameNo(n); return /^\d+$/.test(k) && (BigInt(k) < 1n || BigInt(k) > 200n) ? [`${i + 1}번째 줄`] : []; });
+  if (out.length) fail(`숫자로 된 문항 번호는 1부터 200까지만 보낼 수 있어 보내지 않았습니다(${some(out)}). 번호를 고쳐 저장한 뒤 다시 보내 주세요.`, 400, "question_no_range");
   const at = new Map<string, number[]>();
   nos.forEach((n, i) => { const k = sameNo(n); at.set(k, [...(at.get(k) ?? []), i + 1]); });
   const twice = [...at].filter(([, v]) => v.length > 1).map(([k, v]) => `${k} — ${v.join(" · ")}번째 줄`);
   if (twice.length) fail(`같은 문항 번호가 둘 이상 있어 보내지 않았습니다(${some(twice)}). 번호를 서로 다르게 고쳐 저장한 뒤 다시 보내 주세요. 서술형은 '서술형 1' 처럼 적어 주세요.`, 400, "question_no_twice");
+}
+/** 받는 쪽의 글자 수 한도. 한 칸이라도 넘으면 글 전체가 거절된다 — 잘라서 보내지 않고 어느 칸인지 알린다 */
+const ROW_MAX: [Exclude<keyof QuestionRow, "no">, string, number][] = [["difficulty", "난이도", 10], ["form", "형태", 30], ["type", "유형", 30], ["unit", "단원", 60], ["note", "세부 내용", 300]];
+const COMMENT_MAX = 2000;
+const over = (what: string, max: number, n: number) => `${josa(what, "이")} ${max.toLocaleString()}자를 넘습니다(지금 ${n.toLocaleString()}자)`;
+const tooLong = (xs: string[]) => fail(`홈페이지가 받는 글자 수를 넘어 보내지 않았습니다. ${some(xs)}. 줄여 저장한 뒤 다시 보내 주세요.`, 400, "too_long");
+function checkRows(rows: QuestionRow[]): void {
+  const xs = rows.flatMap((r) => ROW_MAX.flatMap(([k, what, max]) => { const n = (r[k] ?? "").length; return n > max ? [`문항 ${r.no}의 ${over(what, max, n)}`] : []; }));
+  if (xs.length) tooLong(xs);
+}
+/** 총평(내부 메모를 뗀 글)은 문항별 표를 끄고 보낼 때도 본다 */
+export function checkComment(comment: string): void { if (comment.length > COMMENT_MAX) tooLong([over("총평", COMMENT_MAX, comment.length)]); }
+/** 나눔 줄이 받는 쪽 한도(max)를 넘으면 앞 max-1 줄 + '그 외'(나머지를 더한 값). 이미 '그 외'라는 값이 있으면 그 줄에 합친다 */
+export function foldRest(xs: [string, number][], max: number): [string, number][] {
+  if (xs.length <= max) return xs;
+  const top = xs.filter(([k]) => k !== "그 외").slice(0, max - 1), sum = (a: [string, number][]) => a.reduce((n, [, c]) => n + c, 0);
+  return [...top, ["그 외", sum(xs) - sum(top)]];
 }
 export function detailOf(qs: Question[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
   const questions = qs.map((q) => {
@@ -55,5 +75,6 @@ export function detailOf(qs: Question[]): { type_dist: { label: string; count: n
     return { no: sendNo(q.no), difficulty: q.difficulty, form: q.form, type: q.qtype, unit: cleanUnit(q.unit), ...(note ? { note } : {}) };
   });
   checkNos(questions.map((q) => q.no));
-  return { type_dist: countBy(qs, "qtype").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([label, count]) => ({ label, count, ratio: r1(count * 100 / qs.length) })), questions };
+  checkRows(questions);
+  return { type_dist: foldRest(countBy(qs, "qtype").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]), 10).map(([label, count]) => ({ label, count, ratio: r1(count * 100 / qs.length) })), questions };
 }

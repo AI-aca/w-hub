@@ -64,11 +64,11 @@ Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 d
   } finally { await fake.close(); }
 });
 
-// 홈페이지가 받을 준비가 됐다고 알리기 전에는 실제로 나가는 글이 한 글자도 바뀌지 않아야 한다 — 꺼졌을 때의 글자를 통째로 못 박음
+// 홈페이지가 받을 준비가 됐다고 알리기 전에는 실제로 나가는 글이 한 글자도 바뀌지 않아야 한다 — 꺼졌을 때의 글자를 통째로 못 박음(출제 경향만 01-03 에 문장으로 바꿈, 할 일 140번 — 그래서 끝의 보내기 번호도 다름)
 const OFF = '{"kind":"exam_analysis","center_id":"songdo","school_name":"가람중","grade":"중2","year":2026,"semester":"1학기","exam_name":"중간고사","subject":"수학",' +
   '"title":"가람중 중2 2026학년도 1학기 중간고사 수학 기출 분석","summary":"총평 첫 줄입니다.","analysis":{"total_questions":4,"overview":"총평 첫 줄입니다.\\n둘째 줄",' +
-  '"difficulty":"상위 난이도 50% (2문항 / 총 4문항)","trend":"2022 개정 교육과정 · 출제 단원 3개, 문항 형태 객관식 2 · 서술형 2","unit_weights":[{"unit":"일차함수","weight":50,"note":"2문항"},{"unit":"연립방정식","weight":25,"note":"1문항"}],' +
-  '"form_dist":[{"form":"객관식","count":2,"ratio":50},{"form":"서술형","count":2,"ratio":50}],"difficulty_dist":[{"level":"최상","count":1,"ratio":25},{"level":"상","count":1,"ratio":25},{"level":"중","count":1,"ratio":25}]},"idempotency_key":"whub:analysis:ws_a:songdo:41:v3:33baba9c1296f84f"}';
+  '"difficulty":"상위 난이도 50% (2문항 / 총 4문항)","trend":"2022 개정 교육과정 시험입니다. 출제 단원은 3개이고 문항 형태는 객관식 2문항 · 서술형 2문항입니다.","unit_weights":[{"unit":"일차함수","weight":50,"note":"2문항"},{"unit":"연립방정식","weight":25,"note":"1문항"}],' +
+  '"form_dist":[{"form":"객관식","count":2,"ratio":50},{"form":"서술형","count":2,"ratio":50}],"difficulty_dist":[{"level":"최상","count":1,"ratio":25},{"level":"상","count":1,"ratio":25},{"level":"중","count":1,"ratio":25}]},"idempotency_key":"whub:analysis:ws_a:songdo:41:v3:e54a0aa983b5cde4"}';
 Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내는 글자는 그대로 · 켜면 두 칸만 더해짐", async () => {
   const cfg = (v?: string) => loadHomepageConfig((k) => ({ WHUB_HOMEPAGE_INGEST_URL: "https://example.test/in", WHUB_HOMEPAGE_INGEST_SECRET: SECRET, WHUB_HOMEPAGE_CENTER_MAP: "{}", WHUB_HOMEPAGE_QUESTION_DETAIL: v } as Record<string, string | undefined>)[k]);
   for (const v of [undefined, "", "off", "true", "1", "ON"]) assert(!("detail" in cfg(v)), `켜는 글자가 아님: ${v}`);
@@ -353,7 +353,7 @@ Deno.test("실연동 ③ 422 guard_blocked: 걸린 칸·규칙을 안내(정해�
       { field: "caption", rule: null }, null as unknown as { field: unknown; rule: unknown },
     ] };
     const g = await failOfAsync(postToHomepage(cfg, p));
-    assertEquals(g.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 제목 — 사람 이름으로 의심됨(name_suspect) / 요약 / 설명. 해당 내용을 고친 뒤 다시 보내 주세요.");
+    assertEquals(g.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 제목 — 사람 이름으로 의심됨(name_suspect) / 총평 첫 줄 / 설명. 해당 내용을 고친 뒤 다시 보내 주세요.");
     for (const bad of [SECRET, "evil", "Bad Rule", "x".repeat(41), fake.url]) assert(!g.message.includes(bad), bad);
     // blocks 가 없어도 guard_blocked 면 고쳐 보내라는 안내 · 받는 쪽 error 가 꼴이 틀리면 코드 없이
     fake.nextFail = { guard: [] };
@@ -635,4 +635,84 @@ Deno.test("문항 번호: 받는 쪽 규칙과 같게 — 숫자 뒤 마침표�
   no("question_no_twice", "서술형은 '서술형 1' 처럼", "1", "1");
   for (const z of ["①", "3*", "2/3", "(1)", "-1", "1번!"]) no("question_no_char", "(2번째 줄)", "가상 1", z);
   no("question_no_long", "(2번째 줄)", "1", "가".repeat(13)); no("question_no_blank", "(1번째 줄)", "  ", "1");
+});
+
+// ---- 받는 쪽 한도(할 일 140번): 한 칸이라도 넘으면 글 전체가 거절되므로 보내기 전에 어느 칸인지 알리고 막는다. 잘라서 보내지 않는다 ----
+const many = (n: number, f: (i: number) => Partial<Question>) => Array.from({ length: n }, (_, i) => q({ no: String(i + 1), ...f(i) }));
+Deno.test("한도 ① 글자 수: 세부 내용 300 · 난이도 10 · 형태 30 · 유형 30 · 단원 60자까지. 넘으면 어느 문항의 무엇이 몇 자인지 알리고 막음", async () => {
+  const send = (qs: Question[], detail = true) => buildAnalysisPayload({ ...analysisIn(), questions: qs, detail });
+  for (const [k, what, max] of [["content", "세부 내용이", 300], ["difficulty", "난이도가", 10], ["form", "형태가", 30], ["qtype", "유형이", 30], ["unit", "단원이", 60]] as [keyof Question, string, number][]) {
+    await send([q({ no: "12" }), q({ no: "13", [k]: "가".repeat(max) })]);
+    const e = await failOfAsync(send([q({ no: "12" }), q({ no: "13", [k]: "가".repeat(max + 1) })]));
+    assertEquals([e.status, e.code, e.message.includes(`문항 13의 ${what} ${max}자를 넘습니다(지금 ${max + 1}자)`)], [400, "too_long", true], e.message);
+    await send([q({ no: "13", [k]: "가".repeat(max + 1) })], false); // 문항별 표를 끄면 이 칸들의 글자 수는 보지 않음
+  }
+  // 나가지 않는 글은 세지 않는다: [메모] 뒤 · 단원의 [중2] · (22개정)
+  await send([q({ no: "1", content: "가".repeat(300) + "\n[메모] " + "나".repeat(500), unit: "[중2] " + "가".repeat(60) + " (22개정)" })]);
+  // 여럿이면 모두 알림(10개까지), 글 내용은 안내에 넣지 않음
+  const e = await failOfAsync(send(many(12, () => ({ content: "다".repeat(412) }))));
+  assert(e.message.includes("문항 1의 세부 내용이 300자를 넘습니다(지금 412자)") && e.message.includes("문항 10의") && !e.message.includes("문항 11의") && e.message.includes("밖 2개") && !e.message.includes("다다"), e.message);
+});
+Deno.test("한도 ② 총평 2,000자: 문항별 표를 꺼도 막음 · [메모] 뒤는 세지 않음", async () => {
+  await buildAnalysisPayload(analysisIn({ comment: "가".repeat(2000) + "\n[메모] 내부 글" }));
+  const e = await failOfAsync(buildAnalysisPayload(analysisIn({ comment: "가".repeat(2001) })));
+  assertEquals([e.status, e.code, e.message.includes("총평이 2,000자를 넘습니다(지금 2,001자)")], [400, "too_long", true], e.message);
+});
+Deno.test("한도 ③ 번호: 숫자는 1부터 200까지(13번 꼴도). 글이 섞인 번호는 그대로", () => {
+  const send = (...nos: string[]) => detailOf(nos.map((no) => q({ no }))).questions.map((x) => x.no);
+  assertEquals(send("1", "200번", "서술형 201"), ["1", "200번", "서술형 201"]);
+  for (const no of ["0", "201", "201번", "00", "99999999999"]) { const e = failOf(() => send("1", no)); assertEquals([e.code, e.message.includes("2번째 줄")], ["question_no_range", true], e.message); }
+});
+Deno.test("한도 ④ 줄 수: 유형 · 형태 · 난이도 나눔 10줄, 단원별 비중 30줄까지. 넘으면 앞 줄 + '그 외', 문항 수의 합은 그대로", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const sum = (xs: { count: number }[]) => xs.reduce((a, x) => a + x.count, 0);
+    const cells = (i: number, n: number, u: number) => ({ qtype: `유형${i % n}`, form: `형태${i % n}`, difficulty: `난${i % n}`, unit: `단원${i % u}` });
+    const a = (await buildAnalysisPayload({ ...analysisIn(), questions: many(66, (i) => cells(i, 11, 33)), detail: true })), x = a.analysis;
+    assertEquals([x.type_dist!.length, x.form_dist.length, x.difficulty_dist.length, x.unit_weights.length], [10, 10, 10, 30]);
+    assertEquals([x.type_dist!.at(-1), x.form_dist.at(-1)!.form, x.difficulty_dist.at(-1)!.level, x.unit_weights.at(-1)], [{ label: "그 외", count: 12, ratio: 18.2 }, "그 외", "그 외", { unit: "그 외", weight: 12.1, note: "8문항" }]);
+    assertEquals([sum(x.type_dist!), sum(x.form_dist), sum(x.difficulty_dist)], [66, 66, 66]);
+    assertEquals(x.questions!.map((r) => r.type).includes("유형10"), true, "문항별 표의 값은 그대로");
+    assertEquals((await postToHomepage(cfg, a)).ok, true, "받는 쪽이 받음");
+    // 꼭 한도까지는 묶지 않음
+    const b = (await buildAnalysisPayload({ ...analysisIn(), questions: many(60, (i) => cells(i, 10, 30)), detail: true })).analysis;
+    assertEquals([b.type_dist!.length, b.unit_weights.length, JSON.stringify(b).includes("그 외")], [10, 30, false]);
+    // '그 외'라는 값이 이미 있으면 한 줄로 합침
+    const c = (await buildAnalysisPayload({ ...analysisIn(), questions: many(36, (i) => (i < 12 ? { qtype: "그 외" } : { qtype: `유형${i % 12}` })), detail: true })).analysis;
+    assertEquals([c.type_dist!.filter((r) => r.label === "그 외").length, c.type_dist!.length, sum(c.type_dist!)], [1, 10, 36]);
+    // 형태가 아주 많아도 출제 경향 · 기본 총평이 길어지지 않음
+    const d = (await buildAnalysisPayload({ ...analysisIn({ comment: "" }), questions: many(200, (i) => ({ form: `${"가".repeat(50)}${i}` })) })).analysis;
+    assert(d.trend.length <= 2000 && d.overview.length <= 2000, `${d.trend.length} · ${d.overview.length}`);
+  } finally { await fake.close(); }
+});
+Deno.test("출제 경향은 문장으로: 단원 · 형태를 안 적었으면 그 말은 뺌", async () => {
+  const trend = async (qs: Question[]) => (await buildAnalysisPayload({ ...analysisIn(), questions: qs })).analysis.trend;
+  assertEquals(await trend(many(3, (i) => ({ unit: `단원${i}`, form: i ? "객관식" : "서술형" }))), "2022 개정 교육과정 시험입니다. 출제 단원은 3개이고 문항 형태는 객관식 2문항 · 서술형 1문항입니다.");
+  assertEquals(await trend(many(2, () => ({ unit: "단원" }))), "2022 개정 교육과정 시험입니다. 출제 단원은 1개입니다.");
+  assertEquals(await trend(many(2, () => ({ form: "객관식" }))), "2022 개정 교육과정 시험입니다. 문항 형태는 객관식 2문항입니다.");
+  assertEquals(await trend(many(2, () => ({}))), "2022 개정 교육과정 시험입니다.");
+});
+Deno.test("기출 분석의 걸린 곳을 쉬운 말로: 문항 번호와 몇 번째 줄 · 개인정보 검사도 같은 말 · 409 는 '총평'을 바꾸라고", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const p = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "5" }), q({ no: "2", content: "가상 글" }), q({ no: "서술형 1" })], detail: true });
+    const at = async (field: string) => { fake.nextFail = { status: 400, code: "new_code_x", field }; return /걸린 곳: (.+?)\. /.exec((await failOfAsync(postToHomepage(cfg, p))).message)?.[1]; };
+    for (const [f, w] of [["analysis.questions[1].note", "문항 2(2번째 줄)의 세부 내용"], ["analysis.questions[0].type", "문항 5(1번째 줄)의 유형"], ["analysis.questions[2].difficulty", "문항별 표 3번째 줄의 난이도"],
+      ["analysis.questions[9].unit", "문항별 표 10번째 줄의 단원"], ["analysis.questions[1]", "문항 2(2번째 줄)"], ["analysis.questions", "문항별 표"], ["analysis.type_dist", "유형 분포"], ["analysis.type_dist[1].label", "유형 분포 2번째 줄의 이름"],
+      ["analysis.unit_weights[0].unit", "단원별 비중 1번째 줄의 단원"], ["analysis.form_dist", "형태 나눔"], ["analysis.difficulty_dist", "난이도 나눔"], ["analysis.overview", "총평"], ["analysis.trend", "출제 경향"], ["summary", "총평 첫 줄"]]) assertEquals(await at(f), w, f);
+    assertEquals(await at("analysis.new_field"), "analysis.new_field", "모르는 칸은 그대로");
+    // 개인정보 검사: 같은 말로. 전화번호 꼴인 번호는 안내에 나오지 않음
+    const pii = async (o: Partial<Question>, comment = "") => (await failOfAsync(buildAnalysisPayload({ ...analysisIn({ comment }), questions: [q({ no: "1" }), q({ no: "2", ...o })], detail: true }))).message;
+    for (const [o, c, w] of [[{ content: "문의 010-1111-2222" }, "", "문항 2(2번째 줄)의 세부 내용"], [{}, "첫 줄\n문의 010-1111-2222", "총평"], [{}, "문의 010-1111-2222", "총평 첫 줄"]] as [Partial<Question>, string, string][]) {
+      const m = await pii(o, c); assert(m.startsWith(`보낼 내용(${w})에 전화번호`) && !m.includes("1111"), m);
+    }
+    for (const no of ["01011112222", "010 11112222"]) { const m = await pii({ no }); assert(!m.includes("1111"), m); }
+    // 409: 기출 분석 창에는 '설명' 칸이 없다
+    fake.nextFail = { status: 409, code: "idempotency_payload_mismatch" };
+    assert((await failOfAsync(postToHomepage(cfg, p))).message.endsWith("총평을 조금 바꿔 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요."));
+    fake.nextFail = { status: 409, code: "idempotency_payload_mismatch" };
+    assert((await failOfAsync(postToHomepage(cfg, await buildHonorsListPayload(listIn())))).message.includes("설명을 조금 바꿔"));
+  } finally { await fake.close(); }
 });

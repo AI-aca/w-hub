@@ -2,6 +2,7 @@
 //   서명(HMAC-SHA256 hex, "시각.본문")·시각(앞뒤 5분)·멱등 키(머리 = 본문)를 실제처럼 검사하고, 같은 키는 idempotent: true 로 같은 post_id 를 돌려준다.
 //   응답 꼴은 실제 whub-ingest 와 같게: { ok, idempotent, post_id: 숫자, status: "pending", warnings } (+ 시험용 review_url). 거절은 { ok: false, error }.
 //   기출 분석의 unit_weights 는 실제처럼 weight(0~100 숫자) 필수 — 없으면 400 invalid_payload.
+//   기출 분석의 줄 수 · 글자 수도 실제처럼 본다(한 칸이라도 넘으면 글 전체를 400, field 는 걸린 칸 — analysisOver).
 //   nextFail 로 다음 한 번만 실패(상태 번호·받는 쪽 error)나 지연(delayMs: 머리 전, bodyDelayMs: 머리는 보내고 본문만 늦게)·검토 주소 바꾸기(reviewUrl)·
 //   422 guard_blocked(guard: 걸린 칸·규칙)·옛 꼴 응답(legacy: post_id 글자 + deduplicated)을 넣는다.
 //   실패 응답 꼴은 받는 쪽 규격 6절과 같게: 400 `{ ok: false, error, field }`, 422 `{ ok: false, error: "guard_blocked", field, rule, blocks }`(field·rule = 첫 걸림).
@@ -19,6 +20,18 @@ export function scoreTooFine(b: Record<string, unknown>): string | null {
       const s = (x as Record<string, unknown>)?.score;
       if (typeof s === "number" && Number(s.toFixed(2)) !== s) return `groups[${i}].rows[${j}].score`;
     }
+  }
+  return null;
+}
+/** 기출 분석에서 받는 쪽 한도를 넘는 첫 칸 자리(없으면 null): 총평 2000자 · 단원별 비중 30줄 · 나눔과 유형 분포 10줄 · 문항별 표의 글자 수와 번호(정수는 1~200) */
+export function analysisOver(b: Record<string, unknown>): string | null {
+  const a = (b.analysis ?? {}) as Record<string, unknown>, rows = (k: string) => (Array.isArray(a[k]) ? a[k] : []) as Record<string, unknown>[];
+  if (String(a.overview ?? "").length > 2000) return "analysis.overview";
+  for (const [k, n] of [["unit_weights", 30], ["form_dist", 10], ["difficulty_dist", 10], ["type_dist", 10]] as const) if (rows(k).length > n) return `analysis.${k}`;
+  for (const [i, q] of rows("questions").entries()) {
+    for (const [k, n] of [["no", 12], ["difficulty", 10], ["form", 30], ["type", 30], ["unit", 60], ["note", 300]] as const) if (String(q[k] ?? "").length > n) return `analysis.questions[${i}].${k}`;
+    const m = /^(\d+)\s*번?$/.exec(String(q.no ?? ""));
+    if (m && (Number(m[1]) < 1 || Number(m[1]) > 200)) return `analysis.questions[${i}].no`;
   }
   return null;
 }
@@ -82,6 +95,8 @@ export function serveHomepage(port: number, secret: string): FakeHomepage {
         return typeof w === "number" && Number.isFinite(w) && w >= 0 && w <= 100;
       });
       if (!okW) return json({ ok: false, error: "invalid_payload" }, 400);
+      const over = analysisOver(body);
+      if (over) return json({ ok: false, error: "invalid_payload", field: over }, 400);
     }
     if (body.kind === "exam_honors_list") {
       const fine = scoreTooFine(body);
