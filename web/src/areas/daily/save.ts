@@ -160,9 +160,9 @@ async function conflict(j: Job, c: Conflict): Promise<void> {
   const label = isE(j) ? (theirs as EntryOut).student_name : (theirs as ExpOut).method;
   const moved = (f: string) => !c.seen || c.seen[f] !== now[f]; // 내가 본 뒤 다른 분이 바꾼 칸
   const diffs: [string, string, string][] = Object.keys(mine).map((f) => [F_KO[f] ?? f, moved(f) ? showVal(f, now[f]) : `${showVal(f, now[f])} (바꾸지 않음)`, showVal(f, mine[f])]);
-  // 함께 정해지는 칸 때문에 창이 떴으면 까닭이 보이게 다른 분이 바꾼 칸도 적는다(금액·유형을 고쳤으면 바뀐 구분은 늘)
+  // 함께 정해지는 칸 때문에 창이 떴으면 까닭이 보이게 다른 분이 바꾼 칸도 적는다(금액·유형을 고쳤으면 바뀐 구분은 늘, 바뀐 이름은 보던 이름과 함께 늘)
   const only = !Object.keys(mine).some(moved), byType = "amount" in mine || "course" in mine;
-  if (c.seen) for (const f of Object.keys(r.srv)) if (moved(f) && !(f in mine) && (only || (f === "type" && byType))) diffs.push([F_KO[f] ?? f, showVal(f, now[f]), "바꾸지 않음"]);
+  if (c.seen) for (const f of Object.keys(r.srv)) if (moved(f) && !(f in mine) && (only || f === "student_name" || (f === "type" && byType))) diffs.push([F_KO[f] ?? f, showVal(f, now[f]), f === "student_name" ? `바꾸지 않음(보던 이름 ${showVal(f, c.seen[f])})` : "바꾸지 않음"]);
   r.ver = theirs.ver; r.whole = false; r.saw = undefined;
   r.old = { ...Object.fromEntries(Object.keys(long).map((f) => [f, ((r.old ?? {}) as Vals)[f]])), ...Object.fromEntries(Object.keys(mine).map((f) => [f, now[f]])) } as typeof r.old; // 창에서 본 값이 이제 '보던 값'
   if (isE(j)) { (r as ERow).srv = valsOf(theirs as EntryOut); (r as ERow).meta = theirs as EntryOut; }
