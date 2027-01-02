@@ -150,7 +150,7 @@ export function ownFile(app: App, f: FileRow): Promise<void> {
 
 /** 답을 기다리는 사이 화면을 옮겨 '반영 학기 확인'을 묻지 못했다(할 일 142번) — 하지 않은 일이라 [닫기]까지 남긴다 */
 const leftTerms = (name: string, short: string[], what: string): void =>
-  toast(`${name} 학생: 생기부 글에 ${short.join(" · ")} 내용이 보이지 않는데 화면을 옮기셔서 묻지 못했습니다. ${what}.`, "warn", { away: true, keep: true });
+  toast(`${name} 학생: 생기부 글에 ${short.join(" · ")} 내용이 보이지 않는데 화면을 옮기셔서 묻지 못했습니다. ${what}.`, "bad", { away: true, keep: true });
 type Started = { job_id: string; running?: boolean; short_terms?: undefined } | { short_terms: string[]; stage: Stage };
 /** 이미 올린 파일로 진단 시작. 고른 반영 학기보다 글의 학기가 모자라면 한 번 묻고, [반영 학기 다시 고르기]면 다시 올리기 창을 연다(파일의 학기는 올릴 때 정해짐).
  *  돌려줌 = 시작한 작업, 시작하지 않았으면 null */
