@@ -166,7 +166,7 @@ export async function rotateUp(app: App, id: number): Promise<void> {
     }
     await api("anaAiRotate", { run_id: id, step: "done" });
     clearToast("돌린 쪽 그림을 올리지 못했습니다"); // 다시 하기가 성공하면 앞의 실패 알림을 접음
-    follow(app, id);
+    if (AIS.runId === id) follow(app, id); // 올리는 사이 다른 시험으로 옮겼으면 그 화면에 이 분석을 띄우지 않는다(돌아오면 findRun 이 찾는다)
   } catch (e) {
     if (AIS.runId === id) {
       AIS.rotateErr = `돌린 쪽 그림을 올리지 못했습니다: ${errMsg(e)}`;

@@ -4,14 +4,14 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../shared/core/route";
 import { type Col, table } from "../../shared/ui/table";
-import { mdw, nw } from "../../shared/ui/ui";
+import { mdw, nw, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { block, countCard, dailyPaperBtns, reopenedMonthsNote, reopenedNote } from "./cards";
 import { exportMonth, monthTitle } from "./export";
 import { openLog } from "./log";
-import { laterMsg } from "./period";
+import { laterMsg, sheetSaid } from "./period";
 import { type DayRow, GROUP_TABS, loadRange, monthOf, type MonthResp, R } from "./range";
 import { closeMonth, onceBusy, openMonth } from "./save";
 import { COURSE_KO, D, type EntryOut, TYPE_KO } from "./state";
@@ -72,7 +72,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
     title: "월별 보고", cond,
     chips: m?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
     primary: dailyPaperBtns(app, m ? { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` } : null, "보고를"),
-    actions: html`<button class="btn" ?disabled=${!m} @click=${() => m && exportMonth(m)}>엑셀로 내보내기</button>
+    actions: html`<button class="btn" ?disabled=${!m} @click=${() => { if (!m) return; exportMonth(m); const said = sheetSaid(R.group); if (said) toast(said); }}>엑셀로 내보내기</button>
       ${m?.can.admin ? (m.closed ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
         : html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
       <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,

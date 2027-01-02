@@ -115,6 +115,11 @@ Deno.test({ name: "열리는 것은 새 학생 만들기뿐: 고치기·보관·
   const before = await sql`select ver, updated_at from people.students where id = ${o.id}`;
   eq(ok200(await W(T.mock, "studentBulkSave", { via: "scores_mock", rows: [{ key: "0", name: "가상", existing_id: o.id }] })).results[0], { key: "0", result: "existing", id: o.id, sci: false });
   eq(await sql`select ver, updated_at from people.students where id = ${o.id}`, before);
+  // 고르는 사이 명단에서 뺀 학생: 됐다고 하지 않고 그 줄만 까닭과 함께(함께 보낸 다른 줄은 그대로 됨) · 되살리지 않음
+  await sql`update people.students set status = 'archived' where id = ${o.id}`;
+  const r = ok200(await W(T.mock, "studentBulkSave", { via: "scores_mock", rows: [{ key: "0", name: "가상", existing_id: o.id }, { key: "1", name: "가상", existing_id: s.id }] })).results;
+  eq([r[0].result, /^명단에서 뺀 학생입니다\./.test(r[0].message), r[1].result], ["failed", true, "existing"]);
+  eq((await sql`select status from people.students where id = ${o.id}`)[0].status, "archived"); await sql`update people.students set status = 'active' where id = ${o.id}`;
 }});
 
 Deno.test({ name: "같은 이름은 전처럼 묻고 번호를 붙임 · 누가 어느 화면에서 만들었는지 기록 · 명부가 닫히면 막음 · 둘이 동시에", ...opts, fn: async () => {

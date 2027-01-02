@@ -2,6 +2,7 @@
 import { currentWs } from "./ws";
 import { timeoutSignal } from "../ui/ui";
 import { begin, done, fail, isReadAction } from "../ui/net";
+import type { MeResp } from "./types";
 const API_URL = import.meta.env.VITE_API_URL;
 const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
@@ -14,11 +15,25 @@ export class ApiError extends Error {
 /** 로그인이 바뀔 때(로그인·로그아웃·만료) 알림을 받을 곳 — 앞 사람 화면에 남은 보낼 값을 비우게(예: 모의고사 입력 보관) */
 const tokenListeners = new Set<() => void>();
 const tokenChanged = () => { for (const f of tokenListeners) f(); };
+/** 이 탭의 화면을 연 로그인 값(main.ts 가 적음). 저장된 값은 한 브라우저의 탭이 모두 같이 쓰므로, 다른 탭에서 로그인이 바뀌면 달라진다(틀377). 비면 보지 않는다(로그인 화면 · 학생 링크 · 응시 화면)
+ *  good = 그 뒤 같은 분의 것으로 확인한 저장된 값(같은 분이 다시 로그인하면 바뀐다) */
+let mine = "", good = "";
+const stored = (): string => { try { return localStorage.getItem(TOKEN_KEY) ?? ""; } catch { return ""; } };
+const store = (t: string): void => { try { localStorage.setItem(TOKEN_KEY, t); } catch { /* 저장 불가 브라우저 */ } };
 export const token = {
-  get(): string { try { return localStorage.getItem(TOKEN_KEY) ?? ""; } catch { return ""; } },
-  set(t: string): void { ended.blocked = ""; const old = token.get(); try { localStorage.setItem(TOKEN_KEY, t); } catch { /* 저장 불가 브라우저 */ } if (old !== t) tokenChanged(); },
-  clear(): void { const old = token.get(); try { localStorage.removeItem(TOKEN_KEY); } catch { /* 무시 */ } if (old) tokenChanged(); },
+  /** 이 탭의 로그인. 같은 분이 다시 로그인해도 그대로라, 쓰던 칸에 적어 둔 것(cell_queue.ts stamp 등)과 계속 맞는다 */
+  get(): string { return mine || stored(); },
+  set(t: string): void { ended.blocked = ""; const old = token.get(); mine = ""; store(t); if (old !== t) tokenChanged(); },
+  clear(): void { const old = token.get(); mine = ""; try { localStorage.removeItem(TOKEN_KEY); } catch { /* 무시 */ } if (old) tokenChanged(); },
   onChange(f: () => void): void { tokenListeners.add(f); },
+  /** 이 로그인 값으로 화면을 열었다 */
+  own(t: string): void { mine = good = t; },
+  /** 화면을 연 뒤 다른 탭에서 로그인이 바뀌었는가(로그아웃도) */
+  moved(): boolean { return !!mine && stored() !== good; },
+  /** 화면을 연 뒤 다른 탭에서 로그아웃했는가 */
+  out(): boolean { return !!mine && !stored(); },
+  /** 화면을 둔 채 다시 로그인한 값(누구인지는 askUser 로 본다) */
+  again(t: string): void { store(t); },
 };
 
 type Handler = () => void;
@@ -29,6 +44,32 @@ export const ended = { blocked: "" };
 /** 서버가 403(권한 없음)을 줄 때 — 그사이 원장님이 권한을 바꿨을 수 있어 내 권한을 다시 읽게(shell/permwatch.ts) */
 let onForbidden: Handler = () => {};
 export const setForbiddenHandler = (h: Handler) => { onForbidden = h; };
+
+/** 다른 탭에서 로그인이 바뀐 뒤: 이 화면을 연 분과 같은 분인가(main.ts 가 가르고, 다른 분이면 화면을 새로 연다) */
+let sameUser: (me: MeResp) => boolean = () => true;
+export const setSameUser = (f: (me: MeResp) => boolean) => { sameUser = f; };
+let asked: { tk: string; p: Promise<boolean> } | null = null;
+/** 바뀐 로그인 값이 누구 것인지 서버에 한 번만 묻는다 */
+export function askUser(): Promise<boolean> {
+  const tk = stored();
+  if (asked?.tk !== tk) {
+    const p = call<MeResp>("me", {}, new AbortController()).then((me) => sameUser(me));
+    asked = { tk, p };
+    p.catch(() => { if (asked?.p === p) asked = null; }); // 못 물었으면 다음 부름이 다시 묻는다
+  }
+  return asked.p;
+}
+/** 로그인한 사람과 상관없는 부름(묻는 부름 자신 포함) */
+const ANYONE = new Set(["me", "config", "login", "brandGet"]);
+/** 다른 분의 로그인 값으로는 보내지 않는다(앞 분 화면에서 누른 저장이 뒤 분 이름으로 들어갔다). 같은 분이 다시 로그인한 것이면 그 값으로 이어 쓴다 */
+async function sureUser(): Promise<void> {
+  const tk = stored();
+  if (!tk) { onExpired(); throw new ApiError("다른 탭에서 로그아웃해, 이 화면에서는 저장하거나 불러오지 않습니다.", "other_user", 0); }
+  let ok: boolean;
+  try { ok = await askUser(); } catch (e) { if (e instanceof ApiError && e.status === 401) onExpired(); throw e; }
+  if (!ok) throw new ApiError("다른 탭에서 다른 계정으로 로그인해, 이 화면에서는 저장하거나 불러오지 않습니다.", "other_user", 0);
+  good = tk;
+}
 
 /** 응답을 기다리는 같은 요청(같은 동작·같은 내용·같은 작업공간) — 두 번 눌러도, 화면이 같은 것을 두 번 불러도 서버에는 한 번만 간다(docs/화면_기준.md 4-10).
  *  합쳐진 호출자들은 같은 응답 객체를 함께 받는다: 받은 응답을 제자리에서 바꾸지(정렬·뒤집기·칸 지우기) 말고 복사해서 바꾼다(#161 검수 낮음 5)
@@ -101,6 +142,7 @@ export function notSaved(d: Record<string, unknown> | null | undefined): boolean
 }
 
 async function call<T>(action: string, body: Record<string, unknown>, stop: AbortController): Promise<T> {
+  while (token.moved() && !ANYONE.has(action)) await sureUser();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (PUB_KEY) { headers.apikey = PUB_KEY; headers.Authorization = "Bearer " + PUB_KEY; }
   let res: Response;
@@ -108,7 +150,7 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
   const limit = timeoutSignal(60_000);
   limit.signal.addEventListener("abort", () => stop.abort());
   try {
-    res = await fetch(API_URL, { method: "POST", headers, signal: stop.signal, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
+    res = await fetch(API_URL, { method: "POST", headers, signal: stop.signal, body: JSON.stringify({ ...body, action, token: stored(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
   } catch {
     limit.clear();
     // 시간 초과여도 서버에는 저장됐을 수 있다: 다시 눌러 두 개가 생기지 않게 새로 고침해 확인하라고 알린다

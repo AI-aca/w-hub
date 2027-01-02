@@ -38,9 +38,15 @@ export interface NRow {
   off?: true;
 }
 
-/** 줄 읽기: 시험 하나 전부(삭제 안 된 줄) · 번호 목록 · 어느 시각 이후 바뀐 줄(삭제 포함). 이름은 명부 학생 이름, 명부 밖 보존용 줄은 옛 이름 글자 */
-export async function rowsOf(tx: Tx, examId: number, opt: { ids?: number[]; since?: string } = {}): Promise<NRow[]> {
-  const ids = opt.ids ?? null, since = opt.since ?? null;
+/** 이 시험에 보이는 학생들의 명부 판 번호를 모두 더한 수: 이름 · 학교처럼 명부에서 고친 것은 시험의 변경 번호가 오르지 않아, 5초 확인이 이것으로 안다(모의고사 lib/mock_data.ts 와 같은 꼴) */
+export async function peopleSum(tx: Tx, examId: number): Promise<number> {
+  const [r] = await tx`select coalesce(sum(s.ver), 0)::float as n from assess.attempts a join people.students s on s.id = a.student_id where a.assessment_id = ${examId} and a.kind = 'naesin' and a.deleted_at is null`;
+  return Number(r.n);
+}
+
+/** 줄 읽기: 시험 하나 전부(삭제 안 된 줄) · 번호 목록 · 어느 시각 이후 바뀐 줄(삭제 포함. renamed = 그사이 명부를 고친 학생의 줄도). 이름은 명부 학생 이름, 명부 밖 보존용 줄은 옛 이름 글자 */
+export async function rowsOf(tx: Tx, examId: number, opt: { ids?: number[]; since?: string; renamed?: boolean } = {}): Promise<NRow[]> {
+  const ids = opt.ids ?? null, since = opt.since ?? null, renamed = opt.renamed === true;
   const rows = await tx`
     select a.id::int as id, a.school_id::int as school_id, coalesce(sc.name, a.school_name_at) as school_name, coalesce(sc.level, left(a.grade_at, 1)) as level, a.grade_at,
            a.student_id::text as student_id, coalesce(s.name, a.taker_name) as name, coalesce(s.name_no, a.taker_no)::int as name_no,
@@ -51,7 +57,8 @@ export async function rowsOf(tx: Tx, examId: number, opt: { ids?: number[]; sinc
     where a.assessment_id = ${examId} and a.kind = 'naesin'
       and (${ids === null} or a.id = any(${ids ?? []}::bigint[]))
       and (${since !== null} or ${ids !== null} or a.deleted_at is null)
-      and (${since === null} or a.updated_at > nullif(${since ?? ""}::text, '')::timestamptz - interval '30 seconds')
+      and (${since === null} or a.updated_at > nullif(${since ?? ""}::text, '')::timestamptz - interval '30 seconds'
+        or (${renamed} and a.deleted_at is null and s.updated_at > nullif(${since ?? ""}::text, '')::timestamptz - interval '30 seconds'))
     order by sc.sort, school_name, a.grade_at, name, name_no, a.id`;
   return rows.map(({ off, ...r }) => (off ? { ...r, off } : r)) as unknown as NRow[];
 }
