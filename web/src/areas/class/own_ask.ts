@@ -38,9 +38,12 @@ export function delWhat(app: App, cells: Cell[]): string {
   const o = othersIn(app, cells);
   return `${cells.length ? `줄과 반 칸 ${cells.length}개를` : "줄을"} 삭제할까요?${o ? ` ${o}` : ""}${cells.length > 1 ? " 화면에서 고른 반과 상관없이 이 줄의 모든 반 칸이 삭제됩니다." : ""}`;
 }
-/** 다른 분 칸이 든 줄의 요일(날짜) · 시간을 바꾸기 전에 한 번 묻는다(원장님 결정 12-28: 막지 않고 알림). was = 지금 저장된 줄, 글은 '토요일 10:00~12:00' 꼴 */
-export function moveOk(app: App, was: string, now: string, cells: Cell[]): true | Promise<boolean> {
-  const o = was === now ? "" : othersIn(app, cells);
+/** 여러 반의 칸이 든 줄의 요일(날짜) · 시간을 바꾸기 전에 한 번 묻는다(막지 않고 알림): 다른 분 칸이 들어 있을 때(원장님 결정 12-28), 반 하나만 보는 채라 함께 옮겨질 다른 반이 안 보일 때(틀314).
+ *  was = 지금 저장된 줄, 글은 '토요일 10:00~12:00' 꼴. cls = 화면에서 고른 반(0 = 모든 반이 보임) */
+export function moveOk(app: App, was: string, now: string, cells: Cell[], cls = 0): true | Promise<boolean> {
+  if (was === now) return true;
+  const o = othersIn(app, cells), hid = cls ? [...new Set(cells.filter((c) => c.class_id !== cls).map((c) => className(c.class_id)))] : [];
+  if (hid.length) return ask("다른 반 수업도 함께 옮겨집니다", `${was} 회차에는 지금 안 보이는 ${hid.join(" · ")} 수업도 있습니다.${o ? ` ${o}` : ""} 함께 ${josa(now, "으로")} 옮겨집니다. 바꿀까요?`, "그래도 바꾸기");
   return o ? ask("다른 분 칸이 든 줄입니다", `${was} 줄에 ${o} 그 칸도 같이 ${now} 줄로 옮겨집니다. 바꿀까요?`, "그래도 바꾸기") : true;
 }
 /** 담당 선생님이 자기 칸을 비우기 전에 한 번 묻는다: 비운 칸에는 자기 이름을 다시 넣지 못한다(서버 403 not_mine).
