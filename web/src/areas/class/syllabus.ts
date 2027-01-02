@@ -35,6 +35,7 @@ import { otherOk } from "./own_ask";
 import { letterFresh, noKid, type Out as OutTo, type Part, PART_KO, PARTS } from "./letter_fresh";
 import { letterOn, sendKids } from "./letter_kids";
 import { wipForget, wipKept } from "./syllabus_keep";
+import { afterSaves, notNew, planBack } from "./plan_fresh";
 import { weeklyDirty } from "./week_state";
 import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
 import "./letter.css";
@@ -58,25 +59,24 @@ const L = { cls: 0, view: "letter" as "letter" | "sends", to: "" };
 const D = drafts();
 
 async function load(app: App): Promise<void> {
-  const tid = S.termId;
+  const tid = S.termId, was = Y.data, here = () => S.termId === tid && Y.data === was; // 받는 사이 내보내기(letter_fresh.ts)가 더 새것을 넣었으면 둔다
   Y.loading = tid;
   try {
-    const r = await api<Resp>("syllabusList", { term_id: tid });
-    if (S.termId === tid) { Y.data = r; Y.err = ""; Y.term = tid; }
-  } catch (e) { if (S.termId === tid) { Y.err = errMsg(e); Y.term = tid; } }
+    const r = await afterSaves(() => api<Resp>("syllabusList", { term_id: tid }));
+    if (here()) { Y.data = r; Y.err = ""; Y.term = tid; }
+  } catch (e) { if (here()) { if (was && Y.term === tid) notNew(e); else { Y.err = errMsg(e); Y.term = tid; } } }
   finally { if (Y.loading === tid) Y.loading = 0; app.redraw(); }
 }
-/** 지금 학기의 것이 없으면 받는다. 비울 때 학기도 함께 비운다 — 답이 오기 전에 처음 학기로 돌아오면 '이미 받음'으로 읽혀 불러오는 중에 멈췄다 */
-function need(app: App): void { if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; Y.term = 0; void load(app); } }
-function ready(app: App, hd: TemplateResult): TemplateResult | null {
-  need(app);
+/** 지금 학기의 것이 없으면 받고, 있어도 그 화면(place)에 들어올 때마다 뒤에서 새로 받는다. 비울 때 학기도 함께 비운다 — 답이 오기 전에 처음 학기로 돌아오면 '이미 받음'으로 읽혀 불러오는 중에 멈췄다 */
+function need(app: App, place: string): void { const back = planBack(place), now = Y.term === S.termId; if ((back || !now) && Y.loading !== S.termId) { if (!now) { Y.data = null; Y.term = 0; } void load(app); } }
+function ready(app: App, hd: TemplateResult, place: string): TemplateResult | null {
+  need(app, place);
   if (Y.err && Y.term === S.termId) return html`${hd}<div class="content">${failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); })}</div>`;
   if (!Y.data || Y.term !== S.termId) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return null;
 }
 const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
-/** 네 칸이 모두 빈 과목 */
-const none = (s: Sub) => SYL.every(([f]) => s[f].trim() === "");
+const none = (s: Sub) => SYL.every(([f]) => s[f].trim() === ""); // 네 칸이 모두 빈 과목
 
 /** 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다) */
 const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
@@ -126,7 +126,7 @@ export function syllabusMain(app: App): TemplateResult {
     <span class="note" style="margin-left:auto">${Y.data ? `네 칸을 다 쓴 과목 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}` : ""}</span>`);
   const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 과목", YF.st === "wip" ? "덜 쓴 과목만" : ""].filter(Boolean).join(" · "), lead: planTabs(app, "syllabus"), body }),
     title: "진도·계획", save: saveView(app, "plan", !!Y.data?.subjects.some((s) => s.can)) });
-  const wait = ready(app, hd);
+  const wait = ready(app, hd, "syllabus");
   if (wait) return wait;
   const d = Y.data!;
   const inCat = d.subjects.filter((s) => !YF.cat || s.category === YF.cat), shown = YF.st === "all" ? inCat : wipKept(inCat, `${app.ws}|${S.termId}|${YF.cat}`, done);
@@ -179,7 +179,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
     // 주 단추 [인쇄], 바로 뒤에 [PDF로 저장](파일로 — 옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF). 단추 이름 · 차례는 사이트 어디서나 같게
     primary: L.view === "letter" && Y.data && S.term && S.roster ? html`<span class="pbtns"><button class="btn pri" @click=${() => void outLetters(app, pickOf(L.to), "인쇄")}>인쇄</button><button class="btn" @click=${() => void outLetters(app, pickOf(L.to), "저장")}>PDF로 저장</button></span>` : undefined,
     actions: L.view === "letter" && Y.data && S.term && S.roster ? html`<button class="btn" @click=${() => void viewLetter(app, pickOf(L.to))}>종이로 보기</button>${kids.length ? html`<button class="btn" @click=${() => void outLetters(app, letterKids, "인쇄")}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
-  const wait = ready(app, hd);
+  const wait = ready(app, hd, L.view);
   if (wait) return wait;
   // 명단이 와야 반 배정 안내 · 받는 분 · 과학 반이 다른 학생을 안다 — 오기 전에 인쇄하면 그 글이 빠진 종이가 말없이 나갔다
   if (L.view === "letter" && !S.roster) return html`${hd}<div class="content">${S.rosterErr ? failHere(S.rosterErr, () => { S.rosterErr = ""; void loadRoster(app, S.courseId); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>`;
@@ -355,7 +355,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
  *  안내장 손글과 같은 자료(syllabusList) · 같은 저장 길(letterTextSave — from · 충돌 창 · 머리 저장 표시) */
 export function courseTextCard(app: App, p: CoursePart, title: string, hint: string, screen?: "timetable" | "overview"): TemplateResult | typeof nothing {
   if (!S.termId) return nothing;
-  need(app);
+  need(app, p);
   const d = Y.term === S.termId ? Y.data : null;
   if (!d) return nothing; // 받는 중 · 실패는 조용히(시간표 · 현황 본문은 그대로)
   const body = d.texts[p]?.body ?? "";
@@ -371,7 +371,7 @@ export function courseTextCard(app: App, p: CoursePart, title: string, hint: str
 /** 실전특강 설정 › 과정·반 아래 카드: 학부모 안내장의 손글 셋(운영 개요 · 학생 관리 원칙 · 안내 사항). 과정마다, 처음 값 비움. 칸을 옮기면 저장(알림은 머리 오른쪽 저장 표시) */
 export function letterTextsCard(app: App): TemplateResult {
   if (!S.termId) return html``;
-  need(app);
+  need(app, "setup");
   const d = Y.term === S.termId ? Y.data : null;
   return html`<div class="card"><div class="ch"><h3>학부모 안내장 글</h3></div><div class="cb">
     ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
