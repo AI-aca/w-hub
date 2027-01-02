@@ -5,6 +5,7 @@ import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { failAction, lostReply, sent } from "./save_walk_kit";
 import { execFileSync } from "node:child_process";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -83,4 +84,13 @@ test("창을 열 때 글을 받지 못하면 옛 글을 보이지 않고 까닭�
   await shut(page);
   await openIt(page);
   await expect(text(page)).toHaveValue("가상 이어서 고친 5판");
+});
+
+test("막힌 답이 오기 전에 창을 닫으면, 알림에 까닭과 할 일이 한 번만 나온다", async ({ page, request }) => {
+  await openAs(page, OWNER, "/#/weiz/naesin/qsettings"); await openIt(page); await expect(text(page)).toHaveValue("가상 이어서 고친 5판");
+  await call(request, "anaAiPromptSave", { key: "summary", content: "가상 다른 분의 6판", base: 5 });
+  let free = () => {}, n = 0; const gate = new Promise<void>((ok) => { free = ok; });
+  await page.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action !== "anaAiPromptSave") return r.fallback(); const res = await r.fetch(); n++; await gate; return r.fulfill({ response: res }); });
+  await text(page).fill("가상 막힐 글"); await save(page).click(); await expect.poll(() => n).toBe(1); await shut(page); free();
+  const t = page.locator("#toasts"); await expect(t).toContainText(`[${NAME}] 지시문을 저장하지 못했습니다. 그사이 다른 분이`); expect(((await t.textContent()) ?? "").split("다시 열어").length - 1, "할 일은 한 번만").toBe(1);
 });

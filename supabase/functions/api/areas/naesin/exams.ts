@@ -11,7 +11,7 @@ import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { paperYears, scoreYears } from "../../lib/naesin_year.ts";
-import { rowsOf, tagsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
+import { peopleSum, rowsOf, tagsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
 import pick from "./pick.ts"; // 조건 줄 한 번 조회·과목 순서(새 [내신] 메뉴 화면용, 서버 바탕 3) — 같은 까닭으로 이 파일이 같이 내보낸다
 import homepage from "./homepage.ts"; // 우수자 명단 → 홈페이지로 보내기(항목 99) — 같은 까닭으로 이 파일이 같이 내보낸다
@@ -96,8 +96,8 @@ export default [
         id = e?.id ?? null;
       }
       if (id == null) return { ok: true, exam: null, rows: [] };
-      const exam = await naesinExamOf(tx, ws, access!, id);
-      return { ok: true, exam: { ...exam, title: examName(exam.school_year, exam.semester, exam.period) + " " + exam.subject }, rows: await rowsOf(tx, id), same: await tagsOf(tx, id) };
+      const exam = await naesinExamOf(tx, ws, access!, id), people = await peopleSum(tx, id); // 줄보다 먼저 읽는다(sync.ts naesinChanged)
+      return { ok: true, people, exam: { ...exam, title: examName(exam.school_year, exam.semester, exam.period) + " " + exam.subject }, rows: await rowsOf(tx, id), same: await tagsOf(tx, id) };
     },
   }),
 
@@ -165,7 +165,7 @@ export default [
           if (used) fail("기록이 있는 과목은 삭제할 수 없습니다. 사용을 끄세요.", 409, "conflict");
           await tx`delete from exam_analysis.subjects where id = ${id}`;
         } else {
-          await tx`update exam_analysis.subjects set sort = ${sort}, active = ${active} where id = ${id}`;
+          await tx`update exam_analysis.subjects set active = ${active} where id = ${id}`; // 순서는 naesinSubjectMove 만 바꾼다: 화면이 함께 보낸 순서는 다른 분이 바꾸기 전 것일 수 있다
         }
       }
       const [{ n }] = await tx`select count(*)::int as n from exam_analysis.subjects where center_id = ${cid} and active`;

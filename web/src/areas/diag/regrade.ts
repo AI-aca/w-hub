@@ -5,6 +5,7 @@ import { html, nothing } from "lit-html";
 import { api } from "../../shared/core/api";
 import { busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { gradeChip, pt } from "./common";
+import { REGRADE_ALL } from "./reach";
 
 interface Row { id: number; taker_name: string; grade: string; class_name: string; grade_status: string; from: number; to: number; max: number; items: { no: number; from: number; to: number }[] }
 interface Plan { paper: { name: string }; rows: Row[]; questions: { no: number; key: string; up: number; down: number }[]; kept: number; nokey: number[]; sig: string; conflict?: boolean; done?: number }
@@ -27,6 +28,7 @@ export async function regradeDialog(paperId: number, after: () => void): Promise
     const n = p.rows.length, up = p.rows.filter((r) => r.to > r.from).length, conf = p.rows.filter((r) => r.grade_status === "confirmed").length;
     return html`<div class="db" data-testid="diag-regrade">
       <p class="diag-lead"><b>${p.paper.name}</b> · 이미 낸 답의 객관식을 지금 정답으로 다시 매깁니다.</p>
+      <p class="note diag-gap">${REGRADE_ALL}</p>
       ${moved ? html`<div class="callout al-in" role="status">그사이 점수나 정답이 바뀌어 아직 바꾸지 않았습니다. 새로 셈한 것을 보고 다시 눌러 주세요.</div>` : nothing}
       ${n ? html`<p class="diag-gap">점수가 바뀌는 응시 <b>${n}건</b> · 오름 ${up} · 내림 ${n - up}${conf ? ` · 이 가운데 확정한 응시 ${conf}건(확정은 그대로)` : ""}</p>
         <p class="note">${p.questions.map((q, i) => html`${i ? " · " : ""}<span class="nw">${q.no}번(지금 정답 ${q.key}) ${[q.up ? `맞음으로 ${q.up}` : "", q.down ? `틀림으로 ${q.down}` : ""].filter(Boolean).join(", ")}</span>`)}</p>
