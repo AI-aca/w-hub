@@ -18,6 +18,7 @@ import { html } from "lit-html";
 import { api } from "../../shared/core/api";
 import type { HwpxBlock, HwpxIssue, HwpxQuestion, QDoc } from "../../shared/core/hwpx";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { type Press, pressAgain, pressSent } from "../../shared/ui/leave_wait";
 import type { App } from "../../shell/app";
 import { A, centerName, keyArgs, layoutOf, schoolOf } from "./state";
 import { E } from "./editor";
@@ -107,24 +108,24 @@ export async function downloadHwpx(app: App): Promise<void> {
   if (E.busy) return;
   // 문항 칸 저장이 가는 중이면 끝난 뒤에 만들고(늦은 저장이 빠진 한글 파일이 되지 않게 — 검수 Rv267Km6), 저장하지 못한 칸 · 새 줄이 있으면 먼저 묻는다(틀321)
   if (!await outReady("내려받기") || E.busy) return;
-  const rows = E.rows.filter((r) => r.id > 0);
+  const from = pressSent(), rows = E.rows.filter((r) => r.id > 0); // from = 누른 화면(그림을 자르고 작성기를 불러오는 사이 끊기므로 쥐고 있는다)
   if (!rows.length) { toast("저장된 문항이 없습니다.", "bad"); return; }
   E.busy = true; app.redraw();
   try {
     const name = `${schoolOf()?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period} ${A.subject}`.trim(), o = { year: A.year, name, english: layoutOf() === "english", tags: HX.tags }; // 누른 때의 시험(그림을 받는 사이 다른 시험으로 옮긴다)
-    await build(rows, await figureBlocks(saved), o);
+    await build(rows, await figureBlocks(saved), o, from);
   } catch (e) { toast(`한글 파일을 만들지 못했습니다: ${errMsg(e)}`, "bad"); } finally { E.busy = false; app.redraw(); }
 }
 
 /** 한글 변환 전용 분석(검수 중)의 원문으로 한글 파일 */
 export async function downloadRunHwpx(run: { id: number; school: string; school_year: number; grade: number; semester: number; period: string; subject: string }): Promise<void> {
-  const figs = await figureBlocks(() => api<FigRes>("anaAiHwpx", { run_id: run.id }));
+  const from = pressSent(), figs = await figureBlocks(() => api<FigRes>("anaAiHwpx", { run_id: run.id }));
   if (!figs.numbers.length) throw new Error("시험지 원문에서 문항을 찾지 못했습니다. [원문 보기·고치기]로 확인해 주세요.");
   const rows: Row[] = figs.numbers.map((x) => ({ id: x.row_id, no: x.no, content: "", unit: "", qtype: "", difficulty: "" }));
-  await build(rows, figs, { year: run.school_year, name: `${run.school} ${run.grade}학년 ${run.semester}학기 ${run.period} ${run.subject}`, english: layoutOf(run.subject) === "english", tags: false });
+  await build(rows, figs, { year: run.school_year, name: `${run.school} ${run.grade}학년 ${run.semester}학기 ${run.period} ${run.subject}`, english: layoutOf(run.subject) === "english", tags: false }, from);
 }
 
-async function build(rows: Row[], figs: Figs, o: { year: number; name: string; english: boolean; tags: boolean }): Promise<void> {
+async function build(rows: Row[], figs: Figs, o: { year: number; name: string; english: boolean; tags: boolean }, from: Press | null): Promise<void> {
   {
     const { buildExamHwpxReport, sourceQuestion } = await import("../../shared/core/hwpx");
     const { name, english } = o;
@@ -162,6 +163,7 @@ async function build(rows: Row[], figs: Figs, o: { year: number; name: string; e
       fell.length ? `원문으로 만들지 못해 저장된 세부 내용으로 넣은 문항: ${list(fell)}.` : "",
       mathNote(made.issues),
     ].filter(Boolean);
+    pressAgain(from); // 기다리는 사이 화면을 옮겼으면 묻지 않는다
     if (notes.length && !(await ask("한글 파일 확인", html`<div data-testid="hwpx-notes">${notes.map((n) => html`<p>${n}</p>`)}<p>그래도 내려받을까요?</p></div>`, "그래도 내려받기", "돌아가기"))) return;
     const blob = new Blob([made.bytes as BlobPart], { type: "application/hwp+zip" });
     if (lastUrl) URL.revokeObjectURL(lastUrl);

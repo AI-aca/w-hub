@@ -6,6 +6,7 @@ import { publicContent, type Question, reportFileBase, reportView } from "../../
 import { openAnalysisPushModal, PUSH_AREA, pushNo, type PushOutcome, type PushQuestion } from "../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
@@ -71,6 +72,7 @@ async function push(app: App): Promise<void> {
   const pre = await (async () => (await fresh(app, "보내기") && R.qs.length ? await api<{ detail: boolean; questions?: PushQuestion[]; seen?: string }>("anaPushPreview", at) : null))()
     .catch((e) => { toast(errMsg(e), "bad"); return null; }).finally(() => { R.busy = false; app.redraw(); });
   if (!pre || R.key !== key || keyStr() !== key) return; // 그사이 다른 시험으로 옮김
+  if (leftScreen("save")) return;
   const h = head();
   openAnalysisPushModal({ center: h.center, school: h.school, grade: `${A.grade}학년`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
     questions: R.qs.length, comment: h.comment, mark: JSON.stringify([R.qs, h.comment]), ...(pre.detail ? { rows: pre.questions } : {}) },

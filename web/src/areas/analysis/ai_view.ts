@@ -9,6 +9,7 @@ import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, type Question, unitO
 import { href, withQ } from "../../shared/core/route";
 import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast, clearToast } from "../../shared/ui/ui";
+import { pressAgain, pressSent } from "../../shared/ui/leave_wait";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
 import { openEditor } from "./editor";
@@ -256,11 +257,13 @@ async function confirmRun(app: App): Promise<void> {
 }
 /** at = [확정 저장]을 누른 때의 분석. 앞 저장을 기다리는 사이 다른 시험으로 옮겨도 이 분석을 확정한다(틀113) */
 async function confirmOnce(app: App, force: boolean, at: RunAt & { acks: string[] }): Promise<void> {
+  const from = pressSent();
   await saveChain;
   // 못 보낸 고침이 있으면 먼저 보낸다. 서버는 제 초안을 확정하므로, 그냥 확정하면 화면에서 고친 것이 말없이 빠진다(저장 걷기 12-24)
   const d = at.draft;
   if (draftEnd(d) === "bad") { saveDraft(app, at); await saveChain; }
   if (draftEnd(d)) return;
+  pressAgain(from); // 앞 저장을 기다리는 사이 화면을 옮겼으면 뒤의 물음을 띄우지 않는다
   try {
     const ver = AIS.draft === d ? AIS.draftVer : (d && vers.get(d)) ?? at.ver; // 이 초안의 번호(옮겼으면 옮긴 시험의 것이 아니라)
     const r = await withMemoAsk((memo_ok) => api<ConfirmRes>("anaAiConfirm", { ws: at.ws, run_id: at.id, draft_ver: ver, force, acks: at.acks, memo_ok }));

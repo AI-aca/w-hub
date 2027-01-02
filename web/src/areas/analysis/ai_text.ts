@@ -14,6 +14,7 @@ import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { grow } from "../../shared/ui/textbox";
 import { ask, errMsg, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { askConflict } from "../../shared/ui/conflict";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import { can, type App } from "../../shell/app";
 import { AIS, tick } from "./ai_state";
 import { josa } from "../../shared/core/josa";
@@ -162,5 +163,6 @@ export async function openTranscript(app: App): Promise<void> {
   const id = AIS.runId;
   // 받는 사이 다른 시험으로 옮겼으면 열지 않는다(창에 시험 이름이 없어 옮긴 시험의 원문인 줄 알고 고치게 된다)
   try { T.run = id; T.pages = []; T.at = 0; if (!await load() || AIS.runId !== id) return; } catch (e) { toast(errMsg(e), "bad"); return; }
+  if (leftScreen("view")) return;
   dlg = openDialog(T.ed ? "시험지 원문 보기·고치기" : "시험지 원문 보기", body, { size: "l", leave: savingLeave(() => T.busy), dirty: () => T.ed && T.dirty, onClose: () => { dlg = null; } });
 }

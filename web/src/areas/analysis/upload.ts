@@ -8,6 +8,7 @@ import { type Extracted, extractExam, FIELD_LABEL, offList, parseDelimited, type
 import { filePick } from "../../shared/ui/file_pick";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { ask, errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
+import { pressEnd } from "../../shared/ui/leave_wait";
 import type { App } from "../../shell/app";
 import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { anyList } from "./offlist";
@@ -88,7 +89,8 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
     if (qs.length) body.questions = qs;
     if (p.comment) body.comment = p.comment;
     if (p.author) body.author = p.author;
-    const r = await withMemoAsk((memo_ok) => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", { ...body, memo_ok }), " 넣은 뒤에도 [바뀐 내역]에서 되돌릴 수 있습니다.");
+    const r = await withMemoAsk((memo_ok) => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", { ...body, memo_ok }).finally(pressEnd), // 옮겨도 저장된다고 알린 창이라 화면을 옮겼어도 묻는다(고른 파일을 잃지 않게) — 그래서 시험 이름도 적는다
+      ` 넣는 시험은 ${at.name}입니다. 넣은 뒤에도 [바뀐 내역]에서 되돌릴 수 있습니다.`);
     if (!r) return; // 메모를 남기려고 그만둠 — 미리 보기 창은 그대로
     if (onPaper(at)) applySheetRes(r);
     E.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
@@ -100,7 +102,7 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
     if (e instanceof ApiError && e.status === 409 && e.code === "conflict") {
       E.busy = false; redraw(app);
       openChoice("다른 분이 먼저 고쳤습니다", (close) => html`
-        <div class="db">이 시험을 연 뒤에 다른 분이 고쳤습니다. 최신 내용을 불러오거나, 그래도 넣을 수 있습니다(넣기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다).</div>
+        <div class="db"><b>${at.name}</b> 시험을 연 뒤에 다른 분이 고쳤습니다. 최신 내용을 불러오거나, 그래도 넣을 수 있습니다(넣기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다).</div>
         <div class="df">
           <button class="btn" @click=${close}>취소</button>
           <button class="btn" @click=${() => { close(); void apply(app, true, p, key); }}>그래도 넣기</button>

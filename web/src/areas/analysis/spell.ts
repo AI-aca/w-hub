@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { applyFix, fieldsOf, spellCtx, spellTargets, type SpellTarget } from "../../shared/core/paper_calc";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import type { App } from "../../shell/app";
 import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
 import { A } from "./state";
@@ -33,6 +34,7 @@ export async function spellCheck(app: App): Promise<void> {
     if (p.disabled) { toast("AI 키가 설정되지 않아 존칭·오타 검사를 할 수 없습니다."); release(); return; }
   } catch { /* 아래 본 호출에서 처리 */ }
 
+  if (leftScreen("save")) { release(); return; }
   const st = { phase: "wait" as "wait" | "err" | "list", err: "", fixes: [] as Fix[], cancelled: false, applying: false };
   const byId = new Map(targets.map((t) => [t.id, t]));
   const doneClose = (close: () => void) => { st.cancelled = true; close(); release(); };

@@ -4,6 +4,7 @@
 import { html } from "lit-html";
 import { josa } from "../../../shared/core/josa";
 import { cursorTo } from "../../../shared/ui/row_carry";
+import { pressEnd } from "../../../shared/ui/leave_wait";
 import { ask, toast } from "../../../shared/ui/ui";
 import type { Row } from "./state";
 import { rowSel } from "./stay";
@@ -35,7 +36,7 @@ export const kidSaved = (key: string, was: string | number | null, now: string |
 export function kidsOf(key: string, seen: string | null, wait?: string): (string | null)[] { const o = OWN.get(key); return [seen, ...(o && o.was === seen ? [o.now] : []), ...(wait === undefined ? [] : [wait])]; }
 /** 겹침 창에서 [내 값으로 바꾸기]를 고른 뒤 보낸다(r = 창에 보인 줄): 창이 떠 있는 사이 줄의 학생이 바뀌었으면 묻는다 */
 export async function asSeen(key: string, r: Row, name: string, send: () => Promise<void>): Promise<void> { kidTyped(key, r, name); const p = send(); kidLeft(key); await p; }
-/** 바뀐 학생에게 넣을지 묻는다. 닫으면 넣지 않는다. picked = 고르기 칸 */
-export const askKid = (was: string, now: string, what: string, v: string, picked = false): Promise<boolean> =>
+/** 바뀐 학생에게 넣을지 묻는다. 닫으면 넣지 않는다. picked = 고르기 칸. pressEnd = 넣은 값을 두고 묻는 것이라 화면을 옮겼어도 묻는다 */
+export const askKid = (was: string, now: string, what: string, v: string, picked = false): Promise<boolean> => (pressEnd(),
   ask(`${picked ? "고르는" : "치는"} 사이 학생이 바뀌었습니다`, html`<p style="margin-top:0">다른 분이 이 줄의 학생을 <b>${was}</b>에서 <b>${now}</b>${josa(now, "으로").slice(now.length)} 바꿨습니다.</p>
-    <p>${what} 칸${picked ? "에서 고른 값" : "에 친 글"}(${v})을 ${now} 학생에게 넣을까요? [넣지 않기]를 누르면 ${picked ? "고른 값" : "친 글"}은 버립니다.</p>`, "넣기", "넣지 않기");
+    <p>${what} 칸${picked ? "에서 고른 값" : "에 친 글"}(${v})을 ${now} 학생에게 넣을까요? [넣지 않기]를 누르면 ${picked ? "고른 값" : "친 글"}은 버립니다.</p>`, "넣기", "넣지 않기"));

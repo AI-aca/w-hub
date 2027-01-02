@@ -3,6 +3,7 @@
 //   내 저장이 가는 중이면 끝난 뒤의 것으로 찍고, 저장하지 못한 칸이 있으면 먼저 묻는다(out_ready.ts — 실전특강의 다른 내보내기와 같게). 하나라도 받지 못하면 앞 내용으로 찍지 않고 알리고 그만둔다.
 import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import type { App } from "../../shell/app";
 import { outReady } from "./out_ready";
 import { type At, hereAt, type Meta, type Rosters, S, setMeta, setRoster, setTerm, type TermData } from "./state";
@@ -33,7 +34,7 @@ export async function letterFresh<R extends Plan>(app: App, out: Out, Y: { data:
     const was = sig(app, Y.data), term_id = at.term;
     const [plan, roster, meta, term, mock] = await Promise.all([api<R>("syllabusList", { term_id }), api<Rosters>("rosterList", { course_id: at.course, term_id }), api<Meta>("classMeta"),
       api<TermData>("classTerm", { term_id }), api<{ days: MockDay[] }>("termMockDays", { term_id })]);
-    if (!here()) { toast(`그사이 다른 반 · 학기로 옮겨 안내장을 ${NOT[out]} 않았습니다.`, "bad"); return false; }
+    if (!here() || leftScreen("view")) { toast(`그사이 다른 화면으로 옮겨 안내장을 ${NOT[out]} 않았습니다.`, "bad"); return false; }
     Y.data = plan; setRoster(roster); setMeta(meta); setTerm(term); mockDaysIn(mock.days);
     app.redraw();
     if (sig(app, plan) !== was) toast(`그사이 바뀐 내용을 받아 ${DO[out]}.`);

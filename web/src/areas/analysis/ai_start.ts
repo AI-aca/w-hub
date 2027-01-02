@@ -16,6 +16,7 @@ import { filePick } from "../../shared/ui/file_pick";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import type { App } from "../../shell/app";
 import { A, activeSubjects, keyStr, layoutOf, schoolsOf, yearOptions } from "./state";
 import { unitGap } from "./ai_checks";
@@ -213,6 +214,9 @@ async function guard(app: App, s: Sd): Promise<"new" | "dup" | ""> {
   if (c.block) { toast(c.block.msg, "bad"); return ""; }
   // 지난번 누름이 올리는 중에 끊긴 자기 분석이면 같은 열쇠로 이어 올린다(다른 분의 분석으로 보지 않음)
   if (c.open_run && s.ck && c.open_run.id === s.runId) return "new";
+  // 물을 것이 있는데 누른 화면을 떠났으면 묻지 않고 그만둔다(물을 것이 없으면 옮겨도 끝까지 올린다). "옮겨도 저장은 끝까지 됩니다"라고 알린 창이라 [닫기]까지 남는 알림으로
+  const asks = c.open_run ? "이미 분석 중인 시험입니다" : c.paper && c.paper.n > 0 && s.mode === "full" ? "이미 분석 자료가 있는 시험입니다" : "";
+  if (asks && leftScreen("view")) { toast(`[${summary(s)}] 화면을 옮기셔서 시험지를 올리지 않았습니다(${asks}). 그 시험으로 돌아가 다시 올려 주세요.`, "bad", { away: true, keep: true }); return ""; }
   if (c.open_run) {
     const v = await choose("이미 분석 중인 시험입니다", `이 시험(${summary(s)})은 이미 AI 로 분석하고 있습니다. 그 분석을 열어 이어 가거나, 그 분석을 취소한 뒤 다시 해 주세요.`,
       [["", "닫기"], ["open", "그 분석 보기", true]]);
