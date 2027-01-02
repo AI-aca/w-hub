@@ -2,6 +2,7 @@
 //   연도·학년·최근 1개월 고르기(원본 onReportYearChange 8216 · onReportGradeChange 8242 · chk-report-recent-1m 8118 — 처음 켜짐)는 목록만 거른다.
 //   백분위·전체 평균은 늘 이 시험지를 본 전체 학생 기준(원본과 같음). 날짜는 응시일(없으면 제출 시각을 한국 날짜로).
 //   종이 = report_sheet.ts, 종이 아래(평균 보이기·인쇄 모양·등록 학급·코멘트) = report_below.ts.
+//   인쇄 · PDF 는 누를 때마다 성적표를 새로 받아 만든다(창을 열어 둔 사이 다른 분이 고친 점수 · 학급 · 코멘트가 앞 값으로 나가지 않게, 못 받으면 나가지 않고 알림).
 //   인쇄(원본 printReport 9572): 세로·가로 · 등록 학급이 비었으면 알리고 학급 칸으로(인쇄 안 함) · 고치던 코멘트가 있거나 학습 TIP 이 없으면 먼저 묻는다.
 //   서버: diagReport · diagCommentSave · diagCommentAi · diagAttemptSave(supabase/functions/api/areas/diag/report.ts·comments.ts·attempts.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -9,7 +10,8 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { normGrade } from "../../shared/core/diag_calc";
 import { printPapers } from "../../shared/ui/paper";
-import { openViewer, type ViewerSpec } from "../../shared/ui/paper_viewer";
+import { mySaves } from "../../shared/ui/cell_queue";
+import { openViewer, reloadViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import { ask } from "../../shared/ui/dialog";
 import { sortRows, table, type Col, type TableState } from "../../shared/ui/table";
 import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
@@ -86,6 +88,22 @@ export function reportMain(app: App): TemplateResult {
     <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지를 본 전체 학생 기준입니다.</p></div>`);
 }
 
+/** 인쇄하려고 방금 받은 성적표: 창의 종이를 다시 그릴 때 또 받지 않고 이것으로 */
+const got = new Map<string, Rep>();
+type Way = "인쇄" | "PDF";
+/** 할 때 · 하지 않음 */
+const WAY: Record<Way, [string, string]> = { 인쇄: ["인쇄합니다", "인쇄하지"], PDF: ["PDF로 저장합니다", "저장하지"] };
+/** 인쇄 · PDF 로 나갈 성적표: 가는 저장(코멘트 · 학급)을 기다리고 새로 받는다. 못 받았거나 그사이 다른 학생으로 옮겼으면 알리고 null */
+async function freshRep(key: string, what: Way): Promise<Rep | null> {
+  const [go, not] = WAY[what], no = (why: string): null => { toast(why, "bad", { away: true }); return null; };
+  if (R.busy) { toast(`방금 고친 것을 저장한 뒤 ${go}.`); await mySaves(() => (R.busy ? 1 : 0)); }
+  const was = JSON.stringify(R.cache.get(key));
+  let r: Rep;
+  try { r = await fetchRep(key); } catch (e) { return no(`새 값을 받지 못해 ${not} 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`); }
+  if (viewerKey() !== key) return no(`기다리는 사이 다른 학생으로 옮기거나 창을 닫아 ${not} 않았습니다. 다시 눌러 주세요.`);
+  if (JSON.stringify(r) !== was) { got.set(key, r); reloadViewer(); } // 창의 종이도 나가는 것과 같게
+  return r;
+}
 async function fetchRep(key: string): Promise<Rep> {
   const cls = R.cls.get(key);
   const r = await api<Rep>("diagReport", { attempt_id: Number(key), ...(cls != null ? { cls } : {}), lowest: V.lowest });
@@ -106,17 +124,18 @@ function noClass(r: Rep): boolean {
 function open(app: App, id: number): void {
   hooks.classSaved = (aid, cls, ver) => { const x = C.rows?.find((r) => r.id === aid); if (x) { x.class_name = cls; x.ver = ver; } app.redraw(); }; // 창 뒤 목록 줄도 바로
   const list = () => sortRows(shownRows(), C.cols, TS).map((r) => ({ key: String(r.id), label: `${r.taker_name}${r.class_name ? ` (${r.class_name})` : ""}` }));
-  const print = async (key: string) => {
-    const r = R.cache.get(key);
+  const print = async (key: string, what: Way) => {
+    const r = await freshRep(key, what);
     if (!r || noClass(r)) return;
+    if (what === "PDF") toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요.");
     if (commentDirty() && !(await ask("인쇄", "저장하지 않고 고치던 코멘트가 있습니다. 저장한 글로 인쇄할까요?", "인쇄"))) return;
     if (!commentOf(r, "overall")?.body && !(await ask("인쇄", `${OVERALL_KO} 글이 아직 없습니다. 이 글 없이 인쇄할까요?`, "인쇄"))) return;
     return printPapers(() => sheet(app, r), fitPages, `${r.attempt.taker_name} 성적표`);
   };
   const spec: ViewerSpec = {
-    title: "진단 성적표", list, print,
-    load: async (key) => { const r = await fetchRep(key); spec.width = V.land ? 1123 : 794; return sheet(app, r); },
-    pdf: (key) => { const r = R.cache.get(key); if (r && noClass(r)) return; toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return print(key); },
+    title: "진단 성적표", list, print: (key) => print(key, "인쇄"),
+    load: async (key) => { const r = got.get(key) ?? await fetchRep(key); got.delete(key); spec.width = V.land ? 1123 : 794; return sheet(app, r); },
+    pdf: (key) => print(key, "PDF"),
     edit: can(app, "scores_diag", "editor") ? (key) => { location.hash = withQ(href(app.ws, "diag", "grading"), { p: S.pid, a: key }); } : undefined, // 그 학생 채점 창까지
     below: (key) => below(app, key), dirty: () => commentDirty(true), moved: clearBelow, onClose: clearBelow,
     width: V.land ? 1123 : 794,
