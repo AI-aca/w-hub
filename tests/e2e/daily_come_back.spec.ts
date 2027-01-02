@@ -47,10 +47,10 @@ test("2 일별: 쓰다 만 줄을 두고 다녀옴(뒤로 가기) → 쓰던 글
 });
 
 for (const [s, D, ko] of [["week", "2026-04-07", "주별"], ["month", "2026-05-06", "월별"]] as const) {
-  test(`3 ${ko}: 홈에 다녀온 사이 다른 분이 줄을 넣음 → 돌아오면 새 수강료`, async ({ page }) => {
-    const fee = async () => Number(((await call(s === "week" ? "dailyWeek" : "dailyMonth", { day: D })).report as J).feeIn.total).toLocaleString();
-    await put(D, `가상${ko}`, 110000); await open(page, s, D); await expect(page.locator(".content")).toContainText(await fee(), LOAD);
-    await away(page); await put(D, `가상${ko}둘`, 345000); const now = await fee(); await page.goBack(); await expect(page).toHaveURL(new RegExp(`/daily/${s}`), LOAD); await expect(page.locator(".content"), "새 수강료 합").toContainText(now, LOAD); await shot(page, `3_돌아온_${ko}`);
+  test(`3 ${ko}: 홈에 다녀온 사이 다른 분이 줄을 넣음 → 돌아오면 새 진단비`, async ({ page }) => {
+    const diag = async (name: string, amount: number) => { await call("dailyEntrySave", { day: D, values: { type: "diag", course: null, amount, student_name: name } }); }, body = page.locator(".content");
+    await diag(`가상${ko}`, 31000); await open(page, s, D); await expect(body).toContainText("31,000", LOAD);
+    await away(page); await diag(`가상${ko}둘`, 42000); await page.goBack(); await expect(page).toHaveURL(new RegExp(`/daily/${s}`), LOAD); await expect(body, "새 진단비 합").toContainText("73,000", LOAD); await shot(page, `3_돌아온_${ko}`);
   });
 }
 
