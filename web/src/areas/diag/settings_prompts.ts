@@ -6,11 +6,13 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { aiPromptTable } from "../../shared/ui/ai_prompts";
+import { behind } from "../../shared/ui/behind";
 import { card } from "../../shared/ui/card";
 import { failHere } from "../../shared/ui/net";
 import { qtip } from "../../shared/ui/qtip";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 interface Row { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
 interface Hist { version: number; created_at: string; note: string; chars: number; by_name: string }
@@ -38,12 +40,21 @@ async function load(app: App): Promise<void> {
   app.redraw();
 }
 
+const SEEN = newSeen();
+/** 다른 메뉴 · 다른 탭에 다녀옴: 보이던 표를 둔 채 뒤에서 새로 받는다(그사이 다른 분이 저장한 버전 · 고친 사람) */
+async function refresh(app: App): Promise<void> {
+  const ws = app.ws, was = P.rows, d = await behind(() => api<{ prompts: Row[]; ai_ready: boolean }>("diagPrompts", { ws }), () => P.ws === ws && app.ws === ws && P.rows === was);
+  if (d) { P.rows = d.prompts; P.ready = d.ai_ready; app.redraw(); }
+}
+
 /** 없으면 무엇이 안 되는지(창 위 알림) */
 const emptyMsg = (k: string): string => `아직 이 지시문이 없습니다. 없으면 ${k === "grade" ? "주관형 문항을 AI 가 매기지 못합니다(점수 빈 칸 + 'AI 실패')." : k === "common" ? "공통 규칙 없이 다른 지시문만 보냅니다." : k.startsWith("q_") ? "문항 창의 AI 도움 가운데 이 종류를 쓸 수 없습니다." : "성적표의 AI 코멘트를 만들 수 없습니다."} 내용을 넣고 저장하면 첫 버전이 됩니다.`;
 
 /** 탭 본문 */
 export function promptsTab(app: App): TemplateResult {
+  const back = cameBack(SEEN);
   if (P.ws !== app.ws) { Object.assign(P, { ws: app.ws, rows: null, err: "" }); void load(app); }
+  else if (P.rows && back) void refresh(app);
   if (!P.rows) return html`<div class="content diag">${P.err ? failHere(P.err, () => { P.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`}</div>`;
   const table = aiPromptTable({
     label: "AI 지시문 목록", edit: true, apply: "이후 AI 채점·코멘트부터", note: true,
