@@ -16,6 +16,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { settle } from "../../shell/settle";
 import { cameBack, cameBackStale, newSeen } from "../../shell/fresh";
 import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
@@ -77,7 +78,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
   else x = x === "all" || x === "mine" ? x : st.cols.some((c) => myCol(st, c)) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
-  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
+  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { if (parts.length < 4) settle(app, toHref(app, p)); else replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
 
   // 보기 탭(이번 주 · 항목별 · 입력 현황): 조건 줄 맨 앞(lead). 반 · 과목은 보기를 바꿔도 그대로
   const vt = html`<div class="seg" role="tablist" aria-label="보기">${VIEWS.map(([k, l]) => html`<button role="tab" class=${k === view ? "on" : ""} aria-selected=${k === view ? "true" : "false"}
