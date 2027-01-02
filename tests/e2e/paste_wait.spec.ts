@@ -48,7 +48,7 @@ test("준비: 가상 학교 · 학생 셋 · 내신 시험 · 모의고사 · �
   const area = (await call(request, "mockGet", { id: S.mock })).exam.areas.math[0];
   await call(request, "mockItemAdd", { id: S.mock, subject: "math", items: [{ no: "1", area, max: 5 }, { no: "2", area, max: 5 }], client_key: "pw-items" });
   await call(request, "mockTakerAdd", { id: S.mock, student_ids: ids });
-  await call(request, "mockCutoffAdd", { id: S.mock, rows: [{ name: "가상기다고", math: 20, sci: 10 }] });
+  await call(request, "mockCutoffAdd", { id: S.mock, rows: [{ name: "가상기다고", math: 8, sci: 10 }] });
   S.paper = (await call(request, "anaEnsure", { school_id: school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" })).id;
   for (const n of [1, 2]) await call(request, "anaRowAdd", { id: S.paper, values: { no: String(n), content: `가상 문항 ${n}` }, client_key: `pw-${n}` });
   S.school = school;
@@ -87,13 +87,13 @@ test("모의고사 설정 커트라인: 점수를 고치고 바로 붙여넣기"
   await openAs(page, "owner@test.kr", `/#/weiz/mock/${S.mock}/settings`, 60_000);
   const n = ((await call(request, "mockGet", { id: S.mock })).cutoffs as J[]).findIndex((x) => x.name === "가상기다고") + 1, c = page.getByLabel(`커트라인 ${n} 수학`, { exact: true });
   await late(page, "mockCutoffCell");
-  await c.fill("22"); await c.press("Tab");
+  await c.fill("9"); await c.press("Tab");
   await page.getByRole("dialog", { name: "커트라인 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(); // 앞 시험에서 점수를 넣어 두어 먼저 묻는다
-  await expect.poll(async () => (await cuts())[0]).toBe(22);
-  await c.focus(); await paste(page, "24\t12\n");
+  await expect.poll(async () => (await cuts())[0]).toBe(9);
+  await c.focus(); await paste(page, "10\t12\n");
   await page.getByRole("dialog", { name: "붙여넣기로 계산 값 바꾸기" }).getByRole("button").filter({ hasText: /바꾸기|붙여넣기|계속/ }).last().click();
   await pasted(page, 2, "cutoff");
-  expect(await cuts()).toEqual([24, 12]);
+  expect(await cuts()).toEqual([10, 12]);
 });
 
 test("기출 문항 입력: 문항 내용을 고치고 바로 두 줄 붙여넣기", async ({ page, request }) => {

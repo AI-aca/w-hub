@@ -35,7 +35,7 @@ export function qSetupGo(app: App): TemplateResult {
     ? html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>의 '${card}'에서 넣으면 씁니다.`
     : html`자소서 설정 권한이 있는 분이 '${card}'에 넣으면 씁니다.`;
 }
-const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, more: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
+const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, seq: 0, year: "all", edit: null as Edit | null, busy: false, more: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
 // 고친 학생에게 보낼 문자 글(앞글 포함)을 두고 다른 화면 · 다른 작업공간 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
 const SW = saveWait();
 guardLeave({ dirty: () => !!Q.data && (Q.notice !== Q.data.sms_notice || Q.head !== (Q.data.sms_head ?? "")), leaves: (old, now) => old.split("?")[0] !== now.split("?")[0],
@@ -47,16 +47,23 @@ export const svSet = (st: SaveSt, msg = "") => { SV.st = st; SV.msg = msg; };
 /** 서버가 거절한 저장인지(권한 403 · 다른 사람이 먼저 고침 409) — 이때는 화면 값을 서버 값으로 되돌린다 */
 export const rejected = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 409);
 
-/** list = 학교 목록만 새로(문자 안내 칸에 쓰던 글은 그대로) */
+/** list = 학교 목록만 새로(문자 안내 칸에 쓰던 글은 그대로). 늦게 온 답은 버린다(settings.ts load 와 같음) */
 async function load(app: App, list = false): Promise<void> {
+  if (Q.ws !== app.ws) { Q.data = null; return; } // 저장을 기다리는 사이 작업공간을 바꿈: 지금 부르면 새 작업공간 것이 온다. 돌아오면 새로 부른다
+  const my = ++Q.seq;
   Q.loading = true;
-  try { Q.data = await api<Resp>("admSciSettings"); Q.err = ""; if (!list) { Q.notice = Q.data.sms_notice; Q.head = Q.data.sms_head ?? ""; } } catch (e) { Q.err = errMsg(e); }
+  try {
+    const d = await api<Resp>("admSciSettings");
+    if (my !== Q.seq) return;
+    Q.data = d; Q.err = "";
+    if (!list) { Q.notice = d.sms_notice; Q.head = d.sms_head ?? ""; }
+  } catch (e) { if (my !== Q.seq) return; Q.err = errMsg(e); }
   Q.loading = false; app.redraw();
 }
 /** 6-5 설정 화면이 부른다(관리만) */
 //   항목 117 PR 3: 설정을 일마다 나눠 ① 은 '자소서 설정', ② 는 '지원·합격 설정'에 붙는다(which).
 export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
-  if (Q.ws !== app.ws) Object.assign(Q, { ws: app.ws, data: null, err: "", edit: null });
+  if (Q.ws !== app.ws) { Object.assign(Q, { ws: app.ws, data: null, err: "", edit: null, loading: false }); Q.seq++; }
   if (!Q.data && !Q.loading && !Q.err) void load(app);
   if (Q.err) return failHere(Q.err, () => { Q.err = ""; app.redraw(); });
   if (!Q.data) return html`<div class="loading">불러오는 중…</div>`;
