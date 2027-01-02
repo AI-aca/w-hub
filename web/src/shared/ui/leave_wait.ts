@@ -97,7 +97,7 @@ const pathNow = (): string => location.hash.split("?")[0];
 const during = (p: Press | null): Press | null => { press = p; if (p) after(0, () => { if (press === p) press = null; }); return p; };
 /** 사람이 눌렀다(붙여넣기도) */
 export const pressOpen = (): void => { during({ at: pathNow(), left: false }); };
-/** 다음 입력 · 화면 옮김이 왔다: 앞 누름에서 이어지는 일이 아니다 */
+/** 다음 입력 · 화면 옮김이 왔다: 앞 누름에서 이어지는 일이 아니다. 막지 말아야 할 물음(사람이 넣은 값을 두고 묻는 것 — 막으면 그 값이 말없이 버려진다)은 ask() 앞에 이 한 줄을 부른다 */
 export const pressEnd = (): void => { press = null; };
 /** 요청을 보낸다: 누름에서 이어졌으면 지금 화면을 적어 둔다(누름의 처리가 스스로 화면을 옮긴 것은 떠난 것이 아니다) */
 export const pressSent = (): Press | null => press && { at: pathNow(), left: press.left };
@@ -110,6 +110,6 @@ export const pressAgain = (p: Press | null): void => { if (p && !press) pressBac
  *  답을 받은 코드가 이어서(타이머 없이) 부를 때만 안다 — 모르면 false 라 전처럼 열린다. ask() 는 안에서 이미 본다 */
 export function leftScreen(kind: "view" | "save"): boolean {
   if (!press?.left) return false;
-  if (kind === "save") { press.told = true; toast("화면을 옮기셔서 묻지 않았습니다. 삭제 · 저장하지 않았습니다.", "warn", { away: true }); }
+  if (kind === "save") { press.told = true; toast("화면을 옮기셔서 묻지 않았습니다. 하려던 일은 하지 않았습니다.", "warn", { away: true }); }
   return true;
 }

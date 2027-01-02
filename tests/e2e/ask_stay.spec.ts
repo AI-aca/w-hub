@@ -7,7 +7,7 @@ import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { holdNext } from "./hold_kit";
 
-const LOAD = { timeout: 30_000 }, S: J = {}, ME = "as-me@test.kr", shot = shooter("ask_stay"), TOLD = "화면을 옮기셔서 묻지 않았습니다. 삭제 · 저장하지 않았습니다.";
+const LOAD = { timeout: 30_000 }, S: J = {}, ME = "as-me@test.kr", shot = shooter("ask_stay"), TOLD = "화면을 옮기셔서 묻지 않았습니다. 하려던 일은 하지 않았습니다.";
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const items = async (rq: APIRequestContext) => ((await call(rq, "mockGet", { id: S.e })).items.math as J[]).map((x) => x.no).join(" ");
@@ -70,6 +70,15 @@ for (const [where, action, first, typed, cell, text, title] of [
   await go(p, "#/weiz/students"); await expect(b).toHaveCount(0); h.free(); await expect(said(p)).toContainText(TOLD, LOAD); await p.waitForTimeout(1200); await expect(p.locator("dialog[open]")).toHaveCount(0); await shot(p, `4_붙여넣기_옮김_${where}`); expect(await now()).toBe(was);
   await p.unrouteAll({ behavior: "ignoreErrors" }); await go(p, at); await expect(a).toHaveValue(typed, LOAD); await expect(said(p)).not.toContainText(TOLD, LOAD);
   const g = await put("6"); await p.waitForTimeout(600); g.free(); await expect(d).toBeVisible(LOAD); await expect(said(p)).not.toContainText(TOLD); await d.getByRole("button", { name: "취소" }).click();
+});
+
+test("칸에 넣은 값을 두고 묻는 것은 화면을 옮겨도 물음: [만점으로 맞추고 저장] 사이 점수가 또 바뀌면 새 목록으로 묻고, 넣은 배점이 말없이 버려지지 않음", async ({ page: p, request: rq }) => {
+  const d = p.getByRole("dialog", { name: "배점보다 큰 점수" }), max = async () => ((await call(rq, "mockGet", { id: S.e })).items.math as J[])[0].max, g = await call(rq, "mockGet", { id: S.e });
+  await p.getByLabel("수학 1번 배점", { exact: true }).fill("5"); await p.keyboard.press("Tab"); await expect(d).toBeVisible(LOAD);
+  await call(rq, "mockCell", { id: S.e, attempt_id: g.takers[0].id, item_id: g.items.math[0].id, value: 9, from: 7 }); const h = await holdNext(p, "mockItemCell");
+  await d.getByRole("button", { name: "만점으로 맞추고 저장" }).click(); await expect.poll(h.held).toBe(true); await go(p, "#/weiz/students"); await expect(del(p)).toHaveCount(0);
+  h.free(); await expect(d).toBeVisible(LOAD); await expect(d).toContainText("9"); await expect(said(p)).not.toContainText(TOLD); await shot(p, "5_넣은값은_물음"); expect(await max()).toBe(10);
+  await d.getByRole("button", { name: "만점으로 맞추고 저장" }).click(); await expect.poll(max, LOAD).toBe(5);
 });
 
 test("다른 창이 쓰는 한 줄(leftScreen): 떠난 뒤의 답에만 true. 안 떠났거나 · 갔다가 돌아왔거나 · 누름에서 이어지지 않으면 false. 알림은 save 만", async () => {
