@@ -43,6 +43,7 @@ import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, 
 import { setsBack } from "./report_make";
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
+
 const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
   const same = R.key === key, my = ++R.seq; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
@@ -53,7 +54,6 @@ async function load(app: App, key: string, classId: number, k: KP): Promise<void
 }
 /** 열린 [고치기] 옆 창의 총평: 앞 창(닫은 창)의 저장이 늦게 끝나도 지금 열린 창이 쥔 리포트를 고친다. fresh = 리포트를 새로 받으면 쓰는 중이 아닌 총평만 새 값으로 */
 let OPEN: { key: string; r: Rep; fresh: () => void } | null = null;
-
 /** 보기 창 ↔ 주소(?o=<학생>): 연 학생 · 이 화면에서 열었는지(닫을 때 뒤로 가기) · 닫은 뒤 돌아갈 줄 · 인쇄용으로 고른 학생 */
 const V = { open: "", /** 보낸 때 것을 보는 중(?was=1) */ was: false, wasPushed: false, pushed: false, after: "", pick: new Set<string>(), pickKey: "", sort: { by: "name", desc: false } as ColSort };
 /** 목록의 줄 차례(보기 창의 앞 · 다음 학생도 같은 차례). 리포트가 없는 학생은 늘 아래 */
