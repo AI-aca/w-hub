@@ -233,3 +233,5 @@ export function autoPick(years: number[]): boolean {
   if (first !== N.year) { N.year = first; N.marks = null; return true; }
   return false;
 }
+/** 고른 학교(번호 글)의 이름 */
+export const schoolName = (id: string): string => N.boot?.schools.find((s) => String(s.id) === id)?.name ?? "내가 고른 학교";
