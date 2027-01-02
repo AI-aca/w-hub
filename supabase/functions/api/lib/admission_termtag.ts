@@ -43,7 +43,7 @@ export function mergeExtract(list: unknown[]): Obj {
   if (vol) out[VOL_BY] = vol; else delete out[VOL_BY];
   return out;
 }
-/** 새 진단의 봉사활동 시간을 해마다 하나로(원본처럼 1 · 2학년만): ① AI 가 적은 학년별 칸(빠진 학년은 '적힌 학기' 표시에서 채움) ② 칸이 없으면 그 표시의 학년 ③ 학년을 다 알 수 없으면 뽑은 차례대로 앞의 둘(학년 없는 목록으로 둠).
+/** 새 진단의 봉사활동 시간을 해마다 하나로(원본처럼 1 · 2학년만): ① AI 가 적은 학년별 칸(빠진 학년은 '적힌 학기' 표시에서 채움) ② 칸이 없으면 그 표시의 학년 ③ 학년을 다 알 수 없으면 3학년이라고 적힌 것을 뺀 나머지에서 뽑은 차례대로 앞의 둘(학년 없는 목록으로 둠).
  *  0시간은 기록이 없는 학년을 채운 것일 수 있어, 뽑은 목록에도 0이 있을 때만 센다. 이 칸이 있는 진단만 해마다 더한다 — 이미 저장된 진단(칸 없음)은 예전 셈 그대로(admission_score.ts 26번) */
 function volByYear(d: Obj): Record<string, number> | number[] | null {
   const list = arr(d[VOL]).map(hours), tags = arr(obj(d.itemTerms)[VOL]), same = list.length > 0 && tags.length === list.length;
@@ -51,7 +51,9 @@ function volByYear(d: Obj): Record<string, number> | number[] | null {
   const tagged = same ? yearly(list.map((h, i) => [tags[i], h])) : {};
   if (Object.keys(col).length) return { ...tagged, ...col };
   if (same && tags.every((t) => { const r = read(t); return r.terms.length || r.years.length; })) return tagged;
-  return list.length ? firstTwo(list) : null;
+  const third = (t: unknown) => { const r = read(t); return (r.terms[0] ?? r.years[0] ?? "").startsWith("3"); }, rest = list.filter((_, i) => !(same && third(tags[i])));
+  if (!same) for (const [k, v] of Object.entries(obj(d[VOL_BY]))) { const i = third(k) ? rest.indexOf(hours(v)) : -1; if (i >= 0) rest.splice(i, 1); } // 학년별 칸에 3학년만 적힘
+  return list.length ? firstTwo(rest) : null;
 }
 const firstTwo = (a: unknown): number[] => arr(a).map(hours).slice(0, 2);
 /** [적힌 학기 또는 학년, 시간]들 → 1 · 2학년마다 하나. 같은 표시가 둘이면 큰 값, 학기로 나눠 적었으면 더한다(그 학년의 합계가 따로 있으면 그것) */
