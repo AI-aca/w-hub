@@ -166,7 +166,7 @@ interface Dup { grade: string; class_name: string; at: string; /** 같은 기록
 /** 이 시험지에 이름 · 응시일 · 총점이 같은 기록이 이미 있음: 하나 더 넣을지(목록 90번). 이름이 같은 다른 학생일 수 있어 막지 않는다 */
 const addMore = (v: { taker_name: string }, d: Dup): Promise<boolean> =>
   ask("같은 기록이 이미 있습니다", html`이 시험지에 이름 · 응시일 · 총점이 같은 기록이 이미 있습니다.<br>
-    이미 있는 기록: <b>${v.taker_name}</b> · ${d.grade || "학년 없음"} · ${d.class_name || "학급 없음"} · ${ymdhm(d.at)}에 넣음${d.n > 1 ? ` (같은 기록 ${d.n}건 가운데 마지막)` : ""}<br>
+    이미 있는 기록: <b>${v.taker_name}</b> · ${d.grade || "학년 없음"} · ${d.class_name || "학급 없음"} · <span style="white-space:nowrap">${ymdhm(d.at)}에 넣음</span>${d.n > 1 ? ` (같은 기록 ${d.n}건 가운데 마지막)` : ""}<br>
     이름이 같은 다른 학생이면 하나 더 넣으세요.`, "하나 더 넣기", "취소");
 
 async function save(app: App): Promise<void> {
