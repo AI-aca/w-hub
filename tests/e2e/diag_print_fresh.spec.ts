@@ -19,10 +19,10 @@ const fix = async (id: number, reading: number, cls: string) => { const r = awai
 /** 다른 분(원장)이 학습 TIP 을 고침 */
 const tip = async (id: number, body: string) => { const c = ((await call("diagReport", { attempt_id: id })).comments as J[]).find((x) => x.kind === "overall"); expect((await call("diagCommentSave", { attempt_id: id, kind: "overall", section: "", body, ver: c?.ver ?? 0 })).conflict).toBeFalsy(); };
 const kid = async (name: string, reading = 1) => { const id = (await call("diagManualSave", { client_key: `e2e${Date.now()}pf${n++}`, paper_id: S.p.pid, values: vals(name, reading, "가상A반") })).id as number; await tip(id, `${name} 앞 글`); return id; };
-/** 성적표 창을 열고, 인쇄 창 대신 나간 종이를 적어 둔다 */
+/** 성적표 창을 열고, 인쇄 창 대신 나간 종이를 적어 둔다(학습 TIP 은 첫 쪽 · 둘째 쪽으로 나뉠 수 있어 이어 붙인 글도 함께) */
 const open = async (p: Page, name: string) => {
   await openAs(p, "pf-de@test.kr", `/#/${WS}/diag/report?p=${S.p.pid}`, 45_000); await p.getByTestId("diag-report-recent").uncheck(); await listen(p);
-  await p.evaluate(() => { const w = window as unknown as { __out: string[][] }; w.__out = []; window.print = () => { const e = document.querySelector("#paper-print"); w.__out.push([e?.textContent ?? "", e?.querySelector(".dr-ring b")?.textContent ?? ""]); }; });
+  await p.evaluate(() => { const w = window as unknown as { __out: string[][] }; w.__out = []; window.print = () => { const e = document.querySelector("#paper-print"); const tips = [...(e?.querySelectorAll(".dr-ov p") ?? [])].map((x) => x.textContent).join(" "); w.__out.push([`${e?.textContent ?? ""} ${tips}`, e?.querySelector(".dr-ring b")?.textContent ?? ""]); }; });
   await p.getByTestId("diag-report-list").locator("tr", { hasText: name }).getByRole("button", { name: "보기" }).click(); const v = p.getByRole("dialog", { name: "진단 성적표" }); await expect(v.locator(".pv-pages")).toContainText(`${name} 앞 글`, LOAD); return v;
 };
 const papers = (p: Page) => p.evaluate(() => (window as unknown as { __out: string[][] }).__out);
