@@ -4,7 +4,7 @@ import { type Adm, schoolOf } from "./weekly_admit.ts";
 import { mean, type Row, RULES_DEF, type Subject, type Trend } from "./weekly_eval.ts";
 import { roundsLabel, type Win } from "./weekly_focus.ts";
 import { EV } from "./class_words.ts";
-import { fix1 as f1, lineGap, R9, sign1 as sg } from "./round1.ts";
+import { fix1 as f1, lineGap, R9, rankAmong, sign1 as sg } from "./round1.ts";
 import { FULL, fullShort, fullWord } from "./mock_full.ts";
 // '모의'(mock) 이름의 칸·함수는 모두 [수업]의 실전특강 평가(EV)다. 작업공간 A 모의고사(성적 › 모의고사)와는 다른 시험(문서 61).
 
@@ -28,7 +28,7 @@ const hwMin = (s: Record<string, number> = RULES_DEF.hw_scale) => ({ A: s.B + (s
 /** B 등급 한 칸의 점수(A 100 · B 60 · C 20): 0~5점으로 넣는 학기의 발표 총평 목표(3점 = 60)와 실행 계획의 과제 목표 점수 */
 const B_PT = 60;
 /** 지금 평균이 B 의 아래 끝(min)보다 낮으면 '올리는 것', 이상이면 '유지하는 것' */
-const keepB = (cur: number, min: number) => `B 이상으로 ${cur >= min ? "유지하는" : "올리는"} 것`;
+const keepB = (cur: number, min: number) => `B 이상으로 ${R9(cur) >= R9(min) ? "유지하는" : "올리는"} 것`;
 const GOALS = {
   sub: (s: string) => `${s} 종합을 반 평균 이상으로 올리는 것`,
   mm: () => `${EV} 수학을 반 평균 이상으로 올리는 것`,
@@ -37,7 +37,7 @@ const GOALS = {
   ts: (w: string) => `${w} 평균을 반 평균 이상으로 올리는 것`,
   hw: (cur: number, scale?: Record<string, number>) => `과제 등급을 ${keepB(cur, hwMin(scale).B)}`,
   nt: () => "오답노트·이론노트 정리를 빠짐없이 하는 것",
-  ac: (byCount: boolean, cur: number) => byCount ? "수업마다 한 번 이상 발표하는 것" : `발표 점수를 ${B_PT}점 이상으로 ${cur >= B_PT ? "유지하는" : "올리는"} 것`,
+  ac: (byCount: boolean, cur: number) => byCount ? "수업마다 한 번 이상 발표하는 것" : `발표 점수를 ${B_PT}점 이상으로 ${R9(cur) >= B_PT ? "유지하는" : "올리는"} 것`,
 };
 
 /** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회', 바꾸기 전과 같음). tw: 테스트 이름(셈 방식에 따라 위클리테스트 · 테스트).
@@ -46,8 +46,8 @@ export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: numbe
   const RN = rn ?? ((m: number) => `${m}회`);
   const G: Sw[] = [], B: Sw[] = [];
   const push = (d: number, t: string, s: string, g: string, k: Partial<Sw>) => {
-    if (d >= 3) G.push({ d, t, s, ...k });
-    if (d <= -3) B.push({ d: -d, t, s, g, ...k });
+    if (R9(d) >= 3) G.push({ d, t, s, ...k }); // 딱 3점 차이가 소수 끝자리 때문에 빠지거나 들지 않게(석차와 같은 견줌)
+    if (R9(d) <= -3) B.push({ d: -d, t, s, g, ...k });
   };
   for (const sb of subjects) {
     const v = r.sub[sb.id], a = st.sub[sb.id];
@@ -60,17 +60,17 @@ export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: numbe
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
     // 만점이 다른 두 회는 점수를 그대로 견줄 수 없어 흐름 글(과 그 목표 · 계획)을 내지 않는다
-    if (Math.abs(d) >= 6 && full(a.round) === full(b.round)) push(d / 2, `${EV} 종합 ${RN(a.round)} ${f1(a.comp)} → ${RN(b.round)} ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], full, "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
+    if (R9(Math.abs(d)) >= 6 && full(a.round) === full(b.round)) push(d / 2, `${EV} 종합 ${RN(a.round)} ${f1(a.comp)} → ${RN(b.round)} ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], full, "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${tw} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `${tw}(${sg(d)})`, GOALS.ts(tw), { k: "ts", cur: r.agg.test, avg: st.test }); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도", GOALS.hw(r.agg.hw, st.hw_scale), { k: "hw", cur: r.agg.hw, avg: st.hw }); }
   if (r.note >= 2) B.push({ d: 2 * r.note, t: `노트정리 미흡 ${r.note}회 (오답노트 ${r.ntM} · 이론노트 ${r.ntS})`, s: "노트정리", g: GOALS.nt(), k: "nt", n: r.note, nm: r.ntM, ns: r.ntS });
-  else if (r.note === 0 && st.note != null && st.note >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
+  else if (r.note === 0 && st.note != null && R9(st.note) >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
   if (st.act != null) {
     const d = r.agg.act - st.act;
-    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), byCount ? `발표 점수 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)} (발표 1회 ${per}점)` : `발표 점수 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, "수업 발표", GOALS.ac(byCount, r.agg.act), { k: "ac", cur: r.agg.act, avg: st.act });
+    if (R9(Math.abs(d)) >= R9(Math.max(3, st.act * 0.2))) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), byCount ? `발표 점수 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)} (발표 1회 ${per}점)` : `발표 점수 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, "수업 발표", GOALS.ac(byCount, r.agg.act), { k: "ac", cur: r.agg.act, avg: st.act });
   }
-  G.sort((a, b) => b.d - a.d); B.sort((a, b) => b.d - a.d);
+  G.sort((a, b) => R9(b.d) - R9(a.d)); B.sort((a, b) => R9(b.d) - R9(a.d));
   return { good: G.slice(0, 3), bad: B.slice(0, 3) };
 }
 
@@ -102,7 +102,7 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
     } else if (b.k === "ts") {
       x = { t: tw, tag: "학원 + 가정", a: `${tw} 전날 그 주 수업 내용을 20분 복습하고, 틀린 문항은 다음 주 오답노트에 반드시 넣어 다시 풉니다.`, h: `${tw} 전날 20분 복습 시간을 일정에 고정해 주세요.`, goal: `${tw} 평균 ${f1(cur)} → ${f1(tg(cur, avg))}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "hw") {
-      x = { t: "과제 성실도", tag: "학원 + 가정", a: "과제는 수업 전날까지 끝내고, 모르는 문항은 표시해서 수업 시간에 질문으로 가져옵니다.", h: "과제 마감 요일을 달력에 표시하고, 전날 밤 완료 여부만 확인해 주세요.", goal: cur >= hwB ? `과제 평균 B 이상 유지 (현재 ${f1(cur)}점 · 반 평균 ${f1(avg)})` : `과제 평균 ${f1(cur)} → ${f1(Math.ceil(Math.max(hwB, avg)))}점 이상 (반 평균 ${f1(avg)})` };
+      x = { t: "과제 성실도", tag: "학원 + 가정", a: "과제는 수업 전날까지 끝내고, 모르는 문항은 표시해서 수업 시간에 질문으로 가져옵니다.", h: "과제 마감 요일을 달력에 표시하고, 전날 밤 완료 여부만 확인해 주세요.", goal: R9(cur) >= R9(hwB) ? `과제 평균 B 이상 유지 (현재 ${f1(cur)}점 · 반 평균 ${f1(avg)})` : `과제 평균 ${f1(cur)} → ${f1(Math.ceil(Math.max(hwB, avg)))}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "nt") {
       x = { t: "오답노트 · 이론노트 정리", tag: "학원 + 가정", a: `수학 오답노트와 과학 이론노트를 매주 완성해 담당 선생님께 확인받습니다. ${EV} 주에는 수업 시간에 함께 점검합니다.`, h: "수업 뒤 노트를 사진으로 함께 확인해 주세요. 빠진 회차가 있으면 다음 주에 보충합니다.", goal: `노트정리 미흡 0회 (이번까지 ${b.n}회)` };
     } else if (b.k === "ac" && o.byCount) {
@@ -156,9 +156,10 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
 /* ───────── 모의고사 성적표 (원본 mockStats·pctOf·mockReportTable) ───────── */
 /** 상위 %: 석차(1 + 나보다 높은 학생 수, 같은 점수는 같은 석차) ÷ 그 칸 점수가 있는 학생 수 × 100, 소수 첫째 자리. 작을수록 잘함.
  *  성적 › 모의고사 백분위(석차 ÷ 응시자 수, lib/mock_calc.ts)와 같은 식 — 두 시험이 같은 뜻으로 읽히게(문서 61 1-5).
- *  참고사이트 pctOf(나보다 낮은 학생 비율, 클수록 잘함)와 일부러 다름(문서 50 4절). 비교 도구는 원본 자료의 석차로 이 값을 확인한다. */
+ *  참고사이트 pctOf(나보다 낮은 학생 비율, 클수록 잘함)와 일부러 다름(문서 50 4절). 비교 도구는 원본 자료의 석차로 이 값을 확인한다.
+ *  석차와 같은 셈(rankAmong)을 쓴다 — 셈 차례가 달라 끝자리만 다른 같은 점수를 '나보다 높은 점수'로 세면 석차는 같은데 상위 %만 다르게 나온다 */
 export const pctOf = (vals: number[], v: number): number | null =>
-  vals.length ? Math.round((1 + vals.filter((x) => x > v).length) / vals.length * 1000) / 10 : null;
+  vals.length ? Math.round(rankAmong(vals, v) / vals.length * 1000) / 10 : null;
 
 export interface MockSum {
   ms?: number; ss?: number; tot?: number; cm?: number; cs?: number; conv?: number;
@@ -374,8 +375,8 @@ export function fuSummary(studentId: string, k: number, wins: Win[], follows: { 
 
 /** 과제 평균 → 등급 글자(원본 hwL). scale = 평가 설정의 과제 등급 점수(없으면 처음 값) */
 export function hwLetter(v: number | null, scale?: Record<string, number>): string {
-  const m = hwMin(scale);
-  return v == null ? "-" : v >= m.A ? "A" : v >= m.B ? "B" : v >= m.C ? "C" : "D";
+  const m = hwMin(scale), up = (min: number) => R9(v!) >= R9(min); // 평균이 딱 그 점수인데 소수 끝자리 때문에 한 등급 낮게 적히지 않게
+  return v == null ? "-" : up(m.A) ? "A" : up(m.B) ? "B" : up(m.C) ? "C" : "D";
 }
 
 /** 차트 아래 설명 문장(원본 chartNote) */
