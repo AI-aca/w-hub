@@ -56,6 +56,8 @@ export const M = {
   cls: "",
   /** 바뀐 줄만 받기의 기준 시각(서버가 준 at) · 그때 응시자들의 명부 판 번호 합(이름 · 학교를 고친 것을 안다. 배포 전 서버면 없음) */
   at: "", people: undefined as number | undefined,
+  /** 종합성적이 반 칸을 그리는 동안, 서버가 본 응시자들의 지금 반(줄인 값 — class_pick.ts 가 넣고 비운다). 5초 확인이 새 값을 적는다 */
+  clsSum: "",
   stop: null as null | (() => void),
   /** 5초 확인이 돌고 있는 시험(0 = 멈춤). 다른 메뉴로 갔다 돌아오면 화면이 다시 켠다(ensureWatch) */
   watchId: 0,
@@ -222,11 +224,12 @@ function watch(app: App, id: number): void {
   M.watchId = id;
   M.stop = every(5000, async () => {
     if (M.id !== id || parseRoute().menu !== "mock") { if (M.watchId === id) M.watchId = 0; return false; }
-    const r = await api<{ ver: number; revs: Record<Subj, number>; viewers: string[]; people?: number }>("mockRev", { id, ping: true });
+    const r = await api<{ ver: number; revs: Record<Subj, number>; viewers: string[]; people?: number; classes?: string }>("mockRev", { id, ping: true, ...(M.clsSum ? { classes: true } : {}) });
     if (M.loadingId && M.loadingId !== id) return true; // 답을 기다리는 사이 다른 시험을 엶: 새 시험의 것과 견주지 않는다(멈출지는 다음 차례에 위에서 정함)
     const s = M.sheet;
     const changed = !!s && (r.ver !== s.exam.ver || r.revs.math !== s.exam.revs.math || r.revs.sci !== s.exam.revs.sci);
-    const vChanged = r.viewers.join() !== M.viewers.join();
+    const vChanged = r.viewers.join() !== M.viewers.join() || (!!M.clsSum && !!r.classes && r.classes !== M.clsSum);
+    if (M.clsSum && r.classes) M.clsSum = r.classes;
     M.viewers = r.viewers;
     if (changed || (s && r.people !== undefined && M.people !== undefined && r.people !== M.people)) { await syncSheet(app, id, changed); return true; } // 알릴지는 받은 값을 보고 정한다. 명부에서 이름 · 학교만 고친 것은 점수 입력이 아니라 알리지 않고 바꿔 보인다
     if (s && !busy()) owed = false; // 화면이 서버와 같은 판

@@ -36,6 +36,15 @@ export const classTextCol = (tx: Tx, ok: boolean) => ok
   ? tx`coalesce(case when c.split_sci and e.sci_class_id <> e.class_id then '수학 ' || k.name || ' · 과학 ' || (select z.name from class.classes z where z.id = e.sci_class_id) end, k.name, '')`
   : tx`coalesce(k.name, '')`;
 
+/** 이 시험 응시자의 지금 반(mockTrend 의 classes 와 같은 글)을 한 값으로 줄인 것: 다른 분이 반을 옮기거나 반 이름을 바꾼 것을 종합성적이 5초 확인으로 안다 */
+export async function examClassSum(tx: Tx, ws: string, examId: number): Promise<string> {
+  const ok = await ready0060(tx);
+  const [r] = await tx`select md5(coalesce(string_agg(t.v, '|' order by t.v), '')) as v from (
+    select distinct e.student_id::text || ':' || ${classTextCol(tx, ok)} as v from assess.attempts a join class.enrollments e on e.student_id = a.student_id and e.status = 'active'
+      join class.courses c on c.id = e.course_id and c.active and c.workspace_id = ${ws} join class.classes k on k.id = e.class_id where a.assessment_id = ${examId}) t`;
+  return r.v as string;
+}
+
 /** 반 하나의 평가(areas/weekly/dashboard.ts evalData)에 과학 반이 다른 학생이 있을 때만 붙는 자료 */
 export interface SciSplit { /** 학생 → 견줄 과목 반 평균 */ subs: Map<string, Record<number, number | null>>; /** 과학 과목 → 이 반이 과학 반인 학생 */ lists: Map<number, Row[]>; /** 학생 → 글에 함께 적을 과학 반 */ marks: Map<string, { sci_class_id?: number }> }
 /** 이 반에서 그 과목을 듣는 학생(과목에서 낮은 3명): 과학 과목은 이 반이 과학 반인 학생끼리 */

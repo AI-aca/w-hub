@@ -98,3 +98,23 @@ test("성적표 보기 창을 연 채 뒤로 가기로 다른 시험에 가면 �
   await p.goBack(); await expect(v).toHaveCount(0); await p.goBack(); await expect(p.getByLabel("시험", { exact: true })).toHaveValue(String(S.e), LOAD); await view(); await expect(v.locator(".mrp").first()).toContainText("가상 걷기 하나", LOAD);
   await p.evaluate((x) => { location.hash = x; }, `#/weiz/mock/${S.e2}/report?s=${S.ids["가상가"]}&o=1`); await expect(v.locator(".mrp").first()).toContainText("가상 걷기 둘", LOAD); await expect(v).toHaveCount(1);
 });
+
+test("점수 한꺼번에 되돌리기: 과목 · 때를 잇달아 고르고 앞 답이 늦게 와도, 마지막에 고른 과목 · 때의 것이 보이고 그때로 되돌아감", async ({ page: p, request: rq }) => {
+  const t = await takers(rq), g = (await call(rq, "mockGet", { id: S.e })).items, id = (n: string) => t.find((x) => x.name === n)!.id, me = await token(rq, ME, "가상선생");
+  const put = async (n: string, item: number, value: string, from: number | null, tk: string) => { await apiCall(rq, "mockCell", { id: S.e, attempt_id: id(n), item_id: item, value, from }, tk, "weiz"); };
+  await put("가상가", g.math[0].id, "3", null, S.owner); await put("가상가", g.math[0].id, "9", 3, me); await put("가상나", g.sci[0].id, "7", null, S.owner); // 수학은 두 때(사람이 달라 두 줄), 과학은 한 때
+  /** 고른 mockLog 요청 하나의 답만 늦춤 */
+  const hold = async (is: (b: J) => boolean): Promise<{ open: () => void; got: Promise<void>; done: Promise<void> }> => {
+    let open = () => {}, in1 = () => {}, out = () => {}, n = 0; const gate = new Promise<void>((ok) => { open = ok; }), here = new Promise<void>((ok) => { in1 = ok; }), done = new Promise<void>((ok) => { out = ok; });
+    await p.route((u) => u.href === API, async (r) => { const b = r.request().postDataJSON() as J | null; if (b?.action !== "mockLog" || !is(b) || n++) return r.fallback(); const x = await r.fetch(); in1(); await gate; await r.fulfill({ response: x }); out(); });
+    return { open, got: here, done };
+  };
+  await see(p, "input"); await expect(cell(p, "가상가")).toHaveValue("9", LOAD); const d = p.getByRole("dialog", { name: "점수 한꺼번에 되돌리기" }), rows = d.getByRole("table", { name: "되돌아갈 때" }).locator("tbody tr"), back = (i: number) => rows.nth(i).getByRole("button", { name: "이때 점수로 되돌리기" });
+  const a = await hold((b) => b.restore === "points" && b.subj === "math"); await p.getByRole("button", { name: "점수 한꺼번에 되돌리기", exact: true }).click(); await a.got;
+  await d.getByRole("button", { name: "과학", exact: true }).click(); await expect(rows).toHaveCount(2, LOAD); a.open(); await a.done; await p.waitForTimeout(500);
+  await expect(rows, "늦게 온 수학의 목록(세 줄)이 덮지 않음").toHaveCount(2); await back(1).click(); await expect(d).toContainText("과학 점수 1칸이 바뀝니다", LOAD); await expect(d.getByRole("table", { name: "바뀌는 칸" })).toContainText("가상나");
+  await d.getByRole("button", { name: "다른 때 고르기" }).click(); await d.getByRole("button", { name: "수학", exact: true }).click(); await expect(rows).toHaveCount(3, LOAD);
+  const c = await hold((b) => b.restore === "preview" && b.subj === "math"); await back(2).click(); await c.got; await d.getByRole("button", { name: "다른 때 고르기" }).click(); await expect(rows).toHaveCount(3, LOAD); await back(1).click();
+  const plan = d.getByRole("table", { name: "바뀌는 칸" }); await expect(plan).toContainText("9 → 3", LOAD); c.open(); await c.done; await p.waitForTimeout(500); await expect(plan, "늦게 온 '맨 처음'의 것이 덮지 않음").toContainText("9 → 3");
+  await d.getByRole("button", { name: "되돌리기", exact: true }).click(); await expect(d).toHaveCount(0, LOAD); await expect(cell(p, "가상가")).toHaveValue("3", LOAD); expect(await got(rq)).toBe("가상가:3,-,- 가상나:-,-,7");
+});

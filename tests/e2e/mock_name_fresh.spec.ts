@@ -7,7 +7,9 @@ import { resetDb } from "./fixtures";
 import { calYear as Y } from "./naesin_year";
 
 test.describe.configure({ mode: "default", timeout: 90_000 });
-const WS = "weiz", S: J = {}, LOAD = { timeout: 30_000 }, SOON = { timeout: 15_000 }, OWNER = "owner@test.kr", A = "가상새로하나", B = "가상새로두리", shot = shooter("mock_name_fresh");
+const WS = "weiz", S: J = {}, LOAD = { timeout: 30_000 }, SOON = { timeout: 15_000 }, OWNER = "owner@test.kr", A = "가상새로하나", B = "가상새로두리";
+/** 사진은 두 너비로(1707 · 1280) */
+const snap = shooter("mock_name_fresh"), shot = async (p: Page, n: string): Promise<void> => { await snap(p, `${n}_1707`); await p.setViewportSize({ width: 1280, height: 720 }); await snap(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeAll(async ({ playwright }) => {
   resetDb(); execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", "update core.workspace_areas set ready = true"], { stdio: "inherit" });

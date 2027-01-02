@@ -11,7 +11,7 @@ import { enrollLog } from "../../lib/class_log.ts";
 import { addMove, movesOf } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf, noFollow } from "../../lib/class_follow.ts";
 import { resendOf } from "../../lib/resend.ts";
-import { dropKids, hasRecs, quitPlans, unplannedOf } from "../../lib/class_drop.ts";
+import { dropKids, hasRecs, quitPlans, unplannedOf, type Unplanned } from "../../lib/class_drop.ts";
 import { classOn, liveMoves, type MoveRow, QUIT, turnsOf } from "../../lib/class_on.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
@@ -127,6 +127,17 @@ export async function nextWait(tx: Tx, termId: number): Promise<{ next_wait?: nu
   return n ? { next_wait: n } : {};
 }
 
+/** 적용하면 쓰게 될 것의 지문(차례와 상관없음): 바뀌는 학생마다 하는 일 · 날짜 · 반 · 휴회 · 이미 적힌 기록, 건너뛰는 학생, 빠질 학생. '그대로' 와 글(이름 · 까닭)은 넣지 않는다.
+ *  nextPreview 가 print 로 주고, 창이 [적용]에 seen 으로 되보낸다 */
+const printOf = async (changes: Change[], drops: Unplanned[]): Promise<string> => {
+  const rows = [...changes.filter((c) => c.action !== "그대로").map((c) => [c.student_id, c.action, c.on ?? "", c.from_class, c.to_class, c.from_sci ?? null, c.to_sci ?? null, c.pause, !!c.quit, !!c.has]),
+    ...drops.filter((x) => x.what === "drop").map((x) => [x.student_id, "빠짐", x.class_id, x.sci_class_id ?? null, !!x.has])].map((r) => JSON.stringify(r)).sort();
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rows.join("\n"))));
+  return [...h].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+/** 적용해도 쓸 것이 없음(모두 그대로이거나 건너뜀) */
+const nothingLeft = (changes: Change[], drops: Unplanned[]): boolean => changes.every((c) => c.action === "그대로" || c.action === "건너뜀") && !drops.some((x) => x.what === "drop");
+
 export default [
   /** 예정 저장: { term_id(이번 학기), next_term_id, rows: { student_id, class_id|null, paused?, note? }[], from } →
    *  { ok, saved, removed, warnings, from } | { ok, conflict, rows, from }. 반·휴회가 다 비면 그 학생 예정을 지운다 */
@@ -188,16 +199,19 @@ export default [
     },
   }),
 
-  /** 미리 보기: { next_term_id, term_id?(이번 학기) } → { ok, starts_on, can_apply, changes, classes, warnings, summary, unplanned(예정이 없는 학생과 어떻게 되는지 — lib/class_drop.ts) } */
+  /** 미리 보기: { next_term_id, term_id?(이번 학기) } → { ok, starts_on, can_apply, changes, classes, warnings, summary, unplanned(예정이 없는 학생과 어떻게 되는지 — lib/class_drop.ts), print(적용할 것의 지문) } */
   defineAction({
     name: "nextPreview", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const nt = await nextOf(tx, ws, body.next_term_id);
-      return { ok: true, ...(await preview(tx, nt)), unplanned: await unplannedOf(tx, ws, nt, body.term_id) };
+      const P = await preview(tx, nt), U = await unplannedOf(tx, ws, nt, body.term_id);
+      return { ok: true, ...P, unplanned: U, print: await printOf(P.changes, U) };
     },
   }),
 
-  /** 적용: { next_term_id, term_id? } → { ok, made, moved, paused, same, dropped(새 학기에서 뺀 학생 수), quit(예정이 있지만 그만둬서 넣지 않은 학생 수 — 있을 때만), skipped: { student_id, why }[](그만둔 학생은 빼고), unplanned(빼지 않은 학생) }. 시작일 전이면 400 not_started */
+  /** seen = 미리 보기의 print: 그사이 예정이나 반이 달라졌으면 쓰지 않고 { stale, need_ack } 와 새 미리 보기를 준다(담임 나누기와 같음). 안 보내면(옛 화면) 견주지 않는다.
+   *    답만 잃고 다시 눌렀으면 앞 적용이 들어가 쓸 것이 없다 — 그때는 묻지 않고 '0명'으로 답한다.
+   *  적용: { next_term_id, term_id?, seen? } → { ok, made, moved, paused, same, dropped(새 학기에서 뺀 학생 수), quit(예정이 있지만 그만둬서 넣지 않은 학생 수 — 있을 때만), skipped: { student_id, why }[](그만둔 학생은 빼고), unplanned(빼지 않은 학생) }. 시작일 전이면 400 not_started */
   defineAction({
     name: "nextApply", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
@@ -207,11 +221,16 @@ export default [
       notNext(nt.starts_on, (src?.starts_on as string | null) ?? null);
       if (kstToday() < nt.starts_on) fail(`다음 학기 시작일(${nt.starts_on})부터 적용할 수 있습니다. 그 전에는 예정만 고칠 수 있습니다.`, 400, "not_started");
       await tx`select pg_advisory_xact_lock(hashtext(${`class-next|${nt.id}`}))`;
+      // 이 과정의 수강 줄을 번호 차례로 먼저 잠근다(기록 붙여넣기 · 시간표 저장도 이 차례 — 서로 기다리다 멈추지 않게). 세기 전에 잠가야 견준 뒤 다른 분이 반을 옮기지 못한다
+      await tx`select 1 from class.enrollments where course_id = ${nt.course_id} order by student_id for update`;
       const P = await preview(tx, nt), U = await unplannedOf(tx, ws, nt, body.term_id);
+      if (body.seen != null && !nothingLeft(P.changes, U)) {
+        const print = await printOf(P.changes, U);
+        if (body.seen !== print) return { ok: true, stale: true, need_ack: true, ...P, unplanned: U, print };
+      }
       const [c] = await tx`select name from class.courses where id = ${nt.course_id}`;
       const course = String(c?.name ?? "");
       const recs = noFollow();
-      await tx`select 1 from class.enrollments where course_id = ${nt.course_id} and student_id = any(${[...P.changes, ...U].map((x) => x.student_id)}::uuid[]) order by student_id for update`; // 번호 차례로 먼저 잠근다(기록 붙여넣기 · 시간표 저장도 이 차례 — 서로 기다리다 멈추지 않게)
       let made = 0, moved = 0, paused = 0, same = 0, quit = P.summary.quit ?? 0;
       for (const ch of P.changes) {
         if (ch.action === "건너뜀") continue;

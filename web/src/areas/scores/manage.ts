@@ -196,7 +196,7 @@ async function run(app: App): Promise<void> {
 
 async function exportExam(e: ExamRow): Promise<void> {
   try {
-    const s = await outReady("내보내기", async () => (M.sheet?.exam.id === e.id ? M.sheet : await api<Sheet>("mockGet", { id: e.id })));
+    const s = await outReady("내보내기", () => api<Sheet>("mockGet", { id: e.id })); // 누를 때마다 새로: 앞서 연 시험의 받아 둔 자료는 5초 확인이 멈춰 옛 점수 · 옛 이름일 수 있다
     if (!s) return;
     const k = calcOf(s);
     const rows = s.takers.filter((t) => visible(t) && !(t.keep && !t.name)).map((t) => ({ name: nameIn(t), center: t.center, school: t.school, sid: t.student_id ?? "", m: t.m, s: t.s }));
@@ -220,7 +220,7 @@ async function del(app: App, e: ExamRow): Promise<void> {
     try {
       if ((await scoredNow(e.id)).sig !== was.sig) { toast(DEL_MOVED, "bad"); await loadList(app); return; } // 묻는 사이 다른 분이 점수를 넣음
       const ver = seen.ver ?? (await api<Sheet>("mockGet", { id: e.id })).exam.ver; // 판이 없는 목록(배포 전 서버)이면 전처럼
-      await api("mockDelete", { id: e.id, ver, takers: seen.takers });
+      await api("mockDelete", { id: e.id, ver, takers: seen.takers, scores: was.n });
       if (M.id === e.id) { M.id = 0; M.sheet = null; }
       await loadList(app); toast("삭제했습니다.", "ok");
     } catch (err) {

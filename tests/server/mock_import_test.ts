@@ -320,6 +320,15 @@ Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차
   const re = ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y })); eq([re.people, re.students.find((s: J) => s.id === S.가온).name], [(await seen(Y))[0], "가온바뀜"]);
   await sql`update people.students set name = '가온', ver = ver + 1 where id = ${S.가온}`;
   eq((await W(T["imp-vw"], "mockList", { people_year: 1999 })).status, 400);
+  // 종합성적의 반 칸: 연 사이 반을 옮기거나 반 이름을 바꾸면 5초 확인이 안다(받을 때의 값 = 확인의 값, 묻지 않으면 세지 않음)
+  const one = vw.exams.find((x: J) => x.takers.some((t: J) => t.student_id === S.가온)).exam.id, rev = async (v: J = { classes: true }) => ok200(await W(T["imp-vw"], "mockRev", { id: one, ...v })).classes;
+  const got = async () => { const r = ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: one })); return [r.classes, r.students.find((s: J) => s.id === S.가온).classes]; };
+  const a = await rev(); ok(typeof a === "string" && a.length > 0); eq(await got(), [a, [I.cls]]); eq([await rev({}), vw.classes], [undefined, undefined]);
+  eq(ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y, classes_of: 999999 })).classes, undefined, "그 학년도에 없는 시험");
+  await sql`update class.classes set name = name || '새' where name = ${I.cls}`; const b = await rev(); ok(a !== b, "반 이름"); eq(await got(), [b, [`${I.cls}새`]]);
+  await sql`update class.classes set name = ${I.cls} where name = ${`${I.cls}새`}`; eq(await rev(), a);
+  const was = await sql`update class.enrollments set status = 'paused' where student_id = ${S.가온} and status = 'active' returning course_id`; ok(was.length > 0); const c = await rev(); ok(c !== a, "휴회 · 옮김"); eq(await got(), [c, []]);
+  await sql`update class.enrollments set status = 'active' where student_id = ${S.가온} and course_id = any(${was.map((x) => x.course_id)}::bigint[])`; eq(await rev(), a);
 }});
 
 Deno.test({ name: "4-D 확인 검수 L-A: 옛 자료 옮기기(학년도·차수 잠금 → 시험 줄)와 시험 설정 저장(차수 바꾸기)이 겹쳐도 교착 없음 — 같은 잠금 순서", ...opts, fn: async () => {
