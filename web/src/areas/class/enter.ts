@@ -47,5 +47,7 @@ async function freshTerm(app: App, my: number): Promise<void> {
   if (!d || !at()) return;
   if (termDirty.n !== n || planEdit.n !== p) return freshTerm(app, my);
   const all = (x: TermData) => ({ ...termOf(x), next_wait: x.next_wait, own_else: x.own_else });
-  if (!same(all(d), all(S.term!))) { setTerm(d); Object.assign(S.term!, { next_wait: d.next_wait, own_else: d.own_else }); app.redraw(); }
+  if (!same(all(d), all(S.term!))) { setTerm(d); Object.assign(S.term!, { next_wait: d.next_wait, own_else: d.own_else }); }
+  else { S.same = d.same ?? S.same; S.schools = d.schools ?? S.schools; } // 학교 · 구별 글만 바뀐 것은 그것만(딸린 자료는 다시 받지 않음). 전에는 버려서 학교 칸이 옛것이었다
+  app.redraw();
 }

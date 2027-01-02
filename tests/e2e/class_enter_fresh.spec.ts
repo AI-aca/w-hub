@@ -217,3 +217,26 @@ test("바로가기 주소: 다녀와 답이 오기 전에 치던 주소는 그�
   await expect.poll(chat, LOAD).toBe(`${A}-mine`);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
+
+test("특이사항: 다녀오면 다른 분이 고친 학교 · 같은 이름이 된 학생의 구별 글이 보임(명단을 받은 적이 없어도) · 무거운 셈은 다시 시키지 않음", async ({ page }) => {
+  const other = async (k: number, v: J) => { await call("studentSave", { ...(await call("studentGet", { id: S.kids[k] })).student, ...v }); };
+  await other(0, { school_name: "가상갑중" });
+  await call("incidentSave", { course_id: S.course, on_date: day(0), kind: "기타", level: "normal", class_id: S.cls[0], student_id: S.kids[0], body: "가상 학교 글" });
+  const acts: string[] = [];
+  page.on("request", (r) => { const a = (r.postDataJSON?.() as J | null)?.action; if (a) acts.push(a); });
+  await open(page, "incidents");
+  const row = page.locator("main tbody tr").filter({ hasText: "가상 학교 글" });
+  await expect(row).toContainText("가상갑중", LOAD);
+  await expect(row).not.toContainText("(1)");
+  await home(page);
+  await other(0, { school_name: "가상을중" });
+  await other(1, { name: KIDS[0], school_name: "가상을중" });
+  acts.length = 0;
+  await page.goBack();
+  await expect(row).toContainText("가상을중", LOAD);
+  await expect(row).not.toContainText("가상갑중");
+  await expect(row, "이름 · 학교가 같아진 학생의 번호").toContainText(/\([12]\)/);
+  await page.waitForTimeout(700);
+  expect(acts.filter((a) => ["rosterList", "focusData", "alertsTerm"].includes(a)), "명단 · 무거운 셈은 받지 않음").toEqual([]);
+  await both(page, "5_특이사항_학교");
+});
