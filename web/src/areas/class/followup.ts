@@ -127,7 +127,7 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
       keys.done(body);
       fuDirty.n++;
       toast("기록했습니다.", "ok");
-      F.key = "";
+      if (F.key === key) F.key = ""; // 답을 기다리는 사이 다른 학생 창을 열어 쓰고 있으면 그 글은 그대로(닫을 때 묻게)
       fuBack.key = o.back ?? ""; fuBack.at = Date.now(); // 다시 받은 자료로 표를 다시 그린 뒤에도 이 줄 단추로(fuRefocus)
       st.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
       close();

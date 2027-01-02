@@ -225,12 +225,14 @@ export function cellDiff<V extends object>(fields: readonly (keyof V & string)[]
 }
 /** 진단 · 가등록 · 그 밖: 이 셋 사이를 옮기면 유형 · 금액 · 명부 잇기 규칙이 달라진다(entryProblem) */
 const typeClass = (t: unknown) => (t === "diag" || t === "pre" ? t : "etc");
-/** 다른 칸이어도 함께 정해지는 칸이 엇갈렸는가: 진단·가등록으로(에서) 바꾼 구분 ↔ 유형·금액·명부 잇기, 명부 잇기 ↔ 이름·학교·학년·학급(다른 학생의 값이 섞이지 않게) */
+/** 다른 칸이어도 함께 정해지는 칸이 엇갈렸는가: 진단·가등록으로(에서) 바꾼 구분 ↔ 유형·금액·명부 잇기, 명부 잇기 ↔ 이름·학교·학년·학급(다른 학생의 값이 섞이지 않게).
+ *  이름을 다른 분이 바꿨으면 어느 칸이든 묻는다: 명부에 잇지 않은 줄은 이름이 곧 그 학생이라, 앞 이름을 보고 쓴 기록·금액이 다른 학생 줄에 들어간다(오타만 고친 것과는 가리지 못함 — 목록 106번) */
 export function entryLinked(d: { mine: Set<string>; theirs: Set<string> }, cur: EntryVals, seenType: unknown, next: unknown): boolean {
   const any = (s: Set<string>, ks: string[]) => ks.some((k) => s.has(k));
   const rule = ["course", "amount", "student_id"], who = ["student_name", "school_name", "grade", "class_name"];
   return (d.theirs.has("type") && typeClass(seenType) !== typeClass(cur.type) && any(d.mine, rule))
     || (d.mine.has("type") && typeClass(next) !== typeClass(cur.type) && any(d.theirs, rule))
+    || (d.theirs.has("student_name") && d.mine.size > 0)
     || (d.theirs.has("student_id") && any(d.mine, who)) || (d.mine.has("student_id") && any(d.theirs, who));
 }
 
