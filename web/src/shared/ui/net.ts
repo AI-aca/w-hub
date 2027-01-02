@@ -365,7 +365,7 @@ export function initNet(): void {
   // 사람의 다음 입력(누름 · 키 · 글 쓰기 · 글 칸 바꿈)이 오면 앞 누름의 창(act)은 닫힌 것이다. 창은 다음 차례(after 0)에 닫히는데, 바쁜 PC 에서는 브라우저가
   //   입력을 타이머보다 먼저 처리해 [+ 1문항]을 누른 직후 새 줄에 써서 떠난 저장이 [+ 1문항]에 묶여 단추가 5초 넘게 바빴다(CI 51143242536 analysis.spec:258)
   document.addEventListener("pointerdown", (e) => { fieldChange = false; act = null; pressEnd(); arm(e.target); }, true);
-  document.addEventListener("keydown", (e) => { fieldChange = false; act = null; pressEnd(); if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
+  document.addEventListener("keydown", (e) => { fieldChange = false; act = null; pressEnd(); if (e.key === "Enter" || e.key === " ") arm(e.target); }, true); document.addEventListener("paste", pressOpen, true);
   document.addEventListener("change", (e) => {
     const el = e.target instanceof Element ? e.target.closest(PRESS) : null;
     if (el) { arm(el); openAct(el, pressKind(el)); pressOpen(); return; }

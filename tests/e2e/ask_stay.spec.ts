@@ -1,7 +1,8 @@
-// 단추를 누르고 서버의 답을 기다리는 사이 다른 화면으로 옮기면, 늦게 온 답이 옮겨 간 화면 위에 확인 창을 띄우지 않는다(할 일 142번).
+// 단추를 누르거나 표에 붙여넣고 서버의 답을 기다리는 사이 다른 화면으로 옮기면, 늦게 온 답이 옮겨 간 화면 위에 확인 창을 띄우지 않는다(할 일 142번).
 //   누르지 않은 것으로 두고 그렇다고 알린다. 같은 화면에 있으면(조건만 바뀐 것 포함) 늦게 온 답이라도 묻고, 화면을 떠날 때 묻는 창은 그대로 뜬다. 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { build } from "esbuild";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { holdNext } from "./hold_kit";
@@ -54,4 +55,35 @@ test("내 점수 저장이 도는 동안 [응시자 삭제]: 화면을 옮기면
   const b = await press("6"); await p.waitForTimeout(600); b.free(); await expect(sure).toBeVisible(LOAD); await expect(said(p)).not.toContainText(TOLD); await sure.getByRole("button", { name: "취소" }).click(); expect(await marks()).toBe("7,6,-");
   await p.unrouteAll({ behavior: "ignoreErrors" }); const c = await press("4"); await go(p, `#/weiz/mock/${S.e}/settings`); await expect(del(p)).toBeVisible(LOAD); c.free(); await expect(said(p)).toContainText(TOLD, LOAD);
   await del(p).click(); await expect(asked(p)).toBeVisible(LOAD); await asked(p).getByRole("button", { name: "취소" }).click(); expect(await marks()).toBe("7,4,-"); expect(await items(rq)).toBe("1 2 3");
+});
+
+const pasteIn = (p: Page, t: string) => p.evaluate((x) => { const d = new DataTransfer(); d.setData("text/plain", x); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, t);
+// 내 칸 저장이 도는 동안 붙여넣으면 그 저장이 끝난 뒤에 묻는다. 그사이 메뉴를 옮긴 때와 그대로 있는 때
+for (const [where, action, first, typed, cell, text, title] of [
+  ["input", "mockCell", "가상물음 수학 2번", "5", "가상물음 수학 1번", "3\t4", "이미 값이 있는 칸을 바꿉니다"],
+  ["settings", "mockItemCell", "수학 2번 배점", "9", "수학 1번 배점", "8\t넘침\n7\t넘침", "표 밖으로 넘친 칸이 있습니다"],
+] as const) test(`붙여넣기(${where}): 내 저장을 기다리는 사이 화면을 옮기면 묻지 않고 알림, 아무것도 넣지 않음. 같은 화면이면 물음`, async ({ page: p, request: rq }) => {
+  const at = `#/weiz/mock/${S.e}/${where}`, a = p.getByLabel(first, { exact: true }), b = p.getByLabel(cell, { exact: true }), d = p.getByRole("dialog", { name: title });
+  const now = async () => { const g = await call(rq, "mockGet", { id: S.e }); return JSON.stringify([g.takers[0].m, (g.items.math as J[]).map((x) => x.max)]); };
+  const put = async (v: string) => { const h = await holdNext(p, action); await a.fill(v); await b.focus(); await expect.poll(h.held).toBe(true); await pasteIn(p, text); return h; };
+  await go(p, at); await expect(b).toBeVisible(LOAD); const h = await put(typed); await expect.poll(now, "앞 저장은 서버에 들어감").toContain(typed); const was = await now(); await p.waitForTimeout(600); await expect(d, "저장이 도는 동안은 묻지 않고 기다림").toHaveCount(0);
+  await go(p, "#/weiz/students"); await expect(b).toHaveCount(0); h.free(); await expect(said(p)).toContainText(TOLD, LOAD); await p.waitForTimeout(1200); await expect(p.locator("dialog[open]")).toHaveCount(0); await shot(p, `4_붙여넣기_옮김_${where}`); expect(await now()).toBe(was);
+  await p.unrouteAll({ behavior: "ignoreErrors" }); await go(p, at); await expect(a).toHaveValue(typed, LOAD); await expect(said(p)).not.toContainText(TOLD, LOAD);
+  const g = await put("6"); await p.waitForTimeout(600); g.free(); await expect(d).toBeVisible(LOAD); await expect(said(p)).not.toContainText(TOLD); await d.getByRole("button", { name: "취소" }).click();
+});
+
+test("다른 창이 쓰는 한 줄(leftScreen): 떠난 뒤의 답에만 true. 안 떠났거나 · 갔다가 돌아왔거나 · 누름에서 이어지지 않으면 false. 알림은 save 만", async () => {
+  // 그 파일만 묶는다(알림 · 타이머는 흉내)
+  const ui = { name: "ui", setup: (b: { onResolve: (o: { filter: RegExp }, f: () => object) => void; onLoad: (o: { filter: RegExp; namespace: string }, f: () => object) => void }) => {
+    b.onResolve({ filter: /^\.\/ui$/ }, () => ({ path: "ui", namespace: "fake" })); b.onLoad({ filter: /.*/, namespace: "fake" }, () => ({ contents: "export const after = () => {}; export const toast = (m) => globalThis.saidNow.push(m);" })); } };
+  const js = (await build({ entryPoints: [`${import.meta.dirname}/../../web/src/shared/ui/leave_wait.ts`], bundle: true, write: false, format: "esm", platform: "node", plugins: [ui] })).outputFiles[0].text;
+  const w = globalThis as unknown as { location?: { hash: string }; saidNow?: string[] }, had = w.location, out: string[] = w.saidNow = [], to = (hash: string) => { w.location = { hash }; };
+  const lw = await import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`) as { pressOpen: () => void; pressEnd: () => void; pressSent: () => J | null; pressBack: (p: J | null) => void; leftScreen: (k: "view" | "save") => boolean };
+  try {
+    const back = (...way: string[]) => { to("#/w/a?x=1"); lw.pressOpen(); const p = lw.pressSent(); lw.pressEnd(); way.forEach(to); lw.pressBack(p); return lw.leftScreen("view"); };
+    expect([back("#/w/b"), back("#/w/a?x=2"), back(), back("#/w/b", "#/w/a")]).toEqual([true, false, false, false]); expect(lw.leftScreen("save")).toBe(false);
+    back("#/w/b"); const next = lw.pressSent(); lw.pressEnd(); lw.pressBack(next); expect(lw.leftScreen("view"), "떠난 뒤 이어 부른 요청의 답도 떠난 것").toBe(true); expect(out, "보기만 하는 창은 말없이").toEqual([]);
+    expect(lw.leftScreen("save")).toBe(true); expect(out).toEqual([TOLD]);
+    lw.pressEnd(); expect(lw.leftScreen("save"), "누름에서 이어지지 않음").toBe(false); lw.pressBack(null); expect(lw.leftScreen("save")).toBe(false); expect(out).toEqual([TOLD]);
+  } finally { lw.pressEnd(); w.location = had; delete w.saidNow; }
 });
