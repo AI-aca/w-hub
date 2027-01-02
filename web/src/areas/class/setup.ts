@@ -12,6 +12,7 @@ import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
+import { pressEnd } from "../../shared/ui/leave_wait";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
@@ -46,6 +47,7 @@ const usedAny = (u: Usage | undefined) => !!u && u.students + u.left + u.slots +
 
 /** 수강 중 학생이 남은 반: 삭제하거나 숨기지 못한다고 알리고 반편성으로 가는 길을 준다(제목은 누른 일에 맞춰: 삭제 / 숨기기) */
 async function toRoster(app: App, msg: string, close?: () => void, what: "삭제" | "숨기기" = "숨기기"): Promise<void> {
+  pressEnd(); // 묻는 것이 아니라 못 한 까닭과 갈 곳을 알린다 — 화면을 옮겼어도 알린다
   if (!await ask(`반 ${what} 전에`, msg, S.termId ? "학생·반편성으로" : "확인") || !S.termId) return;
   close?.();
   go(app.ws, "class", String(S.termId), "roster");
@@ -100,6 +102,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
           try { r = await api<typeof r>("setupCell", { kind, id: cur.id, field: k, value, from, ...(kind === "class" && term ? { term_id: term } : {}), ...(moved ? { with_records: true } : {}) }); }
           catch (e) { // 점수가 든 과목의 구분: 서버가 준 글로 한 번 묻는다
             if (moved || !isCode(e, "ask_records")) throw e;
+            pressEnd(); // 넣은 값을 두고 묻는다 — 화면을 옮겼어도 묻는다
             if (!(await ask("점수가 든 과목의 구분", errMsg(e), "구분 바꾸기"))) { stop = true; return { conflict: true }; }
             moved = true; continue;
           }
