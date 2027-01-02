@@ -230,7 +230,7 @@ test("특이사항: 다녀오면 다른 분이 고친 학교 · 같은 이름이
   await expect(row).not.toContainText("(1)");
   await home(page);
   await other(0, { school_name: "가상을중" });
-  await other(1, { name: KIDS[0], school_name: "가상을중" });
+  await other(1, { name: KIDS[0], name_no: 2, school_name: "가상을중" });
   acts.length = 0;
   await page.goBack();
   await expect(row).toContainText("가상을중", LOAD);
