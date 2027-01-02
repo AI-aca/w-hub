@@ -14,7 +14,7 @@ import { normGrade, SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
 import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
-import { saveWait } from "../../shared/ui/leave_wait";
+import { pressEnd, saveWait } from "../../shared/ui/leave_wait";
 import { refused } from "../../shared/ui/save_state";
 import { saidAs } from "../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd, ymdhm } from "../../shared/ui/ui";
@@ -210,6 +210,7 @@ async function put(app: App): Promise<boolean> {
       r = await send({ paper_id: pid, ...keys.of(sig), values, seen, ...(same ? { same_student: true } : { dup_ok: true }) }); // 다른 학생이라고 답했으면 같은 기록인지 또 묻지 않음
     }
     if (r?.ask_dup) {
+      pressEnd(); // 넣은 값을 두고 묻는다 — 화면을 옮겼어도 묻는다
       if (!(await addMore(values, r.ask_dup))) return false; // 쓴 값은 칸에 그대로
       r = await send({ ...body, dup_ok: true });
     }

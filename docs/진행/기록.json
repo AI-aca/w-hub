@@ -3,10 +3,10 @@
   "as_of": "2027-01-02",
   "deploys": {
     "server": {
-      "commit": "c7b178e4",
-      "bundle_sha256_16": "e9a46cf3165fe56d",
+      "commit": "7b44a11c",
+      "bundle_sha256_16": "5d01311d553359c0",
       "date": "2027-01-02",
-      "how": "2027-01-02 11:17(한국 시각) c7b178e4 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어 배포하고, 배포 뒤 내려받은 것과 64자 sha256(e9a46cf3165fe56ddd19379adc29d2b37799b204a0349d113876353bb3d705bb) 일치 · HTTP 200 확인. 증거: verify-archive/deploy-logs/20270102-111729_c7b178e.json"
+      "how": "2027-01-02 18:03(한국 시각) 7b44a11c 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어 배포하고, 배포 뒤 내려받은 것과 64자 sha256(5d01311d553359c0e4a7a3d572cfab1089dfd97c35b0a7995aff7869429a1edb) 일치 · HTTP 200 확인. 증거: verify-archive/deploy-logs/20270102-180253_7b44a11.json"
     },
     "db": {
       "last_migration": "0065",
@@ -14,9 +14,9 @@
       "how": "2027-01-02 11:16(한국 시각) tools/deploy.mjs --only=db 로 1개 적용: 0065(온라인 진단 — 시작할 때의 시험지 내용을 남기는 표 assess.snaps 와 assess.items 의 두 칸. 더하기만 하고 있는 줄은 바꾸지 않음) (배포 도구의 migration 대조로 넣기 전 마지막 0064 → 넣은 뒤 0065 확인). 증거: verify-archive/deploy-logs/20270102-111632_c7b178e.json"
     },
     "screen": {
-      "commit": "c7b178e4",
+      "commit": "7b44a11c",
       "date": "2027-01-02",
-      "how": "GitHub Actions '검사 및 배포' 53234847791 성공(화면 올림이 끝난 때 2027-01-02 03:31 UTC = 한국 12:31) (main 머리 26e5e1a7, 파일은 묶음 가지 머리 c7b178e4 와 같음). 서른셋째 묶음 PR #1133. DB(11:16) · 함수(11:17)를 먼저 넣고 화면이 74분 뒤에 올라감. 로그인한 뒤의 화면은 확인 못 함."
+      "how": "GitHub Actions '검사 및 배포' 53276435325 성공(화면 올림이 끝난 때 2027-01-02 10:05 UTC = 한국 19:05) (main 머리 c43c2bb8, 파일은 묶음 가지 머리 7b44a11c 와 같음). 서른넷째 묶음 PR #1154. DB 는 바뀌지 않음(0065 그대로). 함수(18:03)를 먼저 넣고 화면이 62분 뒤에 올라감. 로그인한 뒤의 화면은 확인 못 함."
     }
   },
   "data_copies": [

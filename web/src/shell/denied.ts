@@ -52,6 +52,12 @@ export function naesinNeed(app: App, subject: boolean, school: boolean, center: 
     ${school ? nothing : html`<div style=${subject ? "" : "margin-top:var(--sp-2)"}>이 센터에 등록된 학교가 없습니다. ${orgGo(app, "추가합니다", "학교 추가를")}.</div>`}</div></div>`;
 }
 
+/** 내신: 보던 과목을 다른 분이 삭제하거나 껐음 — 다른 과목으로 넘어가지 않고 그 자리에 머문다(보던 표는 부르는 쪽이 잠금) */
+export const goneNote = (name: string): TemplateResult => html`<div class="callout al-in" role="alert" data-testid="pick-gone">보던 과목(${name})이 삭제되었거나 꺼졌습니다. 다시 골라 주세요.</div>`;
+
+/** 내신: 보던(주소에 적힌) 센터가 꺼졌거나 내 담당이 아님. 이름은 이 탭에서 보던 센터일 때만 안다(서버는 못 보는 센터의 이름을 주지 않음) */
+export const goneCenter = (name: string): TemplateResult => html`<div class="callout al-in" role="alert" data-testid="pick-gone">보던 센터${name ? `(${name})` : ""}가 꺼졌거나 담당에서 빠졌습니다. 다시 골라 주세요.</div>`;
+
 /** 위 메뉴 단위(#/작업공간/메뉴): 이 사람이 못 여는 메뉴 주소 */
 export function menuDenied(app: App, key: string): TemplateResult {
   const home = { href: href(app.ws, "home"), label: "홈으로 가기" };

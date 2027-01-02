@@ -8,6 +8,7 @@ import { href, parseRoute, replaceHash } from "../../shared/core/route";
 import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
+import { settle } from "../../shell/settle";
 import { head, screenNav, sideFolded } from "../../shell/layout";
 import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
 import { areaOn, loadMeta, loadRoster, loadTerm, moves, reset, S, terms } from "./state";
@@ -23,6 +24,7 @@ import { setupMain } from "./setup";
 import { clearWeekQueue, weekMain } from "./week";
 import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
+import { refreshClass, seenClass } from "./enter";
 import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
 import { rankMain } from "./rank";
@@ -64,6 +66,7 @@ const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && a
 
 export function classView(app: App): View {
   if (S.ws !== app.ws) { if (S.ws) clearWeekQueue("작업공간을 바꿔"); reset(app.ws); }
+  seenClass(app.route.parts);
   // 과정·학기를 받기 전·못 받았을 때도 왼쪽은 그린다(위 칸에 '…' 또는 까닭 + [다시 시도])
   if (!S.meta && !S.metaErr) { void loadMeta(app); return { side: sideNav(app, app.route.parts[1] ?? ""), main: html`<div class="loading">불러오는 중…</div>` }; }
   if (S.metaErr) return { side: sideNav(app, app.route.parts[1] ?? ""), main: html`${head({ title: "실전특강" })}<div class="content">${sideFolded() ? metaFail(app) : nothing}</div>` }; // 왼쪽 위 칸이 보이면 실패 표시는 거기 한 곳
@@ -108,7 +111,7 @@ export function classView(app: App): View {
   }
   if (!term) {
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
-    if (t) { replaceHash(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (t) { settle(app, href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
     // 과정·학기가 없을 때 [평가·경보 기준] 탭을 누르면 아무 일 없이 [과정·반]에 남지 않고, 그 탭에서 까닭과 할 일을 보인다(누름 점검 무반응)
     if (want === "rules" && can(app, "scores_weekly", "admin")) return { side: sideNav(app, "setup"), main: html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules" })}
@@ -119,6 +122,8 @@ export function classView(app: App): View {
   // 실패한 뒤에는 다시 부르지 않는다(그리기마다 요청·알림이 되풀이되던 것) — [다시 시도]가 termErr 를 비우면 다시 부른다
   if (!S.term && S.termLoading !== term.id && !S.termErr) void loadTerm(app, term.id);
   if (screen === "roster" && (S.rosterCourse !== S.courseId || S.rosterTerm !== S.termId)) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
+
+  refreshClass(app, screen); // 다시 들어왔으면 위 셋을 뒤에서 새로
 
   let main: TemplateResult;
   if (deny) {

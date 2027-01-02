@@ -67,7 +67,13 @@ export async function mockRows(tx: Tx, ws: string) {
 export default [
   defineAction({
     name: "mockList", who: { area: AREA, need: "viewer" },
-    run: async ({ tx, ws }) => ({ ok: true, rows: await mockRows(tx, ws) }),
+    // classes = 성적 추이의 반 탭을 보는 중: 그 응시자들의 지금 반(examClassSum)
+    // people_year = 성적 추이의 10초 확인이 보고 있는 학년도: 그 학년도 응시자의 명부 판 번호 합(stuSum — 이름만 고친 것은 시험이 바뀌지 않아 이것으로 안다)
+    run: async ({ tx, ws, body }) => {
+      const rows = await mockRows(tx, ws), y = body.people_year == null ? 0 : yearOf(body.people_year);
+      const on = y ? rows.filter((e) => e.school_year === y).map((e) => e.id as number) : [];
+      return { ok: true, rows, ...(y ? { people: await stuSum(tx, on), ...(body.classes === true ? { classes: await examClassSum(tx, ws, on) } : {}) } : {}) };
+    },
   }),
 
   defineAction({

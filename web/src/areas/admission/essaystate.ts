@@ -13,6 +13,7 @@ import { type Left, leftOf } from "./essayleft";
 import { stuSlot } from "../../shell/stuslot";
 import { label } from "./state";
 import { cameBack, newSeen } from "../../shell/fresh";
+import { onlyHere } from "../../shared/core/route";
 
 export const SPLIT = SPLIT_MARK;
 export interface Detail { title: string; limit: number | null }
@@ -206,7 +207,7 @@ export async function save(app: App): Promise<boolean> {
       feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: seenFbVer(i.key) })),
     });
   };
-  E.busy = "save";
+  E.busy = "save"; const stay = onlyHere();
   try {
     let r = await send();
     // 다른 분이 먼저 저장함: 지금 것을 새로 읽어 보인 뒤 정하게 하고, 본 판으로 다시 보낸다 — 묻는 사이에 또 저장됐으면 다시 묻는다(force 는 쓰지 않는다: 못 본 피드백까지 덮는다)
@@ -214,6 +215,8 @@ export async function save(app: App): Promise<boolean> {
       const c = r.conflict;
       if (!here() || !(await load(app, d.track_id))) throw new Error("다른 분이 먼저 저장했는데 그 글을 불러오지 못해 저장하지 않았습니다. 다시 저장해 주세요.");
       E.st = ""; app.redraw(); // 묻는 동안은 '저장 중'이 아니다
+      // 고르는 창은 이 화면에 있을 때만(할 일 142번). 말없이 그만두면 저장된 줄 아시므로 알린다
+      if (!stay()) { toast(`${label(d.student)} 학생 자소서: 다른 분이 먼저 저장했는데 화면을 옮기셔서 묻지 못했습니다. 저장하지 않았습니다.${unsaved() ? " 쓴 글은 자소서 화면에 그대로 있습니다." : ""}`, "bad", { away: true, keep: true }); return false; }
       if (c.what === "feedback") {
         const both = fbs.filter((i) => fbChanged(i.key) && (fbOf(i.key)?.ver ?? 0) !== seenFbVer(i.key)).map((i) => ({ i, f: fbOf(i.key) }));
         const m = both.length ? await mergeFeedback(both.map(({ i, f }) => ({ key: i.key, name: name(i), theirs: f?.feedback ?? "", by: f?.by_name ?? "", at: f?.updated_at ?? null, mine: fbText(i.key) }))) : {};
@@ -236,6 +239,9 @@ export async function save(app: App): Promise<boolean> {
     E.st = "saved";
     toast("저장했습니다.", "ok");
     await load(app, d.track_id, { texts: its.map((i) => i.key), fbs: Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) });
+    // 연 뒤에 지원학교 · 문항이 바뀌었으면 쓰던 글이 화면에서 사라진 것처럼 보인다 — 어디에 저장됐는지 알림
+    const went = here() ? [...its, ...fbs].filter((i) => !i.old && !items().some((x) => x.key === i.key && !x.old)) : [];
+    if (went.length) toast(`그사이 지원학교나 문항이 바뀌었습니다. 쓰던 글은 ${[...new Set(went.map((i) => `[${i.school}] ${i.label}`))].join(", ")} 문항에 저장했습니다. 문항 고르는 칸의 '앞 지원학교' 줄에서 볼 수 있습니다.`, "warn");
     return true;
   } catch (e) {
     if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장하지 못했습니다. ${errMsg(e)}`, "bad", { away: true }); return false; } // 지금 보는 학생의 저장 표시 · 글은 건드리지 않음

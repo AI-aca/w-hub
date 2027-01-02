@@ -201,6 +201,21 @@ Deno.test({ name: "붙여넣기: 전부 아니면 없음 — 틀린 칸·남이 
   ok200(await W(T.ed, "naesinRowRestore", { id: E, attempt_id: rows[0].id }));
 }});
 
+Deno.test({ name: "줄의 학생이 그사이 바뀌었으면: 칸 저장 · 붙여넣기가 바뀐 학생에게 넣지 않고 알림(kids = 화면이 보던 학생), 옛 화면(kids 없음)은 전과 같음", ...opts, fn: async () => {
+  const r = (await rowsNow()).find((x) => x.student_id === S.나)!, r0 = await revOf();
+  const cell = (field: string, value: unknown, from: unknown, more: J = {}) => W(T.ed2, "naesinCell", { id: E, attempt_id: r.id, field, value, from, ...more });
+  ok200(await W(T.ed, "naesinCell", { id: E, attempt_id: r.id, field: "student_id", value: S.라, from: S.나 })); // 다른 분이 줄의 학생을 바꿈
+  const c = ok200(await cell("score", "55", r.score, { kids: [S.나] }));
+  eq([c.conflict, c.moved, c.row.student_id, c.row.score, c.rev, await revOf()], [true, true, S.라, r.score, r0 + 1, r0 + 1], "점수는 그대로인데 학생이 바뀜 → 넣지 않고 지금 줄");
+  const p = await W(T.ed2, "naesinPaste", { id: E, cells: [{ attempt_id: r.id, field: "memo", value: "가상 비고", from: r.memo, kids: [S.나] }] });
+  eq([p.status, p.json.code, (await rowsNow()).find((x) => x.id === r.id)!.memo], [409, "cell_conflict", r.memo], "붙여넣기도 아무것도 넣지 않음");
+  const m = ok200(await cell("score", "56", r.score, { kids: [S.나, S.라] }));
+  eq([m.conflict, m.row.score], [undefined, 56], "내가 바꾼 학생(함께 보냄)이면 들어감");
+  eq(ok200(await cell("score", "57", 56)).row.score, 57, "옛 화면은 학생을 보내지 않음");
+  eq(ok200(await cell("student_id", S.나, S.라, { kids: [S.가] })).row.student_id, S.나, "이름 칸은 고치기 전 값(from)으로만 봄");
+  eq(ok200(await cell("score", r.score, 57, { kids: [S.나] })).row.score, r.score, "학생이 그대로면 들어감");
+}});
+
 Deno.test({ name: "삭제·되살리기·변경 기록·되돌리기(최근부터만), 바뀐 줄·함께 보는 중", ...opts, fn: async () => {
   const rows = await rowsNow();
   const t = rows[1];

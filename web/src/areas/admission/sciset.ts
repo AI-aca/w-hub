@@ -23,6 +23,8 @@ import { grow } from "../../shared/ui/textbox";
 import { bodyOf, type Edit, editOf, formOf, goneOf, limitHit, type Resp, type School } from "./sciset_form";
 import { openAll } from "./sciset_all";
 import { admWide, wideNote } from "./wide";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 
 
 /** 작업공간 B(외고·국제고, 7단계)는 학교 낱말이 '학교', 문자 머리말 칸(sms_head)이 더 있다 */
@@ -38,7 +40,8 @@ export function qSetupGo(app: App): TemplateResult {
 const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, seq: 0, year: "all", edit: null as Edit | null, busy: false, more: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
 // 고친 학생에게 보낼 문자 글(앞글 포함)을 두고 다른 화면 · 다른 작업공간 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
 const SW = saveWait();
-guardLeave({ dirty: () => !!Q.data && (Q.notice !== Q.data.sms_notice || Q.head !== (Q.data.sms_head ?? "")), leaves: (old, now) => old.split("?")[0] !== now.split("?")[0],
+const typing = (): boolean => !!Q.data && (Q.notice !== Q.data.sms_notice || Q.head !== (Q.data.sms_head ?? ""));
+guardLeave({ dirty: typing, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0],
   discard: () => { Q.notice = Q.data?.sms_notice ?? ""; Q.head = Q.data?.sms_head ?? ""; SW.drop(); }, saving: SW.now, msg: "저장하지 않은 학생에게 보낼 문자 글이 있습니다. 옮기면 고친 내용이 없어집니다." });
 /** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
 export const SV = { st: "" as SaveSt, msg: "" };
@@ -60,16 +63,27 @@ async function loadIn(app: App, list: boolean): Promise<void> {
   try {
     const d = await api<Resp>("admSciSettings");
     if (my !== Q.seq) return;
+    const keep = list && typing(); // 쓰던 글이 없으면 다른 분이 고친 문자 글도 함께 — 앞 글을 남기면 쓰지 않은 글을 두고 '저장하지 않은 글이 있다'고 물었다
     Q.data = d; Q.err = "";
-    if (!list) { Q.notice = d.sms_notice; Q.head = d.sms_head ?? ""; }
+    if (!keep) { Q.notice = d.sms_notice; Q.head = d.sms_head ?? ""; }
   } catch (e) { if (my !== Q.seq) return; Q.err = errMsg(e); }
   Q.loading = false; app.redraw();
+}
+const SEEN = newSeen();
+/** 다른 화면(다른 설정 포함)에 갔다가 돌아옴: 보이던 것은 둔 채 뒤에서 새로(그사이 다른 분이 고친 문항 · 문자 글). 쓰던 문자 글이 있으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const seq = Q.seq, ws = Q.ws, was = Q.data;
+  const d = await behind(() => api<Resp>("admSciSettings", { ws }), () => Q.seq === seq && Q.ws === ws && Q.data === was && !typing() && !Q.nBusy && !Q.busy);
+  if (d) { Q.data = d; Q.notice = d.sms_notice; Q.head = d.sms_head ?? ""; app.redraw(); }
 }
 /** 6-5 설정 화면이 부른다(관리만) */
 //   항목 117 PR 3: 설정을 일마다 나눠 ① 은 '자소서 설정', ② 는 '지원·합격 설정'에 붙는다(which).
 export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
   if (Q.ws !== app.ws) { Object.assign(Q, { ws: app.ws, data: null, err: "", edit: null, loading: false }); Q.seq++; }
+  const back = cameBack(SEEN, which);
+  if (back && !Q.data) Q.err = "";
   if (!Q.data && !Q.loading && !Q.err) void load(app);
+  else if (back && Q.data && !Q.loading) void again(app);
   if (Q.err) return failHere(Q.err, () => { Q.err = ""; app.redraw(); });
   if (!Q.data) return html`<div class="loading">불러오는 중…</div>`;
   return which === "essay" ? essayCard(app) : smsCard(app);
@@ -77,7 +91,7 @@ export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
 
 function essayCard(app: App): TemplateResult {
   const all = Q.data!.schools, wide = admWide(app);
-  const years = [...new Set(all.map((s) => s.school_year).filter((y): y is number => y != null))].sort((a, b) => b - a);
+  const years = [...new Set([...all.map((s) => s.school_year), Number(Q.year) || null].filter((y): y is number => y != null))].sort((a, b) => b - a);
   const shown = (L: School[]) => L.filter((s) => Q.year === "all" || (Q.year === "base" ? s.school_year == null : String(s.school_year) === Q.year)), list = shown(all);
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label=${`${K()}별 자소서 문항 및 글자 수`}><div class="ch"><h3>${K()}별 자소서 문항 및 글자 수</h3></div><div class="cb">
@@ -172,16 +186,20 @@ function smsCard(app: App): TemplateResult {
 }
 /** 문자 안내 저장(SV5): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 글을 다시 읽어 칸을 되돌리고 알린다 */
 async function saveNotice(app: App): Promise<void> {
-  const more = typedMore(() => [Q.notice, Q.head]), head = Q.head;
+  const more = typedMore(() => [Q.notice, Q.head]), head = Q.head, ws = Q.ws;
+  /** 답을 기다리는 사이 다른 작업공간의 이 설정을 열었다 — 그쪽 칸을 건드리지 않는다(돌아오면 새로 받음) */
+  const other = (): boolean => { if (Q.ws === ws) return false; Q.nBusy = false; svSet(""); app.redraw(); return true; };
   Q.nBusy = true; Q.nMsg = ""; Q.nBad = false; svSet("saving"); app.redraw();
-  const done = SW.start();
+  const done = SW.start(), wait = SW.now();
   try {
-    const r = await api<{ notice: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
-    const kept = more(); // 저장하는 동안 더 쓴 글은 칸에 그대로 둔다
-    if (!kept) Q.notice = r.notice;
-    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "학생에게 보낼 문자 글을 저장했습니다."); done(true);
+    const r = await api<{ notice: string; head?: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
+    if (other()) { done(true); return; }
+    // 저장하는 동안 더 쓴 글은 칸에 그대로 둔다. [그래도 옮기기]로 떠났으면 칸에는 버리고 남은 앞 글이 있다 — 돌아와 새로 쓴 것이 있을 때만(틀438)
+    const kept = SW.now() === wait ? more() : typing();
+    if (!kept) { Q.notice = r.notice; Q.head = r.head ?? head; } // 첫 줄도 — 떠났으면 옛 첫 줄로 되돌아가 있다
+    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = r.head ?? head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "학생에게 보낼 문자 글을 저장했습니다."); done(true);
   } catch (e) {
-    done(false);
+    done(false); if (other()) return;
     svSet("failed", errMsg(e)); Q.nBad = true;
     if (rejected(e)) {
       Q.notice = Q.data!.sms_notice; Q.head = Q.data!.sms_head ?? ""; // 먼저 마지막으로 받은 서버 글로(다시 읽기도 막혀도 거절된 글이 칸에 남지 않게)

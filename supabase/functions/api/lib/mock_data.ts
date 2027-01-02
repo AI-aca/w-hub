@@ -99,8 +99,8 @@ export async function loadSheet(tx: Tx, examId: number, only?: number[]): Promis
 }
 
 /** 이 시험 응시자의 학생 명부 판 번호를 모두 더한 수: 이름 · 학교처럼 명부에서 고친 것은 시험의 변경 번호가 오르지 않아, 5초 확인이 이것으로 안다(명부를 고칠 때마다 그 학생의 ver 가 오름) */
-export async function stuSum(tx: Tx, examId: number): Promise<number> {
-  const [r] = await tx`select coalesce(sum(s.ver), 0)::float as n from assess.attempts a join people.students s on s.id = a.student_id where a.assessment_id = ${examId}`;
+export async function stuSum(tx: Tx, exams: number | number[]): Promise<number> {
+  const [r] = await tx`select coalesce(sum(s.ver), 0)::float as n from assess.attempts a join people.students s on s.id = a.student_id where a.assessment_id = any(${[exams].flat()}::bigint[])`;
   return Number(r.n);
 }
 

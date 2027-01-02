@@ -52,7 +52,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     : sk === "name" ? (i) => labelOf(s.takers[i]) : sk === "center" ? (i) => s.takers[i].center : sk === "school" ? (i) => s.takers[i].school : sk === "grade" ? (i) => gradeAt(s.takers[i].grade || "") : sk === "cls" ? (i) => classText(s.takers[i]) : null;
   const shownIdx = by ? sortBy(first, by, T.sort!.asc) : first;
   // 구간별 평균은 창으로 연다: 표 위에 카드로 두면 표 상자에 남는 높이가 모자라 본문째 굴러가고, 표 머리 세 줄이 지나가 버린다(총괄 12-25)
-  const bands = () => openDialog("상위 % 구간별 환산 총점 평균", () => html`<div class="db"><div class="tbox">
+  const bands = () => openDialog("상위 % 구간별 수학 · 과학 환산 평균", () => html`<div class="db"><div class="tbox">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
       <tbody><tr><td class="l">수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>`, { leave: null });
   // 반을 고르면 평균 · 응시 수는 그 반의 것(같은 계산 파일에 그 반 학생만 넣어 셈). 석차 · 백분위는 시험 전체(k)

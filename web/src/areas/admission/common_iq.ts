@@ -10,12 +10,15 @@ import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { failHandled, failHere } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 import { grow } from "../../shared/ui/textbox";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { L, loadList } from "./state";
 import { admWide, wideNote } from "./wide";
 import { nextAdmYear } from "../../shared/core/grade";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 
 interface Group { school_name: string; questions: string[]; exclude_common: boolean; sig: string }
 interface Resp { school_year: number; groups: Group[]; for_school: { school_name: string; questions: { school_name: string; question: string }[] } | null; max: number; chars: number }
@@ -23,8 +26,8 @@ export const ALL = "전체";
 const defYear = () => String(L.data?.years[0]?.school_year ?? nextAdmYear());
 
 // ── ① 설정 탭(관리) ──────────────────────────────────────────────────────────
-const C = { ws: "", year: "", school: ALL, data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false, /** 저장하는 동안 더 고친 것이 남음 */ more: false, /** 다른 분이 먼저 고쳐 막힘 — 알림 줄에 [다시 불러오기] */ stale: false };
-const pick = (s: string) => { const g = C.data?.groups.find((x) => x.school_name === s); C.school = s; C.qs = [...(g?.questions ?? [])]; C.ex = g?.exclude_common ?? false; C.dirty = false; };
+const C = { ws: "", year: "", school: ALL, /** 고른 학교가 목록에 있던 학년도 */ seen: "", data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false, /** 저장하는 동안 더 고친 것이 남음 */ more: false, /** 다른 분이 먼저 고쳐 막힘 — 알림 줄에 [다시 불러오기] */ stale: false };
+const pick = (s: string) => { const g = C.data?.groups.find((x) => x.school_name === s); C.school = s; if (g) C.seen = C.year; C.qs = [...(g?.questions ?? [])]; C.ex = g?.exclude_common ?? false; C.dirty = false; };
 const clearMsg = () => { C.msg = ""; C.bad = C.more = C.stale = false; }; // 앞 학교 · 앞 학년도의 알림은 옮기면 내린다
 // 고친 질문을 두고 다른 화면 · 다른 작업공간 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기(dialog.ts guardLeave). 보내는 중이면 답을 기다린다
 const SW = saveWait();
@@ -35,32 +38,42 @@ guardLeave({ dirty: () => C.dirty, leaves: (old, now) => old.split("?")[0] !== n
 async function load(app: App, mine = false): Promise<void> {
   const y = C.year, ws = C.ws;
   try {
-    const d = await api<Resp>("admCiqGet", { school_year: Number(y) });
+    const d = await api<Resp>("admCiqGet", { ws, school_year: Number(y) });
     if (C.year !== y || C.ws !== ws) return;
     C.data = d; C.err = ""; if (!mine) pick(C.school);
   } catch (e) { if (C.year !== y || C.ws !== ws) return; C.err = errMsg(e); }
   app.redraw();
 }
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 질문은 둔 채 뒤에서 새로(그사이 다른 분이 고친 질문). 그사이 글을 치기 시작했거나 저장했으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const was = C.data, ws = C.ws, year = C.year;
+  const d = await behind(() => api<Resp>("admCiqGet", { ws, school_year: Number(year) }), () => C.data === was && C.ws === ws && C.year === year && !C.dirty && !C.busy);
+  if (d) { C.data = d; pick(C.school); app.redraw(); }
+}
 export function ciqSettingsTab(app: App): TemplateResult {
   // 처음 학년도는 입시 명단에서 정한다 — 명단이 오기 전에 정하면 '다음 학년도'가 골라져, 저장해 둔 질문이 0개로 보였다(틀135). 한 번 정한 뒤에는 명단을 다시 받아도 그대로
   if (C.ws !== app.ws && !L.data) return L.err ? failHere(L.err, () => { L.err = ""; void loadList(app); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`;
+  const back = cameBack(SEEN);
   if (C.ws !== app.ws) { clearMsg(); Object.assign(C, { ws: app.ws, year: defYear(), data: null, err: "", school: ALL }); void load(app); }
+  else if (back && C.data && !C.dirty && !C.busy) void again(app);
   if (C.err) return failHere(C.err, () => { C.err = ""; void load(app); });
   if (!C.data) return html`<div class="loading">불러오는 중…</div>`;
   const guard = async () => !C.dirty || await ask("다른 목록 열기", "저장하지 않은 질문이 있습니다. 다른 목록을 열면 고친 내용은 사라집니다. 계속할까요?");
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), C.year])].sort().reverse();
-  const set = () => { C.dirty = true; app.redraw(); }, wide = admWide(app), busy = C.busy && C.stale; // busy = 다시 불러오는 중(그사이 친 글이 새 내용에 덮이지 않게 막음) · wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
+  const set = () => { C.dirty = true; app.redraw(); }, wide = admWide(app), gone = !C.data.groups.some((g) => g.school_name === C.school), busy = gone || C.busy && C.stale; // gone = 보던 학교를 다른 분이 삭제함: '모든 학교 질문'으로 넘어가면 그 학교에 쓰려던 질문이 모든 학교에 들어가므로 머물러 알린다(할 일 목록 143번) · busy = 다시 불러오는 중(그사이 친 글이 새 내용에 덮이지 않게 막음) · wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
   return html`<div class="card" aria-label="공통면접질문"><div class="ch"><h3>공통면접질문</h3></div><div class="cb" style="display:grid;gap:10px">
     <p class="note" style="margin:0">'모든 학교 질문'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능) · 학생 화면에는 보이지 않습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" ?disabled=${busy} .value=${live(C.year)} @change=${async (e: Event) => {
+      <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" ?disabled=${busy && !gone} .value=${live(C.year)} @change=${async (e: Event) => {
         const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; C.dirty = false; clearMsg(); void load(app); }}>
         ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
-      <select class="sel" style="width:auto" aria-label="공통면접질문 학교" ?disabled=${busy} .value=${live(C.school)} @change=${async (e: Event) => {
+      <select class="sel" style="width:auto" aria-label="공통면접질문 학교" ?disabled=${busy && !gone} .value=${live(C.school)} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); clearMsg(); app.redraw(); }}>
-        ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "모든 학교 질문" : g.school_name} · ${g.questions.length}개</option>`)}</select>
+        ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "모든 학교 질문" : g.school_name} · ${g.questions.length}개</option>`)}
+        ${gone ? html`<option value=${C.school} selected>${C.school}</option>` : nothing}</select>
       ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" ?disabled=${!wide || busy} .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '모든 학교 질문' 빼기</label>` : nothing}</div>
-    ${C.qs.length ? C.qs.map((q, i) => html`<div style="display:flex;gap:6px;align-items:flex-start">
+    ${gone ? html`<div class="callout al-in" role="alert" data-testid="ciq-gone">${C.seen === C.year ? `보던 학교(${C.school})가 삭제되었거나 꺼졌습니다.` : `${C.year}학년도 입시 목록에는 보던 학교(${C.school})가 없습니다.`} 다시 골라 주세요.</div>` : C.qs.length ? C.qs.map((q, i) => html`<div style="display:flex;gap:6px;align-items:flex-start">
       <span class="note" style="min-width:28px;padding-top:8px">${i + 1}.</span>
       <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} data-max=${C.data!.chars} ?readonly=${!wide || busy} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
       ${wide ? html`<button class="btn sm bad" ?disabled=${busy} aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>`)
@@ -82,17 +95,21 @@ async function save(app: App): Promise<void> {
   const here = () => `${C.ws}|${C.year}|${C.school}`, at = `${to.ws}|${to.year}|${to.school}`, now = () => JSON.stringify([C.qs, C.ex]), sent = now();
   if (here() !== at) return; // 묻는 사이 옮김
   C.busy = true; clearMsg(); app.redraw();
-  const done = SW.start();
+  const done = SW.start(), wait = SW.now(), left = () => SW.now() !== wait; // left = 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다(done 을 부르기 전에 봄)
   try {
     await api("admCiqSave", { ws: to.ws, school_year: Number(to.year), school_name: to.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
     // 저장하는 동안 더 고친 질문을 새로 받은 글로 덮지 않는다(그사이 다른 학교로 옮겼으면 그 학교에서 고친 것)
-    const more = at === here() ? now() !== sent : C.dirty;
+    //   떠났으면 칸에는 버리고 남은 앞 글이 있다 — '더 고친 것'이 아니다(틀438). 돌아와 새로 고친 것이 있을 때만 남긴다
+    const more = at === here() && !left() ? now() !== sent : C.dirty;
     C.msg = more ? "저장했습니다. 저장하는 동안 더 고친 내용은 아직 저장 전입니다." : "저장했습니다."; C.bad = false; C.more = more; toast(more ? C.msg : "공통면접질문을 저장했습니다.", more ? "warn" : "ok"); C.dirty = more; done(true);
     await load(app, more);
   } catch (e) {
+    const gone = left() && !C.dirty;
     done(false); C.bad = true; C.stale = e instanceof ApiError && e.status === 409;
     if (C.stale) failHandled("admCiqSave"); // 까닭과 [다시 불러오기]를 이 화면이 보여 준다 — 위 붉은 줄에 또 적으면 다시 불러온 뒤에도 남는다
     C.msg = C.stale ? `다른 분이 ${to.school === ALL ? "모든 학교 질문" : `${to.school} 질문`}을 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요.` : errMsg(e);
+    // 떠난 뒤 거절됨: 카드의 알림은 안 보이고 고친 글도 없다 — 지금 화면에서 알리고 다른 분의 글을 받아 둔다
+    if (gone && C.stale) { toast(saidAs(`다른 분이 ${to.year}학년도 입시 공통면접질문(${to.school === ALL ? "모든 학교" : to.school})을 먼저 고쳐 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 고쳐 주세요.`, { why: errMsg(e) }), "bad", { away: true }); clearMsg(); await load(app); }
   }
   C.busy = false; app.redraw(); showMsg();
 }

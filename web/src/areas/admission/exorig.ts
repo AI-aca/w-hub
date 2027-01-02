@@ -9,8 +9,10 @@ import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { OUT_KO } from "./exwords";
 
 const url = async (id: number, download = false): Promise<string> => (await api<{ url: string }>("admExFileUrl", { file_id: id, ...(download ? { download } : {}) })).url;
-/** purge = 창 위 [완전히 삭제](없으면 단추도 없음) · late = 그사이 다른 원본을 눌렀거나 화면을 옮겼는지(늦은 창을 띄우지 않음) */
-export async function openOrig(f: { id: number; outcome: string; status: string }, purge: (() => void) | null, late = (): boolean => false): Promise<void> {
+let asking = 0;
+/** purge = 창 위 [완전히 삭제](없으면 단추도 없음) · gone = 부르는 쪽이 따로 보는 떠남. 그사이 다른 원본을 눌렀거나 화면을 옮겼으면 늦은 창을 띄우지 않는다(할 일 142번) */
+export async function openOrig(f: { id: number; outcome: string; status: string }, purge: (() => void) | null, gone = (): boolean => false): Promise<void> {
+  const my = ++asking, here = onlyHere(), late = () => my !== asking || !here() || gone();
   try {
     const u = await url(f.id);
     if (late()) return;

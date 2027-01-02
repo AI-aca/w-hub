@@ -319,7 +319,7 @@ test("붙여넣기: 여러 줄 점수, 틀린 칸이 하나라도 있으면 아�
   expect([await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([81, 82]);
 });
 
-test("작업공간을 옮기는 순간: 앞 시험의 신호가 새 작업공간으로 가지 않고(404 없음), 답을 기다리던 붙여넣기도 제 시험에 저장됨", async ({ page, request }) => {
+test("작업공간을 옮기는 순간: 앞 시험의 신호가 새 작업공간으로 가지 않고(404 없음), 답을 기다리던 붙여넣기도 제 시험에 저장됨(값이 든 칸을 바꾸는 것이면 묻지 않고 넣지 않았다고 알림)", async ({ page, request }) => {
   test.setTimeout(60_000);
   await prepare(page);
   const bad: string[] = [];
@@ -344,24 +344,35 @@ test("작업공간을 옮기는 순간: 앞 시험의 신호가 새 작업공간
   await page.waitForTimeout(2500);
   expect(bad).toEqual([]);
   // 2) 칸 저장의 답을 기다리는 붙여넣기: 그사이 옮겨도 붙여넣은 때의 작업공간으로 저장
+  const put = async (n: string, value: string) => { const r = await rowOf(request, n); await call(request, S.owner, "naesinCell", { id: S.exam, attempt_id: r.id, field: "score", value, from: r.score }); };
+  const now = async () => [await scoreOf(request, "입력가"), await scoreOf(request, "입력나")];
+  /** 첫 칸에 typed 를 치고, 그 저장의 답이 오기 전에 text 를 붙여넣은 뒤 다른 작업공간으로 옮긴다 */
+  const moveOff = async (was: string, typed: string, text: string) => {
+    await page.goto("/#/weiz/naesin");
+    await expect(cell).toHaveValue(was);
+    const sent = page.waitForRequest((r) => isAction("naesinCell")(r));
+    await cell.fill(typed);
+    await cell.blur();
+    await sent;
+    await cell.focus();
+    await page.evaluate((t) => {
+      const dt = new DataTransfer(); dt.setData("text/plain", t);
+      document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, text);
+    await page.goto("/#/yonsei/home");
+  };
+  await put("입력나", ""); // 둘째 칸이 비어 있으면 묻지 않고 넣는다
   slow = "naesinCell";
-  await page.goto("/#/weiz/naesin");
-  await expect(cell).toHaveValue("81");
-  const sent = page.waitForRequest((r) => isAction("naesinCell")(r));
-  await cell.fill("83");
-  await cell.blur();
-  await sent;
-  await cell.focus();
-  await page.evaluate(() => {
-    const dt = new DataTransfer(); dt.setData("text/plain", "84\n85\n");
-    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-  });
-  await page.goto("/#/yonsei/home");
-  await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 5000);
-  await expect.poll(async () => [await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([84, 85]);
+  await moveOff("81", "83", "83\n85\n");
+  await expect.poll(now).toEqual([83, 85]);
+  // 값이 든 칸을 바꾸는 붙여넣기: 옮겨 간 화면 위에 묻지 않고, 하지 않았다고 알린다(할 일 142번)
+  await moveOff("83", "84", "86\n87\n");
+  await expect(page.locator("#toasts")).toContainText("화면을 옮기셔서 묻지 않았습니다. 하려던 일은 하지 않았습니다.");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  expect(await now(), "붙여넣은 것은 하나도 넣지 않음").toEqual([84, 85]);
   expect(bad).toEqual([]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  for (const [n, v] of [["입력가", 81], ["입력나", 82]] as const) { const r = await rowOf(request, n); await call(request, S.owner, "naesinCell", { id: S.exam, attempt_id: r.id, field: "score", value: String(v), from: r.score }); } // 뒤 시험이 쓰는 값으로
+  await put("입력가", "81"); await put("입력나", "82"); // 뒤 시험이 쓰는 값으로
 });
 
 test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생은 새로 만들어 고름", async ({ page, request }) => {

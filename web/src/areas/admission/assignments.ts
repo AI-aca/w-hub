@@ -9,6 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { saidAs } from "../../shared/ui/net_lost";
 import { failHandled, failHere } from "../../shared/ui/net";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -25,6 +26,8 @@ import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
 import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 import "./iq.css";
 
 interface Item { label: string; content: string; answer: string; ver: number; updated_at: string | null }
@@ -57,6 +60,14 @@ async function loadSettings(app: App, keep = ""): Promise<void> {
   app.redraw();
 }
 
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 과제는 둔 채 뒤에서 새로(그사이 다른 분이 고친 과제). 그사이 글을 치기 시작했거나 저장했으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const was = A.data, ws = A.ws;
+  const d = await behind(() => api<Settings>("admAsgSettings", { ws }), () => A.data === was && A.ws === ws && !A.dirty && !A.busy);
+  if (d) { A.data = d; pickYear(A.year); app.redraw(); }
+}
+
 /** 입시 설정 › [공통과제] 탭 */
 /** 면접 › 공통과제 화면(작업공간 B, 관리). 작업공간 A 와 관리 권한이 없으면 공용 안내 */
 export function asgMain(app: App): TemplateResult {
@@ -70,7 +81,9 @@ export function asgMain(app: App): TemplateResult {
 }
 /** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
 export function asgSettingsTab(app: App): TemplateResult {
+  const back = cameBack(SEEN);
   if (A.ws !== app.ws) { Object.assign(A, { ws: app.ws, data: null, err: "" }); void loadSettings(app); }
+  else if (back && A.data && !A.dirty && !A.busy) void again(app);
   if (A.err) return failHere(A.err, () => { A.err = ""; void loadSettings(app); });
   if (!A.data) return html`<div class="loading">불러오는 중…</div>`;
   // 왼쪽 학년도가 바뀌었으면 그 해 과제로(고친 것이 있으면 왼쪽 고르기가 먼저 물었다). 저장 중에는 그대로
@@ -110,9 +123,16 @@ async function saveSettings(app: App): Promise<void> {
     toast("공통과제를 저장했습니다.", "ok");
     if (still()) { A.msg = ""; A.bad = false; A.sig = r.sig; await loadSettings(app, at.year); }
   } catch (e) {
+    const gone = !A.dirty || !still(); // 저장하는 동안 칸이 잠겨 있으므로, 고친 것이 없으면 [버리고 옮기기]로 떠난 것이다
     A.bad = true; A.stale = e instanceof ApiError && e.status === 409;
     if (A.stale) failHandled("admAsgSave"); // 까닭과 [다시 불러오기]를 이 화면이 보여 준다 — 위 붉은 줄에 또 적으면 다시 불러온 뒤에도 남는다
     A.msg = A.stale ? "다른 분이 이 학년도 공통과제를 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요." : errMsg(e);
+    // 떠난 뒤 거절됨: 이 화면의 알림 줄은 안 보이고(학년도만 옮겼으면 다른 학년도의 화면) 고친 글도 없다 — 지금 화면에서 알리고 다른 분의 과제를 받아 둔다. 그 밖의 실패는 위 실패 띠가 알린다
+    if (gone) {
+      if (A.stale) toast(saidAs(`다른 분이 ${at.year}학년도 입시 공통과제를 먼저 고쳐 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 고쳐 주세요.`, { why: errMsg(e) }), "bad", { away: true });
+      const again = A.stale; A.msg = ""; A.bad = A.stale = false;
+      if (again && still()) await loadSettings(app, at.year);
+    }
   }
   A.busy = false; app.redraw(); showMsg();
 }

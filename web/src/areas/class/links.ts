@@ -23,6 +23,7 @@ export function outLinks(): TemplateResult | undefined {
     html`<a class="item nav" href=${L![k]} target="_blank" rel="noopener noreferrer" title=${`${l} — 새 창으로 열립니다`} aria-label=${`${l}(새 창)`}>${icon(i)}<span class="tx">${l}</span></a>`)}</div>`;
 }
 
+/** before = 쓰기 시작할 때 보이던 주소: 쓰는 사이 새로 받아 다른 분의 주소가 실려 왔어도 묻고 덮는다 */
 function save(app: App, k: Key, label: string, before: string, raw: string): void {
   const key = `link:${app.ws}:${k}`, value = raw.trim(), at = hereAt(), set = (v: unknown) => { if (S.meta?.links) S.meta.links[k] = String(v ?? ""); };
   D.sending(key);
@@ -44,6 +45,6 @@ export function linksCard(app: App): TemplateResult | typeof nothing {
   return html`<section class="card" data-testid="links-card"><div class="ch"><h3>바로가기 주소</h3><span class="note">왼쪽 목록 아래에 새 창으로 여는 줄이 생깁니다 · 모든 과정에 같이 쓰임</span></div><div class="cb"><div class="form">
     ${LINKS.map(([k, l]) => { const key = `link:${app.ws}:${k}`, saved = L[k]; return html`<label class="fld full ${sendingCell(key) ? "saving" : ""}"><span>${l}</span>
       <input type="url" data-max=${MAX} placeholder="https://" autocomplete="off" aria-label=${`${l} 주소`} aria-invalid=${heldInv(key)} ?readonly=${!edit} .value=${live(D.value(key, heldRaw(key) ?? saved))}
-        @input=${D.input(key)} @blur=${D.blur(key, saved)} @change=${(e: Event) => save(app, k, l, saved, (e.target as HTMLInputElement).value)}>${keptNote(key)}</label>`; })}
+        @input=${D.input(key)} @blur=${D.blur(key, saved)} @change=${(e: Event) => save(app, k, l, D.from(key) ?? saved, (e.target as HTMLInputElement).value)}>${keptNote(key)}</label>`; })}
     </div><p class="note">주소를 비우면 그 줄이 왼쪽 목록에서 없어집니다.</p></div></section>`;
 }

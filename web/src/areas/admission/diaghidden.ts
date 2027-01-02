@@ -12,6 +12,8 @@ import { saidAs } from "../../shared/ui/net_lost";
 import { type App, can, centersOf } from "../../shell/app";
 import { D, L, label, type Reg, regSaved, sch, shownIn } from "./state";
 import { stuDrop } from "../../shell/stuslot";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 
 interface HRow { track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
 const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loading: false };
@@ -46,10 +48,20 @@ async function show(app: App, r: HRow): Promise<void> {
   await load(app);
 }
 
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 표는 둔 채 뒤에서 새로(그사이 숨기거나 다시 보인 학생) */
+async function again(app: App): Promise<void> {
+  const seq = H.seq, ws = H.ws;
+  const r = await behind(() => api<{ rows: HRow[] }>("admRecordListHidden", { ws }), () => H.seq === seq && H.ws === ws);
+  if (r) { H.rows = r.rows; app.redraw(); }
+}
 /** 생기부 설정 카드(관리 화면 — 설정 화면 자체가 관리 권한) */
 export function hiddenStudentsCard(app: App): TemplateResult {
   if (H.ws !== app.ws) { hiddenReset(); H.ws = app.ws; }
+  const back = cameBack(SEEN);
+  if (back && !H.rows) H.err = "";
   if (!H.rows && !H.err && !H.loading) void load(app);
+  else if (back && H.rows && !H.loading && !H.busy) void again(app);
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const st = (r: HRow) => (r.student_status !== "active" ? html` <span class="chip">명단에서 뺌</span>` : r.track_status !== "active" ? html` <span class="chip">끝냄</span>` : nothing);
   return html`<div class="card" style="margin-top:14px" aria-label="숨긴 학생"><div class="ch"><h3>숨긴 학생</h3></div><div class="cb">

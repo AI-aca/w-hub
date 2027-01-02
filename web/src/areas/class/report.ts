@@ -27,7 +27,7 @@ import { classes, className, dupName, mdText, S } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { classCond, condRow, EVC, setupGo } from "./cond";
-import { weeklyDirty } from "./week_state";
+import { tagDirty, weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { oddBanner, ratioBanner } from "./ratio_bad";
@@ -43,14 +43,16 @@ import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, PLAN_F, type PlanF, planOf } from "./report_extra";
 import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
+import { setsBack } from "./report_make";
+import { clsSelect, firstReport, lostNote, reportClass } from "./kept_pick";
 
-const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
+const R = { key: "", dirty: -1, tag: 0, data: null as Resp | null, err: "", sid: "", all: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 
 const SEEN = newSeen();
 const load = (app: App, key: string, classId: number, k: KP): Promise<void> => R.wait = read(app, key, classId, k);
 async function read(app: App, key: string, classId: number, k: KP): Promise<void> {
   const same = R.key === key, my = ++R.seq; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
-  R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = ""; R.again = () => load(app, key, classId, k);
+  R.key = key; R.dirty = weeklyDirty.n; R.tag = tagDirty.n; if (!same) R.data = null; R.err = ""; R.again = () => load(app, key, classId, k);
   try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (my === R.seq) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s), plain: s.name })), sent_gone: d.sent_gone?.map((s) => ({ ...s, name: dupName(s) })) }; }
   catch (e) { if (my === R.seq) R.err = errMsg(e); }
   if (my === R.seq) R.got = my;
@@ -58,7 +60,6 @@ async function read(app: App, key: string, classId: number, k: KP): Promise<void
 }
 /** 열린 [고치기] 옆 창의 총평: 앞 창(닫은 창)의 저장이 늦게 끝나도 지금 열린 창이 쥔 리포트를 고친다. fresh = 리포트를 새로 받으면 쓰는 중이 아닌 총평만 새 값으로 */
 let OPEN: { key: string; r: Rep; fresh: () => void } | null = null;
-
 /** 보기 창 ↔ 주소(?o=<학생>): 연 학생 · 이 화면에서 열었는지(닫을 때 뒤로 가기) · 닫은 뒤 돌아갈 줄 · 인쇄용으로 고른 학생 */
 const V = { open: "", /** 보낸 때 것을 보는 중(?was=1) */ was: false, wasPushed: false, pushed: false, after: "", pick: new Set<string>(), pickKey: "", sort: { by: "name", desc: false } as ColSort };
 /** 목록의 줄 차례(보기 창의 앞 · 다음 학생도 같은 차례). 리포트가 없는 학생은 늘 아래 */
@@ -83,19 +84,20 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   if (!kPart) return reportListMain(app);
   const kq: KP = kPart === "nov" ? NOV : Number(kPart) || 0;
   const cls = clsOf(app, kq), made = typeof kq === "number" ? setAt(app, kq) : undefined;
-  const c = cls.find((x) => x.id === Number(cPart)) ?? cls.find((x) => x.id === EVC.cls) ?? cls[0];
-  if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  const at = reportClass(cls, cPart, `${S.termId}:${kq}`, !!made);
+  if (!at) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  const c = at.c, key = `${S.termId}:${c.id}:${kq}`;
   EVC.cls = c.id;
-  const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
-  if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
+  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k));
+  if (at.why) { shutViewer(); return html`${head({ cond: classCond(app, { summary: c.name, lead: viewTabs(app, "report", "report"), body: condRow(clsSelect(cls, c, (id) => to(id, kq))) }), title: "학생 리포트" })}<div class="content">${lostNote(c, at.why)}</div>`; }
+  if (R.key !== key || R.dirty !== weeklyDirty.n || R.tag !== tagDirty.n) void load(app, key, c.id, kq);
   if (R.data && R.key === key && hasK(R.data) && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
   if (R.data && R.key === key) extraLate(app, R.data.k);
   const d = R.key === key ? R.data : null;
   if (V.pickKey !== key) { V.pickKey = key; V.pick.clear(); }
   if (qChanged("classReport", app.route.q)) V.open = app.route.q.o ?? "", V.was = app.route.q.was === "1";
   if (!V.open && V.after) { R.sid = V.after; V.after = ""; }
-  const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k));
   // 반이 바뀌어 없는 학생일 때만 첫 학생으로(목록에서 마지막에 본 줄 표시용)
   if (d && !d.students.some((s) => s.student_id === R.sid)) R.sid = d.reports[0]?.student_id ?? d.students[0]?.student_id ?? "";
   // 반 · 차수 = 무엇을 볼지(조건 줄). 학생은 목록에서 고른다(줄을 누르면 보기 창)
@@ -104,7 +106,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   const reload = () => { R.dirty = -1; app.redraw(); };
   const picked = d ? repsIn(d).filter((r) => V.pick.has(r.student_id)) : [];
   if (d) syncViewer(app, d, c.name);
-  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: condRow(html`${clsSelect(cls, c.id, (id) => to(id, kq))}${more}`) }), title: "학생 리포트", save: saveView(app, "report"), chips: d?.set ? html`<span class="hfacts">${`${repName(d.set.name)} · ${rangeText(d.set)}`}</span>` : d?.nov ? html`<span class="hfacts">${`새학기 전 ${d.title ?? ""} ${EV}`}</span>` : undefined,
+  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: condRow(html`${clsSelect(cls, c, (id) => to(id, kq))}${more}`) }), title: "학생 리포트", save: saveView(app, "report"), chips: d?.set ? html`<span class="hfacts">${`${repName(d.set.name)} · ${rangeText(d.set)}`}</span>` : d?.nov ? html`<span class="hfacts">${`새학기 전 ${d.title ?? ""} ${EV}`}</span>` : undefined,
     primary: d?.reports.length ? html`<button class="btn pri" ?disabled=${!picked.length} title="체크한 학생 리포트를 한 번에 인쇄(학생마다 새 쪽, 인쇄 창에서 PDF로 저장도 됨)"
       @click=${() => printReps(app, nowOf(app, c.name), idsOf(picked))}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
     actions: html`${classLogButton(app, "report", reload, { extra: c.name })}${d?.reports.length ? html`<button class="btn" @click=${() => printReps(app, nowOf(app, c.name), idsOf(repsIn(d)))}>반 전체 인쇄${` (${d.reports.length}명)`}</button>` : nothing}${made && made.classes.length > 1 ? html`<button class="btn" ?disabled=${ALL.busy} @click=${() => void printAll(app, made, draw)}>${ALL.busy ? "모으는 중…" : `리포트 전체 인쇄 (${made.n}명)`}</button>` : nothing}` })}
@@ -114,6 +116,8 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
 /** 고를 수 있는 반: 만든 리포트면 그 리포트를 받는 학생이 있는 반만 */
 const clsOf = (app: App, k: KP) => { const s = typeof k === "number" ? setAt(app, k) : undefined, all = classes(); return s?.classes.length ? all.filter((c) => s.classes.some((x) => x.id === c.id)) : all; };
 
+/** 보던 반이 빠져 알림만 보일 때: 열려 있던 그 반 학생의 보기 창도 닫는다 */
+const shutViewer = (): void => queueMicrotask(() => { if (viewerKey()) closeViewer(); });
 /** 보기 창 열고 닫기(주소 o 와 맞춤). 그리는 중에는 창을 열지 않게 다음 틈에 */
 function syncViewer(app: App, d: Resp, cname: string): void {
   const rep = V.open && !V.was ? d.reports.find((r) => r.student_id === V.open) : undefined;
@@ -306,6 +310,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp, was?: Was): TemplateRes
 /** 보낸 날 적기에서 볼 리포트 고르기(이 학기에 저장된 것 · 전에 저장한 기간) */
 function setSelect(L: NonNullable<ReturnType<typeof setsOf>>, k: KP, on: (k: KP) => void): TemplateResult {
   const xs: [string, string][] = [...L.sets.filter((s) => s.term_id === S.termId).map((s): [string, string] => [String(s.no), `${s.name} · ${rangeText(s)}`]), ...L.old.map((o): [string, string] => [o.no ? String(o.no) : "nov", novWord(o.name)])];
+  if (!xs.some(([v]) => v === String(k))) xs.push([String(k), "없는 리포트"]);
   return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
     ${xs.map(([v, t]) => html`<option value=${v} .selected=${live(v === String(k))}>${t}</option>`)}</select>`);
 }
@@ -322,9 +327,10 @@ async function freshSend(app: App, d: Resp, cls: number, k: KP, sid: string): Pr
 
 /** 학생 리포트 › 발송 기록(보기 탭): 반 · 차수마다 학생별 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 안내장 발송 기록과 같은 표) */
 export function reportSendMain(app: App, cPart?: string, kPart?: string): TemplateResult {
-  const L = setsOf(app), kq: KP = kPart === "nov" ? NOV : Number(kPart) || (L?.sets.find((s) => s.term_id === S.termId)?.no ?? 0);
-  const cls = clsOf(app, kq);
-  const c = cls.find((x) => x.id === Number(cPart)) ?? cls.find((x) => x.id === EVC.cls) ?? cls[0];
+  const back = cameBack(SEEN, "send");
+  if (back) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  const L = setsOf(app), kq: KP = kPart === "nov" ? NOV : Number(kPart) || firstReport(L?.sets, back);
+  const cls = clsOf(app, kq), at = reportClass(cls, cPart, `${S.termId}:${kq}`, typeof kq === "number" && !!setAt(app, kq)), c = at?.c;
   const hd0 = (body?: TemplateResult, summary = "") => head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "reportsend"), body }), title: "학생 리포트", save: saveView(app, "plan", sendsEdit(app)) }); // 발송 기록 칸 저장 권한(sendsTable 과 같게)
   if (!c) return html`${hd0()}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   const lerr = setsErr(app);
@@ -332,13 +338,13 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (!kq) return html`${hd0()}<div class="content"><div class="card"><div class="empty" data-testid="rp-none">이 학기에 만든 리포트가 없습니다. <a href=${href(app.ws, "class", String(S.termId), "report")}>학생 리포트</a>에서 리포트를 만들면 보낸 날을 적을 수 있습니다.</div></div></div>`;
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
-  if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
-  const d = R.key === key ? R.data : null;
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));
+  if (at?.why) return html`${hd0(condRow(html`${clsSelect(cls, c, (id) => to(id, kq))}${setSelect(L, kq, (k) => to(c.id, k))}`), c.name)}<div class="content">${lostNote(c, at.why)}</div>`;
+  if (R.key !== key || R.dirty !== weeklyDirty.n || R.tag !== tagDirty.n) void load(app, key, c.id, kq);
+  const d = R.key === key ? R.data : null;
   if (d && hasK(d) && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);
   if (d) extraLate(app, d.k);
-  const body = condRow(html`${clsSelect(cls, c.id, (id) => to(id, kq))}${setSelect(L, kq, (k) => to(c.id, k))}${E.sends && d && hasK(d) ? sentNote(d) : nothing}`);
+  const body = condRow(html`${clsSelect(cls, c, (id) => to(id, kq))}${setSelect(L, kq, (k) => to(c.id, k))}${E.sends && d && hasK(d) ? sentNote(d) : nothing}`);
   const hd = hd0(body, [c.name, d && hasK(d) ? kTitle(d) : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
@@ -383,12 +389,6 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
         <textarea ${grow()} aria-label=${`실행 계획 ${line} ${label}`} aria-invalid=${heldInv(key)} placeholder=${autoOf(line, f)} .value=${live(T.value(key, v))}
           @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { const was = T.seen(key, v); T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, was); }}></textarea>${keptNote(key)}</label>`; })}
     </div></fieldset>`)}`;
-}
-
-/** 반 고르기(조건 줄 — 보기 탭과 모양이 겹치지 않게 고르기) */
-function clsSelect(list: ReturnType<typeof classes>, cur: number, on: (id: number) => void): TemplateResult {
-  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
-    ${list.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === cur)}>${c.name}</option>`)}</select>`);
 }
 
 /** 조건 줄 끝 작은 글: 보낸 학생 수(이 반 · 이 차수) */

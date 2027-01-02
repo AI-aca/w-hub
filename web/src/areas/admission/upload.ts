@@ -12,7 +12,7 @@ import { stuSlot } from "../../shell/stuslot";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { admGo, admHref, onlyHere } from "../../shared/core/route";
+import { admGo, admHref, onlyHere, parseRoute } from "../../shared/core/route";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, REC_MAX, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
@@ -20,15 +20,21 @@ import { aiStarting, startOnce } from "./recview";
 import { ownerOk, whyText } from "./owner";
 import { askShort, fileShortTerms } from "./termcheck";
 
-let uploading = false;
+type Up = typeof D.up;
+/** 저장소에 오르는 중인 것(학생 번호 → 그 창의 값). 창을 닫아도 끝까지 오르고, 여러 학생 것이 함께 오를 수 있다(할 일 157번) */
+const RUN = new Map<string, Up>();
+/** 지금 열린 올리기 창 — 닫았다 다시 연 창도 앞서 누른 올리기가 끝나면 다시 그린다 */
+let live: { u: Up; redraw: () => void } | null = null;
+/** 그 학생의 올리기 칸 값: 오르는 중이면 그것('올리는 중'이 보이고 두 번 올리지 않게) */
+export const openUp = (sid: string): void => { D.up = RUN.get(sid) ?? D.up; D.up.open = true; };
 /** 파일 크기(MB, 소수 한 자리). 한도를 넘은 파일은 올림 — 조금 넘은 파일이 이름 옆에는 '20.0MB', 안내에는 '지금 20.1MB'로 나오지 않게 */
 const mbOf = (n: number): string => (n > REC_MAX ? Math.ceil(n / 1024 / 1024 * 10) / 10 : n / 1024 / 1024).toFixed(1);
 /** 저장소에 올렸는데 등록 응답을 못 받은 파일(항목 128 L11): 같은 파일을 다시 올리면 새로 올리지 않고 같은 위치로 다시 등록한다.
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
-let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
+const SENT = new WeakMap<File, { sid: string; stage: string; diagnose: boolean; path: string }>();
 /** 작업공간 B 같은 파일 다시 진단 확인 창(제목·글·단추) — 파일 줄 [다시 진단](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
 export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단"] as const;
-addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", (e) => { if (RUN.size && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
  *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob).
@@ -37,24 +43,27 @@ export function openUploadDialog(app: App, sid: string, name: string, file: File
   const sub = Object.create(app) as App;
   // 학생 자료(잠금 판정 ready 포함)가 창을 연 뒤에 오면 창도 다시 그린다 — 앞에는 화면만 다시 그려 창의 AI 단추가 잠기지 않은 채 남았다
   openStudent(sub, sid);
-  Object.assign(D.up, { open: true, stage: "", file, err: "", busy: "" });
+  const going = RUN.get(sid), u: Up = D.up = going ?? { open: true, stage: "", file, err: "", busy: "" };
+  if (going && file) toast("앞서 고른 파일을 올리는 중입니다. 끝난 뒤 다시 올려 주세요.", "bad");
   let shut = false;
   openDialog(`${name} ${again ? REC_ACT.reup : REC_ACT.up}`, (close, redraw) => {
     sub.redraw = () => { redraw(); app.redraw(); };
-    if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
+    if (!shut) live = { u, redraw };
+    if (!u.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
     // 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): A 관리는 PDF 읽기·진단, 그 밖(A 입력·B)은 PDF 읽기
     const rd = D.data?.ready, fo = app.ws === "yonsei", admin = can(app, "admission", "admin");
     const why = blockOf(rd && (admin && !fo ? [rd.parse, rd.diag] : [rd.parse]), D.data?.ai);
-    return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? html`${aiWhy(sub, why, UP_OFF)}${uploadCard(sub, sid, true)}` : nothing}</div>`;
-  }, { leave: savingLeave(() => !!D.up.busy) });
+    return html`<div class="db" style="min-width:min(560px,86vw)">${u.open ? html`${aiWhy(sub, why, UP_OFF)}${uploadCard(sub, sid, u)}` : nothing}</div>`;
+  }, { leave: (how) => (u.busy === CHECKING && how === "move" // 아직 올리기 전 — '저장은 끝까지 됩니다'가 아니다(할 일 142번)
+    ? { msg: "생기부의 학기를 확인하는 중입니다. 옮긴 뒤 빠진 학기가 보이면 올리지 않고 알립니다.", go: "옮기기", stay: "기다리기" } : savingLeave(() => !!u.busy)(how)), onClose: () => { shut = true; if (live?.u === u) live = null; } });
 }
 
 const UP_OFF = "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
-/** bare = 창 안(위 구분선·빈 줄 없이 — 창 제목 밑줄과 겹쳐 빈 줄로 보이던 것, 입시 둘러보기 117) */
-export function uploadCard(app: App, sid: string, bare = false): TemplateResult {
+/** win = 창이 쥔 값(없으면 학생 화면 안의 칸). 창 안은 bare(위 구분선·빈 줄 없이 — 창 제목 밑줄과 겹쳐 빈 줄로 보이던 것, 입시 둘러보기 117) */
+export function uploadCard(app: App, sid: string, win?: Up): TemplateResult {
   // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 PDF 읽기까지 · 진단은 파일 줄의 [진단](관리)
-  if (app.ws === "yonsei") return foUploadCard(app, sid, bare);
-  const u = D.up, admin = can(app, "admission", "admin"), rd = D.data?.ready; // 잠금 = 서버 판정(ailock.ts) — 까닭 줄은 학생 화면 카드에
+  if (app.ws === "yonsei") return foUploadCard(app, sid, win);
+  const u = win ?? D.up, bare = !!win, admin = can(app, "admission", "admin"), rd = D.data?.ready; // 잠금 = 서버 판정(ailock.ts) — 까닭 줄은 학생 화면 카드에
   // 반영 학기는 빈 칸에서 시작(미리 골라 두지 않음 — stagepick.ts). 앞서 올린 것이 있으면 그 학기를 칸 아래 글로만
   const last = D.id === sid ? [...D.data?.files ?? []].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0] : undefined;
   return html`<div style=${bare ? "" : "margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"} aria-label="생기부 올리기">
@@ -70,15 +79,15 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse, rd.diag], D.data?.ai)} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
-      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>올리기</button>
+      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse, rd.diag], D.data?.ai)} @click=${() => run(app, sid, true, u, bare)}>올리고 진단하기</button>` : nothing}
+      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse], D.data?.ai)} @click=${() => run(app, sid, false, u, bare)}>올리기</button>
     </div>
     <p class="note" style="margin:8px 0 0">${admin ? "진단 2~5분 · 올리는 동안 창을 닫지 마세요(진단은 다시 열면 이어집니다). [올리기]는 PDF 읽기까지만 합니다." : "올리면 PDF 읽기까지 합니다 · 진단은 관리 권한 선생님이 합니다 · 올리는 동안 창을 닫지 마세요."}</p>
   </div>`;
 }
 
-function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
-  const u = D.up;
+function foUploadCard(app: App, sid: string, win?: Up): TemplateResult {
+  const u = win ?? D.up, bare = !!win;
   // 카드 본문 맨 위에 열리므로 윗줄 대신 아랫줄로 파일 표와 나눈다(카드 머리 밑줄과 겹쳐 보이지 않게, 검수 참고)
   return html`<div style=${bare ? "" : "padding-bottom:12px;border-bottom:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
@@ -87,49 +96,57 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      <button class=${bare ? "btn pri" : "btn"} ?disabled=${!!u.busy || !!blockOf(D.data?.ready && [D.data.ready.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>올리기</button>
+      <button class=${bare ? "btn pri" : "btn"} ?disabled=${!!u.busy || !!blockOf(D.data?.ready && [D.data.ready.parse], D.data?.ai)} @click=${() => run(app, sid, false, u, bare)}>올리기</button>
       ${bare ? nothing : html`<button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>`}
     </div>
     <p class="note" style="margin:8px 0 0">올리면 PDF 읽기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>
   </div>`;
 }
 
+const CHECKING = "생기부의 학기를 확인하는 중…";
 /** 올리기: 확인 → 올릴 주소 → 저장소에 바로 올림 → 등록(서버가 작업 시작). 작업공간 B 는 학기 없이(서버가 '생기부 전체') */
-async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
-  const u = D.up, fo = app.ws === "yonsei";
+async function run(app: App, sid: string, diagnose: boolean, u: Up, bare: boolean): Promise<void> {
+  const fo = app.ws === "yonsei";
   u.err = "";
   if (!fo && !u.stage) { u.err = "올릴 생기부의 학기를 고르세요."; app.redraw(); return; }
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
   if (u.file.size > REC_MAX) { u.err = `파일이 20MB를 넘습니다(지금 ${mbOf(u.file.size)}MB). 용량을 줄여 주세요.`; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
-  const stage = fo ? "ALL" : u.stage as Stage, file = u.file;
+  const stage = fo ? "ALL" : u.stage as Stage, file = u.file, here = onlyHere(), name = D.data && D.id === sid ? label(D.data.student) : "고른";
   if (diagnose && !fo) { // 고른 반영 학기보다 PDF 의 학기가 모자라면 올리기 전에 한 번 묻는다(막지 않음)
-    u.busy = "생기부의 학기를 확인하는 중…"; app.redraw();
+    u.busy = CHECKING; app.redraw();
     const short = await fileShortTerms(file, stage);
+    if (short.length && !here()) { // 읽는 사이 옮김: 옮긴 화면 위에 묻지 않고 알린다. 그사이 다른 학생의 올리기 창을 열었으면 그 창의 표시는 두고
+      if (u.file === file) u.busy = "";
+      leftTerms(name, short, "생기부를 올리지 않았습니다"); app.redraw(); return;
+    }
     if (short.length && await askShort(short, stage) !== "go") { u.busy = ""; app.redraw(); return; }
   }
-  u.busy = "원본 올리는 중…"; uploading = true; app.redraw();
+  u.busy = "원본 올리는 중…"; RUN.set(sid, u); app.redraw();
   try {
-    if (!(sent && sent.file === file && sent.sid === sid && sent.stage === stage && sent.diagnose === diagnose)) {
+    let sent = SENT.get(file);
+    if (!(sent && sent.sid === sid && sent.stage === stage && sent.diagnose === diagnose)) {
       const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: sid, stage, size: file.size, diagnose });
       await putFile(p.url, file);
-      sent = { file, sid, stage, diagnose, path: p.path };
+      SENT.set(file, sent = { sid, stage, diagnose, path: p.path });
     }
-    uploading = false;
     const r = await api<{ job_id: string | null; again?: boolean }>("admRecordAdd", { student_id: sid, stage, path: sent.path, diagnose, src_name: file.name });
-    sent = null;
+    SENT.delete(file); RUN.delete(sid);
     Object.assign(u, { open: false, stage: "", file: null, busy: "" });
     toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? `올렸습니다. ${diagStarted(app.ws === "yonsei")}` : "올렸습니다. PDF 읽기를 시작했습니다.", "ok");
     if (r.job_id) watchJob(app, sid, r.job_id);
     if (D.id === sid) await loadStudent(app, sid); // 그사이 다른 학생을 열었으면 그 학생 화면을 비우지 않게
   } catch (e) {
     u.err = errMsg(e); u.busy = "";
+    // 창을 닫았거나 다른 학생 · 다른 화면으로 옮겼으면 칸에 적은 까닭이 보이지 않는다 — 올라간 줄 알지 않게 학생 이름과 함께 [닫기]까지 남긴다
+    const at = parseRoute(), inCard = !bare && D.up === u && at.menu === "record" && at.parts[0] === sid;
+    if (live?.u !== u && !inCard) toast(`${name} 학생의 생기부: ${u.err}`, "bad", { away: true, keep: true });
     // 서버가 4xx 로 확실히 거절했으면 올린 위치를 잊는다 — 다음 [업로드]는 새 위치로 다시 올린다(같은 실패를 되풀이하지 않게, #168 확인 검수 N7).
     // 연결 끊김·시간 초과(0)·서버 오류(5xx)는 등록됐을 수도 있으니 지금처럼 같은 위치로 다시 등록한다(서버가 같은 위치면 앞 등록을 알려 줌)
-    if (e instanceof ApiError && e.status >= 400 && e.status < 500) sent = null;
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500) SENT.delete(file);
   }
-  uploading = false;
-  app.redraw();
+  RUN.delete(sid);
+  app.redraw(); live?.redraw();
 }
 
 /** 파일 줄의 [이 학생 것이 맞음](owner.ts) — 남긴 뒤 이 학생 자료를 새로 읽어 [진단]이 나오게 */
@@ -142,12 +159,16 @@ export function ownFile(app: App, f: FileRow): Promise<void> {
   });
 }
 
+/** 답을 기다리는 사이 화면을 옮겨 '반영 학기 확인'을 묻지 못했다(할 일 142번) — 하지 않은 일이라 [닫기]까지 남긴다 */
+const leftTerms = (name: string, short: string[], what: string): void =>
+  toast(`${name} 학생: 생기부 글에 ${short.join(" · ")} 내용이 보이지 않는데 화면을 옮기셔서 묻지 못했습니다. ${what}.`, "bad", { away: true, keep: true });
 type Started = { job_id: string; running?: boolean; short_terms?: undefined } | { short_terms: string[]; stage: Stage };
 /** 이미 올린 파일로 진단 시작. 고른 반영 학기보다 글의 학기가 모자라면 한 번 묻고, [반영 학기 다시 고르기]면 다시 올리기 창을 연다(파일의 학기는 올릴 때 정해짐).
  *  돌려줌 = 시작한 작업, 시작하지 않았으면 null */
-async function startChecked(app: App, sid: string, name: string, body: Record<string, unknown>): Promise<{ job_id: string; running?: boolean } | null> {
+async function startChecked(app: App, sid: string, name: string, body: Record<string, unknown>, here: () => boolean): Promise<{ job_id: string; running?: boolean } | null> {
   const r = await api<Started>("admDiagStart", { ...body, check: true });
   if (!r.short_terms) return r;
+  if (!here()) { leftTerms(name, r.short_terms, "진단을 시작하지 않았습니다"); return null; }
   const v = await askShort(r.short_terms, r.stage);
   if (v === "go") return await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
   if (v === "pick") openUploadDialog(app, sid, name, null, true);
@@ -156,14 +177,14 @@ async function startChecked(app: App, sid: string, name: string, body: Record<st
 
 /** 이미 올린 파일로 진단(관리) 또는 PDF 다시 읽기(입력) */
 export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
-  const sid = D.id, who = D.data?.student; // 누른 때의 학생 — 답을 기다리는 사이 다른 학생을 열 수 있다
+  const sid = D.id, here = onlyHere(), who = D.data?.student; // 누른 때의 학생 — 답을 기다리는 사이 다른 학생을 열 수 있다
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
     const redo = diagnose && f.diagnosed;
     if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
     try {
       const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
-      const r = diagnose && who ? await startChecked(app, sid, label(who), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
+      const r = diagnose && who ? await startChecked(app, sid, label(who), body, here) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
       if (!r) return;
       toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? diagStarted(app.ws === "yonsei") : "PDF 읽기를 시작했습니다.", "ok");
       watchJob(app, sid, r.job_id);
@@ -223,7 +244,7 @@ export function diagLatest(app: App, sid: string): Promise<void> {
       const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
       if (f?.check === "ask") toast("올린 생기부의 이름 · 학교 확인이 필요합니다. 파일 줄에서 확인한 뒤 진단해 주세요.", "bad");
       else if (f) {
-        const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true });
+        const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true }, here);
         if (!r) return;
         toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagStarted(app.ws === "yonsei"), "ok");
       } else toast(`진단할 수 있는 파일이 없습니다(읽지 못한 PDF). 학생 화면에서 확인해 주세요.`, "bad");
@@ -279,7 +300,7 @@ function restart(app: App, j: Job): Promise<void> {
   return startOnce(app, async () => {
     try {
       if (j.kind === "record_advice") {
-        const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id) });
+        const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id), seen: j.result?.advice_sum }); // 이 작업을 시작할 때의 조언 — 그사이 새로 만들어졌으면 서버가 막음
         toast("다시 시작했습니다.", "ok");
         watchJob(app, sid, r.job_id);
         return;
