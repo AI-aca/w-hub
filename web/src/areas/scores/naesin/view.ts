@@ -7,11 +7,11 @@ import { pickYear } from "../../../shared/core/year_pick";
 import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
-import { goneNote, naesinNeed } from "../../../shell/denied";
+import { goneCenter, goneNote, naesinNeed } from "../../../shell/denied";
 import { cameBack, newSeen } from "../../../shell/fresh";
 import { head } from "../../../shell/layout";
 import { failHere } from "../../../shared/ui/net";
-import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectGone } from "./state";
+import { autoPick, centerGone, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectGone } from "./state";
 import { clearQueue, naesinSave } from "./save";
 import { addLinesBtn, inputMain } from "./input";
 import { openNaesinLog } from "./log";
@@ -35,7 +35,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult, wh
   if (!N.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = N.boot;
   if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.</div></div></div>` };
-  if (!b.centers.some((c) => c.id === N.center)) N.center = b.centers[0].id;
+  if (centerGone()) return { main: html`${head({ title: NAESIN_SCREENS.find((t) => t.key === tab)?.label ?? "성적 입력", cond: cond() })}<div class="content">${goneCenter(N.cname)}</div>` };
   if (!N.year) N.year = pickYear(thisSchoolYear(), b.filled); // 올해 성적 줄이 있으면 올해, 없으면 줄이 있는 가장 최근 해(shared/core/year_pick.ts) — 시험만 만들어 둔 해는 세지 않음
   const gone = subjectGone();
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;

@@ -3,7 +3,7 @@
 import { type Page, test } from "@playwright/test";
 import { type J, openAs, shooter } from "./daily_kit";
 import { naesinYear as year } from "./naesin_year";
-import { call, cellOf, expect, hash, idle, OWNER, S, setup, type Walk, walk } from "./naesin_ways_kit";
+import { call, cellOf, expect, hash, idle, OWNER, S, setup, sql, type Walk, walk } from "./naesin_ways_kit";
 
 test.describe.configure({ timeout: 90_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -96,4 +96,35 @@ test("내신 설정 › 선택 목록 · 단원 설명: 고른 과목이 삭제�
   await codes.scrollIntoViewIfNeeded(); await shot(page, "3_내신설정_삭제된과목_1707");
   await codes.getByRole("combobox", { name: "과목", exact: true }).selectOption(first.subject); await expect(codes.getByTestId("pick-gone")).toHaveCount(0); await expect(list).toBeEnabled();
   await notes.getByLabel("단원 설명 과목").selectOption(first.subject); await expect(notes.getByTestId("pick-gone")).toHaveCount(0); await expect(note).toBeEnabled();
+});
+
+// ---- 보던 센터가 꺼지거나 담당에서 빠짐(틀436) ----
+const ctr = (page: Page) => page.getByRole("combobox", { name: "센터", exact: true });
+/** 보던 센터(첫 센터)를 끈 채 f 를 한다. 다음 센터에 같은 이름의 과목을 둔다 — 전에는 그 과목의 같은 시험이 말없이 열렸다 */
+async function shut(w: Walk, f: (next: J) => Promise<void>): Promise<void> {
+  const next = ((await call("me")).centers as J[]).find((c) => c.workspace_id === "weiz" && c.id !== S.cid)!;
+  await call("naesinSubjectSave", { center_id: next.id, name: w.subject, layout: "basic", sort: 1 });
+  sql(`update org.centers set active = false where id = ${S.cid}`);
+  try { await f(next); } finally { sql(`update org.centers set active = true where id = ${S.cid}`); }
+}
+const cname = async () => ((await call("me")).centers as J[]).find((c) => c.id === S.cid)!.name as string;
+
+test("센터: 보던 센터가 꺼진 뒤 새로 고치면 첫 센터의 같은 시험이 열리지 않고 알리며, 다시 고르면 그 센터로 이어 쓴다", async ({ page }) => {
+  const w = await walk({ [E]: { 가하나: 80 } }), name = await cname(); await w.open(page, "input", E); await expect(cellOf(page, "가하나")).toHaveValue("80"); await idle(page);
+  await shut(w, async (next) => {
+    await page.reload(); await expect(gone(page)).toHaveText(`보던 센터(${name})가 꺼졌거나 담당에서 빠졌습니다. 다시 골라 주세요.`); await expect(ctr(page), "첫 센터를 고른 것처럼 보이지 않음").toHaveValue("");
+    await expect(page.getByRole("button", { name: /줄 추가/ })).toHaveCount(0); await expect(cellOf(page, "가하나")).toHaveCount(0);
+    await shot(page, "4_성적입력_꺼진센터_1707"); await page.setViewportSize({ width: 1280, height: 720 }); await shot(page, "4_성적입력_꺼진센터_1280"); await page.setViewportSize({ width: 1707, height: 897 });
+    await nav(page).getByRole("link", { name: "문항 입력" }).click(); await expect(page.getByRole("heading", { name: "문항 입력" })).toBeVisible(); await expect(gone(page), "기출 분석으로 옮겨도 알림").toContainText("보던 센터");
+    await ctr(page).selectOption(String(next.id)); await expect(gone(page)).toHaveCount(0); await expect(subj(page)).toHaveValue(w.subject);
+    await nav(page).getByRole("link", { name: "성적 입력" }).click(); await expect(ctr(page)).toHaveValue(String(next.id)); await expect(page.getByRole("button", { name: /줄 추가/ })).toBeVisible(); await expect(gone(page)).toHaveCount(0);
+  });
+});
+
+for (const [tab, name] of [["input", "성적 입력"], ["qinput", "문항 입력"], ["qsettings", "내신 설정"]] as const) test(`센터: 꺼진 센터가 적힌 링크로 ${name}을 열면 첫 센터가 아니라 알림이 보인다`, async ({ page }) => {
+  const w = await walk({ [E]: { 가하나: 80 } }); await put(w, 2);
+  await shut(w, async (next) => {
+    await openAs(page, OWNER, tab === "input" ? w.url(tab, E) : paper(w, tab), 30_000); await expect(gone(page)).toHaveText("보던 센터가 꺼졌거나 담당에서 빠졌습니다. 다시 골라 주세요.");
+    await expect(ctr(page)).toHaveValue(""); await expect(page.getByRole("button", { name: /줄 추가|1문항|과목 추가/ })).toHaveCount(0); await ctr(page).selectOption(String(next.id)); await expect(gone(page)).toHaveCount(0);
+  });
 });

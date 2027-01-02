@@ -23,6 +23,7 @@ export const A = {
   codes: null as Code[] | null, ai: false, pushReady: undefined as boolean | undefined,
   center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
   /** 보던 과목(센터|과목 — 주소에 적혀 온 것도). 이 과목이 목록에서 빠지면 첫 과목으로 넘어가지 않고 알린다(subjectGone) */ known: "",
+  /** 보던 센터(주소에 적혀 온 것도)와 그 이름(모르면 "") — 목록에서 빠지면 첫 센터로 넘어가지 않고 알린다(centerGone) */ seenC: 0, cname: "",
   list: null as PaperItem[] | null, listKey: "",
   marks: null as NaesinMarks | null, marksKey: "", /** 받은 기록 점이 어느 센터·학년도·과목 것인지(받는 동안에는 marksKey 와 다름) */ marksAt: "",
   listScope: "all" as "school" | "school_all" | "all",
@@ -37,11 +38,18 @@ export function resetA(ws: string): void {
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PICK(ws)) ?? "{}") as Record<string, unknown>; } catch { p = {}; }
   Object.assign(A, { ws, err: "", boot: null, codes: null, ai: false, center: Number(p.center) || 0, year: 0, subject: String(p.subject ?? ""),
-    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", known: "", list: null, listKey: "", marks: null, marksKey: "", marksAt: "", listScope: "school" });
+    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", known: "", seenC: 0, cname: "", list: null, listKey: "", marks: null, marksKey: "", marksAt: "", listScope: "school" });
 }
 
 export const subjectsOf = (cid = A.center): Subject[] => (A.boot?.subjects ?? []).filter((s) => s.center_id === cid);
 export const activeSubjects = (cid = A.center): Subject[] => subjectsOf(cid).filter((s) => s.active);
+/** 보던 센터가 꺼졌거나 내 담당에서 빠졌는가. 처음 고르는 것이면 첫 센터를 고른다 — 넘어가면 이어서 친 문항이 다른 센터의 같은 시험에 들어간다(틀436). 작업공간 B 는 센터를 고르는 칸이 없어 늘 첫 센터 */
+export function centerGone(): boolean {
+  const cs = A.boot!.centers; let c = cs.find((x) => x.id === A.center);
+  if (!c && A.center && A.seenC === A.center && A.ws !== "yonsei") return true;
+  c ??= cs[0]; A.center = A.seenC = c.id; A.cname = c.name;
+  return false;
+}
 /** 보던 과목을 다른 분이 끄거나 삭제했는가(목록을 새로 받은 뒤). 고른 센터에서 처음 고르는 것이면 첫 과목을 고른다 — 넘어가면 이어서 친 문항이 다른 과목의 시험지에 들어간다 */
 export function subjectGone(): boolean {
   const subs = activeSubjects(), at = () => `${A.center}|${A.subject}`;

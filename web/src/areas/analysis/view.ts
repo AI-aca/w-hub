@@ -8,9 +8,9 @@ import { href, onlyHere, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { goneNote, naesinNeed } from "../../shell/denied";
+import { goneCenter, goneNote, naesinNeed } from "../../shell/denied";
 import { paperHref } from "./blank";
-import { A, activeSubjects, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, reloadCodes, resetA, savePick, schoolOf, schoolsOf, shownSchools, subjectGone } from "./state";
+import { A, activeSubjects, centerGone, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, reloadCodes, resetA, savePick, schoolOf, schoolsOf, shownSchools, subjectGone } from "./state";
 import "./leave"; // 저장되지 않은 글이 있으면 옮기기 전에 묻기
 import { askLeaveFor } from "../../shared/ui/dialog";
 import { clearPaperQueue, E, ensureStamp, openEditor, paperSave } from "./editor";
@@ -52,7 +52,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (!A.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = A.boot;
   if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.");
-  if (!b.centers.some((c) => c.id === A.center)) A.center = b.centers[0].id;
+  if (centerGone()) return { main: html`${head({ title: PAPER_SCREENS.find((x) => x.key === want)?.label ?? "문항 입력", cond: cond(want) })}<div class="content">${goneCenter(A.cname)}</div>` };
   if (!A.year) A.year = pickYear(thisSchoolYear(), b.filled); // 올해 자료(성적 줄 · 문항 분석)가 있으면 올해, 없으면 가장 최근 해(1월 1일 빈 화면 막기 — shared/core/year_pick.ts)
   const gone = subjectGone();
   if (A.school && !schoolOf()) A.school = 0;
