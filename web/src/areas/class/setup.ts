@@ -17,6 +17,7 @@ import { head } from "../../shell/layout";
 import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { guideTextsCard, letterTextsCard } from "./syllabus";
+import { linksCard } from "./links";
 import { inhOption } from "./homeroom";
 import { innerTabs } from "./inner";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
@@ -218,8 +219,8 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${kind === "course" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.split_sci === true)}
       @change=${(e: Event) => { f.split_sci = (e.target as HTMLInputElement).checked; st.why = ""; redraw(); }}>수학 반과 과학 반을 따로 둔다</label>
       <p class="note full" data-testid="set-split">${st.why ? html`<span class="bad" role="alert">${st.why}</span>` : "켜면 학생·반편성에 ‘과학 반’ 칸이 생깁니다. 과학 반을 정하지 않은 학생은 수학 반과 같은 반으로 봅니다."}</p>` : nothing}
-    ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
-      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>` : nothing}
+    ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; redraw(); }}>
+      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${f.category === "기타" ? html`<p class="note full" data-testid="etc-note">구분이 ‘기타’인 과목은 과목 점수만 보이고 총점에는 들어가지 않습니다.</p>` : nothing}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; f.home_inh = false; }}>
       ${f.home_inh ? inhOption(f.homeroom_staff_id as string | null) : nothing}<option value="" .selected=${live(!f.home_inh && !f.homeroom_staff_id)}>미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(!f.home_inh && s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
@@ -354,6 +355,7 @@ export function setupMain(app: App): TemplateResult {
         ${m.staff.length && !app.me.user.is_owner ? html`<div class="note">선생님 추가 · 고치기는 원장님이 관리 › 센터·학교·선생님에서 합니다.</div>` : nothing}</div></div>
     ${letterTextsCard(app)}
     ${guideTextsCard(app)}
+    ${linksCard(app)}
     </div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
   </div>`;

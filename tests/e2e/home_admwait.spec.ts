@@ -171,8 +171,10 @@ test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 를 창 안에 쪽�
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   const url = `${WEB}/__fake_pdf/rec.pdf`;
-  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(1) }));
-  await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admRecordUrl" ? r.fulfill({ json: { ok: true, url } }) : r.continue()));
+  const DOWN = "[생기부] 가상대기가(가상중).pdf";
+  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(1),
+    headers: r.request().url().includes("download=") ? { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(DOWN)}` } : {} }));
+  await page.route(API, async (r: Route) => { const b = r.request().postDataJSON() as J; return b.action === "admRecordUrl" ? r.fulfill({ json: { ok: true, url: b.download ? `${url}?download=1` : url } }) : r.continue(); });
   await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await rows(page).filter({ hasText: "가상대기가" }).locator('[data-act="record-file"]').click();
@@ -185,6 +187,15 @@ test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 를 창 안에 쪽�
   await expect(dlg.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/생기부보기_창_1440.png` });
+  // [내려받기]: 누를 때 주소를 새로 받고(download) 받는 이름은 서버가 붙인 것
+  const [got] = await Promise.all([page.waitForEvent("download"), dlg.getByRole("button", { name: "내려받기", exact: true }).click()]);
+  expect(got.suggestedFilename()).toBe(DOWN);
+  await expect(dlg, "받은 뒤에도 창은 그대로").toBeVisible();
+  for (const [w, h] of [[1707, 897], [1280, 800]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect(dlg.getByRole("button", { name: "내려받기", exact: true })).toBeVisible();
+    await page.screenshot({ path: `${OUT}/생기부보기_내려받기_${w}.png` });
+  }
 });
 
 // 항목 117 E8: 줄 끝 단추·합불 고르기가 그 줄의 주된 일인 목록은 좁은 폭(767 아래)에서 학생 바로 뒤에(그리는 차례 자체 — Tab 차례도 같음). 넓은 화면은 그대로

@@ -14,7 +14,9 @@ export interface TermMockIn {
   /** 시험 날(모의고사 날짜) */
   date: string;
   /** 칸 만점 */
-  mathMax: number; sciMax: number;
+  mathMax: number; /** 0 = 과학 문항이 없는 시험(rows 의 s 는 null) */ sciMax: number;
+  /** 환산 비율(기본 = 만점과 상관없이 수학 120 · 과학 80 눈금) */
+  conv?: { math: string; sci: string };
   /** 학생마다 원점수(수학 · 과학). null = 그 칸 빈칸 */
   rows: { student_id: string; m: number | null; s: number | null }[];
   /** 모의고사 커트라인 줄(이름 · 수학 · 과학, 환산 눈금) */
@@ -37,9 +39,9 @@ export async function seedTermMock(call: Call, x: TermMockIn): Promise<{ aid: nu
   const aid = (await c("mockCreate", { school_year: x.school_year, round: x.round, title: x.title ?? `가상 모의 ${x.round}회` })).id as number;
   let g = await c("mockGet", { id: aid });
   await c("mockConfigSave", {
-    id: aid, ver: g.exam.ver, revs: g.exam.revs, school_year: x.school_year, round: x.round, title: g.exam.title, date: x.date, conv: { math: `120/${x.mathMax}`, sci: `80/${x.sciMax}` }, memo: "",
+    id: aid, ver: g.exam.ver, revs: g.exam.revs, school_year: x.school_year, round: x.round, title: g.exam.title, date: x.date, conv: x.conv ?? { math: `120/${x.mathMax}`, sci: x.sciMax ? `80/${x.sciMax}` : "2/3" }, memo: "",
     areas: g.exam.areas, in_mock_total: true, class_session_id: null,
-    items: { math: [{ id: null, no: "1", area: "대수", max: x.mathMax }], sci: [{ id: null, no: "1", area: "물리", max: x.sciMax }] },
+    items: { math: [{ id: null, no: "1", area: "대수", max: x.mathMax }], sci: x.sciMax ? [{ id: null, no: "1", area: "물리", max: x.sciMax }] : [] },
     cutoffs: (x.cutoffs ?? []).map((k) => ({ ...k, grp: null })),
   });
   if (x.rows.length) g = await c("mockTakerAdd", { id: aid, student_ids: x.rows.map((r) => r.student_id) });
