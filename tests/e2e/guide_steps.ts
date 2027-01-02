@@ -659,10 +659,10 @@ export const TASKS: Task[] = [
     },
     // 영상 크기가 정해져 있어 창 폭을 바꾸지 않고 접기 단추로 보인다(좁은 폭과 같은 자리 — #183 시험이 1024·768·390 을 봄)
     "c-pick-4": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("c-pick-4", 0), exact: true }));
+      await click(p, p.getByRole("button", { name: ui("c-pick-4") }));
       const c = p.locator(".head .cond");
       await point(p, c.getByLabel("과정", { exact: true })); await point(p, c.getByLabel("학기", { exact: true })); await rest(p, 500);
-      await click(p, p.getByRole("button", { name: ui("c-pick-4", 1), exact: true }));
+      await click(p, p.getByRole("button", { name: "화면 목록 펼치기", exact: true }));
       await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible();
     },
   } },
@@ -811,7 +811,7 @@ export const TASKS: Task[] = [
     },
     "c-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 0), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 1), exact: true }));
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
+      await click(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 2), exact: true })); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
       await click(p, p.locator(".main table.rp-list").getByRole("button", { name: ui("c-rep-4") }).first()); // 단추 글이 두 토막(좁으면 두 줄)이라 글이 아니라 이름으로 찾는다

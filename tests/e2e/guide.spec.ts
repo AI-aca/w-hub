@@ -452,9 +452,9 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
   await expect(page.getByRole("heading", { level: 1, name: "평가 기록 대시보드", exact: true })).toBeVisible();
-  // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 있음. 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
+  // 권한: 평가 열람은 성적 입력 · 리포트 만들기 일이 없음, 평가 입력은 있음(리포트 만들기 · 범위 고치기 · 삭제는 입력 권한 누구나, 원장님 12-30). 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
   const see = ["c-pick", "c-dash", "c-status", "c-sheet", "c-report", "c-focus"];
-  for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see]]] as const) {
+  for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see, "c-make", "c-merge"]]] as const) {
     const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(p, `/#/${WS}/class/${S.tA2}/dash`, 1440, 900, { email, name: email });
     await topBtn(p).click();
