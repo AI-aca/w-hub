@@ -16,7 +16,7 @@ import { enterNo, lines3, newest } from "./fresh";
 import "./bank.css";
 
 export interface BankConfig { proper_nouns: string[][]; sub_types: Record<string, string[]>; ver: number }
-const W = { ws: "", c: null as BankConfig | null, err: "", busy: false, msg: "", subs: {} as Record<string, string>, nouns: "", at: 0 }, turn = newest();
+const W = { ws: "", c: null as BankConfig | null, err: "", busy: false, msg: "", subs: {} as Record<string, string>, nouns: "", at: 0, /** 저장의 답이 오기 전에 고친 것을 버림 — 저장은 이미 나갔으므로 답이 오면 저장된 값을 보인다(할 일 154번) */ dropped: false }, turn = newest();
 const fill = (c: BankConfig) => {
   W.c = c;
   W.subs = Object.fromEntries(SECTIONS.map((s) => [s, (c.sub_types[s] ?? []).join("\n")]));
@@ -30,7 +30,7 @@ const values = () => ({
 /** 불러온 값과 다르게 고쳤는지 */
 export const wordsDirty = (): boolean => !!W.c && JSON.stringify(values()) !== JSON.stringify({ sub_types: Object.fromEntries(SECTIONS.map((s) => [s, W.c!.sub_types[s] ?? []])), proper_nouns: W.c.proper_nouns });
 const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t") ?? "";
-guardLeave({ dirty: wordsDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { if (W.c) fill(W.c); },
+guardLeave({ dirty: wordsDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { if (W.c) fill(W.c); W.dropped = true; },
   msg: "저장하지 않은 세부영역 · 같은 이름으로 볼 낱말이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 /** 다른 분이 먼저 저장한 글(c)에 내가 더하고 뺀 줄을 얹는다 */
@@ -48,13 +48,14 @@ async function load(app: App): Promise<void> {
 }
 async function save(app: App): Promise<void> {
   if (!W.c || W.busy) return;
-  W.busy = true; W.msg = ""; app.redraw();
+  W.busy = true; W.dropped = false; W.msg = ""; app.redraw();
   const more = typedMore(() => [W.subs, W.nouns]);
   try {
     const r = await api<{ config: BankConfig; conflict?: boolean; same?: boolean }>("bankConfigSave", { ver: W.c.ver, ...values() });
     turn();
     if (r.conflict) { merge(r.config); W.msg = "그사이 다른 분이 저장했습니다. 그분이 고친 줄과 내가 쓴 줄을 함께 보였으니 확인하고 다시 저장해 주세요."; }
-    else if (more()) { W.c = r.config; toast(MORE, "warn"); } // 저장하는 동안 더 쓴 글은 칸에 남긴다
+    else if (W.dropped && wordsDirty()) { merge(r.config); toast(MORE, "warn"); } // 버린 뒤 다시 쓴 줄만 저장된 글에 얹는다
+    else if (!W.dropped && more()) { W.c = r.config; toast(MORE, "warn"); } // 저장하는 동안 더 쓴 글은 칸에 남긴다
     else { fill(r.config); toast(r.same ? "바뀐 내용이 없습니다." : "저장했습니다.", "ok"); }
   } catch (e) { W.msg = errMsg(e); }
   W.busy = false; app.redraw();

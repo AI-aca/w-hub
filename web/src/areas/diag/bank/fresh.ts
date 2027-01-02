@@ -29,6 +29,8 @@ export function cell3<T>(base: T, mine: T, theirs: T, lost: (mine: T) => void): 
   lost(mine);
   return theirs;
 }
+/** 내가 저장한 뒤의 셋 견주기: 저장을 보낸 뒤 버리고 다시 쓴 것을 저장된 값 위에 얹는다(할 일 154번). 둘 다 바뀐 칸은 나중에 쓴 내 것 */
+export const cell3Mine = <T>(base: T, mine: T, saved: T): T => cell3(base, saved, mine, () => {});
 /** 줄 목록(차례는 다른 분 것 먼저): 내가 뺀 줄은 빼고, 내가 더한 줄은 뒤에 */
 export const lines3 = (base: string[], mine: string[], theirs: string[]): string[] =>
   [...theirs.filter((x) => mine.includes(x) || !base.includes(x)), ...mine.filter((x) => !base.includes(x) && !theirs.includes(x))];

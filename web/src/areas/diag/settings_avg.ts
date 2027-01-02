@@ -16,7 +16,7 @@ import { type App, can } from "../../shell/app";
 import { blankLast } from "../../shared/core/blank_last";
 import { josa } from "../../shared/core/josa";
 import { normGrade } from "../../shared/core/diag_calc";
-import { cell3, enterNo, newest } from "./bank/fresh";
+import { cell3, cell3Mine, enterNo, newest } from "./bank/fresh";
 import { goneSay } from "./common";
 
 /** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
@@ -42,7 +42,7 @@ const maxLine = (d: Resp, grade: string) => {
 /** 틀린 평균 글(0 이상 수가 아님). 빈 칸은 맞음 */
 const badAvg = (v: string) => { const t = v.trim(); return t !== "" && !(/^\d+(\.\d+)?$/.test(t) && Number(t) <= 99999); };
 const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Map<string, Vals> | null, sort: "" as K | "class" | "", desc: true, order: [] as string[],
-  /** 사람이 넣은 Total 을 영역 합으로 다시 채운 줄(학급 → 넣었던 값·새 합) — 그 줄에 알림과 [되돌리기](저장 전이라 화면에서만) */ note: new Map<string, { old: string; sum: string }>(), at: 0, /** 보던 학년이 새로 받은 목록에 없음(다른 분이 모두 뺌) */ gone: "" }, turn = newest();
+  /** 사람이 넣은 Total 을 영역 합으로 다시 채운 줄(학급 → 넣었던 값·새 합) — 그 줄에 알림과 [되돌리기](저장 전이라 화면에서만) */ note: new Map<string, { old: string; sum: string }>(), at: 0, /** 보던 학년이 새로 받은 목록에 없음(다른 분이 모두 뺌) */ gone: "", /** 저장의 답이 오기 전에 고친 것을 버림 — 저장은 이미 나갔으므로 답이 오면 저장된 값을 보인다(할 일 154번) */ dropped: false }, turn = newest();
 const SECS = COLS.filter(([k]) => k !== "total").map(([k]) => k);
 /** 영역을 고친 줄: Total = 영역 5개 합(원본 calcRowTotal, 빈 칸은 0). 영역이 모두 비면 Total 도 빈 칸(설정 없음) */
 const withTotal = (v: Vals): Vals => (SECS.every((k) => v[k].trim() === "") ? { ...v, total: "" } : { ...v, total: SECS.reduce((a, k) => a + (parseFloat(v[k]) || 0), 0).toFixed(1) });
@@ -79,13 +79,13 @@ async function reload(app: App): Promise<void> {
   if (avgDirty() && !(await ask("다시 불러오기", "고친 학급 평균을 저장하지 않았습니다. 다시 불러오면 고친 내용이 없어집니다.", "버리고 불러오기", "계속 고치기"))) return;
   C.edit = null; C.note.clear(); void load(app);
 }
-/** 다른 분이 먼저 저장한 평균(r)에 내가 친 칸을 얹는다. 둘 다 고친 칸은 그분 것 — 내가 친 값은 돌려주는 목록에 */
-function merge(r: Resp): string[] {
+/** 다른 분이 먼저 저장한 평균(r)에 내가 친 칸을 얹는다. 둘 다 고친 칸은 그분 것 — 내가 친 값은 돌려주는 목록에. saved = r 은 내가 저장한 것(버린 뒤 다시 친 칸을 얹음) */
+function merge(r: Resp, saved = false): string[] {
   const lost: string[] = [], of = (d: Resp | null, cls: string): Vals => { const a = d?.avgs.find((x) => x.grade === C.grade && x.class_name === cls); return Object.fromEntries(COLS.map(([k]) => [k, str(a?.[k])])) as Vals; };
   const next = new Map<string, Vals>();
   for (const [cls, m] of C.edit ?? []) {
     const b = of(C.data, cls), t = of(r, cls), auto = SECS.some((k) => m[k] !== b[k]) && m.total === withTotal(m).total;
-    let v = Object.fromEntries(COLS.map(([k, l]) => [k, k === "total" && auto ? t.total : cell3(b[k], m[k], t[k], (x) => lost.push(`${cls} ${l} ${x || "빈 칸"}`))])) as Vals;
+    let v = Object.fromEntries(COLS.map(([k, l]) => [k, k === "total" && auto ? t.total : saved ? cell3Mine(b[k], m[k], t[k]) : cell3(b[k], m[k], t[k], (x) => lost.push(`${cls} ${l} ${x || "빈 칸"}`))])) as Vals;
     if (auto && SECS.some((k) => v[k] !== t[k])) v = withTotal(v); // Total 이 영역 합을 따라가던 줄은 섞인 값으로 다시 더한다
     if (COLS.some(([k]) => v[k] !== t[k])) next.set(cls, v); else C.note.delete(cls);
   }
@@ -107,9 +107,10 @@ function rowsOf(d: Resp, g: string): { cls: string; below: boolean; listed: bool
 }
 
 export const avgDirty = (): boolean => !!C.edit?.size;
+const drop = (): void => { C.edit = null; C.note.clear(); C.dropped = true; };
 // 다른 화면·다른 설정 탭으로 옮기면(주소의 ? 앞이나 t= 가 바뀜) 저장하지 않은 학급 평균이 있으면 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 본다
 const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t") ?? "";
-guardLeave({ dirty: avgDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { C.edit = null; C.note.clear(); },
+guardLeave({ dirty: avgDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => drop(),
   msg: "저장하지 않은 학급 평균이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResult; actions?: TemplateResult } {
@@ -151,6 +152,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
     if (n && !(await ask("학급 평균 바꾸기", `${C.grade} 학년 학급 평균을 바꾸면 이 학년 응시 ${n}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 새 평균으로 다시 계산됩니다. 지난 성적표도 새 평균으로 보입니다. 응시 기록은 그대로입니다. 저장할까요?`, "저장"))) return;
     const body = { grade: C.grade, stamp: d.stamps[C.grade] ?? "", rows: rows.map((r) => ({ class_name: r.cls, ...Object.fromEntries(COLS.map(([k]) => [k, r.v[k].trim() === "" ? null : r.v[k].trim()])) })) };
     const g = C.grade, more = typedMore(() => [...(C.edit ?? [])]);
+    C.dropped = false;
     try {
       const r = await sv.run(app.redraw, () => api<Resp>("diagClassAvgSave", body));
       if (!r) return;
@@ -160,6 +162,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
         toast(saidAs(`그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 그분이 고친 값과 내가 친 값을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 둘 다 고친 칸은 그분 값을 보였습니다(내가 친 값: ${lost.join(", ")}).` : ""}`, { of: ["grade"] }), "bad");
         app.redraw(); return;
       }
+      if (!r.conflict && C.dropped) { merge(r, true); const on = avgDirty(); toast(on ? MORE : "저장했습니다.", on ? "warn" : "ok"); app.redraw(); return; } // 저장하는 사이 버림: 저장된 값 위에, 버린 뒤 새로 친 칸만 얹는다
       const left = !r.conflict && C.grade === g && more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
       C.data = r; if (!left) { C.edit = null; C.note.clear(); }
       if (r.conflict) toast(saidAs("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", { of: ["grade"] }), "bad"); else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
@@ -176,7 +179,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
         C.grade = (e.target as HTMLSelectElement).value; C.sort = ""; app.redraw(); }}>
         ${grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>
       <button class="btn" ?disabled=${!rows.length} @click=${fillReal}>실제 평균 넣기</button>
-      ${avgDirty() ? html`<span class="chip warn">저장 안 됨</span><button class="btn sm" @click=${() => { C.edit = null; C.note.clear(); app.redraw(); }}>고친 것 버리기</button>` : nothing}</div></div>
+      ${avgDirty() ? html`<span class="chip warn">저장 안 됨</span><button class="btn sm" @click=${() => { drop(); app.redraw(); }}>고친 것 버리기</button>` : nothing}</div></div>
     ${gone ? html`<div class="card"><div class="empty" role="alert" data-testid="pick-gone">${goneSay("학년", C.grade)}</div></div>` : C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급 평균</h3><span class="note">Total 을 비우면 학급 추천에서 ‘설정 없음’으로 봅니다.</span></div>
       <div class="cb flush">${maxLine(d, C.grade)}<div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr>${th("class", "학급")}${COLS.map(([k, l]) => th(k, l))}</tr></thead>
       <tbody>${rows.length ? sorted(rows).map((r) => html`<tr><td class="l"><b>${r.cls}</b>${r.below ? html` <span class="chip">미달반</span>` : nothing}${r.listed ? nothing : html` <span class="chip warn">목록에 없음</span>`}</td>
