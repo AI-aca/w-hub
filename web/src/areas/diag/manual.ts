@@ -159,7 +159,7 @@ function typedSince(f: Form, sent: Form): Form | null {
   const n = after(sent), empty = snap(n);
   for (const k of ["taker_name", "test_date"] as const) if (f[k] !== sent[k]) n[k] = f[k];
   if (f.grade !== sent.grade) { n.grade = f.grade; n.gauto = f.gauto; }
-  if (!f.auto && f.class_name !== sent.class_name) { n.class_name = f.class_name; n.auto = false; }
+  if (!f.auto && f.class_name !== sent.class_name) { n.class_name = f.class_name; n.auto = false; withGrade(n, f); }
   for (const k of ["items", "sections"] as const) for (const [q, v] of Object.entries(f[k])) if (v !== (sent[k][q] ?? "")) n[k][q] = v;
   if (snap(n) === empty) return null;
   n.mode = f.mode;
@@ -268,12 +268,16 @@ async function pickGrade(app: App, v: string): Promise<void> {
   if (f.class_name && !classesOf(v).some((c) => c.name === f.class_name)) { f.class_name = ""; f.auto = true; }
   app.redraw();
 }
+/** 고른 학급은 그 학년의 것: 넣은 뒤 학년까지 비워지는 시험지(대상 학년 없음)면 고를 때의 학년을 같이 남긴다 */
+function withGrade(f: Form, was: Form): void { if (!f.grade && was.grade) { f.grade = was.grade; f.gauto = was.gauto; } }
 /** 학급 고르기: 추천과 다른 학급이면 묻는다(원본 학급 변경 경고). 비우면 다시 추천을 따라간다 */
 async function pickClass(app: App, v: string, rec: string | null): Promise<void> {
-  const f = C.f, before = f.class_name;
-  if (!v) { f.class_name = ""; f.auto = true; app.redraw(); return; }
-  if (rec && v !== rec && !(await ask("학급 바꾸기", `점수로 추천한 학급은 ‘${rec}’입니다. ${josa(`‘${v}’`, "으로")} 바꿀까요?`, "바꾸기", "추천 학급 그대로"))) { f.class_name = before; app.redraw(); return; }
-  f.class_name = v; f.auto = false; app.redraw();
+  const was = C.f, pid = S.pid;
+  if (!v) { was.class_name = ""; was.auto = true; app.redraw(); return; }
+  if (rec && v !== rec && !(await ask("학급 바꾸기", `점수로 추천한 학급은 ‘${rec}’입니다. ${josa(`‘${v}’`, "으로")} 바꿀까요?`, "바꾸기", "추천 학급 그대로"))) { app.redraw(); return; }
+  const f = C.f; // pickGrade 와 같음: 묻는 사이 새 칸이 되었으면 그 칸(다음 학생)에, 시험지가 바뀌었거나 다른 기록이 열렸으면 적지 않는다
+  if (S.pid !== pid || f.id !== was.id) { app.redraw(); return; }
+  withGrade(f, was); f.class_name = v; f.auto = false; app.redraw();
 }
 /** 문항별 ↔ 영역별: 지금 꼴에 넣은 점수가 있으면 묻는다(저장할 때는 고른 꼴의 점수만 씀) */
 async function switchMode(app: App, m: Mode): Promise<void> {
