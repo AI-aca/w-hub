@@ -63,6 +63,7 @@ test("반대쪽: 닫은 뒤에 저장이 막힌 글은 다시 열면 그대로 �
   const h = await shutWhileSaving(p, "fail"); await h.free(); await expect(p.locator("#toasts")).toContainText("가상 까닭으로"); await shot(p, "3_막힘알림");
   for (let i = 0; i < 2; i++) { await pen(p, 0).click(); expect(await cell(p).inputValue(), "남긴 글").toBe(A); await p.keyboard.press("Escape"); await expect(box(p)).toHaveCount(0); }
   await pen(p, 0).click(); await shot(p, "4_남긴글"); await save(p); await expect(box(p)).toHaveCount(0); expect(await logs()).toEqual([A]);
+  await expect(p.getByRole("table", { name: "관리 대상" }).locator(`tbody tr[data-sid="${S.stu[0]}"]`, { hasText: "기록 1건 보기" }).first(), "저장한 것이 든 새 목록").toBeVisible(); // 새 목록이 오면 줄 차례가 바뀐다 — 그 순간에 누르면 그 자리에 온 다른 학생의 창이 열린다
   await pen(p, 0).click(); expect(await cell(p).inputValue(), "저장한 뒤에는 빈 창").toBe("");
 });
 test("닫은 뒤에 저장이 막힌 글: 그사이 다른 학생의 기록을 써도 남아 있음 · 알림에 누구 것인지", async ({ page: p }) => {
