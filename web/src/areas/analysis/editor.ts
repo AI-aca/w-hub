@@ -5,7 +5,8 @@
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { ensureOnce, fieldLabel, isPaperField, isText, type AnyField, type PaperField, PFS } from "./paper_field";
-import { afterOf, dropNew, inLine, isDropped, madeAs, rowNow } from "./add_line";
+import { afterOf, dropNew, inLine, isDropped, leftBlank, madeAs, rowNow } from "./add_line";
+import { sameRow } from "./row_keep";
 import { type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route"; import { currentWs } from "../../shared/core/ws";
@@ -64,7 +65,7 @@ const put = async (q: Q): Promise<unknown> => {
     E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
     if (r.removed && q.qid) {
       const idx = E.rows.findIndex((x) => x.id === q.qid);
-      if (idx >= 0) E.rows[idx] = makeBlank(E.rows[idx].no);
+      if (idx >= 0) { const b = leftBlank(q.qid, makeBlank(E.rows[idx].no)); sameRow(E.rows[idx], b); E.rows[idx] = b; }
       void loadMarks(q.app, true);
       void loadList(q.app, true, false);
       return "";
@@ -109,7 +110,7 @@ const adding = new WeakSet<SheetQ>();
 const tried = new WeakSet<SheetQ>();
 
 /** 글을 썼는데 서버에 아직 없는 새 줄(넣으려 했는데 실패했고 지금 넣는 중도 아님) — 응답을 못 받았으면 서버에는 들어갔을 수도 있다 */
-const lostRows = (): SheetQ[] => E.rows.filter((x) => !x.id && hasContent(x) && tried.has(x) && !adding.has(x));
+export const lostRows = (): SheetQ[] => E.rows.filter((x) => !x.id && hasContent(x) && tried.has(x) && !adding.has(x));
 /** 시험 만들기(anaEnsure)가 실패해 못 보낸 시험 칸(작성자·총평·비고 — 쓴 글은 D 에 붙잡혀 칸에 남고 [저장 안 됨]으로 다시 보냄). at = 그 글의 시험(다른 시험을 열면 버리고 알림. 이미 옮긴 뒤에 실패한 글은 남겨 제 시험으로 다시 보낸다) */
 interface Unsent { f: PaperField; v: string; from: string; at: PaperAt; st: { tok: string; ws: string } }
 const unsent = new Map<string, Unsent>();
@@ -343,7 +344,7 @@ async function addRow(app: App, row: SheetQ, above: SheetQ[], paper: Promise<num
     for (const f of ROW_FIELDS) values[f] = String(row[f] ?? "").trim();
     const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; prev_ver?: number; exists?: boolean }>("anaRowAdd", { ws: at.ws, id, values, after_id: afterOf(row, E.rows, above), client_key: row.ck }), () => void openEditor(app, true, true));
     if (onPaper(at)) E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
-    madeAs(row, r.row.id); rowWhy.delete(row);
+    madeAs(row, r.row.id); sameRow(row, r.row); rowWhy.delete(row);
     const pos = E.rows.indexOf(row);
     // 이 줄의 '지금' 글(넣는 사이 더 쓴 칸 포함)과 서버 줄이 다른 칸
     const rest = ROW_FIELDS.filter((f) => String(row[f] ?? "").trim() !== String(r.row[f] ?? ""));

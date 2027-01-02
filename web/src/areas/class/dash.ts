@@ -37,10 +37,10 @@ import { outReady } from "./out_ready";
 import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
 import { oddBanner, ratioBanner } from "./ratio_bad";
-import { fullShort } from "../../shared/core/mock_full";
+import { fullShort, pvSpan } from "../../shared/core/mock_full";
 import { EV } from "../../shared/core/class_words";
 import { mockMean } from "../../shared/core/mock_mean";
-import { careAlerts, careCount, careHref, evalTabs } from "./care";
+import { careAlerts, careCount, careFresh, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
 
@@ -81,7 +81,10 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
   const reload = () => { D.dirty = -1; app.redraw(); };
-  const xlsx = async () => { if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n) && D.data) exportDash(app, D.data, k.name, String(k.id)); };
+  const xlsx = async () => {
+    let al = null as Map<string, number> | null;
+    if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n, async () => { al = await careFresh(app, String(k.id)); }) && D.data) exportDash(D.data, k.name, al);
+  };
   const found = !!d && !!sPart && d.rows.some((r) => r.student_id === sPart);
   SH.sid = found ? sPart! : "";
   // 그린 뒤에(그리는 중에 주소·창을 바꾸지 않게): 반 칸이 바른 모양이 아니면 바꿔 적고, 자료를 받았는데 명단에 없는 학생이면 학생을 빼고 알림. 그다음 옆 창을 맞춤
@@ -203,9 +206,9 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
   });
 }
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 합격선과의 차이 세 칸으로 나눔. 1지망을 넣지 않은 학생은 '지망 없음' · 가장 가까운 학교 · 그 학교와의 차이 */
-function exportDash(app: App, d: EvResp, cname: string, cls: string): void {
+function exportDash(d: EvResp, cname: string, al: Map<string, number> | null): void {
   const gap = (m: number | null | undefined) => numFmt(m ?? null, `0.${"0".repeat(gapDigits(m ?? 0))}`);
-  const cols = colsOf(d).filter((c) => !["miss", "hope", "h1", "gap"].includes(c.k)), low = lowWords(d), al = careAlerts(app, cls);
+  const cols = colsOf(d).filter((c) => !["miss", "hope", "h1", "gap"].includes(c.k)), low = lowWords(d);
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "crank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
     ...(r.hope1 ? [r.hope1, r.h1?.pv ?? "", gap(r.h1?.m)] : ["지망 없음", schoolLabel(nearOf(r)?.gname ?? ""), gap(nearOf(r)?.m)]), low.get(r.student_id) ?? "", al ? numFmt(al.get(r.student_id) ?? 0, "0") : "확인 못 함"]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
@@ -242,14 +245,14 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const alertCell = (r: EvRow) => !al ? html`<span class="note">…</span>` : al.get(r.student_id) ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", r.student_id)} aria-label=${`${r.name} 경보 ${al.get(r.student_id)}건 관리 대상으로`}>${al.get(r.student_id)}건</a>` : "-";
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
-  const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
+  const near = list.filter((r) => r.h1?.pv === "근접").length;
   // 1지망 카드: 1지망을 넣은 학생 가운데 통과 · 근접 · 지망 없음. 한 명도 안 넣었으면 값 자리에 '지망 없음 n명'(원장님 12-31). 인원은 표의 학생 모두로 센다
   const hoped = d.rows.filter((r) => r.hope1).length, none = d.rows.length - hoped, judged = list.some((r) => r.h1?.m != null);
   return html`<div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">총점 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60}% + 과학 ${cw["과학"] ?? 40}%</div></div>
     <div class="kpi"><div class="k">${mockMean(scoredN(d.rounds), meanFull(d, list))}</div><div class="v">${f1(st.mockRecent)}</div><div class="s">시험마다 정한 환산 비율로 계산 · 저마다 최근 3번까지${nPart ? ` · 안 본 과목 있는 학생 ${nPart}명` : ""}</div></div>
-    <div class="kpi"><div class="k">1지망 합격선을 넘은 학생</div><div class="v">${!hoped ? html`<small style="margin-left:0">지망 없음</small> ${none}<small>명</small>` : judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s">${!hoped ? list.some((r) => r.rec?.m != null) ? "가장 가까운 학교를 표에 적음" : "" : judged ? `1지망 넣은 ${hoped}명 가운데 · 10점 안쪽으로 모자란 학생 ${near}명 · 지망 없음 ${none}명` : `1지망 넣은 학생 ${hoped}명 · 지망 없음 ${none}명`}</div></div>
+    <div class="kpi"><div class="k">1지망 합격선을 넘은 학생</div><div class="v">${!hoped ? html`<small style="margin-left:0">지망 없음</small> ${none}<small>명</small>` : judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s">${!hoped ? list.some((r) => r.rec?.m != null) ? "가장 가까운 학교를 표에 적음" : "" : judged ? `1지망 넣은 ${hoped}명 가운데 · ${pvSpan(list.map((r) => r.h1)).near} 안쪽으로 모자란 학생 ${near}명 · 지망 없음 ${none}명` : `1지망 넣은 학생 ${hoped}명 · 지망 없음 ${none}명`}</div></div>
     <div class="kpi"><div class="k">노트 미흡(학생 한 명당)</div><div class="v">${f1(st.note)}<small>번</small></div><div class="s">오답노트 ${f1(st.ntM)}번 · 이론노트 ${f1(st.ntS)}번</div></div>
   </div>
   ${careLine(app, cls)}
@@ -275,11 +278,13 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     })}</tr>`)}</tbody></table></div></div>`}`;
 }
 
+/** 고르기 칸을 펼친 때의 학교: 펼쳐 둔 사이 새 명단이 와도 보고 고른 값을 앞 값으로 보낸다(지금 값을 보내면 다른 분이 방금 넣은 학교를 묻지 않고 덮음, 목록 98번) */
+const opened = { key: "", was: "" };
 /** 학교 고르기(영재학교 8곳). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
-  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f]; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
-  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")}
-    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
+  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f], hold = () => { Object.assign(opened, { key, was: r[f] ?? "" }); }; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
+  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")} @focus=${hold} @mousedown=${hold}
+    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = opened.key === key ? opened.was : r[f] ?? ""; opened.was = r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
 
@@ -321,7 +326,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
         ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (합격선 ${gapPt(r.h1.m)})</span>` : nothing}
         ${(() => { const g = schoolAt(d, r.hope2), a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (합격선 ${gapPt(a.m)})</span>` : nothing; })()}</div></div>
     <h4>지원 가능 영재학교</h4>${anyMock(d.rounds, now) ? admTable(d, r) : html`<p class="note">${NO_MOCK}</p>`}
-    <p class="note" style="margin:4px 0 12px">합격선은 합격률이 80% 이상인 점수입니다. 합격선에 못 미쳐도 합격할 수 있습니다. 안전: 합격선 이상 · 근접: 10점 안쪽으로 모자람 · 소신: 20점 안쪽으로 모자람 · 도전: 그 아래. 학생 점수는 합격선이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 합격선은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘합격선 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
+    <p class="note" style="margin:4px 0 12px">합격선은 합격률이 80% 이상인 점수입니다. 합격선에 못 미쳐도 합격할 수 있습니다. 안전: 합격선 이상 · 근접: ${pvSpan(r.adm).near} 안쪽으로 모자람 · 소신: ${pvSpan(r.adm).far} 안쪽으로 모자람 · 도전: 그 아래. 학생 점수는 합격선이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 합격선은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘합격선 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
     <div class="two">
       <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 높은 항목이 아직 없습니다</li>`}</ul></div>
       <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 낮은 항목이 없습니다</li>`}</ul></div>

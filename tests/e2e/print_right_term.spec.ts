@@ -66,7 +66,8 @@ for (const what of ["반 전체 인쇄", "보기 창의 PDF로 저장"]) test(`�
   const files: string[] = []; p.on("download", (d) => files.push(d.suggestedFilename()));
   await openAs(p, OWNER, "/#/weiz/home", 60_000); await p.evaluate(() => { window.print = () => {}; }); const h = await hold(p, "reportExtra", (b) => b.term_id === S.t2);
   await go(p, at("t2")); await expect(kid(p)).toBeVisible(); await expect.poll(h.sent).toBeGreaterThan(0);
-  if (what === "반 전체 인쇄") await p.getByRole("button", { name: ONE }).click(); else { await kid(p).locator(".pv-open").click(); await p.getByRole("dialog", { name: "학생 리포트" }).getByRole("button", { name: "PDF로 저장", exact: true }).click(); }
+  const pdf = p.getByRole("dialog", { name: "학생 리포트" }).getByRole("button", { name: "PDF로 저장", exact: true }); if (what !== "반 전체 인쇄") { await kid(p).locator(".pv-open").click(); await expect(pdf).toBeEnabled(); }
+  const fresh = p.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "reportData"); await (what === "반 전체 인쇄" ? p.getByRole("button", { name: ONE }) : pdf).click(); await fresh; await p.waitForTimeout(500); // 누르면 점수를 새로 받는다. 그것이 온 뒤 = 실행 계획을 기다리는 사이
   await go(p, at("t1")); await expect(kid(p)).toBeVisible(); await p.waitForTimeout(1200); h.free(); const got = await printed(p); await shot(p, `2_${what.replace(/\s/g, "")}_옮김`);
   expect([got, files], "종이에 찍힌 계획 · 받은 파일").toEqual([[], []]); await expect(toasts(p)).toContainText(what === "반 전체 인쇄" ? "다른 학기로 옮겨 인쇄하지 않았습니다" : "다른 학기로 옮겨 저장하지 않았습니다");
 });

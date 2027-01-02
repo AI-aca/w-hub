@@ -82,9 +82,10 @@ const none = (s: Sub) => SYL.every(([f]) => s[f].trim() === ""); // 네 칸이 �
 const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
 
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
+/** 쓰기 시작할 때 칸에 보이던 글('고치기 전 값'으로 보냄): 치는 사이 새로 받은 다른 분의 글을 내가 본 글인 것처럼 보내면 묻지 않고 덮는다. 보내지 못해 보관 중인 칸은 그 칸의 앞 값을 그대로 쓴다 */
+const seenAt = (key: string): string | undefined => (heldRaw(key) === undefined ? D.from(key) : undefined);
 function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string, at: At) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string; /** 보내기 전에 물을 것(맡지 않은 반 — own_ask.ts) */ gate?: true | Promise<boolean> }): void {
-  const at = hereAt(); // 묻는 창(gate)을 기다리기 전에
-  const before = D.from(o.key) ?? o.before; // 쓰기 시작할 때 보이던 글: 쓰는 사이 화면이 새로 받은 다른 분의 글을 보내면 서버가 겹침을 몰라 묻지 않고 덮었다
+  const at = hereAt(), before = seenAt(o.key) ?? o.before; // 묻는 창(gate)을 기다리기 전에
   D.sending(o.key);
   gated(app, o.key, o.value, o.gate, () => void cellSave({
     app, at, screen: o.screen ?? "plan", key: o.key, label: o.label, raw: o.value, before,
@@ -318,7 +319,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   /** 안내 문구 저장. v null = 자동 문구로 되돌리기. from 도 null 이면 '자동이던 줄' — 그사이 다른 분이 고쳤으면 서버가 알려 묻는다 */
   const saveGuide = (sid: string, name: string, v: string | null, before: string | null, auto: string) => {
     const key = `send:${S.termId}:${o.kind}:${o.k}:${sid}:guide`, raw = v ?? auto, set = (x: unknown) => put(sid, { guide: x == null ? null : String(x) });
-    const at = hereAt(), seen = v === null ? undefined : D.from(key), from0 = seen === undefined || seen === (before ?? auto) ? before : seen === auto ? null : seen; // 쓰기 시작할 때 보이던 글(처음 글이면 null)
+    const at = hereAt(), seen = v === null ? undefined : seenAt(key), from0 = seen === undefined || seen === (before ?? auto) ? before : seen === auto ? null : seen;
     D.sending(key);
     gated(app, key, raw, gateOf(sid), () => void cellSave({ app, at, screen: "plan", key, label: `${name} 안내 문구`, raw, before: from0,
       put: async (from, at) => {

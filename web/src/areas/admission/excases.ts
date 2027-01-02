@@ -1,16 +1,15 @@
 // 입시 › 생기부 › 합격 사례(항목 169, 왼쪽 목록 한 줄 · 보기 전용 · 관리만, 작업공간 A). 짜임 docs/화면짜임/생기부_합격사례.md 3절.
 //   합격 사례는 손으로 올리지 않는다: 지원·합격에 영재학교·과학고 '최종 합'이 들어가면 그 학생 생기부가 자동으로 사례가 된다(서버 lib/admission_exauto.ts).
 //   이 화면 = 사례 파일(초기 · 자동, 옛 손 올림) + 최종 합격인데 아직 사례가 없는 학생. 올리기 단추는 없다(옛 '합격 사례 올리기' 화면은 왼쪽 목록에서 뺌).
-//   단추: [원본 보기](창 안 PDF — shared/ui/pdf_view) · [뽑기 시작](뽑기 대기 줄, AI 요금 — 확인 창) · [이미 합격한 학생 채우기](몇 명인지 먼저 보임, 뽑기는 하지 않음).
+//   단추: [원본 보기](창 안 PDF · 내려받기 — exorig.ts) · [뽑기 시작](뽑기 대기 줄, AI 요금 — 확인 창) · [이미 합격한 학생 채우기](몇 명인지 먼저 보임, 뽑기는 하지 않음).
 //   이름은 센터 제한 없는 관리만 본다(센터 제한이면 서버가 빈 값 → '가림'). 뽑기는 서버가 저장까지 스스로 끝낸다. 끊겨 남은 작업은 이 화면의 진행 확인(admExJobGet, 3초마다)이나 다음 진단이 이어 돌린다. 실패하면 까닭과 [다시 하기].
 import { namedAs } from "../../shared/core/same_name";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api, ApiError } from "../../shared/core/api";
+import { api } from "../../shared/core/api";
 import { admHref, parseRoute } from "../../shared/core/route";
-import { ask, errMsg, every, loopAlive, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, every, loopAlive, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
-import { pdfView } from "../../shared/ui/pdf_view";
 import { deniedMain } from "../../shell/denied";
 import { type App, can } from "../../shell/app";
 import { centerPick, cf, condBar, head } from "../../shell/layout";
@@ -21,6 +20,7 @@ import { OUT_KO } from "./exwords";
 import { label } from "./state";
 import { fillNarrow } from "./narrowfill";
 import { purgeCase } from "./purge";
+import { openOrig } from "./exorig";
 export { exemplarsMain } from "./exemplars"; // 옛 합격 사례 올리기(주소만 남음) · 올리기·진단 기록 — 화면 고르기(view.ts)가 한 줄로 가져가게
 export { recLogMain } from "./reclog";
 
@@ -88,17 +88,7 @@ function stateOf(f: CFile): string {
 
 async function openOriginal(app: App, f: CFile): Promise<void> {
   // 원본 창의 [완전히 삭제](센터 제한 없는 관리만). 자동 사례는 학생 생기부 파일을 같이 쓰므로 학생 화면에서 삭제한다
-  const purge = C.data?.wide && !f.shared ? () => purgeCase(f, [who(f), f.school_name, OUT_KO[f.outcome]].filter(Boolean).join(" · "), () => load(app)) : null;
-  try {
-    const r = await api<{ url: string }>("admExFileUrl", { file_id: f.id });
-    const t = `합격한 학생 생기부 원본 — ${OUT_KO[f.outcome] ?? ""}`;
-    const h = openDialog(t, () => html`<div class="db">${pdfView(r.url, "합격한 학생 생기부 원본")}</div>`,
-      { size: "l", leave: null, tools: () => html`${purge ? html`<button class="btn sm bad" data-act="case-purge" @click=${() => { h.close(); purge(); }}>완전히 삭제</button>` : nothing}<a class="btn sm" href=${r.url} target="_blank" rel="noopener">새 창으로 열기</a>` });
-  } catch (e) {
-    // 삭제하다 멈춰 파일만 없어진 숨긴 줄: 이어서 삭제할 수 있게 창을 바로 연다
-    if (purge && f.status !== "active" && e instanceof ApiError && e.code === "not_found") return purge();
-    toast(errMsg(e), "bad");
-  }
+  await openOrig(f, C.data?.wide && !f.shared ? () => purgeCase(f, [who(f), f.school_name, OUT_KO[f.outcome]].filter(Boolean).join(" · "), () => load(app)) : null);
 }
 async function extract(app: App, f: CFile): Promise<void> {
   if (C.busy || !await ask("문장 모으기 시작", "이 학생 생기부에서 예시 문장·활동 이름을 AI 로 찾아 바로 저장합니다(AI 요금이 듭니다). 이미 있는 문장과 겹치는 문장은 저장하지 않습니다. 시작할까요?", "문장 모으기 시작")) return;

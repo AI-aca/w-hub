@@ -332,7 +332,11 @@ Deno.test({ name: "수업: 진도 주차·칸 저장(동시 수정 막기)·업�
   const ev = d.events[0];
   d = (await W(ed, "eventSave", { term_id: ids.term, id: ev.id, ver: ev.ver, on_date: ev.on_date, title: ev.title, status: "done" })).json;
   eq(d.events[0].status, "done");
-  eq((await W(ed, "eventSave", { term_id: ids.term, id: ev.id, remove: true })).json.events.length, 0);
+  const old = await W(ed, "eventSave", { term_id: ids.term, id: ev.id, remove: true, ver: ev.ver });
+  eq([old.status, old.json.code, (await W(vw, "classTerm", { term_id: ids.term })).json.events.length], [409, "conflict", 1], "본 뒤 고쳐진 일정은 삭제하지 않음");
+  eq((await W(ed, "eventSave", { term_id: ids.term, id: ev.id, remove: true, ver: d.events[0].ver })).json.events.length, 0, "본 그대로면 삭제");
+  const ev2 = (await W(ed, "eventSave", { term_id: ids.term, on_date: "2026-07-22", title: "옛 화면" })).json.events[0];
+  eq((await W(ed, "eventSave", { term_id: ids.term, id: ev2.id, remove: true })).json.events.length, 0, "판을 보내지 않는 옛 화면은 전처럼");
 }});
 
 Deno.test({ name: "수업: 수강생 추가·반 배정·총점 자동", ...opts, fn: async () => {

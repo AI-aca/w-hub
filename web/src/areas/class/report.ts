@@ -21,7 +21,7 @@ import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
-import { ACT_WORD, carPaper, f1, MOCK_OFF, testWord } from "./evaltext";
+import { ACT_WORD, carPaper, f1, MOCK_OFF, pvPaper, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
@@ -195,16 +195,18 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
 /** 고치기 옆 창의 쓰던 글: 다른 칸의 저장이 끝나 창을 다시 그려도 쓰는 중 · 보내는 중 · 못 보낸 글을 저장된 값으로 되돌리지 않는다(저장 걷기 12-23).
  *  dirty = 바꿈(change)으로 아직 보내지 않은 글이 있는가(닫을 때 물음) */
 function typing() {
-  const T = new Map<string, string>(), un = new Map<string, string>();
-  const forget = (key: string) => { T.delete(key); un.delete(key); };
+  const T = new Map<string, string>(), un = new Map<string, string>(), base = new Map<string, string>(); // base = 쓰기 시작할 때 저장되어 있던 글
+  const forget = (key: string) => { T.delete(key); un.delete(key); base.delete(key); };
   const shown = (key: string, saved: string) => liveRaw(key) ?? saved;
   return {
     forget, has: (key: string): boolean => T.has(key),
     /** empty = 못 보낸 값이 빈 글일 때 보일 글(총평은 비우면 자동 문안) */
     value: (key: string, saved: string, empty = ""): string => T.get(key) ?? (shown(key, saved) || empty),
-    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, shown(key, saved)); },
+    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, shown(key, saved)); if (!base.has(key)) base.set(key, saved); },
+    /** 쓰기 시작할 때 저장되어 있던 글: 치는 사이 새로 받은 다른 분의 글을 '고치기 전 값'으로 보내면 묻지 않고 덮는다 */
+    seen: (key: string, saved: string): string => base.get(key) ?? saved,
     blur: (key: string, saved: string) => () => { if (T.get(key) === shown(key, saved)) forget(key); },
-    sent: (key: string) => { un.delete(key); },
+    sent: (key: string) => { un.delete(key); base.delete(key); },
     done: (key: string, v: string) => { if (T.get(key) === v) T.delete(key); },
     dirty: (): boolean => [...un].some(([key, saved]) => T.get(key) !== saved),
   };
@@ -281,7 +283,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp, was?: Was): TemplateRes
     ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차${ourPick(r, noCut)}</small></h3>
     ${admTable(r, noCut)}
-    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>` : nothing}
+    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. ${pvPaper(r.adm)}</p>` : nothing}
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
     <div class="rp-card fill">${frameBars(barsOf(r))}</div>
   `)}
@@ -367,7 +369,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     ${[1, 2, 3].map((line) => html`<fieldset class="card" style="padding:var(--sp-3);margin-bottom:var(--sp-3)"><legend class="note">${`${line}줄`}</legend><div class="form">
       ${PLAN_F.map(([f, label]) => { const v = val(line, f), key = keyOf(line, f); return html`<label class="fld full"><span>${label}</span>
         <textarea ${grow()} aria-label=${`실행 계획 ${line} ${label}`} aria-invalid=${heldInv(key)} placeholder=${autoOf(line, f)} .value=${live(T.value(key, v))}
-          @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, v); }}></textarea>${keptNote(key)}</label>`; })}
+          @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { const was = T.seen(key, v); T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, was); }}></textarea>${keptNote(key)}</label>`; })}
     </div></fieldset>`)}`;
 }
 

@@ -15,6 +15,7 @@ import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, onHeld, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { askCell } from "../../shared/ui/conflict";
 import { OTHER, saidOther } from "./said_other";
+import { pickSaved, seenPick } from "../../shared/ui/pick_seen";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -44,6 +45,9 @@ function badCount(): number {
   const s = M.sheet;
   return !BAD.size || !s ? 0 : s.takers.reduce((n, t) => n + (["math", "sci"] as Subj[]).reduce((m, sb) => m + s.items[sb].filter((it, i) => badOf(t, it, sb, i)).length, 0), 0);
 }
+/** 이 시험에서 저장되지 않고 남은 칸 수: 보내지 못해 보관 중인 점수 · 학년 + 틀려서 저장하지 않은 점수(out_ready.ts 가 내보내기 전에 묻는다) */
+export const leftCells = (s: Sheet): number => s.takers.reduce((n, t) => n + (RQ.has(`${s.exam.id}:${t.id}:grade`) ? 1 : 0) + (["math", "sci"] as Subj[]).reduce((m, sb) =>
+  m + s.items[sb].filter((it, i) => { const k = `${s.exam.id}:${t.id}:${it.id}`; return RQ.has(k) || BAD.get(k)?.base === savedOf(t, sb, i); }).length, 0), 0);
 token.onChange(() => { BAD.clear(); ROUND.clear(); }); // 앞 사람이 쓰다 둔 값이 뒷사람에게 보이지 않게
 /** 이 시험의 성적 입력 화면을 떠날 때만 묻는다: 서버가 늦게 거절한 점수는 옮긴 뒤에 빨간 칸이 되는데, 그때 다른 화면에서 물으면 무엇을 묻는지 알 수 없다(총괄 01-01). 돌아오면 빨간 칸이 그대로 있다 */
 const fromInput = (old: string): boolean => new RegExp(`/mock/${M.id}(/input)?$`).test(old);
@@ -106,7 +110,7 @@ async function putGrade(q: Q): Promise<string> {
       throw new Conflict({ ok: false, value: now.grade });
     }
   }, true);
-  setGrade(q, r);
+  setGrade(q, r); pickSaved(q.key, r.grade, r.ver);
   if (M.id === q.exam && M.sheet) myRevs(M.sheet, r.revs);
   const next = RQ.current(q.key);
   if (next && next !== q) next.ver = r.ver;
@@ -182,9 +186,10 @@ export async function saveCell(app: App, aid: number, subj: Subj, idx: number, r
 async function sendQ(q: Q): Promise<void> {
   const { key, app, aid } = q;
   if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
-  UI.pend++; SAVING.add(key); app.redraw();
+  UI.pend++; SAVING.add(key);
   try {
-    const r = await RQ.send(q);
+    const going = RQ.send(q); app.redraw(); // 줄에 세운 뒤에 그린다: 먼저 그리면 답이 올 때까지 학년 칸에 고르기 전 학년이 보인다
+    const r = await going;
     if (r === "ok") { UI.saved = `자동 저장됨 ${hm()}`; UI.failed = false; }
     if (r === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SAVING.delete(key); touch(aid); status(); app.redraw(); }
@@ -194,10 +199,10 @@ async function sendQ(q: Q): Promise<void> {
 export async function grade(app: App, aid: number, g: string): Promise<void> {
   const t = M.sheet?.takers.find((x) => x.id === aid);
   if (!t) return;
-  const key = gradeKey(t), cur = RQ.current(key);
+  const key = gradeKey(t), cur = RQ.current(key), seen = seenPick(key); // seen = 칸을 펼칠 때 본 학년(펼쳐 둔 사이 다른 분이 바꿨으면 덮지 않고 묻게)
   touch(aid);
   if (g === t.grade && !cur) { app.redraw(); return; }
-  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : t.grade, ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? t.ver, tried: cur?.tried ?? [] });
+  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : seen?.val ?? t.grade, ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? seen?.ver ?? t.ver, tried: cur?.tried ?? [] });
 }
 
 /** 충돌 창(내신과 같은 모양): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기] */
