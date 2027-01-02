@@ -28,7 +28,7 @@ import { failView, loadingView } from "./loading";
 import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
 import { UNASSIGNED } from "./fowords";
-import { asgAgain, asgTeacherCard } from "./assignments";
+import { asgAgain, asgBody, asgNow, asgTeacherCard } from "./assignments";
 import { admCrumb } from "./crumb";
 import { type AiBlock, aiWhy } from "./ailock";
 import { noPic, noPicText, tailText } from "./nopic";
@@ -68,7 +68,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
         @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${josa(IQ_KO[x], "으로")} 만든 질문 <span class="note">${countOf(x)}</span></button>`)}</div>
     </div>
     ${basisBar(app, k)}
-    ${app.ws === "yonsei" ? asgTeacherCard(app, tid, (y, body) => asgPaper(app, y, body)) : nothing}
+    ${app.ws === "yonsei" ? asgTeacherCard(app, tid, () => void outAsg(app, tid)) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
         <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
@@ -176,9 +176,16 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
 }
 
 /** 공통과제 답 종이(작업공간 B): 머리는 아래 예상질문 종이와 같고, 표는 학생 링크의 공통과제 종이와 같음 */
-function asgPaper(app: App, year: string, body: TemplateResult): PaperJob & { name: string } {
-  const s = Q.data!.student, info = html`<b>${label(s)}</b>${["", sch(s.school_name), year].filter((x, i) => !i || x).join(" · ")}`;
+function asgPaper(app: App, s: NonNullable<typeof Q.data>["student"], year: string, body: TemplateResult): PaperJob & { name: string } {
+  const info = html`<b>${label(s)}</b>${["", sch(s.school_name), year].filter((x, i) => !i || x).join(" · ")}`;
   return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: "공통과제", info, center: s.center_id }, body, { page: 1, pages: 1, cls: "flow" }), name: `[공통과제] ${s.name}` };
+}
+/** [공통과제 답 PDF로 저장]: outIq 와 같게 누를 때 새로 받은 답으로. 못 받았거나 그사이 다른 학생으로 옮겼으면 내보내지 않음 */
+async function outAsg(app: App, tid: number): Promise<void> {
+  const s = Q.data!.student, d = await asgNow(app, tid);
+  if (!d || !parseRoute().parts.includes(String(tid))) return;
+  if (!d.generated) return toast("그사이 다른 분이 이 학년도 공통과제를 삭제해 내보낼 것이 없습니다.", "bad");
+  return savePdf(asgPaper(app, s, `${d.school_year}학년도`, asgBody(d)));
 }
 /** [인쇄] · [PDF로 저장]: 누를 때 새로 받은 질문 · 답으로 만든다(화면을 열어 둔 사이 학생이 고친 답 · 다른 분이 만든 질문, 목록 109번 — 자소서 outEssay 와 같은 길).
  *  못 받았으면 내보내지 않는다 — 화면에 까닭과 [다시 시도]. 메뉴 인쇄(Ctrl+P)는 브라우저가 기다려 주지 않아 화면에 보이는 것 그대로 */
