@@ -11,7 +11,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { href, onlyHere, withQ } from "../../shared/core/route";
 import { ask } from "../../shared/ui/dialog";
 import { errMsg } from "../../shared/ui/ui";
-import { failHere, quietly } from "../../shared/ui/net";
+import { failHandled, failHere, quietly } from "../../shared/ui/net";
 import { type App, wsName } from "../../shell/app";
 import { head, type Tab } from "../../shell/layout";
 import { compareCard, doneCard, doneRow, type MBlock, type MGrp, type MItem, type MTarget, nm, openRow, sideList } from "./merge_view";
@@ -174,6 +174,7 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" |
     if (!(e instanceof ApiError && e.code === "conflict")) { app.redraw(); return; }
     // 그사이 다른 분이 정했거나 자료가 바뀜: '다시 불러오세요'라고만 하고 옛 목록을 두면 누를 곳이 없었다(걷기 01-02) → 목록을 새로 받고, 누른 건이 누구였는지 까닭과 함께 남긴다
     S.msg.text = `${nm(it.name, it.no)} — ${S.msg.text.replace(/ ?다시 불러(오세요|온 뒤 고르세요)\.$/, "")} 목록을 다시 불러왔습니다.`;
+    failHandled("mergeDecide"); // 까닭은 이 화면이 알린다 — 위 실패 띠가 '다시 불러오세요'를 겹쳐 말하지 않게
     reload(app, here(app, { i: it.id, b: it.plan?.grp ?? bulk }), at);
   }
 }

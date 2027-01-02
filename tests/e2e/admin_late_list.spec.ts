@@ -80,6 +80,8 @@ test("같은 학생 확인: 보고 있는 건을 다른 원장이 먼저 정함 
   await expect(page.locator(".mq-slot")).toHaveText(/^\s*사랑.* — 이미 고른 건입니다\. 목록을 다시 불러왔습니다\.\s*$/, LOAD);
   await expect(page.getByRole("tab", { name: /내신/ })).toContainText(`아직 안 정한 것 ${n0 - 1}건`);
   await expect(love).toHaveCount(1);
+  await page.waitForTimeout(800); // 위 실패 띠는 0.3초 뒤에 뜬다
+  await expect(page.getByText("다시 불러오세요"), "이미 다시 불러왔으니 또 시키지 않음").toHaveCount(0);
   expect(((await call("mergeList", { source: "naesin", done: false })).items as J[]).length, "한 번만 정해짐").toBe(n0 - 1);
   await both(page, "2_같은학생확인");
   // 새로 받은 목록에서 이어서 정할 수 있다
