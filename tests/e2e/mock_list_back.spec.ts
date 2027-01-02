@@ -51,7 +51,7 @@ test("늦은 목록 답이 그사이 내가 만든 시험을 지우지 않음", 
 
 test("보던 시험을 그사이 다른 분이 삭제: 말없이 다른 시험으로 바뀌지 않고 알림", async ({ page: p }) => {
   await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/input`, 45_000); await expect(exam(p)).toHaveValue(String(S.e[1]), LOAD); await top(p, "학생"); const g = await call("mockGet", { id: S.e[1] }); await call("mockDelete", { id: S.e[1], ver: g.exam.ver, takers: g.takers.length });
-  await p.goBack(); await expect(exam(p)).toHaveValue(String(S.e[0]), LOAD); await expect(p.locator("#toasts")).toContainText("2차 · 가상 시험 2 시험은 다른 분이 삭제했습니다"); await shot(p, "3_삭제됨");
+  await p.goBack(); await expect(exam(p)).toHaveValue(String(S.e[0]), LOAD); await expect(p.locator("#toasts")).toContainText("2차 · 가상 시험 2 시험이 그사이 삭제되어 목록에서 빠졌습니다"); await shot(p, "3_삭제됨");
 });
 
 test("목록을 못 받으면 보이던 목록을 그대로 둠", async ({ page: p }) => {
