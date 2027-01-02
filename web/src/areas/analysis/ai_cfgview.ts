@@ -12,6 +12,7 @@ import { askCell } from "../../shared/ui/conflict";
 import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { accessOf, type App } from "../../shell/app";
+import { goneNote } from "../../shell/denied";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { inTurn } from "./in_turn";
 import { A, codesOf, subjectsOf } from "./state";
@@ -25,7 +26,7 @@ const send = (app: App, key: string, what: string, fn: () => Promise<boolean>): 
 };
 /** 누른 AI 대상 과목: 답이 올 때까지 누른 대로 보인다(작업공간|과목 → 켬 · 끔) */
 const FLIP = new Map<string, boolean>();
-const C = { subj: "", level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "",
+const C = { /** 고른 과목과 그때의 센터 */ subj: "", center: 0, level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "",
   /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 작업공간|과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
   draft: {} as Record<string, string>, failed: {} as Record<string, string>,
   /** base = 그 글을 치기 시작할 때 칸에 있던 글(저장할 때 from). sent = 답을 받지 못한 내 글: 서버에 그 글이 있으면 다른 분 글이 아니다 */
@@ -125,20 +126,23 @@ async function clash(app: App, name: string, theirs: string, k: string, at: At):
 const SEEN = newSeen();
 export function unitNotesCard(app: App): TemplateResult {
   const subs = subjectsOf().filter((s) => s.layout !== "english");
-  if (!subs.some((s) => s.name === C.subj)) C.subj = subs.find((s) => s.name === A.subject)?.name ?? subs[0]?.name ?? "";
+  // 고른 과목을 다른 분이 삭제했으면 다른 과목으로 넘어가지 않고 잠근 채 알린다(센터를 바꾼 것이면 그 센터의 과목으로)
+  const gone = !!C.subj && C.center === A.center && !subs.some((s) => s.name === C.subj);
+  if (!gone && !subs.some((s) => s.name === C.subj)) C.subj = subs.find((s) => s.name === A.subject)?.name ?? subs[0]?.name ?? "";
+  C.center = A.center;
   if (!C.subj) return html``;
   const back = cameBack(SEEN), moved = C.key !== `${app.ws}|${C.subj}|${C.level}`;
   if (moved || back) void loadNotes(app, !moved);
   const wide = wideOf(app), units = codesOf("unit", C.subj, C.level);
   const pick = (patch: Partial<typeof C>) => { Object.assign(C, patch); app.redraw(); };
-  return card("단원 설명(AI 문항 분석)", html`
+  return card("단원 설명(AI 문항 분석)", html`${gone ? goneNote(C.subj) : nothing}
     <div class="an-filters">
-      <label>과목<select class="sel" aria-label="단원 설명 과목" @change=${(e: Event) => pick({ subj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === C.subj)}>${s.name}</option>`)}</select></label>
+      <label>과목<select class="sel" aria-label="단원 설명 과목" @change=${(e: Event) => pick({ subj: (e.target as HTMLSelectElement).value })}>${gone ? html`<option value="" .selected=${live(true)}>과목을 고르세요</option>` : nothing}${subs.map((s) => html`<option .selected=${live(s.name === C.subj)}>${s.name}</option>`)}</select></label>
       <label>학교급<select class="sel" aria-label="단원 설명 학교급" @change=${(e: Event) => pick({ level: (e.target as HTMLSelectElement).value as "중" | "고" })}>${(["중", "고"] as const).map((l) => html`<option value=${l} .selected=${live(l === C.level)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
     </div>
     ${C.err ? html`<p class="ai-warn" role="alert">${C.err}</p>` : nothing}
     ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th style="width:1%;white-space:nowrap">단원</th><th class="w">설명(AI 가 단원을 고를 때 참고)</th></tr></thead>
-      <tbody>${units.map((u) => html`<tr><td class="l" style="white-space:nowrap">${u}</td><td data-wrap><input class="sel" style="width:100%" aria-label=${`${u} 설명`} ?disabled=${!wide || !C.notes}
+      <tbody>${units.map((u) => html`<tr><td class="l" style="white-space:nowrap">${u}</td><td data-wrap><input class="sel" style="width:100%" aria-label=${`${u} 설명`} ?disabled=${!wide || !C.notes || gone}
         .value=${live(C.draft[dk(u)] ?? C.notes?.[u] ?? "")} aria-invalid=${C.failed[dk(u)] ? "true" : "false"}
         @input=${(e: Event) => { C.base[dk(u)] ??= C.notes?.[u] ?? ""; C.draft[dk(u)] = (e.target as HTMLInputElement).value; }} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}>
         ${C.failed[dk(u)] ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:4px">저장하지 못했습니다(${C.failed[dk(u)]}). <button class="btn sm" @click=${() => void saveNote(app, u, C.draft[dk(u)] ?? "")}>다시 저장</button></div>` : nothing}</td></tr>`)}</tbody></table></div>`}

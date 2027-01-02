@@ -33,6 +33,7 @@ export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중�
 export const N = {
   ws: "", err: "", pushReady: undefined as boolean | undefined, boot: null as null | PickBoot,
   center: 0, year: 0, subject: "", sem: 1, period: "중간", level: "", school: 0, grade: 0,
+  /** 보던 과목(센터|과목 — 주소에 적혀 온 것도). 이 과목이 목록에서 빠지면 첫 과목으로 넘어가지 않고 알린다(subjectGone) */ known: "",
   /** 첫 화면 시험을 저절로 고를지(주소에 시험이 없을 때 — 기록 있는 가장 최근 시험, 덧붙임 9-8). autoYear = 학년도도 거슬러 찾음(주소에 학년도도 없을 때) */
   auto: true, autoYear: true, userExam: false, triedYears: [] as number[],
   list: null as ExamItem[] | null, listKey: "", marks: null as NaesinMarks | null, marksKey: "", marksAt: "", sheet: null as Sheet | null, sheetKey: "", loading: "",
@@ -56,11 +57,18 @@ function loadPick(ws: string): { center: number; subject: string } {
 export function resetN(ws: string): void {
   N.stop?.();
   const p = loadPick(ws);
-  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, auto: true, autoYear: true, userExam: false, triedYears: [], list: null, listKey: "", marks: null, marksKey: "", marksAt: "", sheet: null, sheetKey: "", loading: "",
+  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, known: "", auto: true, autoYear: true, userExam: false, triedYears: [], list: null, listKey: "", marks: null, marksKey: "", marksAt: "", sheet: null, sheetKey: "", loading: "",
     rev: 0, people: undefined, since: "", viewers: [], fresh: "", stop: null, watchKey: "" });
   G = syncGuard();
 }
 export const subjectsOf = (cid: number): Subject[] => (N.boot?.subjects ?? []).filter((s) => s.center_id === cid && s.active);
+/** 보던 과목을 다른 분이 끄거나 삭제했는가(목록을 새로 받은 뒤). 고른 센터에서 처음 고르는 것이면 첫 과목을 고른다 — 넘어가면 이어서 친 점수가 다른 과목의 시험에 들어간다 */
+export function subjectGone(): boolean {
+  const subs = subjectsOf(N.center), at = () => `${N.center}|${N.subject}`;
+  if (!subs.some((s) => s.name === N.subject)) { if (N.subject && N.known === at()) return true; N.subject = subs[0]?.name ?? ""; }
+  N.known = at();
+  return false;
+}
 export const schoolsOf = (cid: number): School[] => (N.boot?.schools ?? []).filter((s) => s.center_id === cid);
 /** 고른 시험의 이름(알림에 붙임) */
 export const examName = (): string => `${N.year}학년도 ${N.sem}학기 ${N.period} ${N.subject}`;

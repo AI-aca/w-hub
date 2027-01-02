@@ -22,6 +22,7 @@ export const A = {
   ws: "", err: "", boot: null as null | PickBoot,
   codes: null as Code[] | null, ai: false, pushReady: undefined as boolean | undefined,
   center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
+  /** 보던 과목(센터|과목 — 주소에 적혀 온 것도). 이 과목이 목록에서 빠지면 첫 과목으로 넘어가지 않고 알린다(subjectGone) */ known: "",
   list: null as PaperItem[] | null, listKey: "",
   marks: null as NaesinMarks | null, marksKey: "", /** 받은 기록 점이 어느 센터·학년도·과목 것인지(받는 동안에는 marksKey 와 다름) */ marksAt: "",
   listScope: "all" as "school" | "school_all" | "all",
@@ -36,11 +37,18 @@ export function resetA(ws: string): void {
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PICK(ws)) ?? "{}") as Record<string, unknown>; } catch { p = {}; }
   Object.assign(A, { ws, err: "", boot: null, codes: null, ai: false, center: Number(p.center) || 0, year: 0, subject: String(p.subject ?? ""),
-    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", list: null, listKey: "", marks: null, marksKey: "", marksAt: "", listScope: "school" });
+    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", known: "", list: null, listKey: "", marks: null, marksKey: "", marksAt: "", listScope: "school" });
 }
 
 export const subjectsOf = (cid = A.center): Subject[] => (A.boot?.subjects ?? []).filter((s) => s.center_id === cid);
 export const activeSubjects = (cid = A.center): Subject[] => subjectsOf(cid).filter((s) => s.active);
+/** 보던 과목을 다른 분이 끄거나 삭제했는가(목록을 새로 받은 뒤). 고른 센터에서 처음 고르는 것이면 첫 과목을 고른다 — 넘어가면 이어서 친 문항이 다른 과목의 시험지에 들어간다 */
+export function subjectGone(): boolean {
+  const subs = activeSubjects(), at = () => `${A.center}|${A.subject}`;
+  if (!subs.some((s) => s.name === A.subject)) { if (A.subject && A.known === at()) return true; A.subject = subs[0]?.name ?? ""; }
+  A.known = at();
+  return false;
+}
 export const schoolsOf = (cid = A.center): School[] => (A.boot?.schools ?? []).filter((s) => s.center_id === cid);
 export const centerOf = (): Center | undefined => A.boot?.centers.find((c) => c.id === A.center);
 /** 리포트·이미지 머리말 학원 이름(원본 RN: 표시 이름, 비면 센터 이름) */

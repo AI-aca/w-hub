@@ -92,6 +92,7 @@ function applyQ(url: Record<string, string>, paper: boolean, screen: string): vo
     if (num("c") && N.boot?.centers.some((c) => c.id === num("c"))) N.center = num("c");
     if (num("y") && !h.has("year")) { N.year = num("y"); N.autoYear = false; }
     if (q.s) N.subject = q.s;
+    if (url.s) N.known = `${N.center}|${url.s}`; // 주소가 가리킨 과목이 꺼져 있으면 첫 과목을 대신 열지 않는다
     if (!h.has("level")) N.level = q.l === "중" || q.l === "고" ? q.l : "";
     if (!h.has("school")) N.school = num("sc");
     if (!h.has("grade")) N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
@@ -101,6 +102,7 @@ function applyQ(url: Record<string, string>, paper: boolean, screen: string): vo
     if (num("c") && A.boot?.centers.some((c) => c.id === num("c"))) A.center = num("c");
     if (num("y") && !h.has("year")) A.year = num("y");
     if (q.s) A.subject = q.s;
+    if (url.s) A.known = `${A.center}|${url.s}`;
     const sc = aSchools().find((s) => s.id === num("sc"));
     if (!h.has("school")) A.school = sc ? sc.id : 0;
     if (sc && !h.has("school")) A.level = sc.level; else if ((q.l === "중" || q.l === "고") && !h.has("level")) A.level = q.l;
@@ -324,7 +326,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const gradeOpt = ([v, l]: [string, string], cls: string) => html`<option class=${cls} value=${v} .selected=${live(v === String(S.grade))}>${l}</option>`;
   // 과목 · 학교가 없으면 칸만 빼고 안내는 본문 상자 한 곳(denied.ts naesinNeed) — 조건 줄에는 고르는 것만
   return condBar(app, { summary, lead, leadLast: true, first: noYear ? undefined : first, center, body: html`
-    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} .selected=${live(x.name === S.subject)}>${x.name}</option>`)}`), "과목", true) : nothing}
+    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.some((x) => x.name === S.subject) ? nothing : html`<option value="" .selected=${live(true)}>과목을 고르세요</option>`}${subs.map((x) => html`<option value=${x.name} .selected=${live(x.name === S.subject)}>${x.name}</option>`)}`), "과목", true) : nothing}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel, "학교", true) : nothing}
     ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${gradeHead.filter(([v]) => v === "0").map((g) => gradeOpt(g, ""))}${repGroups(grades.filter(([v]) => v !== "0"), ([v]) => reps!.some((p) => inSchool(p.school_id) && p.grade === Number(v)), "", gradeOpt)}`), "학년", true)}`}
