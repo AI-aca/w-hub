@@ -23,7 +23,7 @@
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
 import { acceptSave, type Band, declineSave, doneToasts, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, refuseSave, unbandAll } from "./net_lost";
-import { onHere } from "./net_here"; import { keptWords, unsureMsg } from "./leave_wait";
+import { onHere } from "./net_here"; import { keptWords, type Press, pressBack, pressEnd, pressOpen, pressSent, unsureMsg } from "./leave_wait";
 import { after, bandSaid, foldToasts, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -47,7 +47,7 @@ const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
 /** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · held = 못 보내면 보관했다가 다시 보내는 칸 저장(heldSave) · all = 요청을 가르는 글(조용한 요청까지 — 붉은 알림을 거두는 데만 씀) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; id?: string; held?: boolean; all?: string }
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; id?: string; held?: boolean; all?: string; /** 누른 화면(leave_wait.ts) */ from?: Press | null }
 /** 동작마다 시작한 저장 수 — 실패 0.3초 뒤 확인 때 같은 저장을 그새 다시 시작했으면(다시 누름) 앞 실패의 띠를 띄우지 않는다(그 결과는 새 요청이 알린다). 읽기는 요청마다(net_lost.ts) */
 const started = new Map<string, number>();
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
@@ -111,8 +111,8 @@ export function heldSave<T>(f: () => T): T { holding = true; try { return unboun
 
 /** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인. key = 요청 하나를 가르는 글(api.ts 의 합치기 열쇠 — 같은 읽기를 반마다 · 학생마다 불러도 따로 셈).
  *  asRead = 서버 동작이 아니지만 읽기로 친다(shell/views.ts 화면 코드 받기 — 새로 고침 뒤 · 메뉴에 처음 들어갈 때 띠·8초 안내가 서버 읽기와 같게) */
-export function begin(abort: () => void, action = "", asRead = false, key = ""): Req | null {
-  if (inLoop()) return null;
+export function begin(abort: () => void, action = "", asRead = false, key = ""): Req | null { const r = inLoop() ? null : start(abort, action, asRead, key); if (r) r.from = pressSent(); return r; }
+function start(abort: () => void, action: string, asRead: boolean, key: string): Req {
   const t = now(), read = asRead || READS.has(action), id = key || action;
   if (read) readAgain(id); else started.set(action, (started.get(action) ?? 0) + 1);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t, all: id };
@@ -180,7 +180,7 @@ export function whenQuiet(fn: () => void): void {
 /** 저장이 도는 중인가 — 화면을 다시 불러오기 전에(main.ts dropStale). 읽기는 끊겨도 잃는 것이 없다 */
 export const savesLive = (): boolean => [...live].some(saving);
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) · loop = 화면 안 반복(ui.ts every)이 저절로 보낸 요청(r 이 null)의 열쇠와 시작한 때 — 띠는 켜지 않지만, 앞서 답을 못 받은 저장이 풀렸으면 그 띠는 거둔다(진단 응시: 시간이 끝나 저절로 다시 제출된 뒤에도 붉은 줄이 남던 것) */
-export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { id: string; at: number }): void {
+export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { id: string; at: number }): void { pressBack(r?.from);
   if (!r?.read) { if (!unsaved) landed(r?.all ?? loop?.id ?? "", r?.at ?? loop?.at ?? 0); else if (r) declineSave(r.all ?? ""); } if (r === null) { if (loop && known && gotSave(loop.id, loop.at).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
@@ -195,7 +195,7 @@ export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { 
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
  *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]). sent = 거절이지만 '답을 못 받은 앞 저장'이 들어간 것은 서버가 확인함(resend.ts sameAsSent) — 그 앞 저장의 띠만 거둔다. 다른 저장의 띠는 둔다 */
-export function fail(r: Req | null, msg: string, code = "", status = 0, sent = false): void {
+export function fail(r: Req | null, msg: string, code = "", status = 0, sent = false): void { const p = pressBack(r?.from);
   if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
   release(r); if (sent && !r.read && gotSave(r.id ?? "", r.at).includes(bandId)) settle();
   if (!r.read) refuseSave(r.all ?? "", msg, !!r.long || status === 0 || status >= 500 || code === "bad_body"); if (code === "cancel" || r.kind === "quiet") return;
@@ -210,7 +210,7 @@ export function fail(r: Req | null, msg: string, code = "", status = 0, sent = f
   document.addEventListener("click", look, true);
   after(300, () => {
     document.removeEventListener("click", look, true);
-    if (location.hash !== hash || lost?.ok) return; // lost.ok = 0.3초 안에 바로 그 저장이 다시 성공함
+    if (location.hash !== hash || lost?.ok || (p?.told && !unsure)) return; // lost.ok = 0.3초 안에 바로 그 저장이 다시 성공함
     if (!unsure && (miss ? miss.again : started.get(r.action ?? "") !== seq)) return; // 그새 같은 요청을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
     if (topDialog() !== dlg && topDialog() !== null) return;
     if (unsure || !(seen || shownSomewhere(msg))) { if (miss) miss.band = true; if (lost) lost.band = true; showBand(msg, kind, lost?.id); if (!r.read && !unsure) bandOf = r.action ?? ""; }
@@ -364,12 +364,12 @@ export function initNet(): void {
   booting = true;
   // 사람의 다음 입력(누름 · 키 · 글 쓰기 · 글 칸 바꿈)이 오면 앞 누름의 창(act)은 닫힌 것이다. 창은 다음 차례(after 0)에 닫히는데, 바쁜 PC 에서는 브라우저가
   //   입력을 타이머보다 먼저 처리해 [+ 1문항]을 누른 직후 새 줄에 써서 떠난 저장이 [+ 1문항]에 묶여 단추가 5초 넘게 바빴다(CI 51143242536 analysis.spec:258)
-  document.addEventListener("pointerdown", (e) => { fieldChange = false; act = null; arm(e.target); }, true);
-  document.addEventListener("keydown", (e) => { fieldChange = false; act = null; if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
+  document.addEventListener("pointerdown", (e) => { fieldChange = false; act = null; pressEnd(); arm(e.target); }, true);
+  document.addEventListener("keydown", (e) => { fieldChange = false; act = null; pressEnd(); if (e.key === "Enter" || e.key === " ") arm(e.target); }, true);
   document.addEventListener("change", (e) => {
     const el = e.target instanceof Element ? e.target.closest(PRESS) : null;
-    if (el) { arm(el); openAct(el, pressKind(el)); return; }
-    act = null; fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
+    if (el) { arm(el); openAct(el, pressKind(el)); pressOpen(); return; }
+    act = null; pressEnd(); fieldChange = true; // 끝은 아래 window 듣기(그 칸의 change 처리가 모두 끝난 뒤). 전파를 멈춘 처리가 있으면 다음 누름·키에서 푼다
   }, true);
   window.addEventListener("change", () => { fieldChange = false; });
   // 글 칸에 글을 쓰면 앞 누름은 끝난 것: [+ 1문항]을 누르고 1초 안에 새 줄에 써서 칸을 떠난 저장이 [+ 1문항] 누름의 종류(띠 · 실패 띠)를 얻지 않는다.
@@ -383,15 +383,15 @@ export function initNet(): void {
     const b = t ? busyEls.get(t) : undefined;
     if (b && b.stop > 0) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     const el = e.target instanceof Element ? e.target.closest(PRESS) : null;
-    if (el) openAct(el, pressKind(el));
+    if (el) openAct(el, pressKind(el)); pressOpen();
   }, true);
-  window.addEventListener("hashchange", () => {
+  window.addEventListener("hashchange", () => { pressEnd();
     if (!armed || now() - armed.at > ARM_MS) armed = { el: null, kind: "nav", at: now() };
     else {
       armed.kind = "nav";
       // 링크 · 탭을 눌러 주소가 바뀐 것: 화면을 그리며 곧바로 부르는 읽기가 그 누름의 요청(누른 링크가 바쁜 모양 — 길잡이라 다시 누름은 막지 않는다).
       //   hashchange 는 click 뒤 따로 오는 차례라 click 의 누름 창이 이미 닫혀 있다. 화면 그리기보다 먼저 듣는다(initNet 이 가장 먼저 불림)
-      if (armed.el?.isConnected) openAct(armed.el, "nav");
+      if (armed.el?.isConnected) { openAct(armed.el, "nav"); pressOpen(); }
     }
     dropBand();
   });

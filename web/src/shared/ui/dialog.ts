@@ -10,7 +10,7 @@ import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
 import { onlyHere, parseRoute, replaceHash } from "../core/route";
 import { type ErrRow, errRow } from "./dlgerr";
-import { leaveFirst, leaveOk, shownHash, wordsFor } from "./leave_wait";
+import { leaveFirst, leaveOk, pressLeft, shownHash, wordsFor } from "./leave_wait"; import { toast } from "./ui";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -383,11 +383,11 @@ export function openSheet(title: string, body: DialogBody, opt: SheetOnly & Pick
 }
 
 /** 확인 창(브라우저 confirm 대신). 다른 창 위에 겹칠 수 있는 유일한 창.
- *  msg 는 글자 또는 화면 조각(날짜처럼 가운데서 꺾이면 안 되는 값을 nw 로 감쌀 때 — 항목 117) */
+ *  msg 는 글자 또는 화면 조각(날짜처럼 가운데서 꺾이면 안 되는 값을 nw 로 감쌀 때 — 항목 117). 단추를 누른 화면을 떠난 뒤에 온 답이면 묻지 않고 [취소]로 답한다(할 일 142번) */
 export function ask(title: string, msg: string | TemplateResult, okLabel = "확인", cancelLabel = "취소"): Promise<boolean> {
+  if (pressLeft()) { toast("화면을 옮기셔서 묻지 않았습니다. 삭제 · 저장하지 않았습니다.", "warn", { away: true }); return Promise.resolve(false); }
   return new Promise((resolve) => {
-    let done = false;
-    const fin = (v: boolean) => { if (!done) { done = true; resolve(v); } };
+    let done = false; const fin = (v: boolean) => { if (!done) { done = true; resolve(v); } };
     const id = `dlg-msg-${++askSeq}`;
     const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => { fin(false); m.close(); })}</div>`,
       (close) => html`<div class="db" id=${id}>${msg}</div>
