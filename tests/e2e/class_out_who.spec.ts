@@ -165,9 +165,12 @@ test("리포트 전체 인쇄 · 안내 문구 [글 복사]: 열어 둔 사이 �
   await rename(CLS); await p.reload(); await go(p, `#/weiz/class/${S.t}/report/${S.cls}/1`); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible();
   await printed(p); await rename(CLS2); await press(/^리포트 전체 인쇄/)(p); await expect.poll(() => papers(p)).toHaveLength(3); for (const t of (await papers(p)).filter((x) => !x.includes(C))) expect(t).toContain(CLS2);
 });
-test("리포트 전체 인쇄: 열어 둔 사이 비어 있던 반에 학생이 들어오면 그 학생의 종이도 나감", async ({ page: p }) => {
+/** 리포트의 학생은 만들 때 정해져 있고, 다른 분이 범위를 바꿔 저장하면 그때의 반 학생으로 다시 뽑힌다(weekly/report_set.ts) */
+const range = async (to: string) => { const s = ((await call("reportSets", { term_id: S.t })).sets as J[])[0]!; await call("reportSetSave", { term_id: S.t, no: s.no, ver: s.ver, name: s.name, mocks_only: false, from: { term_id: S.t, on: "2026-03-07" }, to: { term_id: S.t, on: to }, mock_ids: [], target: "all", class_ids: [], student_ids: [] }); };
+test("리포트 전체 인쇄: 열어 둔 사이 다른 분이 범위를 바꿔 저장해 새 반의 학생이 들면 그 학생의 종이도 나감", async ({ page: p }) => {
   await openAs(p, OWNER, `/#/weiz/class/${S.t}/report/${S.cls}/1`, 60_000); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible(); await printed(p);
-  await join("가상나감병", S.empty, "2026-03-08");
+  await join("가상나감병", S.empty, "2026-03-08"); await range("2026-03-08");
+  expect((((await call("reportSets", { term_id: S.t })).sets as J[])[0]!.classes as J[]).map((c) => c.name)).toContain("가상빈반");
   await press(/^리포트 전체 인쇄/)(p); await expect.poll(async () => (await papers(p)).map((t) => [A, B, C, "가상나감병"].find((n) => t.includes(n))).sort()).toEqual([A, B, C, "가상나감병"].sort());
 });
 
