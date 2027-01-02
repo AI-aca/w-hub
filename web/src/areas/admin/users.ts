@@ -191,8 +191,10 @@ function editUser(app: App, u: User | null): void {
   };
   /** 다른 창에서 바뀐 계정: 목록을 새로 받고 그 계정의 지금 값으로 편집 창을 다시 연다.
    *  못 받았으면 창을 닫지 않고(고치던 값이 남게) 안내, 그사이 지워졌으면 창을 닫고 알린다(검수 R-6) */
+  let shut = false; // 기다리는 사이 창을 닫았거나 화면을 옮겼으면 다시 열지 않는다(142번)
   const reopen = async (close: () => void, redraw: () => void) => {
-    if (!(await loadUsers(app))) { err = { msg: "목록을 다시 불러오지 못했습니다. 연결을 확인한 뒤 [다시 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
+    const ok = await loadUsers(app); if (shut) return;
+    if (!ok) { err = { msg: "목록을 다시 불러오지 못했습니다. 연결을 확인한 뒤 [다시 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
     const fresh = S.users?.users.find((x) => x.email === (u?.email ?? f.email.trim().toLowerCase()));
     close();
     if (u && !fresh) { toast("이 계정은 그사이 삭제되었습니다. 목록을 다시 불러왔습니다.", "bad"); return; }
@@ -238,5 +240,5 @@ function editUser(app: App, u: User | null): void {
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button>` : nothing}
       <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>${wait && f.status === "approved" ? "승인하고 저장" : "저장"}</button></div>`;
-  }, { dirty: () => shot() !== snap, leave: savingLeave(() => busy), lock: () => busy });
+  }, { dirty: () => shot() !== snap, leave: savingLeave(() => busy), lock: () => busy, onClose: () => { shut = true; } });
 }
