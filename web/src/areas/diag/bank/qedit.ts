@@ -54,7 +54,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     err = ""; kept = false;
     const more = typedMore(() => f);
     try {
-      const r = await withTaking((taking) => sv.run(redraw, async () => api<Parts>(action, { ...body, taking })));
+      const r = await withTaking((taking) => sv.run(redraw, async () => api<Parts>(action, { ...body, taking })), paperId);
       if (!r) return;
       setParts(paperId, r);
       app.redraw();
