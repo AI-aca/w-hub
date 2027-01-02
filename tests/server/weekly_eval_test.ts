@@ -165,6 +165,21 @@ Deno.test("학생이 듣는 과목(subjectsOn): 옮겨 간 반의 과목은 옮�
   deepStrictEqual(run(of(1, [mv(1, "2026-09-06", 1, 2, "기타"), mv(2, "2026-09-08", 2, 1, "바로잡음")]), end, "2026-12-01"), [1, 3], "바로잡음: 옮기지 않은 것과 같음");
 });
 
+Deno.test("학생이 듣는 과목(subjectsOn): 수학 반과 과학 반을 따로 두는 과정은 과학 과목만 과학 반의 시간표로 — 반마다 첫 반 · 옮겨 간 반 규칙이 따로(원장님 12-31)", () => {
+  const mv = (id: number, on_date: string, from_class: number | null, to_class: number, kind: string) => ({ id, student_id: "s", on_date, from_class, to_class, kind, note: "", by: "", at: "", ver: 1 });
+  const of = (class_id: number, moves: ReturnType<typeof mv>[], sci: ReturnType<typeof mv>[]) => trackOf(new Map([["s", { e: { student_id: "s", class_id, status: "active" }, moves, sci }]]));
+  // 반 1 = 대수 1 · 물리 11, 반 2 = 대수 1 · 기하 2 · 화학 12(9-19 에 지학 13 도 처음). 수업 날 9-05 · 9-12 · 9-19
+  const cells = ["2026-09-05", "2026-09-12", "2026-09-19"].flatMap((on_date) => [[1, 1], [1, 11], [2, 1], [2, 2], [2, 12]].map(([class_id, subject_id]) => ({ on_date, class_id, subject_id }))).concat([{ on_date: "2026-09-19", class_id: 2, subject_id: 13 }]);
+  const run = (tr: ReturnType<typeof trackOf>, today: string, split = true) => subjectsOn(tr, "s", cells, "9999-12-31", today, split ? (id) => id > 10 : undefined).sort((a, b) => a - b);
+  const sci = of(1, [], [mv(1, "2026-09-10", 1, 2, "승급")]);
+  deepStrictEqual(run(sci, "2026-09-12"), [1, 11], "과학 반만 옮김 · 수업 당일: 새 반의 과학 과목은 아직");
+  deepStrictEqual(run(sci, "2026-09-13"), [1, 11, 12], "수업 날이 지남: 새 과학 반의 화학부터. 그 반의 수학 과목(기하)은 아님");
+  deepStrictEqual(run(sci, "2026-09-20"), [1, 11, 12, 13]);
+  const math = of(2, [mv(1, "2026-09-10", 1, 2, "승급")], [mv(2, "2026-09-10", null, 1, "승급")]);
+  deepStrictEqual(run(math, "2026-09-20"), [1, 2, 11], "수학 반만 옮김: 기하가 더해지고 과학은 옛 반 그대로(화학 · 지학 없음)");
+  deepStrictEqual(run(sci, "2026-09-20", false), [1, 11], "따로 두지 않는 과정: 지금 반의 과목만");
+});
+
 Deno.test("복습 테스트: 점수를 적은 회만 평균 — 미응시 · 빼기 · 빈칸은 안 본 것(원장님 12-31), 셀 회가 없으면 0점이 아니라 없음", () => {
   const out = evaluate({ ...base, records: [], exam: ex({}), subjectsOf: () => [1],
     reviews: [V("a", 1, 1, 90), V("a", 1, 2, null, "미응시"), V("b", 1, 1, 70, "빼기"), V("b", 1, 2, 50), V("c", 1, 1, 40, "빼기")] });
