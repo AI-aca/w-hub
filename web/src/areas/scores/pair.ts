@@ -6,8 +6,9 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { calc, type Calc, cutGap, f1, fmax, gapFmt, type PairCalc, type PairRow, pairCalc, pairStat, upDown } from "../../shared/core/mock_calc";
-import { href, withQ } from "../../shared/core/route";
+import { href, parseRoute, withQ } from "../../shared/core/route";
 import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
+import { mySaves } from "../../shared/ui/cell_queue";
 import { errMsg } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -15,12 +16,15 @@ import type { Tab } from "../../shell/layout";
 import { classReady, classWait, inClass } from "./class_pick";
 import { setQ } from "./cond";
 import { convBad } from "./conv_bad";
-import { gradeAt, nameLink } from "./results";
+import { UI } from "./input_save";
+import { gradeAt, gradeTag, nameLink } from "./results";
 import { putXls } from "./xls_btn";
 import { type Sort, sortBy, sortTh } from "../../shared/ui/sort_rows";
 import { isPast, labelOf, M, maxText, nameIn, qOf, type Sheet, shown, toCalc } from "./state";
 
 const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new WeakMap<Sheet, Calc>() };
+// 이 보기를 떠나면 받은 것을 버린다: 견줄 시험의 점수를 고치고 돌아와도 고른 시험은 그대로라 다시 받지 않아, 앞 점수로 더한 합계가 화면과 엑셀에 남았다
+addEventListener("hashchange", () => { const r = parseRoute(); if (!(r.menu === "mock" && r.parts[1] === "total" && r.q.w === "sum")) { P.key = ""; P.loading = false; } });
 /** 고른 정렬(처음 차례 = 합계 석차) */
 const T = { sort: null as Sort | null };
 const kOf = (s: Sheet): Calc => { let k = P.calc.get(s); if (!k) { k = calc(toCalc(s)); P.calc.set(s, k); } return k; };
@@ -49,6 +53,8 @@ export function pairCond(app: App, s: Sheet): TemplateResult {
 async function load(app: App, key: string, year: number): Promise<void> {
   P.key = key; P.loading = true; P.err = "";
   try {
+    await mySaves(() => UI.pend); // 방금 고친 점수가 저장된 뒤의 것으로
+    if (P.key !== key) return;
     const r = await api<{ exams: Sheet[] }>("mockTrend", { school_year: year });
     if (P.key === key) P.sheets = r.exams;
   } catch (e) { if (P.key === key) P.err = errMsg(e); }
@@ -91,7 +97,7 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
     const head: Cell[] = ["합계 석차", "이름", "센터", "학교", "학년", ...[tA, tB].flatMap((t) => [`${t} 수학 환산`, `${t} 과학 환산`, `${t} 환산 총점`]), `합계(만점 ${fmax(k.max)})`, "앞 시험보다", ...k.cuts.map((c) => `${c.name} 커트라인보다(두 시험 평균)`)];
     const n = (v: number | null) => (v == null ? "-" : numFmt(v, "0.0")), gap = (v: number | null) => (v == null ? "-" : numFmt(v, gapFmt(v)));
     const body = rows.map((r) => { const t = sb.takers[r.ib]; return [r.rk, nameIn(t), t.center, t.school || "", t.grade || "", n(r.am), n(r.as), n(r.a), n(r.bm), n(r.bs), n(r.b), n(r.sum), gap(r.diff), ...k.cuts.map((c) => gap(r.avg - c.tot))] as Cell[]; });
-    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 두 시험 합산 · 비교${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "두 시험 합산 · 비교", rows: [...(full ? [[`${FULL} ${full}`]] : []), head, ...body], head: full ? 2 : 1 }]);
+    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 두 시험 합산 · 비교${M.center ? "_" + M.center : ""}${gradeTag()}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "두 시험 합산 · 비교", rows: [...(full ? [[`${FULL} ${full}`]] : []), head, ...body], head: full ? 2 : 1 }]);
   };
   putXls(xls, M.cls && classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : "");
   return html`<div class="content">

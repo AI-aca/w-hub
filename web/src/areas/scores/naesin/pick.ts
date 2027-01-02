@@ -7,9 +7,9 @@ import { isNamed } from "../../../shared/core/name_find";
 import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { withTag } from "../../../shared/core/same_name";
 import { refused } from "../../../shared/ui/save_state";
-import { errMsg, openDialog, savingLeave } from "../../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
-import { examId, N } from "./state";
+import { examId, examName, keyOf, N } from "./state";
 
 export interface Cand { id: string; name: string; name_no: number; /** 같은 이름 구별 글 */ tag: string; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
 /** 고른 학생. school_name 은 명부의 학교(새로 만든 학생은 없음 — 줄의 학교로 만든다) */
@@ -92,7 +92,7 @@ const KEYS = sendKeys();
 /** 새 학생 만들기 창: 이름(끝 숫자는 동명이인 번호)·학교·학년은 그 줄 값. 같은 이름이 있으면 서버가 빈 번호를 권한다.
  *  답만 잃은 뒤 이름을 고쳐 다시 만들면 앞서 만든 학생을 고친다(shared/core/resend.ts) — 잘못 적은 이름의 학생이 명부에 남지 않게 */
 function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Picked) => void }): void {
-  const f = { name: PK.q.trim(), err: "", busy: false }, keys = lostKeys(KEYS);
+  const f = { name: PK.q.trim(), err: "", busy: false }, keys = lostKeys(KEYS), at = keyOf(), exam = examName(); // 창을 연 때의 시험
   PK.target = ""; app.redraw();
   const sc = N.boot?.schools.find((s) => s.id === o.school);
   openDialog("명부에 새 학생 만들기", (close, redraw) => html`<div class="db">
@@ -108,7 +108,10 @@ function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Pi
         f.busy = true; f.err = ""; redraw();
         try {
           const r = await api<{ student: { id: string; name: string; name_no: number; tag: string } }>("naesinStudentAdd", { ...p, ...keys.of(p) });
-          keys.done(p); close(); o.onPick({ id: r.student.id, label: lab(r.student), name: r.student.name, tag: r.student.tag, entry_year: null });
+          keys.done(p); close();
+          // 만드는 사이 다른 시험으로 옮겼으면 고르지 않는다: 고르면 그 줄이 지금 연 시험에 점수와 함께 들어간다
+          if (keyOf() !== at) { toast(`[${exam}] ${lab(r.student)} 학생을 명부에 만들었습니다. 시험을 옮겨서 줄에는 넣지 않았으니, 그 시험을 열어 이름 칸에서 골라 주세요.`, "bad", { keep: true }); return; }
+          o.onPick({ id: r.student.id, label: lab(r.student), name: r.student.name, tag: r.student.tag, entry_year: null });
         } catch (e) { keys.lost(p, refused(e)); f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
       }}>만들고 고르기</button></div>`, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

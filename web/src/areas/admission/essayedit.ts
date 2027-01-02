@@ -1,5 +1,6 @@
 // 입시 › 학생 한 명 › [자소서] 탭 = 자소서 편집창(원본 과학고 사이트 #modal-ps-editor 를 한 화면으로). 6-9.
 //   머리: 학생·입시 학년도·지원학교·상태·잠금 칩 + 저장 표시(공용 saveState) + 주 단추 [저장하기] + [뷰어·PDF] [선생님 잠금/풀기] [다시 고치게 돌려주기(관리)]
+//   폭 1200 부터는 세 칸(원본 모양 — 옛 과학고 · 외고 사이트는 어떤 폭에서도 세 칸): 왼쪽 [빠진 것 점검] · 가운데 쓰는 칸 · 오른쪽. 점검 결과를 보면서 의견을 쓴다. 그보다 좁으면 두 칸이고 점검은 오른쪽 탭
 //   왼쪽: 문항 고르기(지원학교 문항 + '(구) [학교] 문항') · 문항 내용 · 과거 버전 · 쓰는 칸(세부 문항이면 칸마다 제목·글자 수) · 글자 수
 //   오른쪽(essayside.ts): 학생 메모(읽기만) · [피드백 | AI 도움받기 | 체크리스트 | 첨삭]
 //   주소: #/<작업공간>/admission/<학생 id>/essay/<등록 줄 번호>  (뷰어 = 뒤에 /view)
@@ -18,7 +19,8 @@ import { isManage, regOf, workCtl, workOffPage } from "./work";
 import { blank, count, cur, curSchool, dirty, E, type Item, items, left, limitOf, load, oldName, openLoad, pickSchool, retry, save, saved, schools, SPLIT, splitParts, text, toSave, unsaved } from "./essaystate";
 import { failView, loadingView } from "./loading";
 import { schoolChips, schoolTabs, statusChips, statusOf } from "./essayschools";
-import { sidePane } from "./essayside";
+import { checkPane, sidePane, threePanes } from "./essayside";
+import { fitDown } from "../../shared/ui/fit";
 import "./essay.css";
 import { grow } from "../../shared/ui/textbox";
 import { saveState } from "../../shared/ui/save_state";
@@ -74,12 +76,12 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !unsaved()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장"}</button>` : undefined,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기</a>
-      ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}
+      ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid }, label(d.student))}>학생 링크 복사</button>` : nothing}
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "다시 고치게 하기" : "학생이 못 고치게 하기"}</button>` : nothing}`, // [다시 고치게 돌려주기]는 머리가 아니라 최종 제출 안내 띠 안(머리 단추가 다섯이면 [저장하기]가 둘째 줄로 내려감 — 원장님 지적 12-23)
   })}<div class="content">
     ${callouts(app, open)}${leftBox(left(), (x) => { delete (x.what ? E.fbs : E.texts)[x.key]; app.redraw(); })}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
-    ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
+    ${it ? html`<div class=${threePanes(app) ? "ps-grid three" : "ps-grid"}>${threePanes(app) ? checkPane(app, it, ed && open, admin) : nothing}${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
       : html`<div class="card"><div class="empty">${curSchool() ? html`${curSchool()!.name}의 자소서 문항이 아직 없습니다. ${qSetupGo(app)}`
         : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 지원 결과 표의 [고치기]에서 지원학교를 먼저 정하세요."
           : "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 지원 결과 표의 [고치기]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
@@ -109,7 +111,7 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const shown = layoutAnnots(toSave(it), E.data!.annotations.filter((a) => a.school_name === it.school && a.question_label === it.label)).shown;
   const segs = segsOf(parts ?? [t], SPLIT, !!parts);
   const moved = movedAnnots(it, shown);
-  return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
+  return html`<div class="card ps-main" aria-label="자소서 쓰는 칸" style=${`--n:${parts?.length ?? 1}`} ${fitDown()}><div class="cb">
     <div class="ps-row">
       ${keyed(all.map((i) => i.key).join(), html`<select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
         ${all.map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${i.old ? oldName(i) : `${i.school} · ${i.label}`}${E.texts[i.key] !== undefined && E.texts[i.key] !== saved(i.key) ? " (고침)" : ""}</option>`)}

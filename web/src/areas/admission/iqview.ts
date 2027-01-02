@@ -23,14 +23,14 @@ import { menuPrint, type PaperJob, paperSheet, printJob } from "../../shared/ui/
 import { savePdf } from "../../shared/ui/paper_pdf";
 import { stuHead } from "./stuhead";
 import { copyLink } from "./scilist";
-import { annotsOf, answered, answerOf, BASIS_KO, bOf, IQ_KO, type IqKind, type IqQ, jobKey, load, open, Q, readyWhy, reset, retry, setKo, setOf, split, start } from "./iqstate";
+import { AI_OFF, annotsOf, answered, answerOf, BASIS_KO, bOf, CLOSED, IQ_KO, iqBlock, type IqKind, type IqQ, jobKey, load, NO_TARGET, open, Q, readyWhy, reset, retry, setKo, setOf, split, start } from "./iqstate";
 import { failView, loadingView } from "./loading";
 import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
 import { UNASSIGNED } from "./fowords";
+import { aiWhy } from "./ailock";
 import { asgAgain, asgTeacherCard } from "./assignments";
 import { admCrumb } from "./crumb";
-import { type AiBlock, aiWhy } from "./ailock";
 import { noPic, noPicText, tailText } from "./nopic";
 
 /** 다른 주소로 떠났다가 같은 학생 예상질문으로 다시 들어오면 새로 불러온다 — 그사이 3-1 생기부를 올렸거나(과학고용 만들기 잠금이 풀림)
@@ -61,14 +61,14 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄] · [PDF로 저장] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
     actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄</button><button class="btn" @click=${() => void savePdf(iqJob(app, k, qs))}>PDF로 저장</button>` : nothing}
-      ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}`,
+      ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid }, label(d.student))}>학생 링크 복사</button>` : nothing}`,
   })}<div class=${`content iqc-${k}`}>
     <div class="ps-top noprint">
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${`iqt-${x}${k === x ? " on" : ""}`}
         @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${josa(IQ_KO[x], "으로")} 만든 질문 <span class="note">${countOf(x)}</span></button>`)}</div>
     </div>
     ${basisBar(app, k)}
-    ${app.ws === "yonsei" ? asgTeacherCard(app, tid) : nothing}
+    ${app.ws === "yonsei" ? asgTeacherCard(app, tid, (y, body) => asgPaper(app, y, body)) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
         <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
@@ -119,7 +119,7 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
   if (!s && !run) return undefined;
   // 지시문은 종류마다 따로(서버 이름 = "예상질문(자소서 기반)" 등)
   // 작업공간 B 지원학교 미정: 자소서 기반 예상질문은 막힘(생기부 기반은 됨) — 서버 409 target_unset 과 같은 규칙
-  const off = !!Q.busy || run || !open() || !!why || !!iqBlock(k) || (k === "ps" && d.target === UNASSIGNED);
+  const off = !!Q.busy || run || !open() || !!why || !!iqBlock(d, k) || (k === "ps" && d.target === UNASSIGNED);
   // 학생 답이 있는 묶음은 원장만 다시 만든다 — 다른 계정은 단추 대신 까닭 한 줄(서버 startIq 도 막음, 총괄 msg_fea2cdb2e323)
   if (s && !run && answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-redo-blocked">학생 답이 있어 원장님만 다시 만들 수 있습니다</span>`;
   return html`<button class="btn pri" ?disabled=${off} @click=${() => start(app, k)}>${run ? "만드는 중…" : s ? "다시 만들기" : "만들기"}</button>`;
@@ -130,7 +130,7 @@ function hereMake(app: App, k: IqKind): TemplateResult | typeof nothing {
   if (Q.jobs[jobKey(k, bOf(k))]) return nothing;
   // 관리 아닌 계정(편집·열람): 단추 대신 누가 만드는지 한 줄 — 생기부 일괄 올리기의 '진단은 관리 권한 선생님이 합니다'와 같은 꼴(A 선생님 하루 걷기)
   if (!can(app, "admission", "admin")) return html`<p class="note" data-act="iq-make-who" style="margin:8px 0 0">예상질문은 관리 권한 선생님이 만듭니다.</p>`;
-  const d = Q.data!, b = iqBlock(k);
+  const d = Q.data!, b = iqBlock(d, k);
   const why = !open() || (k === "ps" && d.target === UNASSIGNED) || !!readyWhy(k) || !!b;
   return html`<div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap">
     <button class="btn pri" data-act="iq-make-here" ?disabled=${!!Q.busy || why} @click=${() => start(app, k)}>질문 만들기</button>
@@ -146,21 +146,15 @@ function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
 /** 지우기 단추 · 확인 창 이름 = 하는 일 그대로(질문과 그 질문에 쓴 학생 답이 함께 삭제됨) */
 export const resetKo = (k: IqKind): string => `${setKo(k)} 질문과 답 삭제`;
 
-/** AI 키 없음 · 이 종류의 지시문 없음(서버 응답 ai_ready · missing) → 공용 까닭 줄(ailock.ts — 이 화면의 꼴을 공용으로 올림) */
-function iqBlock(k: IqKind): AiBlock | null {
-  const d = Q.data!, miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`));
-  if (!d.ai_ready) return { code: "ai_off", msg: "" };
-  return miss.length ? { code: "prompt_missing", msg: `AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 면접 › 면접 설정 › AI 지시문에서 넣으면 만들 수 있습니다.`, keys: ["iq_ps"] } : null;
-}
 function callouts(app: App, k: IqKind): TemplateResult | typeof nothing {
   // 까닭이 있을 때 한 줄만(우선순위 순 — 만드는 중이면 다른 까닭은 뜻이 없음)
   const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[jobKey(k, bOf(k))], why = readyWhy(k);
   const line = (t: TemplateResult | string) => html`<div class="callout al-in noprint" role="status">${t}</div>`;
   if (j) return line(html`<b>${j.msg}</b> · 1~2분(다른 화면에 가도 계속 만듭니다)`);
-  if (!open()) return line("입시를 끝냈거나 명단에서 뺀 학생이라 볼 수만 있습니다.");
-  if (k === "ps" && d.target === UNASSIGNED) return line("지원학교가 미정입니다. 지원·합격 › 지원 결과 표의 [고치기]에서 정해 주세요.");
+  if (!open()) return line(CLOSED);
+  if (k === "ps" && d.target === UNASSIGNED) return line(NO_TARGET);
   if (admin && why) return line(why);
-  return admin ? aiWhy(app, iqBlock(k), "AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.") : nothing;
+  return admin ? aiWhy(app, iqBlock(d, k), AI_OFF) : nothing;
 }
 
 function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
@@ -175,6 +169,11 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   </div></div>`;
 }
 
+/** 공통과제 답 종이(작업공간 B): 머리는 아래 예상질문 종이와 같고, 표는 학생 링크의 공통과제 종이와 같음 */
+function asgPaper(app: App, year: string, body: TemplateResult): PaperJob & { name: string } {
+  const s = Q.data!.student, info = html`<b>${label(s)}</b>${["", sch(s.school_name), year].filter((x, i) => !i || x).join(" · ")}`;
+  return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: "공통과제", info, center: s.center_id }, body, { page: 1, pages: 1, cls: "flow" }), name: `[공통과제] ${s.name}` };
+}
 /** [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
 function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob & { name: string } {

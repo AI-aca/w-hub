@@ -84,7 +84,7 @@ export default [
       if (sig && typeof body.avg_seen === "string" && body.avg_seen !== sig) {
         // 평균 숫자는 학급 평균을 볼 수 있는 분(진단 편집)에게만
         const see = !!(await areaOpen(tx, me, ws, DIAG, "editor"));
-        return { ...(await listOut(tx, ws)), avg_ask: avg.clash.map((c) => see ? c : { from: c.from, to: c.to }), avg_sig: sig };
+        return { ...(await listOut(tx, ws)), need_ack: true, avg_ask: avg.clash.map((c) => see ? c : { from: c.from, to: c.to }), avg_sig: sig };
       }
       if (gone.length) await tx`update assess.diag_classes set deleted_at = now(), ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = any(${gone.map((g) => g.id)}::bigint[])`;
       // 이름을 서로 바꾸는 저장(A↔B)이 중간에 같은 이름 막기에 걸리지 않게, 이름이 바뀌는 줄은 잠시 임시 이름으로 둔 뒤 제 이름을 준다
