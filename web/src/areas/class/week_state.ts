@@ -2,10 +2,12 @@
 //   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
 import { api, ApiError } from "../../shared/core/api";
 import { behind } from "../../shared/ui/behind";
+import { josa } from "../../shared/core/josa";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { seenPick, seePick } from "../../shared/ui/pick_seen";
+import { failHandled } from "../../shared/ui/net";
 import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
@@ -67,7 +69,7 @@ export const itemScore = (i: Item): string => `${{ att: "출결", book: "교재"
 export const VIEWS = [["now", "한 주씩 쓰기"], ["item", "한 항목씩 쓰기"], ["fill", "안 쓴 곳 보기"]] as const;
 export type View = typeof VIEWS[number][0];
 
-export const W = { skey: "", sdirty: -1, /** 주차 목록을 받는 중인 수 */ sbusy: 0, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
+export const W = { skey: "", sdirty: -1, /** 주차 목록을 받는 중인 수 */ sbusy: 0, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", /** 붙여넣기 창에서 마지막에 고른 항목(다음에 열 때 그대로). 붙여넣은 글과 알림은 창마다 따로 — pasteDialog */ pf: "hw" as Field };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 /** 이름 옆 구별 글이 바뀜(enter.ts). 이름에 그 글을 붙여 둔 화면(반별 성적 · 학생 리포트)만 듣고 다시 받는다 — 무거운 셈(관리 대상)은 다시 시키지 않는다 */
@@ -191,14 +193,21 @@ export const RQ = cellQueue<Q>({
     UI.failed = true;
     const here = isHere(q), clash = isCode(e, "cell_conflict");
     // 다시 불러오기 전에 이 칸의 저장과 이어 둔다(1초가 지나면 못 잇는다). 점수 칸(reviewSave)은 받지 않음으로 답하고, 나머지 칸은 오류로 막는다
-    const said = clash ? saidAs(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`,
-      q.t === "rec" ? { why: errMsg(e) } : { of: ["term_id", "subject_id", "student_id", "no"] }) : "";
+    let said = "";
+    if (clash) said = saidAs(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`,
+      q.t === "rec" ? { why: errMsg(e) } : { of: ["term_id", "subject_id", "student_id", "no"] });
+    // 그 밖의 까닭(수업이 삭제됨 · 학생이 반을 옮김 · 복습 횟수가 줄어듦 등)은 서버 글에 칸 이름이 없다: 누구의 무슨 값이 안 들어갔는지 앞에 적는다. 표는 곧 서버 값으로 바뀌므로 친 값은 여기에만 남는다(할 일 167번)
+    else if (!isCode(e, "not_mine")) {
+      const gone = q.t === "rec" && isCode(e, "not_found");
+      if (gone) failHandled("recordSave"); // 아래 알림이 서버 글('없는 회차 칸입니다.')을 쉬운 글로 바꿔 말한다 — 위쪽 띠로 또 알리지 않게
+      toast(saidAs(`${q.label}: ${josa(showVal(q, q.raw), "을")} 저장하지 않았습니다. ${gone ? "수업이 삭제됐거나 이 반이 수업에서 빠졌습니다." : errMsg(e)}`, { why: errMsg(e) }), "bad");
+    }
     if (here) await loadSheet(q.app, q.cid, q.sub, W.sheet!.week.id, true); else refresh(q.app);
     if (clash) void conflict(q, here, said); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
     else if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad");
   },
-  // 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
-  quiet: (e) => isCode(e, "not_mine", "cell_conflict"),
+  // 막힌 까닭은 모두 위(failed)에서 칸 이름을 붙여 알린다. 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
+  quiet: () => true,
   busy: saving,
   cleared: () => { UI.failed = false; W.saved = ""; },
 });
