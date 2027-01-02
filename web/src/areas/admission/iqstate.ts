@@ -57,7 +57,7 @@ export const jobKey = (k: IqKind, b: IqBasis): string => (b ? `${k}_${b}` : k);
 /** 묶음 이름(안내 글): '자소서' · '생기부(영재학교용)' · '생기부(과학고용)' · 작업공간 B '생기부' — 서버 setKo 와 같은 글 */
 export const setKo = (k: IqKind, b: IqBasis = bOf(k)): string => (split(k) ? `${IQ_KO[k]}(${BASIS_KO[b]})` : IQ_KO[k]);
 export const setOf = (k: IqKind, b: IqBasis = bOf(k)): IqSet | undefined => Q.data?.sets.find((s) => s.kind === k && (s.basis ?? "") === b);
-export const answerOf = (k: IqKind, title: string): IqAns | undefined => Q.data?.answers.find((a) => a.kind === k && (a.basis ?? "") === bOf(k) && a.title === title);
+export const answerOf = (k: IqKind, title: string, b: IqBasis = bOf(k)): IqAns | undefined => Q.data?.answers.find((a) => a.kind === k && (a.basis ?? "") === b && a.title === title);
 /** 이 질문 학생 답에 단 첨삭(6-14 — 없으면 빈 목록) */
 export const annotsOf = (k: IqKind, title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === k && (a.basis ?? "") === bOf(k) && a.question_title === title);
 /** 지금 묶음을 만들 수 없는 까닭(나뉘면 기준마다 — 생기부 기반은 그 학기 생기부, 자소서 기반은 그 학교 자소서 최종 제출) */
@@ -112,28 +112,31 @@ const dropWant = (): void => { Object.assign(Q, { want: "", wantBasis: null, wan
 const openOf = (d: IqResp | null): boolean => d?.track_status === "active" && d?.student_status === "active";
 export const open = (): boolean => openOf(Q.data);
 
-export async function load(app: App, tid: number): Promise<void> {
+/** 돌려주는 값 = 이 요청으로 새로 받았는지(못 받았거나 그사이 다른 요청이 나갔으면 false — [인쇄] · [PDF로 저장]이 옛 종이를 내보내지 않게) */
+export async function load(app: App, tid: number): Promise<boolean> {
+  let ok = false;
   const my = ++Q.seq;
   Q.loadingTid = tid;
   if (Q.wantTid && Q.wantTid !== tid) dropWant(); // 다른 학생을 열러 감 → 앞서 고른 종류는 버림(나중에 그 학생을 열 때 남지 않게)
   try {
     const d = await api<IqResp>("admIqGet", { track_id: tid });
-    if (my !== Q.seq) return; // 그사이 다른 요청이 나감 → 이 응답은 버림
+    if (my !== Q.seq) return false; // 그사이 다른 요청이 나감 → 이 응답은 버림
     const w = Q.wantTid === tid ? { kind: Q.want || firstKind(d), basis: Q.wantBasis } : null; // 이 학생에게 고른 종류만 쓴다
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: w?.kind ?? firstKind(d), basis: w?.basis ?? firstBasis(d) }); }
     else if (w) Object.assign(Q, { sel: "", kind: w.kind, ...(w.basis !== null ? { basis: w.basis } : {}) });
     if (w) dropWant();
     if (Q.tid === tid && Q.data && total(Q.data) !== total(d)) stuSlot.changed?.(d.student.id); // 만들기 · 삭제 뒤: 탭 이름 아래 '질문 N개'도 새로(만들기는 서버에서 끝나 저장 수로는 모른다)
-    Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++;
+    Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++; ok = true;
     for (const j of d.jobs) if (!Q.jobs[jobKey(j.kind, j.basis ?? "")]) watch(app, j.kind, j.basis ?? "", j.id);
   } catch (e) {
-    if (my !== Q.seq) return;
+    if (my !== Q.seq) return false;
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { tid, data: null, sel: "" }); }
     if (Q.wantTid === tid) dropWant(); // 못 불러왔으면 고른 종류도 버린다(다음에 다른 학생을 열 때 남지 않게, PR #143 검수 낮음 2)
     Q.err = errMsg(e);
   }
   Q.loadingTid = 0;
   app.redraw();
+  return ok;
 }
 /** [다시 시도]: 오류를 지우고 그 등록을 다시 부른다 */
 export function retry(app: App, tid: number): void { Q.err = ""; void load(app, tid); app.redraw(); }
