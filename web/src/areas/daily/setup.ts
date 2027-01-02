@@ -46,6 +46,13 @@ export const DV = new Map<string, string>();
 /** 보낼 때의 글(k → 글) 그대로인 칸만 지운다 — 답을 기다리는 동안 그 칸에 더 친 글은 남긴다 */
 const typedOf = (ks: string[]) => new Map(ks.map((k) => [k, DV.get(k)]));
 const dropSent = (was: Map<string, string | undefined>): void => { for (const [k, v] of was) if (DV.get(k) === v) DV.delete(k); };
+/** 그 칸을 고치기 시작할 때 보이던 값(칸 이름 → 글). 치는 사이 다른 칸을 저장한 답에 다른 분의 새 값이 실려 와도, 그 값을 보고 고친 것으로 치지 않는다(목록 98) */
+const SEEN = new Map<string, string>();
+/** 칸에 씀(settings.ts keep). shown = 그때 보이던 저장된 값 */
+export const typing = (k: string, text: string, shown: string): void => { if (!DV.has(k)) SEEN.set(k, shown); DV.set(k, text); };
+/** 내 저장이 들어간 뒤 그 칸에 더 친 글이 남았으면, 보던 값은 방금 넣은 내 값 */
+const mineIn = (k: string, v: string): void => { if (DV.has(k)) SEEN.set(k, v); };
+const raw = (v: unknown): string => (Array.isArray(v) ? JSON.stringify(v) : String(v ?? ""));
 let pend = 0;
 /** 끊김·서버 오류로 저장하지 못한 일(칸마다 하나 — 같은 칸을 다시 보내면 바뀜). 값 = 보인 글·다시 보내기 */
 const failed = new Map<string, { msg: string; again: () => void; long?: string }>();
@@ -163,15 +170,21 @@ export async function saveSetting(app: App, k: SetKey, v: SetVal | ((cur: Settin
   const was = typedOf([dk]), ws = app.ws;
   const mine = (d: SetupResp): SetVal => (typeof v === "function" ? v(d.settings) : v);
   const go = async (): Promise<void> => {
-    const r = await send(app, ws, SET_KO[k], `set:${dk}`, (d) => api<SetupResp>("dailySettingsSave", { ws, ver: d.settings.ver, [k]: mine(d) }), () => void go());
+    let before = ""; // 이 칸에서 내가 보던 값. 보낼 때 이미 달라져 있으면 보내지 않고 묻는다
+    const r = await send(app, ws, SET_KO[k], `set:${dk}`, (d) => {
+      const cur = raw(d.settings[k]);
+      before = typeof v !== "function" && ST.ws === ws && DV.has(dk) ? SEEN.get(dk) ?? cur : cur;
+      return before === cur ? api<SetupResp>("dailySettingsSave", { ws, ver: d.settings.ver, [k]: mine(d) }) : Promise.resolve({ ...d, conflict: true });
+    }, () => void go());
     if (typeof r === "string") return;
-    if (!r.conflict) { if (ST.ws === ws) dropSent(was); return app.redraw(); }
-    const theirs = r.settings[k], d = { ...LAST.get(ws)!, settings: r.settings };
+    if (!r.conflict) { if (ST.ws === ws) { dropSent(was); mineIn(dk, raw(r.settings[k])); } return app.redraw(); }
+    const theirs = r.settings[k], d = { ...LAST.get(ws)!, settings: r.settings, conflict: false };
     put(ws, d);
+    if (raw(theirs) === before) return go(); // 다른 분이 바꾼 것은 다른 칸 — 이 칸은 내가 보던 그대로라 묻지 않는다
     const my = mine(d);
     if (app.ws !== ws || ST.ws !== ws) { if (ST.ws === ws) dropSent(was); if (JSON.stringify(theirs) !== JSON.stringify(my)) away(app, ws, SET_KO[k], `${TAKEN} 다른 분이 넣은 값은 ${showSet(k, theirs)}, 내가 넣은 값은 ${showSet(k, my)}입니다.`); return; }
     if (JSON.stringify(theirs) === JSON.stringify(my)) { dropSent(was); return app.redraw(); }
-    if (await askCell({ what: SET_KO[k], theirs: showSet(k, theirs), mine: showSet(k, my) })) return go();
+    if (await askCell({ what: SET_KO[k], theirs: showSet(k, theirs), mine: showSet(k, my) })) { SEEN.set(dk, raw(theirs)); return go(); }
     if (ST.ws === ws) dropSent(was);
     app.redraw();
   };
@@ -229,13 +242,27 @@ export async function editBase(app: App, b: Base, patch: Partial<BaseVals>, keys
     const msg = `${b.first ? "시작 기준값" : "학생수 보정"}(${what})을 바꾸면 ${affected(from, b.id)}의 모든 일별·주별·월별 학생수가 함께 바뀝니다. 넣은 줄은 그대로입니다. 바꿀까요?`;
     if (!(await ask("지난 날 학생수가 바뀝니다", msg, "바꾸기"))) return drop();
   }
-  const fields = Object.keys(patch) as (keyof BaseVals)[], was = typedOf(keys);
+  const fields = Object.keys(patch) as (keyof BaseVals)[], was = typedOf(keys), memo = fields.join() === "memo", rowOf = (d: SetupResp) => d.baselines.find((x) => x.id === b.id);
   const go = async (): Promise<void> => {
-    const r = await send(app, ws, "기준값", `base:${b.id}:${keys.join(",")}`, (d) => { const c = current(d, b, fields); return api<SetupResp>("dailyBaselineSave", { ws, id: b.id, ver: c.ver, ...valsOf(c), ...patch }); }, () => void go(),
+    let before = b.memo; // 까닭: 쓰기 시작할 때 보던 글(숫자 · 날짜는 위 창이 지금 값을 보이고 물었다)
+    const r = await send(app, ws, "기준값", `base:${b.id}:${keys.join(",")}`, (d) => {
+      const now = rowOf(d);
+      if (memo && ST.ws === ws && DV.has(keys[0])) before = SEEN.get(keys[0]) ?? before;
+      if (memo && now && now.memo !== before) return Promise.resolve({ ...d, conflict: true });
+      const c = memo && now ? now : current(d, b, fields); return api<SetupResp>("dailyBaselineSave", { ws, id: b.id, ver: c.ver, ...valsOf(c), ...patch }); }, () => void go(),
       { wrote: patch.memo ?? `${ymd(next.day)} ${countsKo(next)}` });
     if (r === "failed") return;
     if (ST.ws !== ws) { if (r !== "rejected" && r.conflict) away(app, ws, "기준값", TAKEN); return; }
-    dropSent(was); app.redraw();
+    if (memo && r !== "rejected" && r.conflict && rowOf(r)) { // 까닭은 쓴 글을 버리지 않고 어느 글로 둘지 묻는다
+      const theirs = rowOf(r)!.memo, my = patch.memo!.trim();
+      if (theirs === before) return go(); // 다른 분이 바꾼 것은 숫자나 날짜
+      if (theirs !== my && await askCell({ what: `${ymd(rowOf(r)!.day)} 기준값 까닭`, theirs: theirs || "(비어 있음)", mine: my || "(비어 있음)" })) { SEEN.set(keys[0], before = theirs); return go(); }
+      if (ST.ws === ws) dropSent(was);
+      return app.redraw();
+    }
+    dropSent(was);
+    if (r !== "rejected" && !r.conflict && memo) mineIn(keys[0], rowOf(r)?.memo ?? "");
+    app.redraw();
     if (r !== "rejected" && r.conflict) toast(saidAs("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 고치세요."), "bad");
   };
   await go();

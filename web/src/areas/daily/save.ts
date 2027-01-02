@@ -14,7 +14,7 @@ import { after, ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import {
-  COURSE_KO, curE, curX, D, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, overPart, sendable, stuckE, stuckX, nowDay, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
+  COURSE_KO, curE, curX, D, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, overPart, sendable, stuckE, stuckX, nowDay, TYPE_KO, valsOf, waitingE, waitingX, type XRow, sendingFor,
 } from "./state";
 import { mko, monthLeft, openBefore } from "./period";
 import { rangeAgain } from "./range";
@@ -58,23 +58,27 @@ const flying = new Set<ERow | XRow>();
 /** 새 줄·새 비용 줄이 처음 들어갈 때의 판(0024 의 ver 기본값) */
 const FIRST_VER = 1;
 type Vals = Record<string, unknown>;
-/** 이 줄을 고칠 때 보던 값: 내 고침 칸은 고치기 시작할 때의 값, 나머지는 지금 화면 값 */
+/** 이 줄을 고칠 때 보던 값: 모든 칸이 고치기(쓰기) 시작할 때의 값. 나머지 칸을 지금 값으로 보내면, 금액을 쓰는 사이 다른 분이 그 줄을 진단으로 바꾸거나 다른 학생에 이은 것이
+ *  실려 왔을 때 서버가 함께 정해지는 칸이 엇갈린 줄 모르고 묻지 않는다(목록 94) */
 function seenOf(r: ERow | XRow): Vals {
-  const old = (r.old ?? {}) as Vals, seen: Vals = { day: r.day, ...r.srv };
+  const old = (r.old ?? {}) as Vals, seen: Vals = { day: r.day, ...r.srv, ...r.saw };
   for (const k of Object.keys(r.un)) if (k in old) seen[k] = old[k];
   return seen;
 }
 /** 칸에 쓰기 시작함: 그때 보이던 값을 적어 둔다 · 칸을 나가면 지움(rows.ts keep) */
 export function seeing(r: ERow | XRow, f: string): void {
   const t = (r.typing ??= {});
+  if (!Object.keys(t).length) r.look = { ...r.srv };
   if (!(f in t)) t[f] = ({ ...r.srv, ...r.un } as Vals)[f];
 }
 export function unseeing(r: ERow | XRow, f: string): void { if (r.typing) delete r.typing[f]; }
-/** 칸을 고침: 처음 고치는 칸이면 보던 값(쓰기 시작할 때의 값)을 적어 둔다 */
-function edit(r: ERow | XRow, patch: Vals): void {
+/** 칸을 고침: 처음 고치는 칸이면 보던 값(쓰기 시작할 때의 값 · 고르기 칸은 펼칠 때의 줄 = was)을 적어 둔다 */
+function edit(r: ERow | XRow, patch: Vals, was?: Vals): void {
   const old = (r.old ??= {}) as Vals, t = r.typing ?? {};
+  if (!Object.keys(sendable(r, "method" in r.srv)).length) r.saw = undefined; // 보낼 것이 없던 줄이면 새로 적는다
+  r.saw ??= { ...(was ? was : Object.keys(patch).some((k) => k in t) ? r.look : r.srv) };
   for (const k of Object.keys(patch)) {
-    if (!(k in r.un)) old[k] = k in t ? t[k] : (r.srv as unknown as Vals)[k];
+    if (!(k in r.un)) old[k] = was ? was[k] : k in t ? t[k] : (r.srv as unknown as Vals)[k];
     unseeing(r, k);
   }
   Object.assign(r.un, patch);
@@ -96,9 +100,9 @@ async function putRow(j: Job): Promise<unknown> {
   const upd = { id: r.id, ver: r.whole ? FIRST_VER : r.ver, values: sent, ...(seen ? { from: seen } : {}) };
   // 새 줄은 보낸 화면 열쇠(ck)를 같이 보낸다: 응답을 못 받아(연결 끊김·시간 넘김) 줄이 저절로 다시 보내져도 서버는 한 줄만 둔다(항목 128)
   const ck = r.id == null && r.ck ? { client_key: r.ck } : {};
-  const res = await guard.saving(async () => isE(j)
+  const res = await guard.saving(() => sendingFor(day, async () => isE(j)
     ? await api<{ row: EntryOut; conflict?: boolean; again?: boolean }>("dailyEntrySave", r.id == null ? { day, values: { ...j.row.srv, ...sent }, ...ck } : upd)
-    : await api<{ row: ExpOut; conflict?: boolean; again?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent }, ...ck } : upd),
+    : await api<{ row: ExpOut; conflict?: boolean; again?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent }, ...ck } : upd)),
   () => void loadDay(j.app));
   if (res.conflict) throw new Conflict(res.row, { ...sent }, seen); // 내 고침을 들고 간다(공용 줄이 거절 칸을 버린 뒤 충돌 창이 되살림)
   r.id = res.row.id; r.ver = res.row.ver; r.whole = !!res.again;
@@ -110,6 +114,9 @@ async function putRow(j: Job): Promise<unknown> {
   for (const k of Object.keys(sent)) if (un[k] === sent[k] && (!res.again || srv[k] === sent[k])) delete un[k];
   // 보내는 사이 또 고친 칸: 보던 값은 방금 넣은 값. 보내지 않은 칸은 고치기 시작할 때의 값을 그대로 둔다(그사이 다른 분이 바꿨으면 다음 저장에서 창이 뜬다)
   for (const k of Object.keys(un)) if (isNew || k in sent) ((r.old ??= {}) as Vals)[k] = srv[k];
+  const got = Object.fromEntries((isNew ? Object.keys(srv) : Object.keys(sent)).map((k) => [k, srv[k]])); // 방금 넣은 내 값은 '보던 값'이 됨
+  if (r.saw) r.saw = { ...r.saw, ...got };
+  if (r.look) r.look = { ...r.look, ...got };
   //   이어 보내는 고침은 '처음 넣은 판(ver)'으로 보낸다: 그사이 다른 분이 그 줄을 고쳤으면(지금 ver 가 더 큼) 덮지 않고 충돌 창이 뜬다(검수 지적 2)
   if (r.whole && Object.keys(un).length > 0) return putRow(j);
   r.whole = false;
@@ -153,10 +160,10 @@ async function conflict(j: Job, c: Conflict): Promise<void> {
   const label = isE(j) ? (theirs as EntryOut).student_name : (theirs as ExpOut).method;
   const moved = (f: string) => !c.seen || c.seen[f] !== now[f]; // 내가 본 뒤 다른 분이 바꾼 칸
   const diffs: [string, string, string][] = Object.keys(mine).map((f) => [F_KO[f] ?? f, moved(f) ? showVal(f, now[f]) : `${showVal(f, now[f])} (바꾸지 않음)`, showVal(f, mine[f])]);
-  // 함께 정해지는 칸 때문에 창이 떴으면 까닭이 보이게 다른 분이 바꾼 칸도 적는다(금액·유형을 고쳤으면 바뀐 구분은 늘)
+  // 함께 정해지는 칸 때문에 창이 떴으면 까닭이 보이게 다른 분이 바꾼 칸도 적는다(금액·유형을 고쳤으면 바뀐 구분은 늘, 바뀐 이름은 보던 이름과 함께 늘)
   const only = !Object.keys(mine).some(moved), byType = "amount" in mine || "course" in mine;
-  if (c.seen) for (const f of Object.keys(r.srv)) if (moved(f) && !(f in mine) && (only || (f === "type" && byType))) diffs.push([F_KO[f] ?? f, showVal(f, now[f]), "바꾸지 않음"]);
-  r.ver = theirs.ver; r.whole = false;
+  if (c.seen) for (const f of Object.keys(r.srv)) if (moved(f) && !(f in mine) && (only || f === "student_name" || (f === "type" && byType))) diffs.push([F_KO[f] ?? f, showVal(f, now[f]), f === "student_name" ? `바꾸지 않음(보던 이름 ${showVal(f, c.seen[f])})` : "바꾸지 않음"]);
+  r.ver = theirs.ver; r.whole = false; r.saw = undefined;
   r.old = { ...Object.fromEntries(Object.keys(long).map((f) => [f, ((r.old ?? {}) as Vals)[f]])), ...Object.fromEntries(Object.keys(mine).map((f) => [f, now[f]])) } as typeof r.old; // 창에서 본 값이 이제 '보던 값'
   if (isE(j)) { (r as ERow).srv = valsOf(theirs as EntryOut); (r as ERow).meta = theirs as EntryOut; }
   else { const x = theirs as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
@@ -187,11 +194,10 @@ export const heldRow = (kind: "e" | "x", key: string): boolean => Q.has(`${kind}
 export const sendingRow = (kind: "e" | "x", key: string): boolean => !!Q.current(`${kind}:${key}`) && !Q.has(`${kind}:${key}`);
 export const queueSize = (): number => Q.size;
 
-/** 이 날 아직 저장되지 않은 줄(칸이 비어 기다림 + 끊겨 보관 중) 수 — 날짜를 옮기기 전에 묻는 데 쓴다 */
-export function unsavedHere(): number {
-  return D.rows.filter((r) => r.day === D.day && (waitingE(r) || Q.has(`e:${r.key}`))).length
-    + D.exps.filter((r) => r.day === D.day && (waitingX(r) || Q.has(`x:${r.key}`))).length;
-}
+/** 이 날(또는 그 기간)에 아직 저장되지 않은 줄(칸이 비어 기다림 + 끊겨 보관 중) 수 — 날짜를 옮기기 전 · 주별 월별 엑셀로 내보내기 전에 묻는 데 쓴다 */
+export const unsavedIn = (from: string, to: string): number => D.rows.filter((r) => from <= r.day && r.day <= to && (waitingE(r) || Q.has(`e:${r.key}`))).length
+  + D.exps.filter((r) => from <= r.day && r.day <= to && (waitingX(r) || Q.has(`x:${r.key}`))).length;
+export const unsavedHere = (): number => unsavedIn(D.day, D.day);
 /** 머리 오른쪽 저장 표시. 저장된 줄을 고쳤는데 칸이 비어 못 보냈으면 '저장됨'이 아니라 '저장 안 됨'(까닭은 그 줄 아래).
  *  새 줄을 넣는 중(이름·유형을 아직 안 넣음)은 오류가 아니므로 '저장 안 됨'(빨강)이 아니라 '저장 안 된 줄 n개'(경고색, 누르면 그 줄로) + 그 줄 아래 회색 안내.
  *  지난 날을 고쳤으면 옆에 '이 날 뒤의 학생수가 함께 바뀝니다'(화면이 고친 날이 오늘보다 앞일 때) */
@@ -226,9 +232,10 @@ let asked = false;
 export async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
   if (ONCE) return false;
   ONCE = true;
+  const day = D.day;
   UI.pend++; UI.pastDay = !!D.data && D.day < nowDay(); app.redraw();
   try {
-    const r = await guard.saving(fn, () => void loadDay(app)) as { conflict?: boolean } | null;
+    const r = await guard.saving(() => sendingFor(day, fn), () => void loadDay(app)) as { conflict?: boolean } | null;
     if (r?.conflict) { toast(saidAs("그사이 다른 분이 이 줄을 바꿨습니다. 화면을 다시 불러왔으니 확인한 뒤 다시 해 주세요."), "bad"); if (!UI.failed) UI.saved = ""; return false; }
     UI.saved = `저장됨 ${now()}`; UI.failed = false;
     if (done) toast(done, "ok");
@@ -339,13 +346,13 @@ async function closeAsk(app: App, m: string): Promise<boolean> {
 }
 
 /** 칸 하나를 고침: 내 고침(un)에 넣고, 보낼 수 있으면 보낸다. patch = 같이 바뀌어야 하는 칸까지(구분 → 유형·금액) */
-export function editEntry(app: App, r: ERow, patch: Partial<EntryVals>): void {
-  edit(r, patch);
+export function editEntry(app: App, r: ERow, patch: Partial<EntryVals>, was?: Vals): void {
+  edit(r, patch, was);
   if (!Object.keys(sendable(r, false)).length) { app.redraw(); return; } // 새 줄: 학생 이름·유형이 차면 넣는다 · 진단 → 신규 등: 유형을 고르면 구분과 함께 보낸다 · 한도를 넘은 칸뿐이면 까닭만 보인다
   send(app, r, "e");
 }
-export function editExpense(app: App, r: XRow, patch: Partial<ExpVals>): void {
-  edit(r, patch);
+export function editExpense(app: App, r: XRow, patch: Partial<ExpVals>, was?: Vals): void {
+  edit(r, patch, was);
   if (!Object.keys(sendable(r, true)).length) { app.redraw(); return; } // 까닭은 그 줄 아래(rows.ts daily-wait-x)
   send(app, r, "x");
 }

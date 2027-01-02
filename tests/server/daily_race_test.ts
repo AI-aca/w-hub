@@ -127,6 +127,15 @@ Deno.test({ name: "칸 견줌의 가장자리: 다시 보내기 · 함께 정해
   await conf(saveE(e, { memo: "가상" }), false, "앞 저장");
   await conf(W("ed2", "dailyEntrySave", { id: e.id, ver: e.ver, values: { amount: 1000 } }), true, "from 없음");
   await conf(saveE(e, { amount: 1000 }, { amount: null }), true, "칸이 빠진 from");
+  // 이름을 다른 분이 바꿈 → 어느 칸이든 창(앞 이름을 보고 쓴 값이 다른 학생 줄에 들어가지 않게) · 바뀐 이름을 보고 고치면 창 없음 · 이미 같은 값이면 창 없음
+  for (const [f, x] of [["memo", "가상 기록"], ["amount", 1000], ["grade", 3], ["course", "special"]] as [string, unknown][]) {
+    e = await seenEnt();
+    await conf(saveE(e, { student_name: "가상새이름" }, e.seen, "ed2"), false, "이름");
+    await conf(saveE(e, { [f]: x }), true, `이름이 바뀐 줄의 ${f}`);
+    deepStrictEqual([(await entRow(e.id)).student_name, (await entRow(e.id)).ver], ["가상새이름", e.ver + 1], "쓰지 않음");
+    await conf(saveE({ ...e, ver: e.ver + 1 }, { [f]: x }, { ...e.seen, student_name: "가상새이름" }), false, "바뀐 이름을 보고 고침");
+    await conf(saveE(e, { [f]: x }), false, "이미 같은 값");
+  }
   // 가등록이 아닌 줄의 명부 잇기를 다른 분이 바꿈 → 학교·학년은 창(다른 학생의 값이 섞이지 않게)
   const [st] = await sql`insert into people.students (workspace_id, name, school_name) values (${WS}, '가상칸학생', '가상중') returning id::text as id`;
   e = await seenEnt();

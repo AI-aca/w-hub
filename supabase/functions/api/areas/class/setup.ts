@@ -9,6 +9,7 @@ import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { seenOrMine, sentGone } from "../../lib/class_mine.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { yearIn } from "../../lib/class_year.ts";
+import { isLink, linksOf, saveLink } from "../../lib/class_links.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, str, strIn } from "../../lib/util.ts";
 import { type Change, changeLogReady, diffs, logChanges, pickedTerm } from "../../lib/class_change.ts";
@@ -53,7 +54,7 @@ async function meta(tx: Tx, ws: string, mail: string) {
   const homerooms = (await ready0057(tx)) ? await tx`select h.term_id::int as term_id, h.class_id::int as class_id, h.staff_id::text as staff_id from class.term_class_homerooms h
                            join class.terms t on t.id = h.term_id where t.course_id = any(${ids}) order by h.term_id, h.class_id` : [];
   const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, case when email = ${mail} then email end as email, subjects, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
-  return { ok: true, courses, terms, subjects, classes, homerooms, staff };
+  return { ok: true, courses, terms, subjects, classes, homerooms, staff, links: await linksOf(tx, ws) };
 }
 
 /** 반마다 묶인 자료 건수. 반을 지우면 시간표 칸·진도·성적이 함께 지워지고(cascade) 반편성·조치 기록은 반이 비므로, 하나라도 있으면 지우지 않고 숨긴다.
@@ -97,6 +98,18 @@ export default [
   defineAction({
     name: "classMeta", who: { area: ["class", "scores_weekly"], need: "viewer" },
     run: async ({ tx, ws, me }) => await meta(tx, ws, me.email),
+  }),
+
+  /** 왼쪽 '바로가기' 주소 칸 하나(작업공간에 하나, 수업 관리 권한): { link: chat · files, value, from }. 빈 글 = 그 줄을 없앰 */
+  defineAction({
+    name: "classLinkSave", who: { area: "class", need: "admin" },
+    run: async ({ tx, ws, body, me }) => {
+      const link: unknown = body.link;
+      if (!isLink(link)) return fail("구글 채팅 · 자료 공유 주소만 고칠 수 있습니다.");
+      const r = await saveLink(tx, ws, link, body.value, "from" in body ? str(body.from, Infinity) : undefined);
+      if (!r.conflict && !r.same) await log(tx, me.email, "실전특강 바로가기 주소 저장", { link, empty: !r.value }, ws, "class"); // 주소는 남기지 않는다
+      return { ok: true, value: r.value, ...(r.conflict ? { conflict: true } : {}) };
+    },
   }),
 
   /** 과정·학기·과목·반 하나를 만들거나 고치거나 지운다. kind 로 구분. */

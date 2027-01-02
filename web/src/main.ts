@@ -61,21 +61,30 @@ function gate(st: Parameters<typeof renderGate>[1]): void {
     () => recheck?.());
 }
 
+/** 로그인 단추를 누른 차례. 답이 늦은 사이 다른 계정으로 다시 누르면 마지막에 누른 계정만 쓴다(늦게 온 앞 계정의 답이 뒤 계정을 덮었다). opening = 로그인한 계정으로 화면을 여는 중 */
+let loginN = 0, opening = 0;
+const enter = async (tk: string): Promise<void> => { token.set(tk); opening++; try { await start(); } finally { opening--; } };
 async function onCredential(credential: string): Promise<void> {
+  const n = ++loginN;
   try {
     const r = await api<LoginResp>("login", { credential });
-    if (r.token) { token.set(r.token); await start(); return; }
+    if (n !== loginN) return;
+    if (opening || app) { // 앞 계정으로 화면을 여는 중이거나 이미 열림: 앞 계정의 늦은 답과 받아 둔 자료가 남지 않게, 이 계정의 로그인 값으로 새로 연다
+      if (r.token) token.set(r.token); else { holdToasts(); toast("앞서 고른 계정으로 들어가던 것을 멈췄습니다. 다시 로그인해 주세요.", "bad"); token.clear(); }
+      reloadPage(); return;
+    }
+    if (r.token) { await enter(r.token); return; }
     const email = r.email ?? "";
     if (r.state === "blocked") { gate({ kind: "blocked", email }); return; }
     // 승인 대기: 같은 토큰으로 스스로 다시 확인 — 승인되면 다시 로그인 없이 들어가고, 아직이면 글만 조용히 바꾼다(총괄 결정 D1)
     recheck = watchPending(credential, (x) => {
-      if (x.token) { stopPendingWatch(); token.set(x.token); start().catch((e: unknown) => gate({ kind: "error", msg: errMsg(e) })); }
+      if (x.token) { stopPendingWatch(); enter(x.token).catch((e: unknown) => gate({ kind: "error", msg: errMsg(e) })); }
       else if (x.state === "blocked") gate({ kind: "blocked", email });
       else gate({ kind: "pending", email, checked: new Date().toTimeString().slice(0, 5) });
     }, () => gate({ kind: "pending", email, expired: true }));
     gate({ kind: "pending", email });
   } catch (e) {
-    if (e instanceof ApiError && e.code === "pending") return;
+    if (n !== loginN || (e instanceof ApiError && e.code === "pending")) return;
     toast(errMsg(e), "bad");
   }
 }

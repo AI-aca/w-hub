@@ -16,6 +16,13 @@ const PART: Record<string, [string, string, boolean][]> = { weiz: [["students", 
 const KO: Record<string, string> = { viewer: "열람", editor: "입력", admin: "관리" };
 const links = (p: Page) => p.locator("header.top nav.menu a:visible");
 const calm = async (p: Page) => { await expect(p.locator(".loading")).toHaveCount(0, { timeout: 30_000 }); await expect(p.locator("main .head h1, main .head h2").first()).toBeVisible({ timeout: 30_000 }); };
+/** 위 메뉴를 누르고 주소가 자리 잡을 때까지 기다린다. 실전특강 · 모의고사는 들어간 뒤 학기 · 시험을 받아 주소를 한 번 더 바꿔 적는데, 그 전에 창을 열면 주소가 바뀌며 창이 닫힌다 */
+const goMenu = async (p: Page, name: string) => {
+  const a = links(p).filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first(), to = (await a.getAttribute("href"))!, at = () => p.evaluate(() => location.hash);
+  await a.click(); await expect.poll(at, { message: `${name}: 메뉴 주소`, timeout: 30_000 }).toMatch(to.endsWith("/class") ? new RegExp(`^${to}/\\d+/`) : new RegExp(`^${to}`));
+  await calm(p); let was = "";
+  await expect.poll(async () => { const now = await at(), same = now === was; was = now; return same; }, { message: `${name}: 주소가 더 바뀌지 않음`, intervals: [500], timeout: 15_000 }).toBe(true);
+};
 /** 그 계정에 보여야 할 메뉴(서버 me 의 권한 · 켜진 영역으로 셈) */
 const want = (me: J, ws: string): string[] => MENUS.filter((m) => !m.areas.length || m.areas.some((a) => (me.areas as J[]).some((x) => x.workspace_id === ws && x.area === a && x.ready) && (me.user.is_owner || me.access?.[ws]?.[a]))).map((m) => m.name)
   .concat(me.user.is_owner ? ["관리"] : []);
@@ -77,10 +84,10 @@ for (const ws of ["weiz", "yonsei"] as const) {
     await openAs(page, OWNER.email, `/#/${ws}/home`); await calm(page);
     const names = [...new Set((await links(page).allInnerTexts()).map((x) => x.trim()))];
     for (const n of names) {
-      await links(page).filter({ hasText: new RegExp(`^\\s*${n}\\s*$`) }).first().click(); await calm(page);
+      await goMenu(page, n);
       await page.getByRole("button", { name: "사용 안내", exact: true }).click();
       const d = page.getByRole("dialog", { name: "사용 안내" }), mine = d.locator(".gd-grp").first(), btn = mine.locator("button.gd-task"), k = await btn.count(); let clips = 0;
-      soft(await mine.innerText(), `${n}: 이 메뉴의 이름`).toContain(`이 메뉴 · ${n}`);
+      soft(await mine.innerText({ timeout: 15_000 }), `${n}: 이 메뉴의 이름`).toContain(`이 메뉴 · ${n}`);
       for (let i = 0; i < k; i++) {
         await btn.nth(i).click(); const st = d.locator(".gd-step"); await expect(st.first()).toBeVisible();
         const v = st.locator("video"), m = await v.count(); clips += m;
