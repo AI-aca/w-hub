@@ -15,7 +15,7 @@ import { failHandled, failHere, quietly } from "../../shared/ui/net";
 import { type App, wsName } from "../../shell/app";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { head, type Tab } from "../../shell/layout";
-import { compareCard, doneCard, doneRow, type MBlock, type MGrp, type MItem, type MTarget, nm, openRow, sideList } from "./merge_view";
+import { compareCard, doneCard, doneRow, type MBlock, type MGrp, type MItem, type MTarget, label, nm, openRow, sideList } from "./merge_view";
 import { addsOf, addsText, GRPS, grpCard, grpRow, groupsOf } from "./merge_bulk_view";
 import { bulkCard, bulkRow, diagCard, isBulk } from "./merge_diag_view";
 import "./admin.css";
@@ -43,7 +43,7 @@ const S = {
   /** 다녀오기 전에 보던 것(at = 그때의 주소 — 다른 줄을 고르면 끝). 주소에 건 번호가 없어도 맨 앞의 다른 건으로 바뀌지 않게 */ was: null as { at: string; show: Shown } | null,
 };
 
-/** id = 건 번호(표면 0) · grp = 갈래 표("" = 한 번에 잇기 표) */
+/** id = 건 번호(표면 0) · grp = 갈래 표("" = 한 번에 잇기 표) · name = 왼쪽 목록 줄의 글(이름 · 학년 — 이름이 같고 학년만 다른 건이 남아 있어도 어느 건인지 알게) */
 interface Shown { id: number; grp: string; name: string }
 /** 보던 것이 새 목록에 그대로 있는가 */
 const still = (w: Shown, L: MItem[]): boolean => w.id ? L.some((x) => x.id === w.id) : w.grp ? groupsOf(L).some((g) => g.grp === w.grp) : L.some(isBulk);
@@ -179,8 +179,8 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" |
     S.tick.clear();
     // 모의: 이 기록의 학생에 다른 자료가 남아 그 학생을 명단에 그대로 두었으면 함께 적는다
     const kept = r.kept?.length ? ` · ${it.own ? it.own.name : it.name}에 ${r.kept.join(", ")} 남아 명부에 그대로 둠` : "";
-    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : kind === "separate" && it.code === "q_a1" ? "한 사람으로 둠" : DONE_KO[kind]}${some ? ` (응시 ${ids.length}건)` : ""}${kept}` };
-    if (kind === "later") S.msg = { kind: "ok", text: `${nm(it.name, it.no)} — ${DONE_KO.later}` };
+    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${label(it)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : kind === "separate" && it.code === "q_a1" ? "한 사람으로 둠" : DONE_KO[kind]}${some ? ` (응시 ${ids.length}건)` : ""}${kept}` };
+    if (kind === "later") S.msg = { kind: "ok", text: `${label(it)} — ${DONE_KO.later}` };
     S.busy = false;
     // 응시를 골라 정했으면 남은 응시의 건을 이어서 연다
     if (r.rest) { reload(app, here(app, { i: r.rest }), at); return; }
@@ -189,7 +189,7 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" |
     S.busy = false; S.msg = { kind: "bad", text: errMsg(e) };
     if (!(e instanceof ApiError && e.code === "conflict")) { app.redraw(); return; }
     // 그사이 다른 분이 정했거나 자료가 바뀜: '다시 불러오세요'라고만 하고 옛 목록을 두면 누를 곳이 없었다(걷기 01-02) → 목록을 새로 받고, 누른 건이 누구였는지 까닭과 함께 남긴다
-    S.msg.text = `${nm(it.name, it.no)} — ${S.msg.text.replace(/ ?다시 불러(오세요|온 뒤 고르세요)\.$/, "")} 목록을 다시 불러왔습니다.`;
+    S.msg.text = `${label(it)} — ${S.msg.text.replace(/ ?다시 불러(오세요|온 뒤 고르세요)\.$/, "")} 목록을 다시 불러왔습니다.`;
     failHandled("mergeDecide"); // 까닭은 이 화면이 알린다 — 위 실패 띠가 '다시 불러오세요'를 겹쳐 말하지 않게
     reload(app, here(app, { i: it.id, b: it.plan?.grp ?? bulk }), at);
   }
@@ -256,7 +256,7 @@ export function mergeMain(app: App): TemplateResult {
   const lost = want && !it0 ? { name: S.show?.id === want ? S.show.name : "" } : was && !still(was, d.items) ? was : null;
   const it = it0 ?? (lost || bulk.length || grps.length ? null : items[0] ?? null), wide = !it && !lost && bulk.length > 0;
   const grp = it || lost ? null : grps.find((g) => g.grp === (tab || was?.grp)) ?? grps[0] ?? null;
-  if (!lost) S.show = it ? { id: it.id, grp: "", name: nm(it.name, it.no) } : grp ? { id: 0, grp: grp.grp, name: GRPS[grp.grp].name } : wide ? { id: 0, grp: "", name: "한 번에 합치기" } : null;
+  if (!lost) S.show = it ? { id: it.id, grp: "", name: label(it) } : grp ? { id: 0, grp: grp.grp, name: GRPS[grp.grp].name } : wide ? { id: 0, grp: "", name: "한 번에 합치기" } : null;
   const seg = html`<div class="seg mq-seg" role="group" aria-label="보기">
     <button type="button" class=${done ? "" : "on"} aria-pressed=${!done} @click=${() => go(here(app, { d: false, i: 0 }))}>아직 안 정한 것 ${c.open}건</button>
     <button type="button" class=${done ? "on" : ""} aria-pressed=${done} @click=${() => go(here(app, { d: true, i: 0 }))}>이미 정한 것 ${c.done}건</button></div>`;

@@ -108,6 +108,17 @@ test("같은 학생 확인: 보던 건을 다른 분이 정하면 다음 학생�
   await expect(m.gone).toHaveCount(0);
 });
 
+test("같은 학생 확인 › 이미 정한 것: 보던 건을 다른 분이 되돌리면 이름 · 학년으로 알림", async ({ page }) => {
+  const x = (await items()).find((y) => y.name === "라온")!; await call("mergeDecide", { id: x.id, kind: "separate" });
+  await openAs(page, OWNER, `/#/weiz/admin/merge?d=1&i=${x.id}`, 45_000);
+  const m = mq(page), row = (await m.list.and(page.locator(`[data-item="${x.id}"]`)).locator("b").innerText(LOAD)).trim(); expect(row).toMatch(/^라온 · [중고]\d$/);
+  await expect(m.h).toHaveText("라온");
+  await home(page);
+  await call("mergeUndo", { id: x.id });
+  await page.goBack();
+  await expect(m.gone).toHaveText(`보던 건(${row})은 이미 되돌려졌습니다. 다시 골라 주세요.`, LOAD);
+});
+
 test("같은 학생 확인: 보던 갈래 표를 다른 분이 모두 정하면 다른 갈래의 표나 건이 열리지 않음", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/admin/merge", 45_000);
   const m = mq(page);

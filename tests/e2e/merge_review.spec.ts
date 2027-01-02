@@ -97,7 +97,7 @@ test("내신: 목록에서 한 건씩 보고 한 번 눌러 끝내기 → 방금
   await shot2(page, "merge_1_one");
   expect(await sidOf("e1"), "누르기 전에는 아무것도 바뀌지 않음").toBe("");
   await btn(page, /^같은 학생으로 합치기/).click();
-  await expect(slotT(page)).toContainText("방금 가온 — 같은 사람으로 합침");
+  await expect(slotT(page)).toContainText(/방금 가온 · [초중고]\d — 같은 사람으로 합침/);
   await expect(page.getByTestId("mq-grp")).toContainText("학년이 2년 이상 다름"); // 그 갈래가 끝나 다음 갈래 표로
   await expect(page.locator(".toast")).toHaveCount(0);
   expect(await sidOf("e1")).toBe(await val("select id::text from people.students where name = '가온'"));
@@ -121,7 +121,7 @@ test("내신: 목록에서 한 건씩 보고 한 번 눌러 끝내기 → 방금
   await expect(card.locator("h3")).toHaveText("나래");
   await expect(btn(page, /^다른 학생으로 두기/)).toContainText("다른 사람 · 새 학생으로");
   await btn(page, /^다른 학생으로 두기/).click();
-  await expect(slotT(page)).toContainText("나래 — 다른 사람으로 둠");
+  await expect(slotT(page)).toContainText(/나래 · [초중고]\d — 다른 사람으로 둠/);
   expect(await val("select count(*) from people.students where name = '나래' and status = 'active'")).toBe("2");
   await list.filter({ hasText: "라온" }).click();
   // 후보 없는 건: 단추는 따로 두기·나중에 둘 → 나중에 = 맨 뒤로
@@ -129,7 +129,7 @@ test("내신: 목록에서 한 건씩 보고 한 번 눌러 끝내기 → 방금
   await expect(card.locator(".mq-none")).toContainText("명부에 같은 이름 후보 없음");
   await expect(page.locator(".mq-acts .mq-act")).toHaveCount(2);
   await btn(page, /^나중에/).click();
-  await expect(slotT(page)).toContainText("라온 — 나중에 보기로 뒤로 보냄");
+  await expect(slotT(page)).toContainText(/라온 · [초중고]\d — 나중에 보기로 뒤로 보냄/);
   // 다음 건 = 사랑: 같은 센터·이름·번호의 다른 기록(아직 학생 없음)이 후보 → 합치면 새 학생 하나에 두 기록
   await expect(card.locator("h3")).toHaveText("사랑");
   await expect(card.locator("th[data-kind=record]")).toContainText("다른 기록(학생 없음)");

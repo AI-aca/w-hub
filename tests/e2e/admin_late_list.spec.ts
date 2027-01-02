@@ -72,13 +72,17 @@ test("바뀐 내역: 거른 목록을 받는 중에 메뉴를 다시 누름 → 
 test("같은 학생 확인: 보고 있는 건을 다른 원장이 먼저 정함 → 두 번 정해지지 않고, 누구의 까닭인지 보이며 목록 · 수가 지금 것으로", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/admin/merge", 45_000);
   const list = page.locator(".mq-list a"), love = list.filter({ hasText: "사랑" });
-  await love.first().click(LOAD);
+  const row = (await love.first().locator("b").innerText(LOAD)).trim(); expect(row, "왼쪽 줄 = 이름 · 학년").toMatch(/^사랑 · [중고]\d$/);
+  await love.first().click();
   await expect(page.locator(".mq-card h3")).toHaveText("사랑");
   const id = Number(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("i"));
   const n0 = ((await call("mergeList", { source: "naesin", done: false })).items as J[]).length;
   await call("mergeDecide", { id, kind: "separate" });
   await page.locator(".mq-acts").getByRole("button", { name: /^다른 학생으로 두기/ }).click();
-  await expect(page.locator(".mq-slot")).toHaveText(/^\s*사랑.* — 이미 고른 건입니다\. 목록을 다시 불러왔습니다\.\s*$/, LOAD);
+  // 이름이 같고 학년만 다른 건이 남아 있으므로 두 글 모두 왼쪽 줄과 같은 글(이름 · 학년)로 말한다
+  await expect(page.locator(".mq-slot")).toContainText("이미 고른 건입니다. 목록을 다시 불러왔습니다.", LOAD);
+  await expect.soft(page.locator(".mq-slot")).toHaveText(`${row} — 이미 고른 건입니다. 목록을 다시 불러왔습니다.`, { timeout: 1500 });
+  await expect.soft(page.getByTestId("mq-gone")).toHaveText(`보던 건(${row})은 이미 정해졌습니다. 다시 골라 주세요.`, { timeout: 1500 });
   await expect(page.getByRole("tab", { name: /내신/ })).toContainText(`아직 안 정한 것 ${n0 - 1}건`);
   await expect(love).toHaveCount(1);
   await page.waitForTimeout(800); // 위 실패 띠는 0.3초 뒤에 뜬다
@@ -86,9 +90,11 @@ test("같은 학생 확인: 보고 있는 건을 다른 원장이 먼저 정함 
   expect(((await call("mergeList", { source: "naesin", done: false })).items as J[]).length, "한 번만 정해짐").toBe(n0 - 1);
   await both(page, "2_같은학생확인");
   // 새로 받은 목록에서 이어서 정할 수 있다
+  const row2 = (await love.first().locator("b").innerText()).trim(); expect(row2, "남은 건은 학년만 다름").not.toBe(row);
   await love.first().click();
   await page.locator(".mq-acts").getByRole("button", { name: /^다른 학생으로 두기/ }).click();
   await expect(page.getByRole("tab", { name: /내신/ })).toContainText(`아직 안 정한 것 ${n0 - 2}건`, LOAD);
+  await expect.soft(page.locator(".mq-slot"), "방금 한 것도 왼쪽 줄과 같은 글").toContainText(`방금 ${row2} — 다른 사람으로 둠`, { timeout: 1500 });
 });
 
 /** 다른 관리 화면에 다녀와 [뒤로]로 돌아온다(보던 조건 · 보던 건의 주소 그대로) */
