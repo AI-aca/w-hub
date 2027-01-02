@@ -43,6 +43,7 @@ import { mockMean } from "../../shared/core/mock_mean";
 import { careAlerts, careCount, careFresh, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
+import { clsSelect, lostClass, lostNote, seeClass } from "./kept_pick";
 
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
 const D = { key: "", dirty: -1, tag: 0, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
@@ -72,7 +73,13 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const one = cls.find((c) => c.id === Number(cPart)) ?? cls.find((c) => c.id === EVC.cls) ?? cls[0];
   if (!one) return html`${head({ cond: classCond(app), title: "평가 기록 대시보드" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.all = cPart === "all" || (cPart === undefined && EVC.all);
-  if (!EVC.all) EVC.cls = one.id;
+  // 보던 반이 꺼졌거나 삭제됨: 말없이 첫 반으로 넘어가지 않고 알린다(할 일 목록 143번)
+  const want = Number(cPart ?? EVC.cls), lost = EVC.all || cls.some((c) => c.id === want) ? null : lostClass(want);
+  if (lost) {
+    SH.sid = ""; queueMicrotask(sheetSync);
+    return html`${head({ cond: classCond(app, { summary: lost.name, lead: evalTabs(app, "dash"), body: condRow(clsSelect([{ id: 0, name: "전체" }, ...cls], lost, (id) => go(app.ws, "class", String(S.termId), "dash", String(id || "all")), "반")) }), title: "평가 기록 대시보드" })}<div class="content">${lostNote(lost, "off")}</div>`;
+  }
+  if (!EVC.all) { EVC.cls = one.id; seeClass(one); }
   const k: { id: number | "all"; name: string } = EVC.all ? { id: "all", name: "전체" } : one;
   const key = `${S.termId}:${k.id}:${evalOn()}`;
   if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n || D.tag !== tagDirty.n) void load(app, key, k.id);

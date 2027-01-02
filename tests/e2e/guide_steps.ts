@@ -551,7 +551,7 @@ export const TASKS: Task[] = [
   { id: "g-menu", prep: (p) => go(p, `/#/${WS}/home`), steps: {
     "g-menu-1": (p) => click(p, top(p, ui("g-menu-1"))),
     "g-menu-2": (p) => click(p, side(p, ui("g-menu-2"))),
-    "g-menu-3": async (p) => { await click(p, p.getByRole("button", { name: ui("g-menu-3", 0) })); await click(p, p.getByRole("button", { name: ui("g-menu-3", 1) })); },
+    "g-menu-3": async (p) => { await click(p, p.getByRole("button", { name: ui("g-menu-3") })); await click(p, p.getByRole("button", { name: "화면 목록 펼치기", exact: true })); },
   } },
   { id: "g-cond", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
     "g-cond-1": (p) => choose(p, p.getByLabel(ui("g-cond-1"), { exact: true }), String(S.e1)),
@@ -614,7 +614,7 @@ export const TASKS: Task[] = [
     },
     "m-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("m-rep-3", 0), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("m-rep-3", 1), exact: true }));
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
+      await click(p, dlg(p).getByRole("button", { name: ui("m-rep-3", 2), exact: true })); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "m-rep-4": async (p) => {
       await click(p, p.locator(".main tbody input[type=checkbox]").first());
@@ -659,10 +659,10 @@ export const TASKS: Task[] = [
     },
     // 영상 크기가 정해져 있어 창 폭을 바꾸지 않고 접기 단추로 보인다(좁은 폭과 같은 자리 — #183 시험이 1024·768·390 을 봄)
     "c-pick-4": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("c-pick-4", 0), exact: true }));
+      await click(p, p.getByRole("button", { name: ui("c-pick-4") }));
       const c = p.locator(".head .cond");
       await point(p, c.getByLabel("과정", { exact: true })); await point(p, c.getByLabel("학기", { exact: true })); await rest(p, 500);
-      await click(p, p.getByRole("button", { name: ui("c-pick-4", 1), exact: true }));
+      await click(p, p.getByRole("button", { name: "화면 목록 펼치기", exact: true }));
       await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible();
     },
   } },
@@ -811,7 +811,7 @@ export const TASKS: Task[] = [
     },
     "c-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 0), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 1), exact: true }));
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
+      await click(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 2), exact: true })); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
       await click(p, p.locator(".main table.rp-list").getByRole("button", { name: ui("c-rep-4") }).first()); // 단추 글이 두 토막(좁으면 두 줄)이라 글이 아니라 이름으로 찾는다
@@ -1228,7 +1228,7 @@ export const TASKS: Task[] = [
       await expect(p.locator(".main .loading")).toHaveCount(0, LOAD); await idle(p);
     },
     "h-view-3": async (p) => {
-      const me = p.locator("header.top").getByRole("button", { name: ui("h-view-3"), exact: true });
+      const me = p.locator("header.top").getByRole("button", { name: "내 계정", exact: true }); // 보이는 글은 내 이름, '내 계정'은 읽기용 이름
       await click(p, me);
       await point(p, p.locator("header.top .myperm")); await rest(p, 900);
       await click(p, me);
@@ -1494,7 +1494,7 @@ export const TASKS: Task[] = [
       // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창. 반영 학기는 빈 칸에서 시작(가리키기만)
       await pickPdf(p, stuRow(p, NAMES[1]).getByRole("button", { name: ui("r-up-2", 0), exact: true }), "가상 생기부.pdf");
       await expect(dlg(p).getByRole("button", { name: "다른 파일 고르기", exact: true })).toBeVisible(LOAD);
-      await point(p, dlg(p).getByLabel(ui("r-up-2", 1), { exact: true }));
+      await point(p, dlg(p).getByLabel("반영 학기", { exact: true }));
     },
     "r-up-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("r-up-3", 0), exact: true }));
@@ -1721,7 +1721,7 @@ export const TASKS: Task[] = [
     "i-mk-2": async (p) => {
       await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 0), { exact: true }), "2027-10-09");
       await point(p, dlg(p).getByLabel(ui("i-mk-2", 1), { exact: true }));
-      await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 2), { exact: true }), "11:00");
+      await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 2), { exact: true }), "19:00");
       await choose(p, dlg(p).getByLabel(ui("i-mk-2", 3), { exact: true }), "30");
       const who = dlg(p).getByLabel(ui("i-mk-2", 4), { exact: true });
       await click(p, who); await who.fill(""); await who.pressSequentially("면접관 1, 면접관 2", { delay: pace ? 90 : 0 }); await rest(p, 500);
@@ -1729,7 +1729,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "i-mk-3": async (p) => {
-      await choose(p, p.locator('select[aria-label$=" 09:00 면접관 1 학생"]'), AD.fo);
+      await choose(p, p.locator('select[aria-label$=" 17:00 면접관 1 학생"]'), AD.fo);
       await expect(p.locator(".head .savest")).toHaveText("저장됨", LOAD);
       await point(p, p.getByRole("button", { name: ui("i-mk-3", 0), exact: true }));
       await click(p, p.getByRole("button", { name: ui("i-mk-3", 0), exact: true }));
@@ -1737,18 +1737,23 @@ export const TASKS: Task[] = [
       await click(p, dlg(p).locator(".df").getByRole("button", { name: "닫기", exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
-    "i-mk-4": async (p) => {
-      await click(p, side(p, ui("i-mk-4", 0)));
-      await click(p, p.getByRole("button", { name: ui("i-mk-4", 1), exact: true }));
+  } },
+  { id: "i-cq", prep: (p) => go(p, `/#/${WSB}/interview/mock`), steps: {
+    "i-cq-1": async (p) => {
+      await click(p, top(p, ui("i-cq-1", 0)));
+      await click(p, side(p, ui("i-cq-1", 1)));
+      await click(p, p.getByRole("button", { name: ui("i-cq-1", 2), exact: true }));
       await expect(dlg(p).locator(".loading")).toHaveCount(0, LOAD);
-      await click(p, dlg(p).getByRole("link", { name: ui("i-mk-4", 2), exact: true }));
+    },
+    "i-cq-2": async (p) => {
+      await click(p, dlg(p).getByRole("link", { name: ui("i-cq-2"), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
-    "i-mk-5": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("i-mk-5", 0), exact: true }));
+    "i-cq-3": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("i-cq-3", 0), exact: true }));
       await type(p, p.getByLabel("1번째 질문", { exact: true }), "이 학교에 지원한 까닭을 말해 보세요.");
-      await click(p, p.getByRole("button", { name: ui("i-mk-5", 1), exact: true }));
-      await expect(p.getByRole("button", { name: ui("i-mk-5", 1), exact: true })).toBeDisabled(LOAD);
+      await click(p, p.getByRole("button", { name: ui("i-cq-3", 1), exact: true }));
+      await expect(p.getByRole("button", { name: ui("i-cq-3", 1), exact: true })).toBeDisabled(LOAD);
     },
   } },
   // 지원·합격 목록에서 시작(홈을 거치면 첫 그림이 크기 한도 를 넘음)
