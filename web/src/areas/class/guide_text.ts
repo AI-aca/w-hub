@@ -5,7 +5,7 @@
 import { html } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { calc, FIXED, lines, type Topic } from "../../shell/guide/topics";
-import { REP_RULES } from "./rule_words";
+import { ALERT_WHEN, REP_RULES } from "./rule_words";
 
 const WHERE = "실전특강 설정 › 평가·경보 기준", REP = "2회(연속 횟수)";
 
@@ -36,7 +36,7 @@ export const classGuideText = (ws: string): Topic[] => [
       ["조치 기록 수", "학기 처음부터 오늘까지의 조치 기록을 셈", "-", FIXED],
     ])}
     ${lines("담임 선생님은 반 전체 흐름을 보고, 과목 선생님들의 조치 기록을 한곳에서 확인합니다.")}` },
-  { title: "평가 기록 대시보드 › 관리 대상 — 경보", body: html`${lines("점수를 저장할 때마다 회차별로 자동 계산합니다.")}
+  { title: "평가 기록 대시보드 › 관리 대상 — 경보", body: html`${lines(ALERT_WHEN)}
     ${calc("경보 조건", [
       [html`${EV} 위치 하락`, html`${EV} 반 평균 대비 위치가 직전 ${EV}보다 정한 점수 이상 내려감(100점 환산, 시험 난이도 영향 제외)`, "15점", WHERE],
       ["반 평균보다 낮음", html`${EV} 반 평균보다 정한 점수 이상 낮음(100점 환산, 시험 난이도 영향 제외)`, "20점", WHERE],

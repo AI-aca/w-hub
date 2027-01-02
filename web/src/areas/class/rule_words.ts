@@ -10,6 +10,9 @@ export const alertLines = (ev: string, c: { drop: number; gap: number; rep: numb
   `경보: 최근 수업 3번 가운데 ${c.rep}번 결석하거나 지각한 학생`,
   `조치 기록은 수업 날(시험 경보는 시험 날)부터 ${c.days}일 안에 씁니다.`];
 
+/** 경보를 셈하는 때 — 저장할 때 만들어 두는 것이 아니라 부를 때마다 지금 기록으로(서버 weekly/focus.ts alertsCalc). 시험 = tests/server/weekly_test.ts */
+export const ALERT_WHEN = "경보는 화면을 열 때마다 그때까지 저장된 기록으로 다시 셈합니다. 기록을 고치면 경보도 생기거나 없어집니다.";
+
 /** 사용 안내 › 규칙 · 셈 설명의 경보 조건 가운데 횟수로 세는 세 줄: [이름, 조건, 처음 값] */
 export const REP_RULES: [string, string, string][] = [
   ["테스트", "정한 횟수만큼 이어서 내려가고, 그사이 떨어진 점수가 모두 정한 점수(위치 하락과 같은 값) 이상", "2회(연속 횟수) · 15점"],
