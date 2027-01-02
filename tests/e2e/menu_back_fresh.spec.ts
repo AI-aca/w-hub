@@ -28,6 +28,8 @@ test.beforeAll(async ({ playwright }) => {
 test.beforeEach(async ({ request, page }) => { call = (a, b = {}, ws = B) => apiCall(request, a, b, S.owner, ws); await page.setViewportSize({ width: 1707, height: 897 }); });
 test.afterAll(() => sql(`update core.workspace_areas set ready = false where area = 'daily' and workspace_id = '${B}'`));
 const open = async (p: Page, path: string) => { await openAs(p, OWNER, `/#/${path}`, 45_000); await listen(p); };
+/** 두 너비 사진 */
+const both = async (p: Page, name: string) => { await shot(p, name); await p.setViewportSize({ width: 1280, height: 720 }); await shot(p, `${name}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 /** 홈에 다녀옴: 나간 사이 mid 를 하고 뒤로 가기로 돌아온다 */
 const trip = async (p: Page, mid: () => Promise<unknown>) => { const at = await p.evaluate(() => location.hash); await p.locator("nav.menu").getByRole("link", { name: "홈", exact: true }).click(); await expect(p.locator("nav.menu a.on").filter({ hasText: "홈" })).toHaveCount(1, LOAD); await mid(); await p.goBack(); await expect.poll(() => p.evaluate(() => location.hash), LOAD).toBe(at); };
 const base = (day: string, memo: string) => call("dailyBaselineSave", { day, regular: 90, special: 9, separate: 4, memo });
@@ -44,17 +46,17 @@ test("1 일일보고 설정: 다녀온 사이 다른 분이 넣은 기준값 · 
 test("2 온라인 진단 시험지 고르는 칸: 다녀온 사이 만든 시험지가 보임 · 고른 시험지와 치던 이름은 그대로 · 고른 것을 다른 분이 지워도 풀리지 않음", async ({ page, request }) => {
   const pick = page.getByTestId("diag-paper-pick"), list = () => pick.locator("option").allInnerTexts(), name = page.getByTestId("diag-man-name"); await open(page, `${B}/diag/manual?p=${S.p.pid}`); await expect(pick).toHaveValue(String(S.p.pid), LOAD); expect.soft((await list()).join("|")).not.toContain("가상 새시험지");
   const h = await holdAnswers(page, ["bankPapers"]); await trip(page, () => diagPaper(request, S.owner, "가상 새시험지", 30)); await h.wait(1); await name.fill("가상쓰던이"); await h.free(); await expect.poll(async () => (await list()).join("|"), { message: "다른 분이 만든 시험지", ...LOAD }).toContain("가상 새시험지");
-  await expect.soft(pick, "고른 시험지").toHaveValue(String(S.p.pid)); await expect.soft(name, "치던 이름").toHaveValue("가상쓰던이"); await shot(page, "2_시험지_고르는_칸");
+  await expect.soft(pick, "고른 시험지").toHaveValue(String(S.p.pid)); await expect.soft(name, "치던 이름").toHaveValue("가상쓰던이"); await both(page, "2_시험지_고르는_칸");
   await name.fill(""); // 쓰던 것이 있으면 나갈 때 묻는다(전부터 그런 동작)
   await trip(page, async () => { const p = ((await call("bankPapers")).rows as J[]).find((x) => x.id === S.p.pid)!; await call("bankPaperDelete", { id: p.id, ver: p.ver }); }); await page.waitForTimeout(2000); await expect.soft(pick, "지운 시험지라도 고른 것이 풀리지 않음").toHaveValue(String(S.p.pid));
 });
 
 test("3 온라인 진단 설정의 AI 지시문 표: 다녀온 사이 다른 분이 저장한 버전이 보임", async ({ page }) => {
   await open(page, `${B}/diag/settings?t=ai`); const row = page.getByRole("row", { name: /공통 지침/ }); await expect(row).toBeVisible(LOAD); const was = await row.innerText(); await trip(page, () => call("diagPromptSave", { key: "common", content: "가상 공통 지침 글", base: 0 }));
-  await expect.poll(() => row.innerText(), { message: "새 버전", ...LOAD }).not.toBe(was); await expect.soft(row).toContainText("가상원장"); await shot(page, "3_지시문_표");
+  await expect.poll(() => row.innerText(), { message: "새 버전", ...LOAD }).not.toBe(was); await expect.soft(row).toContainText("가상원장"); await both(page, "3_지시문_표");
 });
 
 test("4 주간 기록의 주 고르는 칸: 다녀온 사이 다른 분이 처음 넣은 주에 '기록 있음' · 보던 주는 그대로", async ({ page }) => {
   const at = `weiz/class/${S.term}/week/now/${S.A}/${S.geo}/${S.w1}`, week = page.getByLabel("주", { exact: true }), third = () => week.locator("option", { hasText: "3주차" }).innerText(); await open(page, at); await expect(week).toHaveValue(String(S.w1), LOAD); expect.soft(await third()).not.toContain("기록 있음");
-  await trip(page, () => call("recordSave", { session_id: S.s3, class_id: S.A, student_id: S.kid, field: "att", value: "출석", from: null }, "weiz")); await expect.poll(third, { message: "3주차", ...LOAD }).toContain("기록 있음"); await expect.soft(week, "보던 주").toHaveValue(String(S.w1)); await shot(page, "4_주_고르는_칸");
+  await trip(page, () => call("recordSave", { session_id: S.s3, class_id: S.A, student_id: S.kid, field: "att", value: "출석", from: null }, "weiz")); await expect.poll(third, { message: "3주차", ...LOAD }).toContain("기록 있음"); await expect.soft(week, "보던 주").toHaveValue(String(S.w1)); await both(page, "4_주_고르는_칸");
 });

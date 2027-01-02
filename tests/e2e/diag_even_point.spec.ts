@@ -29,7 +29,7 @@ test("성적표 영역별 평: 만점 6 · 점수 3 · 전체 평균 2.7(차가 
   await open("가상이점반하나"); await expect(say).toContainText("전체 평균과 비슷합니다.");
   await v.getByRole("button", { name: "닫기" }).first().click(); await expect(v).toHaveCount(0);
   await open("가상삼점하나"); await expect(v.locator(".dr-ch-tab tbody tr").first()).toContainText("2.7"); await expect(say).toContainText("전체 평균보다 높습니다.");
-  await shot(page, "1_한줄평"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "1_한줄평_1280");
+  await say.scrollIntoViewIfNeeded(); await shot(page, "1_한줄평"); await page.setViewportSize({ width: 1280, height: 800 }); await say.scrollIntoViewIfNeeded(); await shot(page, "1_한줄평_1280");
 });
 
 test("점수 직접 넣기: 평균 2.2 인 앞 학급과 0.8 인 뒤 학급의 딱 한가운데(1.5점) = 앞 학급을 추천", async ({ page }) => {
