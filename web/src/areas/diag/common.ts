@@ -2,6 +2,7 @@
 //   서버: supabase/functions/api/areas/diag/*(영역 scores_diag). 고른 시험지(주소 조건 p=)는 bank/state.ts 의 S.pid.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
+import { josa } from "../../shared/core/josa";
 import { fix1 } from "../../shared/core/round1";
 import type { App } from "../../shell/app";
 import { paperLinks } from "./bank/picks";
@@ -30,8 +31,13 @@ export const waiting = (err: string, retry: () => void): TemplateResult => html`
   ? html`<div class="card"><div class="empty" role="alert">${err}<div class="diag-gap"><button class="btn" @click=${retry}>다시 불러오기</button></div></div></div>`
   : html`<div class="loading">불러오는 중…</div>`}</div>`;
 
+/** 보던 것이 새로 받은 목록에 없을 때의 글(목록 143번 — 넘어가지 않고 머물며 알린다) */
+export const goneSay = (what: string, name: string): string => `보던 ${josa(name ? `${what}(${name})` : what, "이")} 삭제되었거나 꺼졌습니다. 다시 골라 주세요.`;
+/** 보던 시험지가 지워짐: 칠 칸 없이 알림과 남은 시험지 */
+export const paperGone = (): TemplateResult => html`<div class="content"><div class="card"><div class="empty" role="alert" data-testid="pick-gone">${goneSay("시험지", S.gone?.name ?? "")}${paperLinks(S.gone?.id)}</div></div></div>`;
+
 /** 시험지를 먼저 골라야 하는 화면. 시험지가 하나도 없으면(처음 쓰는 때) 시험지 만들기로 가는 길을 보인다 — 문제은행 보기 권한이 있을 때만(없으면 안내 글만) */
-export const pickFirst = (what: string, app: App): TemplateResult => !S.papers ? waiting(S.err, () => retryPapers(app)) : html`<div class="content"><div class="card"><div class="empty" data-testid="diag-pick-first">${!S.papers.length
+export const pickFirst = (what: string, app: App): TemplateResult => !S.papers ? waiting(S.err, () => retryPapers(app)) : S.gone && S.papers.length ? paperGone() : html`<div class="content"><div class="card"><div class="empty" data-testid="diag-pick-first">${!S.papers.length
   ? S.bankOk ? html`아직 시험지가 없습니다. 먼저 시험지를 만들고 문항을 넣으세요.<div class="diag-gap"><a class="btn pri" href=${href(app.ws, "diag", "papers")}>시험지 관리로 가기</a></div>`
     : html`아직 시험지가 없습니다. 시험지를 만들면 여기서 고릅니다(문제은행 권한).`
   : html`시험지를 고르면 여기에 ${what} 화면이 나옵니다.${paperLinks()}`}</div></div></div>`;

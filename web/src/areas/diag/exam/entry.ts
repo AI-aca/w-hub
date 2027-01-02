@@ -25,7 +25,7 @@ export const entryInit = (): EntryState => ({ step: "code", code: "", name: "", 
 /** 입장 결과 → 안내 글(틀림은 하나의 말 — 코드가 있는지·남은 횟수는 알리지 않음, 막힘은 선생님께 새 코드) */
 export function enterMsg(r: EnterResult | null): string {
   if (!r || r.ok) return "";
-  if (r.reason === "locked") return `${MAX_TRIES}번 틀려 입장이 막혔습니다. 선생님께 새 코드를 받아 주세요.`;
+  if (r.reason === "locked") return `들어갈 수 없는 코드입니다. 코드나 이름을 ${MAX_TRIES}번 틀렸거나, 선생님이 이 코드를 못 쓰게 했습니다. 선생님께 새 코드를 받아 주세요.`; // 선생님이 못 쓰게 한 코드도 이 답이다 — 틀리지 않은 학생에게 틀렸다고 하지 않게 둘 다 적는다
   if (r.reason === "used") return "이미 시작했거나 제출한 코드입니다. 선생님께 확인해 주세요.";
   if (r.reason === "expired") return "쓸 수 있는 기한이 지난 코드입니다. 선생님께 새 코드를 받아 주세요.";
   return "입장 코드나 이름이 맞지 않습니다. 다시 확인하고, 계속 안 되면 선생님께 말하세요.";

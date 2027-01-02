@@ -14,6 +14,7 @@ import * as M0 from "./wadmission/sci_more_original.js";
 import * as E from "../../supabase/functions/api/lib/admission_essay.ts";
 import { rng, shuffleBy } from "./wadmission/gen.ts";
 import { parseChecklist } from "../../supabase/functions/api/lib/admission_foreign.ts";
+import { aiNeed } from "../../web/src/areas/admission/essaywords.ts";
 import { noPicText } from "../../web/src/shared/core/nopic.ts";
 // deno-lint-ignore no-explicit-any
 const S: any = S0;
@@ -225,3 +226,13 @@ function report(k: string) {
   ok((c?.n ?? 0) > 0, `${k} 비교 0건`);
   deepStrictEqual(c.diff, 0, `${k} 차이 ${c.diff}건`);
 }
+
+Deno.test("글과 셈: 첨삭 창의 AI 안내 글 = 받을 수 있는 글자 수(제한이 있는 문항 · 없는 문항 · 세부 항목에만 제한이 있는 문항)", () => {
+  for (const kind of ["help", "checklist"] as const) {
+    for (const q of [{ limit: 500, details: [] }, { limit: null, details: [] }, { limit: null, details: [{ limit: 100 }, { limit: 150 }] }]) {
+      const lim = E.questionLimit(q), say = aiNeed(lim, kind), p = /제한 글자 수의 (\d+)% 이상/.exec(say), n = p ? lim * Number(p[1]) / 100 : Number(/^(\d+)자 이상/.exec(say)?.[1]);
+      const can = (k: number) => E.aiTextEnough("가".repeat(k), q, true, kind);
+      deepStrictEqual([!!p, can(n), can(n - 1)], [lim > 0, true, false], `${kind} 제한 ${lim}: ${say}`);
+    }
+  }
+});

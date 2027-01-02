@@ -47,8 +47,10 @@ export interface SciCard { title: string; max: number; score: number; desc: stri
 type O = Record<string, unknown>;
 const o = (v: unknown) => v as O;
 
-/** 원본 generateScoreCardsData(d, scores, '관리자') — 원본처럼 이상한 자료면 던진다(부르는 쪽이 원본 getScoreDetailsBasis 처럼 빈 카드로) */
-export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] {
+/** 원본 generateScoreCardsData(d, scores, '관리자') — 원본처럼 이상한 자료면 던진다(부르는 쪽이 원본 getScoreDetailsBasis 처럼 빈 카드로).
+ *  일부러 다름(글만, 점수는 원본 그대로 — 총괄 01-02): 1 · 2번 제목은 그 진단이 실제로 세는 학기(전체 = 전 학기, 학기까지 진단 = 2-1 · 2-2 · 3-1), 3번 설명은 등급별 배수까지 */
+export function sciCards(d: unknown, scores: Record<string, number>, stage: Stage = "ALL"): SciCard[] {
+  const span = stage === "ALL" ? "전 학기" : "최근 3학기";
   const getArrText = (arr: unknown): unknown[] => {
     if (!arr || (arr as { length?: number }).length === 0) return [];
     return [...new Set(arr as Iterable<unknown>)];
@@ -96,9 +98,9 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
   const two = (a: string, b: string, top: number) => (v: O) => { const p = count(v[a]), n = count(v[b]); return Math.min(top, (p === 0 && n === 0) ? 1 : p * 5 + n * 3); };
   const D = o(d);
   const specs: [string, string, number, string, () => unknown[]][] = [
-    ["area1_item1", "1. 최근 3학기 수학 성취도", 40, "B등급 -15점, C등급 -20점, D/E등급 -25점", () => grades(D.mathGrades)],
-    ["area1_item2", "2. 최근 3학기 과학 성취도", 40, "B등급 -15점, C등급 -20점, D/E등급 -25점", () => grades(D.sciGrades)],
-    ["area1_item3", "3. 주요과목 등급 유지도", 25, "국/영 -10점, 사/역/정 -5점, 도덕/기가 -3점 (1회당)", () => getDropText(D.gradeDropsExtracted)],
+    ["area1_item1", `1. ${span} 수학 성취도`, 40, "B등급 -15점, C등급 -20점, D/E등급 -25점", () => grades(D.mathGrades)],
+    ["area1_item2", `2. ${span} 과학 성취도`, 40, "B등급 -15점, C등급 -20점, D/E등급 -25점", () => grades(D.sciGrades)],
+    ["area1_item3", "3. 주요과목 등급 유지도", 25, "국/영 -10점, 사/역/정 -5점, 도덕/기가 -3점 (B 1배 · C 2배 · D 3배 · E 4배)", () => getDropText(D.gradeDropsExtracted)],
     ["area1_item4", "4. 수/과학 관련 동아리", 10, "동아리 개수당 2점 가산", () => getArrText(D.mathSciClubsExtracted)],
     ["area1_item5", "5. 학기당 수상 실적", 10, "실적당 2점 가산 (교과상 제외)", () => getArrText(D.totalAwardsExtracted)],
     ["area1_item6", "6. 수/과학 관련 수상", 10, "실적당 4점 가산 (최대 10점)", () => getArrText(D.mathSciAwardsExtracted)],
@@ -247,7 +249,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
     try { saved = toSciShape(scoreByStage(extracted, st)).scores; recomputed = true; } catch { saved = null; }
   }
   let cards: SciCard[] = [];
-  try { cards = sciCards(withinStage(extracted ?? {}, st), saved ?? {}); } catch { cards = []; }
+  try { cards = sciCards(withinStage(extracted ?? {}, st), saved ?? {}, st); } catch { cards = []; }
   const sum = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) if (cards[i]) s += cards[i].score; return s; };
   const fin = total ?? (sum(0, 30) || 0), mode: Mode = admin ? "admin" : "teacher";
   // 다시 계산한 카드의 합이 진단에 저장된 총점과 다르면 둘 다 보인다(검수 낮음 4 — 어느 쪽이 화면 점수인지 숨기지 않음)
