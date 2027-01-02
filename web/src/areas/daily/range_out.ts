@@ -5,6 +5,7 @@ import { mySaves } from "../../shared/ui/cell_queue";
 import { ask, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { exportMonth, exportWeek } from "./export";
+import { sheetSaid } from "./period";
 import { loadRange, monthOf, type MonthResp, R, rangeReady, weekOf, type WeekResp } from "./range";
 import { onceBusy, queueSize, UI, unsavedIn } from "./save";
 import { D } from "./state";
@@ -41,6 +42,11 @@ export async function withRange(app: App, scr: "week" | "month", kind: OutKind, 
   } finally { going = false; }
 }
 export const exportRange = (app: App, scr: "week" | "month"): Promise<void> =>
-  withRange(app, scr, "xlsx", (r) => (scr === "week" ? exportWeek(r as WeekResp) : exportMonth(r as MonthResp)));
+  withRange(app, scr, "xlsx", (r) => {
+    if (scr === "week") { exportWeek(r as WeekResp); return; }
+    exportMonth(r as MonthResp);
+    const said = sheetSaid(R.group);
+    if (said) toast(said);
+  });
 /** dailyPaperBtns 에 넘기는 것: 종이 · 그림은 화면 카드를 옮겨 담으므로 새로 그린 뒤에 부른다 */
 export const paperReady = (app: App, scr: "week" | "month") => (kind: "paper" | "image", out: () => unknown): void => void withRange(app, scr, kind, out);

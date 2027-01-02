@@ -82,6 +82,17 @@ test("4 저장할 것이 없으면 묻지도 알리지도 않고 바로 나감(�
   await expect.soft(page.getByRole("dialog")).toHaveCount(0); expect.soft(await heard(page)).toEqual([]);
 });
 
+test("4-2 월별에서 구분을 거른 채 누름 → 친 것을 기다려 내보낸 뒤 '모든 줄' 시트는 거르지 않는다고 알림 · 거르지 않으면 없음 · 주별에는 없음", async ({ page }) => {
+  const D = "2026-03-12", said = async () => (await heard(page)).filter((t) => t.includes("고른 구분과 상관없이 이 달 모든 줄이 들어갑니다")).length; await put(D, "가상세");
+  await enter(page, "day", D); const a = files(page), h = await holdAnswers(page, ["dailyEntrySave"]), tab = (t: string) => page.getByRole("tablist", { name: "구분 거르기" }).getByRole("tab", { name: t });
+  await type(cell(page, 1, "수강료"), "215000"); await h.wait(1); await hash(page, "month", D); await tab("퇴원·휴원").click();
+  await out(page).click(); await none(page, a); expect.soft(await said(), "아직 나가지 않았으면 알리지 않음").toBe(0); await h.free();
+  expect.soft((await line(await one(a), "모든 줄", "가상세"))[7], "거른 구분이 아닌 줄도 새 값으로 들어 있음").toBe("215000");
+  await expect.poll(said, LOAD).toBe(1); await shot(page, "4_모든줄_알림");
+  await hash(page, "week", D); await out(page).click(); await one(a, 2); await page.waitForTimeout(500); expect.soft(await said(), "주별").toBe(1);
+  await hash(page, "month", D); await tab("전체").click(); await out(page).click(); await one(a, 3); await page.waitForTimeout(500); expect.soft(await said(), "거르지 않음").toBe(1);
+});
+
 test("5 기다리는 사이 다른 달로 옮김 → 나가지 않음", async ({ page }) => {
   const D = "2026-03-17"; await put(D, "가상넷");
   await enter(page, "day", D); const a = files(page), h = await holdAnswers(page, ["dailyEntrySave"]);
