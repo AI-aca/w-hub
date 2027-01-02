@@ -189,3 +189,31 @@ test("과정·반 설정: 다녀오면 다른 분이 바꾼 반 이름과 딸린
   await expect(kids("가상다반")).not.toHaveText(was, LOAD);
   await both(page, "3_설정_다녀옴");
 });
+
+test("바로가기 주소: 다녀와 답이 오기 전에 치던 주소는 그대로이고, 그사이 다른 분이 바꿨으면 저장할 때 물음", async ({ page }) => {
+  const A = "https://chat.example.test/room/a1", chat = async () => (await call("classMeta")).links.chat;
+  await call("classLinkSave", { link: "chat", value: A, from: "" });
+  await open(page, "setup");
+  const f = page.getByTestId("links-card").getByLabel("구글 채팅 주소"), dlg = page.locator("dialog[open]").last();
+  await expect(f).toHaveValue(A, LOAD);
+  await home(page);
+  await call("classLinkSave", { link: "chat", value: `${A}-other`, from: A }); // 다른 분
+  const h = await holdAnswers(page, ["classMeta"]);
+  await page.goBack();
+  await h.wait(1);
+  await expect(f).toHaveValue(A, LOAD);
+  await f.fill(`${A}-mine`);
+  await h.free();
+  await expect(page.getByTestId("out-links").getByRole("link", { name: /구글 채팅/ }), "새 값이 실려 옴").toHaveAttribute("href", `${A}-other`, LOAD);
+  await expect(f, "치던 주소 그대로").toHaveValue(`${A}-mine`);
+  await f.press("Tab");
+  await expect(dlg).toContainText(`${A}-other`, LOAD);
+  expect(await chat(), "묻기 전에는 다른 분의 주소 그대로").toBe(`${A}-other`);
+  await shot(page, "4_주소_물음");
+  await dlg.getByRole("button", { name: /그대로 두기$/ }).click();
+  await expect(f).toHaveValue(`${A}-other`, LOAD);
+  expect(await chat()).toBe(`${A}-other`);
+  await f.fill(`${A}-mine`); await f.press("Tab"); // 새 값을 본 뒤에 고치면 묻지 않음
+  await expect.poll(chat, LOAD).toBe(`${A}-mine`);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
