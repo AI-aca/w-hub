@@ -8,7 +8,7 @@ import { resetDb } from "./fixtures";
 import { API } from "./urls";
 
 const expect = base.configure({ timeout: 20_000 }), OWNER = "owner@test.kr", S: J = {}, shot = shooter("class_out_who");
-const [A, B] = ["가상나감갑", "가상나감을"], OLD = "가상갑중", NEW = "가상을중", TEL = ["010-0000-1111", "010-0000-2222"];
+const [A, B] = ["가상나감갑", "가상나감을"], OLD = "가상갑중", NEW = "가상을중", C = "가상나감정", TEL = ["010-0000-1111", "010-0000-2222"];
 let rq: APIRequestContext;
 const call = (a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
 test.describe.configure({ timeout: 90_000 });
@@ -23,14 +23,24 @@ const first = async () => { await rename(CLS); await edit(1, { name: B, name_no:
 /** 다른 분이 고침: 갑의 학교가 바뀌고, 을이 갑과 같은 이름 · 같은 학교가 되어 번호로 가르게 됨 */
 const change = async () => { await edit(0, { school_name: NEW }); await edit(1, { name: A, name_no: 2, school_name: NEW }); };
 
+/** 새 학생 하나를 그 반에 넣고 1주차 기록을 적음 */
+const join = async (name: string, class_id: number, on_date: string) => {
+  const id = (await call("studentSave", { name, school_name: OLD })).id; await call("rosterAdd", { course_id: S.course, student_ids: [id] });
+  await call("rosterSave", { course_id: S.course, term_id: S.t, student_id: id, field: "class_id", value: class_id });
+  const x = await call("sessionSave", { term_id: S.t, on_date, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id, subject_id: S.sub, staff_id: null, note: "" }] });
+  for (const [field, value] of [["att", "출석"], ["hw", "B"]]) await call("recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === on_date)!.id, class_id, field, rows: [{ student_id: id, value }] });
+};
+/** 갑의 안내 문구를 다른 분이 고침(null = 처음 글) */
+const put = async (value: string | null) => { const x = ((await call("reportExtra", { term_id: S.t, k: 1 })).sends as J[]).find((s) => s.student_id === S.stu[0]); if ((x?.guide ?? null) !== value) await call("sendSave", { term_id: S.t, student_id: S.stu[0], kind: "report", k: 1, field: "guide", value, from: x?.guide ?? null }); };
+
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000); resetDb(); rq = await playwright.request.newContext();
   S.owner = await token(rq, OWNER, "가상원장");
   await call("classSetup", { kind: "course", name: "가상 나감과정" }); const course_id = (await call("classMeta")).courses[0].id;
   await call("classSetup", { kind: "term", course_id, name: "1차", starts_on: "2026-03-01", ends_on: "2026-03-31" });
   await call("classSetup", { kind: "subject", course_id, name: "대수", category: "수학" });
-  for (const name of [CLS, "가상빈반"]) await call("classSetup", { kind: "class", course_id, name });
-  const m = await call("classMeta"); S.course = course_id; S.sub = m.subjects[0].id; S.t = m.terms[0].id; [S.cls, S.empty] = [CLS, "가상빈반"].map((n) => (m.classes as J[]).find((c) => c.name === n)!.id); S.stu = [];
+  for (const name of [CLS, "가상빈반", "가상두반"]) await call("classSetup", { kind: "class", course_id, name });
+  const m = await call("classMeta"); S.course = course_id; S.sub = m.subjects[0].id; S.t = m.terms[0].id; [S.cls, S.empty, S.two] = [CLS, "가상빈반", "가상두반"].map((n) => (m.classes as J[]).find((c) => c.name === n)!.id); S.stu = [];
   for (const name of [A, B]) {
     const s = await call("studentSave", { name, school_name: OLD }); S.stu.push(s.id);
     await call("rosterAdd", { course_id, student_ids: [s.id] });
@@ -41,14 +51,16 @@ test.beforeAll(async ({ playwright }) => {
     const session_id = (x.sessions as J[]).find((y) => y.on_date === on_date)!.id;
     for (const [field, a, b] of [["att", "출석", "출석"], ["hw", "D", "A"]]) await call("recordsPaste", { session_id, class_id: S.cls, field, rows: [{ student_id: S.stu[0], value: a }, { student_id: S.stu[1], value: b }] });
   }
+  await join(C, S.two, "2026-03-09"); // 학생이 든 반이 둘이어야 [리포트 전체 인쇄]가 나온다
   const at = (on: string) => ({ term_id: S.t, on });
   await call("reportSetSave", { term_id: S.t, name: "가상 리포트", mocks_only: false, from: at("2026-03-07"), to: at("2026-03-14"), mock_ids: [], target: "all", class_ids: [], student_ids: [] });
   await first();
 });
-test.beforeEach(first);
+test.beforeEach(async () => { await first(); await put(null); });
 test.afterAll(() => rq?.dispose());
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
+const both = async (p: Page, n: string) => { await shot(p, `${n}_1707`); await p.setViewportSize({ width: 1280, height: 720 }); await shot(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 const go = (p: Page, h: string) => p.evaluate((x) => { location.hash = x; }, h), toasts = (p: Page) => p.locator("#toasts");
 const clip = async (p: Page) => (await p.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, "");
 /** 나간 것: 파일은 이름과 속, 복사는 글 */
@@ -103,14 +115,12 @@ for (const [i, k] of KINDS.entries()) {
 test.describe("보낸 날 적기", () => {
   const open = async (p: Page) => { await openAs(p, OWNER, `/#/weiz/class/${S.t}/reportsend/${S.cls}/1`, 60_000); await expect(p.locator("table.t tbody")).toContainText(TEL[0]); return await outs(p); };
   const tel = press(`${A} 학부모 연락처 번호 복사`), guide = press(`${A} 안내 문구 글 복사`), box = (p: Page) => p.getByLabel(`${A} 안내 문구`, { exact: true }), RE = "가상새이름";
-  const put = async (value: string | null) => { const x = ((await call("reportExtra", { term_id: S.t, k: 1 })).sends as J[]).find((s) => s.student_id === S.stu[0]); if ((x?.guide ?? null) !== value) await call("sendSave", { term_id: S.t, student_id: S.stu[0], kind: "report", k: 1, field: "guide", value, from: x?.guide ?? null }); };
   const fail = (p: Page, action: string) => p.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === action ? r.fulfill({ status: 400, json: { ok: false, error: "가상으로 거절함" } }) : r.fallback()));
-  test.beforeEach(() => put(null));
 
   test("[번호 복사]: 열어 둔 사이 바뀐 연락처가 복사되고 칸도 바뀜 · 지워졌으면 복사하지 않고 알림", async ({ page: p }) => {
     const o = await open(p); await tel(p); await expect.poll(o.text).toBe(TEL[0]);
     await edit(0, { parent_phone: TEL[1] }); await tel(p);
-    await expect.poll(o.text).toBe(TEL[1]); await expect(toasts(p)).toContainText("그사이 바뀐 연락처를 복사했습니다"); await expect(p.locator("table.t tbody")).toContainText(TEL[1]); await shot(p, "5_번호_바뀜");
+    await expect.poll(o.text).toBe(TEL[1]); await expect(toasts(p)).toContainText("그사이 바뀐 연락처를 복사했습니다"); await expect(p.locator("table.t tbody")).toContainText(TEL[1]); await both(p, "5_번호_바뀜");
     await edit(0, { parent_phone: "" }); await tel(p); await expect(toasts(p)).toContainText("그사이 지워졌습니다"); expect(await o.text()).toBe(TEL[1]);
   });
   test("[번호 복사]: 새로 받지 못하면 옛 번호를 복사하지 않고 알림", async ({ page: p }) => {
@@ -128,15 +138,16 @@ test.describe("보낸 날 적기", () => {
     await expect.poll(o.text).toBe("가상 다른 분이 고친 글"); await expect(box(p)).toHaveValue("가상 다른 분이 고친 글");
     await p.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action === "sendSave") await new Promise((ok) => setTimeout(ok, 1500)); return r.fallback(); });
     await box(p).fill(`${A} 학생 가상 치던 글`); await edit(0, { name: RE }); await guide(p);
-    await expect.poll(o.text).toBe(`${A} 학생 가상 치던 글`); await expect(toasts(p)).toContainText("앞 이름이 남아 있습니다"); await shot(p, "7_앞이름_알림");
+    await expect.poll(o.text).toBe(`${A} 학생 가상 치던 글`); await expect(toasts(p)).toContainText("앞 이름이 남아 있습니다"); await both(p, "7_앞이름_알림");
   });
 });
 
 // 틀402: 설정에서 반 이름을 바꾼 뒤
+const classCol = (o: Out): string => { const [h, ...L] = o.files[0]?.rows ?? [[]]; return L.find((r) => r.some((c) => c.startsWith(A)))?.[h.indexOf("반")] ?? ""; };
 const CLASS: { name: string; at: () => string; out: (p: Page) => Promise<void>; got: (o: Out) => Promise<string> }[] = [
-  { name: "반별 성적 엑셀의 반 칸", at: () => "dash/all", out: press("엑셀로 내보내기"), got: async (o) => o.files[0]?.rows[1][o.files[0].rows[0].indexOf("반")] ?? "" },
+  { name: "반별 성적 엑셀의 반 칸", at: () => "dash/all", out: press("엑셀로 내보내기"), got: async (o) => classCol(o) },
   { name: "반별 성적 엑셀의 파일 이름", at: () => `dash/${S.cls}`, out: press("엑셀로 내보내기"), got: async (o) => o.files[0]?.name.split("_")[2] ?? "" },
-  { name: "여러 반 석차 엑셀의 반 칸", at: () => `rank/${S.cls}`, out: press("엑셀로 내보내기"), got: async (o) => o.files[0]?.rows[1][o.files[0].rows[0].indexOf("반")] ?? "" },
+  { name: "여러 반 석차 엑셀의 반 칸", at: () => `rank/${S.cls}`, out: press("엑셀로 내보내기"), got: async (o) => classCol(o) },
   { name: "관리 대상 [처리할 것 복사]의 제목과 줄", at: () => `care/class/${S.cls}`, out: press("처리할 것 복사"), got: async (o) => [...new Set((await o.text()).match(new RegExp(`${CLS}|${CLS2}`, "g")) ?? [])].join(" · ") },
   { name: "학생 리포트 PDF 파일 이름의 반", at: () => `report/${S.cls}/1`, out: KINDS[3].out, got: async (o) => o.files[0]?.name.match(/\(([^)]*)\)\.pdf$/)?.[1] ?? "" },
 ];
@@ -152,15 +163,12 @@ test("리포트 전체 인쇄 · 안내 문구 [글 복사]: 열어 둔 사이 �
   await openAs(p, OWNER, `/#/weiz/class/${S.t}/reportsend/${S.cls}/1`, 60_000); await expect(p.getByLabel(`${A} 안내 문구`, { exact: true })).toHaveValue(`${A} ${CLS} 가상 안내`); const o = await outs(p);
   await rename(CLS2); await press(`${A} 안내 문구 글 복사`)(p); await expect.poll(o.text).toBe(`${A} ${CLS2} 가상 안내`);
   await rename(CLS); await p.reload(); await go(p, `#/weiz/class/${S.t}/report/${S.cls}/1`); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible();
-  await printed(p); await rename(CLS2); await press(/^리포트 전체 인쇄/)(p); await expect.poll(() => papers(p)).toHaveLength(2); for (const t of await papers(p)) expect(t).toContain(CLS2);
+  await printed(p); await rename(CLS2); await press(/^리포트 전체 인쇄/)(p); await expect.poll(() => papers(p)).toHaveLength(3); for (const t of (await papers(p)).filter((x) => !x.includes(C))) expect(t).toContain(CLS2);
 });
 test("리포트 전체 인쇄: 열어 둔 사이 비어 있던 반에 학생이 들어오면 그 학생의 종이도 나감", async ({ page: p }) => {
   await openAs(p, OWNER, `/#/weiz/class/${S.t}/report/${S.cls}/1`, 60_000); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible(); await printed(p);
-  const id = (await call("studentSave", { name: "가상나감병", school_name: OLD })).id; await call("rosterAdd", { course_id: S.course, student_ids: [id] });
-  await call("rosterSave", { course_id: S.course, term_id: S.t, student_id: id, field: "class_id", value: S.empty });
-  const on_date = "2026-03-08", x = await call("sessionSave", { term_id: S.t, on_date, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: S.empty, subject_id: S.sub, staff_id: null, note: "" }] });
-  for (const [field, value] of [["att", "출석"], ["hw", "B"]]) await call("recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === on_date)!.id, class_id: S.empty, field, rows: [{ student_id: id, value }] });
-  await press(/^리포트 전체 인쇄/)(p); await expect.poll(async () => (await papers(p)).map((t) => [A, B, "가상나감병"].find((n) => t.includes(n))).sort()).toEqual([A, "가상나감병", B].sort());
+  await join("가상나감병", S.empty, "2026-03-08");
+  await press(/^리포트 전체 인쇄/)(p); await expect.poll(async () => (await papers(p)).map((t) => [A, B, C, "가상나감병"].find((n) => t.includes(n))).sort()).toEqual([A, B, C, "가상나감병"].sort());
 });
 
 test.describe("리포트를 열어 둔 사이 다른 분이 고친 실행 계획", () => {
