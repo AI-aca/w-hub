@@ -256,7 +256,7 @@ Deno.test({ name: "봉사활동 시간 충족도(26번)는 해마다 더함(원�
   const now = (o: unknown, list?: unknown[]) => ({ ...by(o, list), mathGrades: ["2-1학기 A"] });
   deepStrictEqual([now({ 1: 10, 2: 30 }), now({ 1: 10, 2: 20 }), now({ 1: 20, 2: 10 }), now({ 1: 30, 2: 30 }), now({ 1: 10 }), now({ 2: 20 }), now({}, [])].map((d) => item(d, "B")), [[6, 0], [4, 2], [4, 4], [10, 0], [1, 5], [3, 2], [0, 5]], "한 학년에 5점을 넘게 잡지 않음");
   deepStrictEqual([item(now({ 1: 10, 2: 30 }), "A"), item(now({ 1: 10, 2: 30 }), "C"), item(by({ 1: 10, 2: 30 }), "B")], [[1, 5], [6, 0], [1, 5]], "아직 셈에 없는 학년은 5점 그대로");
-  deepStrictEqual([item(now({}, [10, 30]), "B"), item(now({}, [20]), "B"), item({ mathGrades: ["2-1학기 A"], volunteerHoursExtracted: [10, 30] }, "B")], [[6, 0], [3, 5], [6, 4]], "학년 없는 목록은 차례를 학년으로 · 이미 저장된 진단은 그대로");
+  deepStrictEqual([item(now({}, [10, 30]), "B"), item(now({}, [20]), "B"), item({ mathGrades: ["2-1학기 A"], volunteerHoursExtracted: [10, 30] }, "B"), item(now({}, [10, 20]), "A")], [[6, 0], [3, 5], [6, 4], [4, 2]], "학년 없는 목록은 차례를 학년으로 · 이미 저장된 진단은 그대로");
   for (const st of ["A", "B", "C", "ALL"] as W.Stage[]) { const d = by({ 1: 30, 2: 30 }); deepStrictEqual(W.scoreByStage(W.withinStage(d, st), st), W.scoreByStage(d, st), "두 번 걸러도 같음"); }
   deepStrictEqual([[30, 30], [20, 20], [30, 31], [30]].map((l) => one({ volunteerHoursExtracted: l })), [5, 3, 10, 5], "이미 저장된 진단: 예전 셈 그대로");
   deepStrictEqual(unknownTerms({ ...by({ 1: 30, 2: 30 }), itemTerms: {}, allGrades: [{ term: "3-1", grade: "A" }] }, W.STAGES.C), 0, "학년별 칸이 있으면 '학기를 알 수 없는 기록'이 아님");
