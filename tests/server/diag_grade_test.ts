@@ -54,6 +54,17 @@ Deno.test({ name: "① ② 제출 즉시 1단계: 객관형(순서 무관·전�
   P.a1 = a; P.a2 = b;
 }});
 
+Deno.test({ name: "채점 목록의 답안 수: 답을 쓴 문항 수와 모든 문항 수(빈칸 · 띄어쓰기만 있는 답은 뺌) · 점수만 직접 넣은 기록은 0", ...opts, fn: async () => {
+  const c = await sit("가상답안셋", { [P.q[0]]: "2", [P.q[1]]: "   ", [P.q[2]]: "가상 답", [P.q[3]]: "1" });
+  const man = async (name: string, more: J) => ok200(await W("owner", "diagManualSave", { paper_id: P.pid, client_key: crypto.randomUUID(),
+    values: { taker_name: name, grade: "중2", class_name: "", test_date: "2026-03-02", items: {}, sections: {}, ...more } })).id as number;
+  const byItem = await man("가상직접문항", { mode: "items", items: { [P.q[0]]: 2 } }), bySec = await man("가상직접영역", { mode: "sections", sections: { Reading: 1 } });
+  const rows = ok200(await W("de", "diagGradeList", { paper_id: P.pid })).rows as J[];
+  const of = (id: number) => { const r = rows.find((x) => x.id === id)!; return [r.answered, r.items]; };
+  eq([of(c), of(P.a1), of(P.a2), of(byItem), of(bySec)], [[3, 4], [4, 4], [2, 4], [0, 4], [0, 0]]);
+  await sql`update assess.attempts set deleted_at = now() where id = any(${[c, byItem, bySec]}::bigint[])`; // 뒤 시험의 수에 섞이지 않게
+}});
+
 Deno.test({ name: "③ ④ 가짜 AI 채점 · 실패(500) → ai_failed → 다시 하기", ...opts, fn: async () => {
   await AIKEYS();
   AI.mode = "ok"; AI.score = 3.4; AI.calls.length = 0;

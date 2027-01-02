@@ -3,13 +3,14 @@
 //   새로 넣기 = 응시 기록 한 줄(출처 '점수 직접 넣기', 확정) · 아래 목록의 [고치기] = 같은 줄의 점수를 바꿈(그사이 바뀜 확인).
 //   문항별로 넣은 기록을 문제은행 열람 권한 없이 고치면 점수 칸을 보이지 않고 이름·학년·학급·응시일만 고친다(diagAttemptSave) — 안 보이는 점수를 0 으로 덮지 않게.
 //   학년을 고르면 그 학년의 등록 학급만 고른다(classpick.ts, B-42). 점수를 넣으면 학급을 추천하고(원본 calcAndRecommendClass06 — 사람이 고르기 전까지는 추천을 따라감),
-//   추천과 다른 학급을 고르면 묻는다(원본 학급 변경 경고). 문항별↔영역별을 바꿀 때 넣은 점수가 있으면 묻고(원본 toggleQScoreMode·switchScoreInputMode),
+//   추천과 다른 학급을 고르면 묻는다(원본 학급 변경 경고). 학년은 시험지의 대상 학년이 저절로 들어가고 다른 학년을 고르면 묻는다(원본 handleScoreCategoryChange · handleGradeChange06).
+//   넣은 뒤에는 방금 넣은 학년이 남는다(원본 clearScoreInputs — 다른 학년 학생 여럿을 이어 넣을 때 대상 학년으로 돌아가 틀리게 들어가지 않게). 문항별↔영역별을 바꿀 때 넣은 점수가 있으면 묻고(원본 toggleQScoreMode·switchScoreInputMode),
 //   [초기화]는 넣은 것을 모두 비운다(원본 clearScoreInputs — 넣은 것이 있으면 묻는다).
 //   서버: diagManualSave(supabase/functions/api/areas/diag/manual.ts) · 고칠 값 읽기 diagGradeGet(문항별)·diagReport(영역별) · 목록 diagAttempts.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
+import { normGrade, SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
 import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -22,9 +23,9 @@ import { paperMoved, seenOf } from "./manual_moved";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
-import { S } from "./bank/state";
+import { paperOf, S } from "./bank/state";
 import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
-import { classesOf, classField, gradeField, loadClasses, recommendOf } from "./classpick";
+import { classesOf, classesReady, classField, classGrades, gradeField, loadClasses, recommendOf } from "./classpick";
 import { enterNo, newest } from "./bank/fresh";
 import { kstDay } from "../../shared/core/kst";
 import { josa } from "../../shared/core/josa";
@@ -32,22 +33,31 @@ import { josa } from "../../shared/core/josa";
 type Mode = "items" | "sections";
 interface Form { id: number | null; ver: number; taker_name: string; grade: string; class_name: string; test_date: string; mode: Mode; items: Record<string, string>; sections: Record<string, string>;
   /** 점수는 그대로(문항별 기록인데 문항 목록을 볼 권한이 없음) — 이름·학년·학급·응시일만 고침 */ keep: boolean;
-  /** 학급이 추천을 따라가는 중(사람이 학급을 고르면 false — 원본처럼 점수가 바뀌어도 덮지 않음) */ auto: boolean }
-const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: kstDay(), mode: "items", items: {}, sections: {}, keep: false, auto: true });
+  /** 학급이 추천을 따라가는 중(사람이 학급을 고르면 false — 원본처럼 점수가 바뀌어도 덮지 않음) */ auto: boolean;
+  /** 학년이 시험지의 대상 학년을 따라가는 중(사람이 다른 학년을 고르거나 비우면 false). 저절로 든 학년만으로는 고친 것으로 치지 않는다 */ gauto: boolean }
+const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: kstDay(), mode: "items", items: {}, sections: {}, keep: false, auto: true, gauto: true });
+/** 이 시험지의 대상 학년(등록 학년에 있을 때만, 등록 학년이 하나도 없으면 글자 그대로). 없으면 "" */
+function recGrade(): string {
+  const t = (paperOf(S.pid)?.target_grade ?? "").trim(), gs = classGrades();
+  if (!t || !classesReady()) return "";
+  return gs.length ? gs.find((g) => normGrade(g) === normGrade(t)) ?? "" : t.length <= 10 ? t : "";
+}
+/** 넣은 뒤의 빈 칸: 대상 학년이 있는 시험지는 방금 넣은 학년을 남긴다 */
+const after = (sent: Form): Form => (recGrade() ? { ...blank(), grade: sent.grade, gauto: sent.gauto } : blank());
 const C = { ws: "", pid: -1, f: blank(), base: "", err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[], at: 0 }, turn = newest(), editTurn = newest();
 /** 고쳤는지 견줄 모양: 이름·학년·학급·응시일·넣은 점수(빈 칸은 뺌). 입력 꼴(문항별·영역별)만 바꾼 것은 고친 것으로 치지 않는다 */
 const filled = (o: Record<string, string>) => Object.entries(o).filter(([, v]) => v.trim() !== "").sort(([a], [b]) => a.localeCompare(b));
-const snap = (f: Form): string => JSON.stringify([f.id, f.taker_name.trim(), f.grade, f.class_name, f.test_date, filled(f.items), filled(f.sections)]);
+const snap = (f: Form): string => JSON.stringify([f.id, f.taker_name.trim(), f.gauto ? "" : f.grade, f.class_name, f.test_date, filled(f.items), filled(f.sections)]);
 /** 칸을 새로 채운다(빈 칸·고칠 기록 불러오기·저장 뒤) — 이때의 모양이 고치지 않은 기준 */
 const setF = (f: Form): void => { C.f = f; C.base = snap(f); };
 C.base = snap(C.f);
 /** 넣거나 고친 것을 저장하지 않음 */
 export const manualDirty = (): boolean => snap(C.f) !== C.base;
 // 다른 화면으로 옮기거나(주소의 ? 앞) 시험지를 바꾸면(p=) 쓰던 칸이 비워지므로 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 같은 dirty 를 본다
-const paperOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("p") ?? "";
+const pidOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("p") ?? "";
 /** [넣기] · [저장]을 보내고 답을 기다리는 중이면 묻지 않고 기다린다(이미 들어간 것을 없어진다고 말하지 않게) */
 const SW = saveWait();
-guardLeave({ dirty: manualDirty, saving: SW.now, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || paperOf(old) !== paperOf(now), discard: () => { setF(blank()); SW.drop(); },
+guardLeave({ dirty: manualDirty, saving: SW.now, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || pidOf(old) !== pidOf(now), discard: () => { setF(blank()); SW.drop(); },
   msg: "직접 넣던 점수를 아직 저장하지 않았습니다. 옮기면 넣은 이름·점수가 없어집니다." });
 const KEYS = sendKeys();
 /** 답을 못 받은(들어갔는지 모르는) 새 기록의 열쇠. 점수를 고쳐 다시 넣으면 앞 열쇠를 같이 보내 서버가 그 기록을 고친다(같은 학생이 둘이 되지 않게).
@@ -68,7 +78,9 @@ export function manualMain(app: App): TemplateResult {
   void loadClasses(app.ws, app.redraw);
   if (!S.pid) return withHead(head({ title: "점수 직접 넣기" }), pickFirst("점수 직접 넣기", app));
   if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); } else if (C.at !== enterNo()) void loadRows(app);
-  const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
+  const f = C.f, recG = recGrade();
+  if (f.gauto && f.grade !== recG && (!f.grade || !manualDirty())) f.grade = recG; // 쓰는 중에 대상 학년이 바뀌어도 보이던 학년을 말없이 바꾸지 않는다
+  const qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";
   const maxOf = (sec: string) => (qs ?? []).filter((q) => q.section === sec).reduce((a, q) => a + q.score, 0);
   /** 영역별 칸: 문항이 있는 영역만(없는 영역은 만점 0 이라 서버가 받지 않음). 문항을 아직 못 받았거나 하나도 없으면 다섯 칸 모두 · 이미 점수가 든 칸도 보임 */
@@ -83,7 +95,7 @@ export function manualMain(app: App): TemplateResult {
     <div class="card" ?inert=${sv.busy && !!f.id}><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
       <div class="cb"><div class="form">
         <label class="fld"><span>이름</span><input data-testid="diag-man-name" data-max="40" .value=${live(f.taker_name)} @input=${(e: Event) => set("taker_name", (e.target as HTMLInputElement).value)}></label>
-        ${gradeField({ value: f.grade, testid: "diag-man-grade", onPick: (v) => pickGrade(app, v) })}
+        ${gradeField({ value: f.grade, testid: "diag-man-grade", onPick: (v) => void pickGrade(app, v) })}
         ${classField({ grade: f.grade, value: f.class_name, rec: f.keep ? undefined : rec, testid: "diag-man-class", onPick: (v) => void pickClass(app, v, rec) })}
         <label class="fld"><span>응시일</span><input type="date" .value=${live(f.test_date)} @input=${(e: Event) => set("test_date", (e.target as HTMLInputElement).value)}></label>
         ${f.keep ? html`<p class="fld full note" data-testid="diag-man-keep">이 기록은 문항별로 넣은 점수입니다. 문항별 점수는 문제은행 열람 권한이 있어야 보이므로 여기서는 이름·학년·학급·응시일만 고치고 점수는 그대로 둡니다.</p>` : html`<div class="fld full"><span>입력 꼴</span><div class="diag-row" role="group" aria-label="입력 꼴">
@@ -127,7 +139,7 @@ async function edit(app: App, r0: AttemptRow): Promise<void> {
     // 목록을 받은 뒤 다른 분이 고쳤으면(판이 다름) 이름 · 학년 · 학급 · 응시일도 새 목록에서 — 옛 줄의 값에 새 판을 붙이면 저장할 때 그분이 고친 것을 말없이 되돌린다
     if (!on()) return;
     if (g.attempt.ver !== r.ver) { await loadRows(app); r = C.rows?.find((x) => x.id === r0.id) ?? r; if (r.ver !== g.attempt.ver) throw new Error("그사이 다른 분이 이 기록을 고치고 있습니다. 다시 [고치기]를 눌러 주세요."); }
-    const f: Form = { ...blank(), auto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
+    const f: Form = { ...blank(), auto: false, gauto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
     if (g.items.length) {
       f.mode = "items"; f.keep = !can(app, "bank", "viewer");
       for (const it of g.items) if (it.question_id != null) f.items[String(it.question_id)] = it.score == null ? "" : String(it.score);
@@ -144,8 +156,9 @@ async function edit(app: App, r0: AttemptRow): Promise<void> {
 
 /** 새로 넣는 동안 사람이 새로 친 것만(다음 학생 이름 등 — 고칠 것 34번에 더함: 칸을 비우며 같이 지웠음). 없으면 null. 저절로 따라간 추천 학급은 새로 친 것이 아님 */
 function typedSince(f: Form, sent: Form): Form | null {
-  const n = blank(), empty = snap(n);
-  for (const k of ["taker_name", "grade", "test_date"] as const) if (f[k] !== sent[k]) n[k] = f[k];
+  const n = after(sent), empty = snap(n);
+  for (const k of ["taker_name", "test_date"] as const) if (f[k] !== sent[k]) n[k] = f[k];
+  if (f.grade !== sent.grade) { n.grade = f.grade; n.gauto = f.gauto; }
   if (!f.auto && f.class_name !== sent.class_name) { n.class_name = f.class_name; n.auto = false; }
   for (const k of ["items", "sections"] as const) for (const [q, v] of Object.entries(f[k])) if (v !== (sent[k][q] ?? "")) n[k][q] = v;
   if (snap(n) === empty) return null;
@@ -211,7 +224,7 @@ async function put(app: App): Promise<boolean> {
     if (!f.id) { keys.done(sig); lost = null; }
     const next = f.id ? null : typedSince(f, sent);
     toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
-    if (C.f === f) { setF(blank()); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
+    if (C.f === f) { setF(f.id ? blank() : after(sent)); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
     app.redraw();
     return true;
@@ -245,10 +258,11 @@ async function keepSave(app: App, f: Form): Promise<boolean> {
 /** 넣은 점수가 있는가(입력 꼴 하나) */
 const hasScores = (o: Record<string, string>) => Object.values(o).some((v) => v.trim() !== "" && Number(v) !== 0);
 
-/** 학년 바꾸기: 그 학년에 없는 학급이면 비우고 다시 추천을 따라간다(원본 updateClassDropdown06) */
-function pickGrade(app: App, v: string): void {
-  const f = C.f;
-  f.grade = v;
+/** 학년 바꾸기: 시험지의 대상 학년과 다르면 묻는다(고르기 칸일 때만 — 글자 칸은 치는 중마다 묻게 됨). 그 학년에 없는 학급이면 비우고 다시 추천을 따라간다(원본 updateClassDropdown06) */
+async function pickGrade(app: App, v: string): Promise<void> {
+  const f = C.f, rec = recGrade(), other = !!v && !!rec && normGrade(v) !== normGrade(rec);
+  if (other && classGrades().length && !(await ask("학년 바꾸기", `이 시험지의 대상 학년은 ‘${rec}’입니다. ${josa(`‘${v}’`, "으로")} 바꿀까요?`, "바꾸기", "그대로 두기"))) { app.redraw(); return; }
+  f.grade = v; f.gauto = !f.id && !!rec && v === rec;
   if (f.class_name && !classesOf(v).some((c) => c.name === f.class_name)) { f.class_name = ""; f.auto = true; }
   app.redraw();
 }
@@ -275,7 +289,7 @@ async function stopEdit(app: App): Promise<void> {
 /** 초기화: 넣은 것을 모두 비움(고치는 중이면 새로 넣기로) */
 async function reset(app: App): Promise<void> {
   const f = C.f, b = blank();
-  const any = f.id != null || f.taker_name.trim() || f.grade || f.class_name || hasScores(f.items) || hasScores(f.sections);
-  if (any && !(await ask("비우기", "넣은 이름·학년·학급·점수를 모두 비웁니다. 저장하지 않은 것은 사라집니다. 비울까요?", "비우기", "그대로 두기"))) return;
+  const any = f.id != null || f.taker_name.trim() || (f.grade && manualDirty()) || f.class_name || hasScores(f.items) || hasScores(f.sections);
+  if (any && !(await ask("비우기", `넣은 이름·학년·학급·점수를 모두 비웁니다.${recGrade() ? ` 학년은 이 시험지의 대상 학년(${recGrade()})으로 돌아갑니다.` : ""} 저장하지 않은 것은 사라집니다. 비울까요?`, "비우기", "그대로 두기"))) return;
   setF(b); C.err = ""; app.redraw();
 }

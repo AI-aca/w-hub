@@ -23,7 +23,9 @@ import { ANSWER_MAX, answerLen } from "./exam/answers";
 import { enterNo, newest } from "./bank/fresh";
 import { regradeDialog } from "./regrade";
 
-type Row = AttemptRow & { pending: number; ai_failed: number };
+type Row = AttemptRow & { pending: number; ai_failed: number; /** 답을 쓴 문항 수 · 모든 문항 수 */ answered: number; items: number };
+/** 답안 수를 말할 수 있는 줄인가: 점수만 직접 넣은 기록(옮겨 온 것도)은 답안이 없다 */
+const hasAnswers = (r: Row): boolean => r.source !== "manual" && (r.answered > 0 || (r.items > 0 && r.source !== "legacy"));
 interface Item {
   item_id: number; question_id: number | null; no: number; section: string; difficulty: string; max: number; answer: string | null; score: number | null; correct: boolean | null;
   ai_graded: boolean; ai_failed: boolean; /** 지금 점수를 마지막으로 매긴 것이 AI */ ai_last: boolean; feedback: string; qtype: string | null; title: string; key: string | null; model_answer: string | null;
@@ -77,6 +79,7 @@ export function gradingMain(app: App): TemplateResult {
     ...(S.pid ? [] : [{ key: "paper", label: "시험지", value: (r: Row) => r.paper_title, left: true }]),
     { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => ymdhm(r.submitted_at) || "-" },
     { key: "ot", label: "시간 넘김", value: (r) => (r.is_overtime ? 1 : null), cell: (r) => (r.is_overtime ? html`<span class="chip warn">넘김</span>` : "") },
+    { key: "ans", label: "답안", value: (r) => (hasAnswers(r) ? r.answered : null), num: true, high: true, cell: (r) => (hasAnswers(r) ? nw(`${r.answered} / ${r.items}`) : "-") },
     { key: "score", label: "점수", value: (r) => r.total, num: true, high: true, cell: (r) => nw(score(r.total, r.max)) },
     { key: "pending", label: "빈 점수", value: (r) => r.pending, num: true, cell: (r) => (r.pending ? html`<b>${r.pending}</b>` : "0") },
     { key: "aif", label: "AI 실패", value: (r) => r.ai_failed, num: true, cell: (r) => (r.ai_failed ? html`<span class="chip bad">${r.ai_failed}</span>` : "0") },
