@@ -48,9 +48,8 @@ async function more(app: App): Promise<void> {
   const go = async (dup: boolean): Promise<void> => {
     try {
       await api("anaAiRedo", { run_id: id, what: "analyze", dup_ok: dup });
-      AIS.draft = null;
       toast("분석을 시작했습니다.", "ok");
-      follow(app, id);
+      if (AIS.runId === id) { AIS.draft = null; follow(app, id); } // 답을 기다리는 사이 다른 시험으로 옮겼으면 그 시험의 초안 · 카드는 그대로
     } catch (e) {
       if (!dup && e instanceof ApiError && e.code === "duplicate") {
         if (await ask("이미 등록된 시험입니다", `${errMsg(e)} 그래도 이 원문으로 분석할까요? 확정하면 지금 내용은 이전 버전으로 보관됩니다.`, "그래도 분석")) await go(true);

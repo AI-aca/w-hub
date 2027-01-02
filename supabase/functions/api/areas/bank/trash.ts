@@ -3,6 +3,7 @@
 //   학생 기록 비우기: 그 시험지의 응시 줄에 지운 표시(deleted_at — 응시 기록 삭제와 같은 표시, 성적표·통계에서 빠짐) ·
 //     입장 코드는 응시 관리 목록에서 숨기고(cleared_at) 아직 쓰지 않았거나 시험 중인 코드는 폐기한다(되살려도 폐기는 그대로 — 새 코드를 발급).
 //     시험지 이름을 다시 적어야 한다(잘못 누름 막기). dry: true 면 지울 수만 센다.
+//     센 뒤에 학생이 시작 · 제출했거나 다른 분이 지웠으면(seen 이 다름) 비우지 않고 지금 수로 되묻는다 — 창에서 못 본 기록을 비우거나 풀던 시험을 끊지 않게(틀378).
 //     응시 지우기·되살리기는 응시 기록 화면과 한 길(lib/diag_delete.ts) — 비운 응시는 묶음 하나로 남아 응시 기록 '삭제한 기록'에도 묶음 한 줄로 보이고,
 //     거기서 하나씩 되살려도 이 상자의 남은 수가 맞게 준다(마지막 하나가 돌아오면 이 줄도 닫힘).
 //   여럿 삭제 묶음(kind attempts)은 응시 기록 화면에서 다룬다 — 이 상자 목록에는 보이지 않는다.
@@ -15,7 +16,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { areaOpen } from "../../lib/area_open.ts";
-import { fail, numIn } from "../../lib/util.ts";
+import { fail, numIn, sha256 } from "../../lib/util.ts";
 import { BANK, diagAdmin, lockPaper, paperLocked, paperOf, paperParts, RECORDS_NEED, textIn } from "../../lib/bank_data.ts";
 import { restoreBundle, restoreClear, restoreQuestion } from "../../lib/bank_trash.ts";
 import { deleteAttempts, lockDeletes, recordsAdmin, restoreBatch } from "../../lib/diag_delete.ts";
@@ -27,11 +28,13 @@ async function list(tx: Tx, ws: string, paperId: number) {
     from bank.trash t left join core.users u on u.email = t.deleted_by
     where t.workspace_id = ${ws} and t.paper_id = ${paperId} and t.restored_at is null and t.kind <> 'attempts' order by t.deleted_at desc, t.id desc limit 200`;
 }
-/** 시험지의 진단 시험에서 지금 비울 것: 응시 줄(지운 표시 없는 것) · 목록에 보이는 입장 코드 · 그 가운데 아직 쓸 수 있는 코드 */
+/** 시험지의 진단 시험에서 지금 비울 것: 응시 줄(지운 표시 없는 것) · 목록에 보이는 입장 코드 · 그 가운데 아직 쓸 수 있는 코드.
+ *  seen = 그 응시 번호와 코드 상태의 지문(수가 같아도 다른 기록이면 다름) */
 async function recordsOf(tx: Tx, ws: string, paperId: number, assessmentId: number | null) {
   const attempts = assessmentId == null ? [] : (await tx`select id::int as id from assess.attempts where assessment_id = ${assessmentId} and deleted_at is null order by id`).map((r) => r.id as number);
   const ss = await tx`select id::int as id, status from assess.diag_sessions where workspace_id = ${ws} and paper_id = ${paperId} and cleared_at is null order by id`;
-  return { attempts, sessions: ss.map((r) => r.id as number), live: ss.filter((r) => r.status === "open" || r.status === "active").map((r) => r.id as number) };
+  const seen = await sha256(JSON.stringify([attempts, ss.map((r) => [r.id, r.status])]));
+  return { seen, attempts, sessions: ss.map((r) => r.id as number), live: ss.filter((r) => r.status === "open" || r.status === "active").map((r) => r.id as number) };
 }
 
 export default [
@@ -81,7 +84,8 @@ export default [
     },
   }),
 
-  /** 학생 기록 비우기: { id(시험지), ver?, name(시험지 이름 다시 적기), dry? } → dry 면 수만 · 아니면 비운 수 */
+  /** 학생 기록 비우기: { id(시험지), name(시험지 이름 다시 적기), dry?, seen?(창이 센 때의 지문) } → dry 면 수와 seen 만 · 센 뒤에 바뀌었으면 비우지 않고 { need_ack, ask_now(지금 수), seen } · 아니면 비운 수.
+   *  seen 을 보내지 않는 옛 화면은 전처럼 견주지 않는다 */
   defineAction({
     name: "bankRecordsClear", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -91,9 +95,10 @@ export default [
       if (body.dry !== true) await lockSessions(tx, { paperId: p.id }); // 세기만 할 때는 학생 응시를 기다리게 하지 않는다
       const r = await recordsOf(tx, ws, p.id, p.assessment_id);
       const counts = { attempts: r.attempts.length, sessions: r.sessions.length, live: r.live.length };
-      if (body.dry === true) return { ok: true, ...counts };
+      if (body.dry === true) return { ok: true, ...counts, seen: r.seen };
       if (textIn(body.name, 80, "시험지 이름", true) !== p.name.trim()) fail("시험지 이름이 맞지 않습니다. 이름을 그대로 다시 적어 주세요.", 400, "name");
       if (!r.attempts.length && !r.sessions.length) return { ok: true, same: true, ...counts };
+      if (body.seen != null && String(body.seen) !== r.seen) return { ok: true, need_ack: true, ask_now: counts, seen: r.seen };
       await lockAttempts(tx, r.attempts);
       const { at } = await deleteAttempts(tx, { ws, ids: r.attempts, by: me.email, kind: "records", paperId: p.id,
         label: `학생 기록 비우기 · 응시 ${r.attempts.length}건 · 입장 코드 ${r.sessions.length}개`, extra: { sessions: r.sessions, revoked: r.live } });

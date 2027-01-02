@@ -10,7 +10,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { codeExpiresAt, entryCodeHash, newEntryCode, timeLimitMin } from "../../lib/diag_exam_rules.ts";
-import { textIn } from "../../lib/bank_data.ts";
+import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
 import { DIAG, paperAssessment } from "../../lib/diag_data.ts";
 import { BY } from "../../lib/diag_exam.ts";
@@ -31,6 +31,12 @@ const sessionOfWs = async (tx: Tx, ws: string, id: unknown) => {
   if (!s) fail("없는 응시입니다. 목록을 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return s;
 };
+/** 화면이 보던 판(ver)이 지금과 다르면 — 그사이 학생이 시작했거나 그만뒀거나, 다른 분이 이어하기 코드를 줌 — 아무것도 바꾸지 않고 새 목록으로 되묻는다.
+ *  ver 를 보내지 않는 옛 화면은 물음을 모르므로 묻지 않는다 */
+const changed = (body: Record<string, unknown>, s: { ver: number }): boolean => body.ver != null && verIn(body.ver) !== s.ver;
+const askNow = async (tx: Tx, ws: string, paperId: number, want: unknown) => {
+  return { ok: true, need_ack: true, ask_now: true, ...(await list(tx, ws, paperId, want)) };
+};
 /** 겹치지 않는 새 코드(지문이 겹치면 다시 뽑음) */
 async function freshCode(tx: Tx): Promise<{ code: string; hash: string }> {
   for (let i = 0; i < 5; i++) {
@@ -47,7 +53,7 @@ export default [
     run: async ({ tx, ws, body }) => ({ ok: true, ...(await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), body.want)) }),
   }),
 
-  /** 코드 발급: { client_key, was_keys?, paper_id, taker_name, grade, class_name?, hours? } → { id, code(한 번만), expires_at }
+  /** 코드 발급: { client_key, was_keys?, paper_id, taker_name, grade, class_name?, hours? } → { id, code(한 번만), expires_at, q_count(시험지의 지금 문항 수 — 0 이면 학생이 시작할 수 없다고 화면이 알림) }
    *  답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 발급 줄을 고치고 코드를 새로 준다(앞 코드는 아무도 보지 못했고 이제 쓰이지 않음) — 응시할 사람이 둘로 남지 않게 */
   defineAction({
     name: "diagSessionIssue", who: { area: DIAG, need: "editor" },
@@ -70,17 +76,19 @@ export default [
         values (${ws}, ${p.id}, ${hash}, ${name}, ${grade}, ${cls}, ${timeLimitMin(live.time_limit_min)}, ${exp}, ${me.email}) returning id::int as id`;
       await rs.keep(s.id as number, old ? rs.ver + 1 : 1);
       await log(tx, me.email, old ? "진단 입장 코드 다시 발급" : "진단 입장 코드 발급", { id: s.id, paper_id: p.id }, ws, DIAG);
-      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), ...(await list(tx, ws, p.id as number, body.want)) };
+      const [q] = await tx`select count(*)::int as n from bank.questions where paper_id = ${p.id}`;
+      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), q_count: q.n, ...(await list(tx, ws, p.id as number, body.want)) };
     },
   }),
 
-  /** 폐기: { id } — 아직 제출 전(발급됨·응시 중)만. 응시 중이면 그 화면은 다음 저장부터 막힌다(답은 남음) */
+  /** 폐기: { id, ver? } → 또는 { ask_now }(그사이 바뀜 — 바꾼 것 없음) — 아직 제출 전(발급됨·응시 중)만. 응시 중이면 그 화면은 다음 저장부터 막힌다(답은 남음) */
   defineAction({
     name: "diagSessionRevoke", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const s = await sessionOfWs(tx, ws, body.id);
       if (s.status === "locked") fail("이미 제출한 응시의 코드는 못 쓰게 할 수 없습니다.", 409, "submitted");
       if (s.status !== "revoked") {
+        if (changed(body, s as { ver: number })) return await askNow(tx, ws, s.paper_id as number, body.want);
         await tx`update assess.diag_sessions set status = 'revoked', revoked_at = now(), revoked_by = ${me.email}, ver = ver + 1, updated_at = now() where id = ${s.id}`;
         await log(tx, me.email, "진단 입장 코드 폐기", { id: s.id }, ws, DIAG);
       }
@@ -88,7 +96,7 @@ export default [
     },
   }),
 
-  /** 이어하기 코드: { id, hours? } → { code(한 번만) } — 시작했고 제출 전인 응시만. 옛 세션 토큰은 끊김 */
+  /** 이어하기 코드: { id, ver?, hours? } → { code(한 번만) } 또는 { ask_now }(그사이 바뀜 — 바꾼 것 없음) — 시작했고 제출 전인 응시만. 옛 세션 토큰은 끊김 */
   defineAction({
     name: "diagSessionResume", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -97,6 +105,7 @@ export default [
       if (!s.attempt_id) fail("아직 시작하지 않은 응시입니다. 처음 발급한 코드를 쓰거나, 그 코드를 못 쓰게 한 뒤 새로 발급하세요.", 409, "not_started");
       const [a] = await tx`select status from assess.attempts where id = ${s.attempt_id}`;
       if (a?.status !== "in_progress") fail("이어 할 수 없는 응시입니다.", 409, "not_started");
+      if (changed(body, s as { ver: number })) return await askNow(tx, ws, s.paper_id as number, body.want);
       const { code, hash } = await freshCode(tx);
       const exp = codeExpiresAt(new Date(), typeof body.hours === "number" ? body.hours : undefined);
       await tx`update assess.diag_sessions set status = 'open', code_hash = ${hash}, session_hash = null, fails = 0, code_expires_at = ${exp},

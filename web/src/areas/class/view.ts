@@ -26,6 +26,7 @@ import { dashMain } from "./dash";
 import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
 import { rankMain } from "./rank";
+import { outLinks } from "./links";
 
 type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(9개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
@@ -184,5 +185,5 @@ function sideNav(app: App, screen: string): TemplateResult {
     href: tid ? href(app.ws, "class", String(tid), s.key, ...evPart(s.key)) : s.key === "setup" ? setupHref(app) : href(app.ws, "class", "0", s.key), label: s.label, icon: s.icon, on: s.key === navKey(app, screen),
     badge: s.key === navKey(app, "dash") && S.term ? careBadge(app) : "" });
   const groups = [...new Set(mine.map((s) => s.group).filter(Boolean))].map((g) => ({ title: g, items: mine.filter((s) => s.group === g).map(link) }));
-  return screenNav(groups, { top: classTop(app), bottom: mine.filter((s) => !s.group).map(link), label: "실전특강 화면" });
+  return screenNav(groups, { top: classTop(app), extra: outLinks(), bottom: mine.filter((s) => !s.group).map(link), label: "실전특강 화면" });
 }

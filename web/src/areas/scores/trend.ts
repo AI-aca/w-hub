@@ -63,6 +63,7 @@ function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 sha
   T.stop = every(10000, async () => {
     if (T.year !== year || !(parseRoute().menu === "mock" && parseRoute().parts[1] === "trend")) { T.stop = null; return false; }
     const rows = (await api<{ rows: ExamRow[] }>("mockList")).rows;
+    if (T.year !== year) return false; // 답을 기다리는 사이 다른 학년도를 고름: 새 학년도의 기준과 견주면 늘 '바뀜'이 되어 앞 학년도를 다시 불렀다
     if (stampOf(rows, year) === T.stamp || T.fresh || T.loading) return true;
     if (onlyMine(rows, year, T.stamp, app.me.user.email)) { void load(app, year, true); return false; } // 묻지 않고 새로 받는다(load 가 확인을 다시 켬)
     T.fresh = true; app.redraw();

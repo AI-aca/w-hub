@@ -74,3 +74,6 @@ export function closedWhy(day: string, closed: string[], admin = true): string {
   return later.length ? laterMsg(later, admin) : "";
 }
 export const STEP_KO: Record<Scr, [string, string]> = { day: ["전날", "다음 날"], week: ["지난주", "다음 주"], month: ["지난달", "다음 달"] };
+
+/** 월별 보고에서 구분을 거른 채 엑셀로 내보냈을 때 알리는 글('all' = 거르지 않음 → 빈 글). 엑셀의 '모든 줄' 시트는 화면의 구분 거르기를 따르지 않는다 */
+export const sheetSaid = (group: string): string => (group === "all" ? "" : "엑셀의 ‘모든 줄’ 시트에는 고른 구분과 상관없이 이 달 모든 줄이 들어갑니다.");

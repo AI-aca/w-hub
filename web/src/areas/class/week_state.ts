@@ -264,6 +264,8 @@ export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;
 export const mark = (key: string) => (tipOf(key) ? `outline:2px solid var(--${held(key) ? "bad" : "warn"});outline-offset:-2px` : "");
 /** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
 export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
+/** 줄은 학생으로 그린다: 연 뒤에 다른 분이 이 반 학생을 넣거나 빼도(저장할 때마다 표를 새로 받음) 치던 칸이 옆 학생의 것이 되지 않게(틀318) */
+export const byKid = (r: { student: { id: string } }): string => r.student.id;
 export const who = (s: St) => dupName({ student_id: s.id, name: s.name });
 
 // ---- 고르기 ----
