@@ -17,7 +17,7 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, TERM_PAPER } from "./state";
+import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, stayed, TERM_PAPER } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
@@ -55,11 +55,19 @@ interface Resp {
   report: Rep;
 }
 
-const R = { key: "", data: null as Resp | null, err: "", busy: "", stop: null as (() => void) | null, seen: newSeen() };
+const R = { key: "", data: null as Resp | null, err: "", busy: "", stop: null as (() => void) | null, seen: newSeen(), /** 부른 차례 · 화면에 쓴 답의 차례(늦게 온 앞 답이 뒤의 답을 덮지 않게) */ ask: 0, used: 0 };
 async function load(app: App, did: number, mode: Mode): Promise<void> {
-  const key = `${did}/${mode}`;
-  try { const d = noPicDeep(await api<Resp>("admReport", { diagnosis_id: did, mode })); if (R.key === key) { R.data = d; R.err = ""; } } catch (e) { if (R.key === key) R.err = errMsg(e); }
+  const key = `${did}/${mode}`, my = ++R.ask, on = () => R.key === key && my > R.used && !!(R.used = my);
+  try { const d = noPicDeep(await api<Resp>("admReport", { diagnosis_id: did, mode })); if (on()) { R.data = d; R.err = ""; } } catch (e) { if (on()) R.err = errMsg(e); }
   app.redraw();
+}
+let outNo = 0;
+/** [인쇄] · [PDF로 저장] 바로 앞에 새로 받는다(틀394 — 화면을 연 사이 다른 분이 고친 이름 · 학교 · 센터. 자소서 outEssay 와 같은 길).
+ *  돌려주는 것 = 파일 이름. 못 받았거나(화면에 까닭과 [다시 시도]) 그사이 다른 곳으로 옮겼거나 한 번 더 눌렀으면(뒤의 것 하나만) null = 내보내지 않음. 메뉴 인쇄(Ctrl+P)는 화면에 보이는 것 그대로 */
+async function outName(app: App, did: number): Promise<string | null> {
+  const key = R.key, at = location.hash, my = ++outNo;
+  await load(app, did, "parent");
+  return my === outNo && R.key === key && location.hash === at && !R.err && R.data ? fileName(R.data.student, R.data.diagnosis.stage, "parent") : null;
 }
 
 /** 진단 결과표 큰 창(목록 위, bigview.ts) 한 벌: 제목·종류 탭·단추·종이. modeHref = 종류 탭 주소(창 주소), 점수 근거 탭은 부르는 쪽이 basisHref 로 */
@@ -71,14 +79,14 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
     <div style="margin-top:12px"><button class="btn" @click=${() => { R.key = ""; R.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>` };
   const d = R.data;
   if (!d) return { title: "진단 결과표", body: html`<div class="loading" role="status" aria-live="polite">진단 결과표 불러오는 중…</div>` };
-  const s = d.student, a = d.diagnosis, par = mode === "parent", name = label(s), fname = fileName(s, a.stage, mode);
+  const s = d.student, a = d.diagnosis, par = mode === "parent", name = label(s);
   const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${o.modeHref(m)} @click=${swapTo(o.modeHref(m))}>${MODE_KO[m]}</a>`;
   return {
     title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>`,
     tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}
       <a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a></div>`,
-    actions: html`${par ? html`<button class="btn sm pri" @click=${() => printIt(fname)}>인쇄</button>
-        <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}${fixLink(app, o.editHref)}`,
+    actions: html`${par ? html`<button class="btn sm pri" @click=${() => printIt(app, did)}>인쇄</button>
+        <button class="btn sm" @click=${(e: Event) => pdf(app, did, e.currentTarget as HTMLButtonElement)}>PDF로 저장</button>` : nothing}${fixLink(app, o.editHref)}`,
     body: dgPaper(app, d, mode),
   };
 }
@@ -110,7 +118,6 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   if (!d) return html`<div class="loading">불러오는 중…</div>`;
   const s = d.student, a = d.diagnosis, par = mode === "parent";
   const name = label(s);
-  const fname = fileName(s, a.stage, mode);
   const isAdmin = can(app, "admission", "admin");
   const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
   return html`${head({ crumb: admCrumb(app), title: html`${name} 진단 결과표`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>` })}
@@ -118,8 +125,8 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
       ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
-      ${par ? html`<button class="btn pri" @click=${() => printIt(fname)}>인쇄</button>
-        <button class="btn" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
+      ${par ? html`<button class="btn pri" @click=${() => printIt(app, did)}>인쇄</button>
+        <button class="btn" id="pdfdl" @click=${(e: Event) => pdf(app, did, e.currentTarget as HTMLButtonElement)}>PDF로 저장</button>` : nothing}
     </div>
     <div class="dg-tabs noprint" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}</div>
     ${dgPaper(app, d, mode)}
@@ -211,7 +218,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   return html`
     ${page(html`
-      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_PAPER[w.stage]}`, true]])}${missBox(w.no_terms)}
+      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], ...(w.center ? [[w.center] as [string]] : []), [`반영 학기 ${TERM_PAPER[w.stage]}`, true]])}${missBox(w.no_terms)}
       ${g ? html`<div class="dg-sec t0">① 내신으로 지원할 수 있나 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
       ${gateHtml}
       <div class="dg-sec">② 생기부 점수</div>
@@ -239,11 +246,14 @@ async function openOriginal(fid: number): Promise<void> {
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 
+let xNo = 0; // 합격자 근거를 누른 차례
 /** 합격자 근거 창(원본 xShow): 저장된 사례 중 겹침 없이 무작위 7개, 7개보다 많으면 [다른 사례 보기].
  *  사례는 [합격 사례] 탭(6-6)에서 추출해 저장한 것(admission.exemplars). exHref = 관리에게만 그 탭 주소 */
 async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   let pool: string[];
+  const my = ++xNo, here = stayed();
   try { pool = noPicDeep((await api<{ items: string[] }>("admExemplars", { no })).items); } catch (e) { toast(errMsg(e), "bad"); return; }
+  if (my !== xNo || !here()) return; // 그사이 다른 항목을 눌렀거나 다른 학생을 엶: 늦은 창을 그 위에 띄우지 않음
   const pick = () => pool.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).slice(0, 7).map((x) => x[1]);
   let shown = pick();
   const name = `${no}. ${title} · 합격자 근거`;
@@ -256,7 +266,9 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
 }
 
 /** 인쇄(학부모용만, 묻지 않고 바로 — 다른 종이와 같게, 12-30): 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
-async function printIt(fname: string): Promise<void> {
+async function printIt(app: App, did: number): Promise<void> {
+  const fname = await outName(app, did);
+  if (!fname) return;
   // 쪽 꼬리(생기부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
   //   여백 칸을 못 그리는 브라우저(paper.ts marginBoxes)는 종이 안 꼬리 그대로
   if (marginBoxes()) {
@@ -271,11 +283,12 @@ async function printIt(fname: string): Promise<void> {
 }
 
 /** PDF로 저장(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙. 단추 이름은 화면_기준 2-2 표준) */
-async function pdf(btn: HTMLButtonElement, fname: string): Promise<void> {
+async function pdf(app: App, did: number, btn: HTMLButtonElement): Promise<void> {
   const lab = btn.textContent;
   btn.disabled = true; btn.textContent = "PDF 만드는 중…";
   try {
-    download(await pdfBytes(), safeName(fname + ".pdf"), "application/pdf");
+    const fname = await outName(app, did);
+    if (fname) download(await pdfBytes(), safeName(fname + ".pdf"), "application/pdf");
   } catch { toast("PDF를 만들지 못했습니다. 인쇄 단추로 PDF 저장을 이용해 주세요.", "bad"); }
   finally { btn.disabled = false; btn.textContent = lab; }
 }

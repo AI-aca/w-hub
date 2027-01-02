@@ -93,7 +93,7 @@ function side(d: Resp, it: Item): TemplateResult {
   return html`<div class="ps-side" ${fitDown()}>
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">(기준일: ${d.profile.memo_at ? when(d.profile.memo_at) : "-"})</span></h3></div>
       <div class="cb"><textarea ${grow()} class="ps-ta" data-max="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${live(memo)}
-        @input=${(e: Event) => { P.memo = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>
+        @input=${(e: Event) => { if (P.memo === null) P.memoWas = d.profile.student_memo; P.memo = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>
         <div class="ps-row" style="margin:6px 0 0"><span class="sp"></span><button class="btn sm" ?disabled=${!!P.busy || P.memo === null || P.memo === d.profile.student_memo} @click=${() => saveMemo()}>${P.busy === "memo" ? "저장 중…" : "메모 저장"}</button></div></div></div>
     <div class="card"><div class="cb">
       <div class="seg" role="tablist" aria-label="오른쪽 칸">${tabs.map(([k, l]) => html`<button role="tab" aria-selected=${P.side === k ? "true" : "false"} class=${P.side === k ? "on" : ""} @click=${() => { P.side = k; redraw(); }}>${l}</button>`)}</div>

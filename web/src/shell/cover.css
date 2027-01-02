@@ -1,0 +1,7 @@
+/* 덮개(cover.ts): 다른 탭에서 로그인이 바뀌었는데 쓰던 글이 있는 화면 — 글은 두고, 학생 자료가 보이지 않게 창 하나만 남긴다(인쇄도) */
+html.covered body>*:not(.cover),html.covered .cover>:is(#toasts,#net){visibility:hidden}
+.cover::backdrop{background:var(--bg)}
+.cover .dlg-x{display:none}
+.cover .cover-g{min-height:44px;margin-top:var(--sp-3)}
+.cover .cover-say{margin-top:var(--sp-2);color:var(--bad)}
+@media print{html.covered body{display:none}}

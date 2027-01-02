@@ -6,6 +6,7 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, PAPER_LIMIT, publicContent, type QField, unitOptions } from "../../shared/core/paper_calc";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
+import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
 import { qtip } from "../../shared/ui/qtip";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
@@ -46,9 +47,11 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
         if (val && !o.includes(val)) o.push(val);
         return o;
       })();
+    // 칸을 펼칠 때 보던 값을 '고치기 전 값'으로 보낸다 — 펼쳐 둔 사이 다른 분이 바꾼 값을 묻지 않고 덮지 않게(틀360)
+    const open = (e: Event) => { if (k) seePick(e, k, val, 0); }, picked = (e: Event) => { const o = seenPick(k); if (o && D.from(k) === undefined) D.value(k, o.val); D.input(k)(e); };
     const out = val === saved && off.has(`${rIdx}:${f}`); // 목록에 없는 값 = AI 분석 검수와 같은 빨간 칸(틀56)
     return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}${out ? " ai-out" : ""}"><select aria-label=${lab} aria-invalid=${inv} title=${out ? `선택 목록에 없는 값입니다: ${val}` : code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
-      @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
+      @mousedown=${open} @keydown=${(e: KeyboardEvent) => { open(e); move(e); }} @blur=${leftPick} @input=${k ? picked : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" .selected=${live(!val)}></option>${opts.map((o) => html`<option .selected=${live(o === val)}>${o}</option>`)}</select></td>`;
   }
   // 세부 내용: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)

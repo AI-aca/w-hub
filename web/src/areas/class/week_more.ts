@@ -1,12 +1,14 @@
 // 실전특강 › 주간 기록의 항목별(학생 × 주차 + 학기 점수) · 입력 현황(주차 × 반·과목 n/m) · 엑셀에서 붙여넣기. 머리 · 조건 · 이번 주는 week.ts.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { fix1 } from "../../shared/core/round1";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
-import { netDown, serverErr } from "../../shared/ui/cell_queue";
+import { leftPick } from "../../shared/ui/pick_seen";
+import { mySaves, netDown, serverErr } from "../../shared/ui/cell_queue";
 import { grow } from "../../shared/ui/textbox";
 import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -21,7 +23,7 @@ import { noneWhy } from "./own_ask";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, type PRead, range, readPaste } from "./week_paste";
-import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, recValue, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
+import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, byKid, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, recValue, refresh, revAt, RQ, savedVal, seeCell, send, type Sheet, shown, type Status, toHref, UI, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
 import { SEL_FIT } from "./syllabus";
 
 // ---- 항목별 ----
@@ -41,7 +43,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     return html`${why}${inputGrid({
       label: `${className(p.cls)} ${subjName(p.sub)} 복습 테스트 표`, cls: "wk full",
       head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${ns.map((n) => html`<th>${n}회 점수</th>`)}<th>${itemScore("review")}</th></tr>`,
-      body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
+      body: html`${repeat(g.rows, byKid, (r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
         if (!r.member[j]) return off;
         // 점수 칸 하나(원장님 답 12-31): 적으면 셈하고 비우면 안 본 것. 전에 '빼기'로 둔 점수는 흐리게 보이고 '평균에서 뺌'이라고 적는다(값을 바꿔야 평균에 듦 — 서버 review.ts)
         const v = r.values[j] as number | null, before = { score: v };
@@ -89,7 +91,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     const abs = f === "hw" && absent, opts = f === "att" ? ["출석", "지각", "결석"] : ["A", "B", "C", "D"];
     const put = shown(key, v == null ? "" : String(v)), cur = f === "att" ? put || "출석" : hwOf(put, abs ? "결석" : ""), def = !put && !abs;
     return html`<select class="sel" .value=${live(cur)} ?disabled=${dis || abs} data-def=${abs ? "abs" : def ? "def" : nothing} title=${abs ? ABS_TIP : def ? DEF_TIP : ""} style=${`${BOX_SEL};${mark(key)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map((o) => html`<option value=${o} ?selected=${cur === o}>${o}</option>`)}</select>`;
+      @mousedown=${seeCell(key, v)} @keydown=${(e: KeyboardEvent) => { seeCell(key, v)(e); gridMove(e, ri, gc); }} @blur=${leftPick} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map((o) => html`<option value=${o} ?selected=${cur === o}>${o}</option>`)}</select>`;
   };
   const cellOf = (r: GRow, ri: number, j: number): TemplateResult => {
     const w = g.weeks[j], ss = w.sessions ?? [], parts = r.cells?.[j];
@@ -108,7 +110,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
   return html`${why}${lock}${inputGrid({
     label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>${itemScore(f)}</th></tr>`,
-    body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
+    body: html`${repeat(g.rows, byKid, (r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
     viewOnly: ed || shut ? undefined : "기록은",
     note: `한 주에 이 반 수업이 둘 이상이면 칸 안에 회차(요일)마다 따로 넣습니다. 회색 칸은 넣지 않습니다(수업 없음 = 그 주에 이 반 수업이 없음, 이 반 아님 = 그날 그 학생이 이 반이 아니었음). 흐린 글은 넣지 않은 칸의 기본값이고, 그 수업에 기록을 하나라도 넣은 뒤부터 점수에 듭니다. 맨 오른쪽 점수는 결과 화면과 같은 계산입니다(읽기만).${g.rows.some((r) => r.car) ? " ‘날짜 모르는 지난 기록’은 날짜 없이 횟수만 있는 기록이고 점수에 들어 있습니다." : ""}${f === "hw" ? ` ${hwLine(g.modes)}. 결석한 수업의 과제는 D 로 셉니다.` : f === "test" ? ` 안 본 테스트는 평균에서 뺍니다.${g.modes.test === "review" ? " 날짜를 모르는 복습 점수는 항목 ‘복습 테스트’에 있고 함께 평균합니다." : ""}` : f === "act" ? ` ${actLine(g.modes)}.` : ""}`,
   })}`;
@@ -162,10 +164,13 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   W.pmsg = ""; W.pt = "";
   // 창을 열 때 보던 값(칸마다 서버에 같이 보냄 — 칸 하나 저장의 from 과 같음). 방금 내가 저장했는데 표가 아직 옛것이면 저장한 값
   const seen = new Map<string, unknown>();
+  // 답이 아직 안 온 내 칸 저장: 그 값이 '보던 값'이다(아래 apply 가 끝나기를 기다린 뒤 견준다 — 모의고사 · 내신 붙여넣기와 같음)
+  const mine = new Map<string, { at: string; was: unknown }>();
   const see = (st: string, r: Record<string, unknown>) => { for (const f of PASTE_F) seen.set(`${st}:${f}`, r[f] ?? null); };
   for (const r of list) {
     see(r.student.id, r as unknown as Record<string, unknown>);
     for (const f of PASTE_F) { const x = fresh(qKey("rec", sid, cls, r.student.id, f)); if (x !== undefined) seen.set(`${r.student.id}:${f}`, x); }
+    for (const f of PASTE_F) { const k = qKey("rec", sid, cls, r.student.id, f), q = RQ.has(k) ? undefined : RQ.current(k), at = `${r.student.id}:${f}`; if (q) { mine.set(k, { at, was: seen.get(at) }); seen.set(at, recValue(f, q.raw)); } }
   }
   const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw, cancel) => {
@@ -176,6 +181,9 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
     /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
     const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
     const apply = async () => {
+      if (UI.pend) await sv.run(redraw, () => mySaves(() => UI.pend));
+      for (const [k, x] of mine) if (RQ.has(k)) seen.set(x.at, x.was); // 끝내 못 보낸 칸은 전처럼 표의 값(답을 잃은 값은 was 로 보냄)
+      mine.clear();
       const p = read(), n = p.lines.length, bad = p.lines.filter((l) => l.bad);
       const rows = p.lines.filter((l) => l.stu && l.value !== "" && !l.bad).map((l) => ({ student_id: l.stu!.id, value: l.value }));
       const blank = p.lines.filter((l) => l.stu && l.value === "").length;

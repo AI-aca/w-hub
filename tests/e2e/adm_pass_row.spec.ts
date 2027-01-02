@@ -1,4 +1,5 @@
 // 지원 · 합격 표: 앞 학생의 합불 저장을 기다리는 사이 다음 학생의 합불 칸을 열어 두면, 답이 와서 줄이 빠지거나 차례가 바뀌어도 열어 둔 칸은 그 학생 것이고 고른 결과도 그 학생에게 저장된다.
+//   거른 채 고른 줄은 조건을 바꿀 때까지 그 자리에 남는다 — 저장되자마자 빠지면 다음 학생이 같은 자리로 올라와, 이어서 누른 것이 다른 학생의 결과를 바꿨다(틀313).
 //   전에는 공용 표가 줄을 몇 번째인지로 그려, 열어 둔 칸이 다른 학생 것이 되고 그 학생에게 저장됐다. 두 작업공간 · 세 길(결과 안 넣은 학생 · 최종 합격 되돌리기 · 합불 칸 머리로 차례를 바꿔 둠). 자료는 모두 가상.
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
@@ -58,22 +59,34 @@ async function pickWhileOpen(page: Page, ws: Ws, first: string, v1: string, keys
 
 for (const ws of Object.keys(WS) as Ws[]) {
   const W = WS[ws], row = (page: Page, n: string) => page.locator(".adm-list tbody tr").filter({ hasText: n });
+  const rows = (page: Page) => page.locator(".adm-list tbody tr"), stay = (page: Page) => page.getByTestId("adm-stay");
+  const names = (page: Page) => rows(page).evaluateAll((l) => l.map((x) => /가상줄[가-라]/.exec(x.textContent ?? "")?.[0]));
   const open = async (page: Page, q: string) => { await openAs(page, OWNER, `/#/${ws}/apply${q}`, 60_000); if (ws === "weiz") await expect(page.getByRole("tab", { name: "과학고" })).toHaveAttribute("aria-selected", "true"); };
 
-  test(`${W.name} 결과 안 넣은 학생(홈 할 일이 여는 목록): 첫 학생 줄이 빠져도 연 칸은 둘째 학생`, async ({ page }) => {
+  test(`${W.name} 결과 안 넣은 학생(홈 할 일이 여는 목록)에서 첫 학생의 답이 와도 연 칸은 둘째 학생`, async ({ page }) => {
     await start(ws, "");
     await open(page, "?f=nr");
     await expect(page.locator(".adm-list tbody tr")).toHaveCount(4);
-    await pickWhileOpen(page, ws, "가상줄가", "합", ["ArrowDown", "ArrowDown", "Enter"], "불", () => expect(row(page, "가상줄가")).toHaveCount(0), `${ws}_안넣은`);
+    await pickWhileOpen(page, ws, "가상줄가", "합", ["ArrowDown", "ArrowDown", "Enter"], "불", () => expect(stay(page)).toContainText("1명"), `${ws}_안넣은`);
     await expect.poll(() => finals(ws)).toEqual({ 가상줄가: "합", 가상줄나: "불", 가상줄다: "", 가상줄라: "" });
   });
-  test(`${W.name} 최종 합격으로 거른 채 되돌리기: 첫 학생 줄이 빠져도 연 칸은 둘째 학생`, async ({ page }) => {
+  test(`${W.name} 최종 합격으로 거른 채 되돌리기: 첫 학생의 답이 와도 연 칸은 둘째 학생`, async ({ page }) => {
     await start(ws, "합");
     await open(page, `?f=${W.chip}`);
     await expect(page.locator(".adm-list tbody tr")).toHaveCount(4);
-    await pickWhileOpen(page, ws, "가상줄가", "대기", ["ArrowDown", "Enter"], "불", () => expect(row(page, "가상줄가")).toHaveCount(0), `${ws}_되돌리기`);
+    await pickWhileOpen(page, ws, "가상줄가", "대기", ["ArrowDown", "Enter"], "불", () => expect(stay(page)).toContainText("1명"), `${ws}_되돌리기`);
     await expect.poll(() => finals(ws)).toEqual({ 가상줄가: "대기", 가상줄나: "불", 가상줄다: "합", 가상줄라: "합" });
   });
+  for (const [q, from, to] of [["nr", "", "합"], [W.chip, "합", "불"]] as const)
+    test(`${W.name} 거른 채(${q === "nr" ? "결과 안 넣은 학생" : "최종 합격"}) 첫 줄의 결과를 고르고 이어서 둘째 줄: 줄이 올라오지 않아 둘째 학생에게 감 · 조건을 바꿨다 돌아오면 빠짐`, async ({ page }) => {
+      await start(ws, from); await open(page, `?f=${q}`); await expect(rows(page)).toHaveCount(4); const was = await names(page), pick = (i: number) => rows(page).nth(i).getByLabel(new RegExp(`${W.last}$`));
+      const saved = () => page.waitForResponse((r) => r.request().postData()?.includes('"admPassSave"') === true);
+      const one = saved(); await pick(0).selectOption(to); await one; await page.waitForTimeout(600); await shot(page, `${ws}_${q}_3_첫줄_고른뒤`);
+      const two = saved(); await pick(1).selectOption(to); await two; await page.waitForTimeout(600); expect(await names(page), "줄의 차례가 그대로").toEqual(was); await expect(stay(page)).toContainText("2명");
+      await expect.poll(() => finals(ws), "첫째 · 둘째 학생만 바뀜").toEqual(Object.fromEntries(was.map((n, i) => [n, i < 2 ? to : from])));
+      const chip = (k: string) => page.locator(`.qchips [data-chip="${k}"]`);
+      await chip("all").click(); await expect(stay(page)).toHaveCount(0); await expect(rows(page)).toHaveCount(4); await chip(q).click(); await expect(rows(page)).toHaveCount(2); expect(await names(page)).toEqual(was.slice(2)); await shot(page, `${ws}_${q}_4_돌아온뒤`);
+    });
   test(`${W.name} 합불 칸 머리로 차례를 바꿔 둠: 줄의 차례가 바뀌어도 연 칸은 그 학생`, async ({ page }) => {
     await start(ws, "");
     await open(page, "");

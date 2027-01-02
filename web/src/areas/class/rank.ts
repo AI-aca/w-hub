@@ -12,6 +12,7 @@ import { failHere } from "../../shared/ui/net";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { cf, head } from "../../shell/layout";
 import { evalTabs } from "./care";
 import { classCond, condRow, evalOn, evalOnPick, onBody, setupGo, setupHref } from "./cond";
@@ -54,6 +55,7 @@ async function read(app: App, key: string, g: Grp): Promise<void> {
   if (R.seq === my) { R.got = my; app.redraw(); }
 }
 
+const SEEN = newSeen();
 const nameOf = (r: Row) => [r.student.name, restTag(r.student.student_id)].filter(Boolean).join(" "); // 학교는 옆 칸에
 type Col = { k: string; l: string; v: (r: Row) => number | string | null; fmt?: string };
 /** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 학교 · 반 · 과목마다 점수와 석차 · 모의고사 과학 평균(반별 성적의 '과학 평균'은 평가 점수라 이름을 가름) · 총점 · 상태) */
@@ -83,13 +85,14 @@ function exportRank(d: Resp, g: Grp): void {
 export function rankMain(app: App, part?: string): TemplateResult {
   const gs = rankGroups(classes());
   if (!gs.length) return html`${head({ cond: classCond(app, { summary: "", lead: evalTabs(app, "rank") }), title: "평가 기록 대시보드" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  if (cameBack(SEEN)) R.dirty = ""; // 다른 화면에 다녀오면 보이던 석차는 둔 채 새로(그사이 다른 분이 넣은 점수)
   const want = part ? decodeURIComponent(part) : "";
   // 주소에 묶음이 없으면 둘 이상 합친 첫 묶음, 그것도 없으면 첫 반
   const g = gs.find((x) => x.key === want) ?? gs.find((x) => x.classes.length > 1) ?? gs[0];
   const key = `${S.termId}:${g.key}:${evalOn()}`;
   if (R.key !== key || R.dirty !== ver()) void load(app, key, g);
   const d = R.key === key ? R.data : null;
-  const xlsx = async () => { if (await outReady("내보내기", () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "rank", R, () => R.dirty !== ver()) && R.data) exportRank(R.data, g); };
+  const xlsx = async () => { if (await outReady("내보내기", () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "rank", R, () => R.dirty !== ver()) && R.data) exportRank(R.data, rankGroups(classes()).find((x) => x.key === g.key) ?? g); }; // 반 이름은 새로 받은 것
   const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="같이 석차 낼 반"
     @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
     ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "같이 석차 낼 반")}${evalOnPick(app)}`) });

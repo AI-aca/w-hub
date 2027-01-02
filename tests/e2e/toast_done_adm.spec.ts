@@ -8,11 +8,10 @@ import * as n from "../../web/src/shared/ui/net_lost";
 interface Box { gone: boolean; dataset: Record<string, string>; querySelector: () => null }
 let boxes: Box[] = [];
 const G = globalThis as unknown as Record<string, unknown>;
-G.location ??= { hash: "#/a/record" };
-// 같은 일꾼(worker)에서 이어 도는 toast_done.spec.ts 도 제 것을 세우므로, 이 파일이 도는 동안만 바꾸고 되돌린다
-const before = G.document;
-test.beforeAll(() => { G.document = { querySelectorAll: () => boxes.filter((b) => !b.gone) }; });
-test.afterAll(() => { G.document = before; });
+// 가짜 창 값은 이 파일의 시험 동안만 둔다 — 같은 일꾼(worker)에서 이어 도는 toast_done.spec.ts 도 제 것을 세우고, 남기면 뒤에 읽히는 시험이 가짜를 본다
+const FAKE: Record<string, unknown> = { location: { hash: "#/a/record" }, document: { querySelectorAll: () => boxes.filter((b) => !b.gone) } };
+test.beforeAll(() => { Object.assign(G, FAKE); });
+test.afterAll(() => { for (const k of Object.keys(FAKE)) delete G[k]; });
 
 type Body = Record<string, unknown>;
 const key = (action: string, body: Body) => JSON.stringify([action, "a", body]);
@@ -58,6 +57,15 @@ test("삭제한 리포트 되살리기 · 정말 삭제: 같은 리포트에 같
   await ok(send("reportSetPurge", 1, 4, { seen: "0|0|0" })); expect(left(), "되살리지 않고 정말 삭제함").toEqual([SAID]);
   await ok(send("reportSetRestore", 1, 4)); expect(left(), "이름을 바꾸지 않고 되살림").toEqual([]);
   await no(at, send("reportSetPurge", 1, 3, { seen: "1|1|0" })); await ok(send("reportSetPurge", 1, 4, { seen: "2|1|1" })); expect(left(), "물은 수가 달라짐").toEqual([]);
+});
+test("삭제한 리포트 되살리기: 서버가 오류로 막음 → 다시 눌러 되묻고 이름을 바꿔 되살리면 거두고, 다른 리포트 · 정말 삭제면 둠", async () => {
+  const at = place("class/report_trash.ts", "errMsg(e)"), send = (act: string, no: number, ver: number, more: Body = {}) => key(act, { term_id: 7, no, ver, ...more });
+  expect(at.why, "까닭을 넘김").toBe(true);
+  await no(at, send("reportSetRestore", 1, 3));
+  await ok(send("reportSetRestore", 2, 3, { name: "가상(2)" })); expect(left(), "다른 리포트").toEqual([SAID]);
+  await ok(send("reportSetPurge", 1, 3, { seen: "0|0|0" })); expect(left(), "되살리지 않고 정말 삭제함").toEqual([SAID]);
+  await ok(send("reportSetRestore", 1, 3, { name: "가상(2)" })); expect(left(), "이름을 바꿔 되살림").toEqual([]);
+  await no(at, send("reportSetPurge", 1, 3, { seen: "1|1|0" })); await ok(send("reportSetPurge", 1, 3, { seen: "2|1|1" })); expect(left(), "정말 삭제도 같음").toEqual([]);
 });
 test("리포트 서버가 저장하지 않고 되묻는 답(need_ack) 세 자리: 되물은 뒤에도 붉은 알림이 남고, 확인해서 정말 되면 거둠", async () => {
   // api.ts 는 빌드 때 넣는 값을 읽어 여기서 그대로 부를 수 없다 — 판정 함수만 떼어 진짜 코드로 본다(toast_done.spec.ts 와 같은 방식)

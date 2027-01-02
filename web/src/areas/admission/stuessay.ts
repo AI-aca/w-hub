@@ -13,6 +13,7 @@ import { stuButtons, stuJob, stuWho } from "./stupaper";
 import { refused, type SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { type Left, leftOf } from "./essayleft";
+import { ApiError } from "../../shared/core/api";
 import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import "./essay.css";
 import { kstDay } from "../../shared/core/kst";
@@ -37,6 +38,8 @@ export interface Item { key: string; school: string; label: string; q: Q | null;
 export const P = { data: null as Resp | null, err: "", again: false, key: "", school: "", texts: {} as Record<string, string>,
   /** 쓰기 시작할 때 본 마지막 자소서 줄(저장 때 견줌). 쓰던 글이 있으면 다시 불러와도 그대로 둔다 — 못 본 글을 본 것으로 치면 다른 분이 먼저 저장한 글을 묻지 않고 덮는다 */
   base: 0, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
+  /** 메모: 쓰기 시작할 때 있던 글(저장 때 견줌 — 다른 기기에서 먼저 저장한 메모를 모르고 덮지 않게) · 보냈지만 답을 못 받은 글 */
+  memoWas: "", memoLost: null as string | null,
   /** 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 거절(잠금 등)·끊김이면 failed(고친 글은 화면에 남음) */
   st: "" as SaveSt, stMsg: "",
   /** 방금 저장한 글(서버가 받은 그대로). 새 자료를 받아 올 때까지 저장된 글로 본다 — 그사이 칸이 저장 앞 글로 돌아가면 이어 쓸 때 옆 칸 글이 빠진다(선생님 화면 essaystate.ts 와 같음). 받아 오기가 실패하면 다음 저장 것을 여기에 더한다 */
@@ -78,6 +81,7 @@ export async function load(): Promise<void> {
   try {
     const d = await sapi<Resp>("stuEssayGet");
     for (const k of Object.keys(P.texts)) if (P.data && !changed(k)) delete P.texts[k]; // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
+    if (P.data && P.memo === P.data.profile.student_memo) P.memo = null; // 메모도 같음
     if (P.data) was = ofNow();
     P.data = d; P.just = {}; P.err = "";
     if (!items().some((i) => P.texts[i.key] !== undefined)) Object.assign(P, { base: d.base, lost: [] }); // 지금 문항에 없는 글(left)은 저장에 들어가지 않음
@@ -90,7 +94,7 @@ export async function load(): Promise<void> {
 export function openPage(page: "edit" | "view"): void { ST.page = page; was = ofNow() || was; P.data = null; P.err = ""; P.st = ""; P.stMsg = ""; redraw(); scrollTo(0, 0); void load(); }
 export async function closePage(): Promise<void> {
   if (dirty() && !(await ask("저장하지 않은 글이 있습니다", "저장하지 않은 고친 글(또는 메모)이 있습니다. 닫으면 이 화면에서 사라집니다. 그래도 닫으시겠습니까?", "닫기"))) return;
-  was = ofNow(); P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
+  was = ofNow(); P.texts = {}; P.memo = null; P.memoLost = null; ST.page = ""; redraw(); void loadHome();
 }
 
 /** 첫 화면 › 자소서: 자기 한 줄(원본 표 칸 그대로 — 학생에게는 피드백·선생님 수정 칸 없음).
@@ -196,6 +200,9 @@ export async function save(): Promise<void> {
   } catch (e) { noteLost(e, body.items); P.st = "failed"; P.stMsg = lockMsg(e); saveFailed("essay", P.stMsg); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
+/** 못 본 글이 있어 제출하지 않았을 때의 말. got = 새 글을 불러왔는지 */
+const lateMsg = (writer: string, got: boolean): string => `제출하지 않았습니다. 이 화면을 연 뒤에 ${writer === "학생" ? "다른 기기에서" : "선생님이"} 자소서를 고쳐 저장했습니다. ${got
+  ? "고친 글을 불러왔으니 읽어 본 뒤" : "고친 글을 불러오지 못했으니 이 화면을 닫고 다시 열어 읽어 본 뒤"} [모든 문항을 최종본으로 제출하기]를 다시 눌러 주세요.`;
 /** 모든 문항을 최종본으로 제출하기(원본 #btn-submit-ps-final) */
 export async function submit(): Promise<void> {
   // 영재학교·과학고 둘 다 지원했으면 지금 보고 있는 학교의 문항만 검사·제출(서버도 같은 학교로 검사 — school)
@@ -213,7 +220,10 @@ export async function submit(): Promise<void> {
   const body = { base: P.base, school: sch, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
-    const r = await send("stuEssaySubmit", body, `${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출");
+    // 여기서 쓰던 글이 없으면 물어보고 밀어붙이지 않는다: 그사이 고쳐진 글을 불러와 읽어 본 뒤 다시 누르게 한다(틀353)
+    const clean = !items().some((i) => P.texts[i.key] !== undefined), r0 = clean ? await sapi<SaveResp>("stuEssaySubmit", body) : null;
+    if (r0 && !r0.ok) { P.st = ""; await load(); saveFailed("submit", lateMsg(r0.conflict?.writer ?? "", P.base >= (r0.conflict?.last ?? 0))); return; }
+    const r = r0 ?? await send("stuEssaySubmit", body, `${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출");
     if (!r) return;
     P.just = { ...P.just, ...putOf(body.items) }; for (const i of items()) delete P.texts[i.key];
     P.st = "saved"; saveDone("essay", "submit");
@@ -227,12 +237,29 @@ const cnt = (pr: Home["progress"] | undefined) => (pr ? html`<span class="ps-cnt
 export const homeSchools = (h: Home) => (h.schools?.length
   ? html`${h.schools.map((s, i) => html`${i ? html`<br>` : nothing}${s.kind === "gifted" ? html`<span class="note">${KIND_KO.gifted} </span>` : nothing}${s.name}`)}` : h.target || "미정");
 
+/** 메모를 보낸다. 다른 기기에서 먼저 저장한 메모가 있으면 그 글을 보이고 묻는다(묻는 사이 또 저장됐으면 다시). false = 취소 — 쓴 글은 칸에 남는다 */
+async function putMemo(memo: string): Promise<boolean> {
+  for (;;) {
+    try { await sapi("stuMemoSave", { memo, seen: P.memoWas }); P.memoWas = memo; if (P.data) P.data.profile.student_memo = memo; return true; } catch (e) {
+      if (!(e instanceof ApiError && e.code === "conflict")) throw e;
+      const now = (await sapi<Resp>("stuEssayGet")).profile.student_memo;
+      if (!(await ask("다른 기기에서 먼저 저장했습니다", html`먼저 저장한 메모가 있습니다.<div class="ps-prompt" style="margin-top:var(--sp-2)">${now || "(빈 메모)"}</div>지금 쓴 글로 바꾸면 위의 메모는 없어집니다. 바꿀까요?`, "바꾸기"))) return false;
+      P.memoWas = now;
+    }
+  }
+}
 /** 메모 저장(원본 saveMemo — 학생만) */
 export async function saveMemo(): Promise<void> {
   if (P.memo === null) return;
   const sent = P.memo;
   P.busy = "memo"; redraw();
-  try { await sapi("stuMemoSave", { memo: sent }); if (P.memo === sent) P.memo = null; saveDone("memo"); toast(P.memo === null ? "메모를 저장했습니다." : "메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.", P.memo === null ? "ok" : "warn"); await load(); } catch (e) { saveFailed("memo", `저장 실패: ${errMsg(e)}`); } finally { P.busy = ""; redraw(); }
+  try {
+    // 앞에 보낸 글의 답을 못 받았으면 그것부터 똑같이 다시 보낸다 — 내 앞 글을 '다른 기기에서 저장한 글'로 알리지 않게
+    if (P.memoLost !== null && P.memoLost !== sent) { if (!(await putMemo(P.memoLost))) return; }
+    P.memoLost = null;
+    if (!(await putMemo(sent))) return;
+    if (P.memo === sent) P.memo = null; saveDone("memo"); toast(P.memo === null ? "메모를 저장했습니다." : "메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.", P.memo === null ? "ok" : "warn"); await load();
+  } catch (e) { if (P.memoLost === null && retryable(e)) P.memoLost = sent; saveFailed("memo", `저장 실패: ${errMsg(e)}`); } finally { P.busy = ""; redraw(); }
 }
 
 /** 저장 확인 한 줄: 칩(상태) + 문항 */

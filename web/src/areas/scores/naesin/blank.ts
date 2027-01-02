@@ -8,6 +8,7 @@ import type { BlankCount, NaesinPickRes } from "../../../shared/core/naesin_pick
 import { failHere } from "../../../shared/ui/net";
 import { errMsg } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
+import { cameBack, newSeen } from "../../../shell/fresh";
 import { keyOf, N, type Row } from "./state";
 
 const FEW = 6; // 띠에 바로 보이는 시험 수. 나머지는 [n개 더 보기]
@@ -15,6 +16,8 @@ const B = { on: "", key: "", data: null as BlankCount | null, err: "", all: fals
 
 /** 주소의 b 를 상태로(shell/naesin.ts applyQ) · 상태를 주소로(성적 입력 화면만 — 다른 화면 링크에는 싣지 않는다) */
 export function applyBlankQ(q: Record<string, string>): void { B.on = q.b ?? ""; B.key = ""; B.all = false; B.sheet = ""; }
+/** 모든 줄 보기로(가려진 칸으로 갈 때 — hidden.ts) */
+export const blankOff = (): void => { B.on = ""; };
 export const blankQ = (): Record<string, string> => (B.on ? { b: B.on } : {});
 
 /** 점수를 넣어야 하는데 빈 줄(미응시 · 휴회로 표시한 줄과 명단에서 뺀 학생의 줄은 넣을 점수가 없어 뺌 — 서버 lib/naesin_blank.ts 와 같은 조건) */
@@ -27,7 +30,8 @@ export function blankOnly(rows: Row[]): Row[] {
   return rows.filter((r) => B.seen.has(r.id));
 }
 
-/** 시험을 옮길 때마다 새로 받는다(앞 시험에서 채운 수가 빠지게) */
+const SEEN = newSeen();
+/** 시험을 옮길 때마다, 다른 메뉴에 다녀올 때마다 새로 받는다(앞 시험에서 채운 수 · 그사이 다른 분이 채운 수가 빠지게). 보이던 수는 두고 바꾼다 */
 async function load(app: App, key: string): Promise<void> {
   B.key = key; B.err = "";
   try {
@@ -41,7 +45,7 @@ async function load(app: App, key: string): Promise<void> {
 export function blankBar(app: App, left: number): TemplateResult | typeof nothing {
   if (!B.on) return nothing;
   const key = `${N.ws}|${keyOf()}|${B.on}`;
-  if (B.key !== key) void load(app, key);
+  if (cameBack(SEEN) || B.key !== key) void load(app, key);
   const d = B.data, slot = `${N.sem}-${N.period}`;
   const rest = (d?.exams ?? []).filter((x) => !(x.center_id === N.center && d!.year === N.year && x.subject === N.subject && `${x.semester}-${x.period}` === slot));
   const many = new Set((d?.exams ?? []).map((x) => x.center_id)).size > 1;

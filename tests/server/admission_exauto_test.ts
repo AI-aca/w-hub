@@ -10,6 +10,7 @@ import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
+import { OUT_KO } from "../../supabase/functions/api/lib/admission_exwords.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -223,6 +224,11 @@ Deno.test({ name: "이미 합격한 학생 채우기: 세기 → 등록(뽑기 �
   eq([c.wide, c.files.every((x: J) => x.name === "" && x.name_no == null), c.fill], [false, true, 0]);
   eq((await W(T.cad, "admExFileUrl", { file_id: f.id })).status, 403);
   eq((await W(T.cad, "admExFileUrl", { file_id: R.f3 })).status, 200);
+  // 받는 파일 이름: 자동 사례는 학생 이름으로. 센터 제한 관리에게는 목록처럼 이름을 가림
+  const dn = async (t: string) => decodeURIComponent(String(ok200(await W(t, "admExFileUrl", { file_id: R.f3, download: true })).url).split("&download=")[1] ?? "");
+  const [s3] = await sql`select s.name, x.school_name, x.outcome from admission.exemplar_files x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id where x.id = ${R.f3}`;
+  const tail = [String(s3.school_name).replace(/중학교$/, "중"), OUT_KO[s3.outcome as string]].filter(Boolean).join(" ");
+  eq([await dn(T.ad), await dn(T.cad)], [`[생기부] ${s3.name} ${tail}.pdf`, `[생기부] ${tail}.pdf`]);
 }});
 
 Deno.test({ name: "뽑기 실패는 합격 사례 보기에 까닭이 남고 다시 하기로 끝남 · 끊긴 채 남은 뽑기는 다음 진단이 이어 돌림", ...opts, fn: async () => {

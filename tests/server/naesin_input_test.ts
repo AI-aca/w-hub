@@ -192,7 +192,9 @@ Deno.test({ name: "붙여넣기: 전부 아니면 없음 — 틀린 칸·남이 
   eq(okp.rows.map((r: J) => [r.score, r.status]), rows.map((_, i) => [70 + i, "기타"]));
   const big5000 = Array.from({ length: 5000 }, (_, i) => ({ attempt_id: rows[i % rows.length].id, field: "memo", value: "m", from: "" }));
   eq(ok200(await W(T.ed, "naesinPaste", { id: E, cells: big5000 })).changed, rows.length, "5,000칸은 받음(같은 칸 겹침은 한 번)");
-  const del = ok200(await W(T.ed, "naesinRowDelete", { id: E, attempt_id: rows[0].id }));
+  const old = ok200(await W(T.ed, "naesinRowDelete", { id: E, attempt_id: rows[0].id, ver: rows[0].ver })); // 묻는 사이(붙여넣기로) 줄이 바뀜
+  eq([old.conflict, old.row.id, old.row.memo, old.rev, (await rowsNow()).some((r) => r.id === rows[0].id)], [true, rows[0].id, "m", undefined, true], "내가 본 뒤 바뀐 줄은 삭제하지 않고 지금 줄을 돌려줌");
+  const del = ok200(await W(T.ed, "naesinRowDelete", { id: E, attempt_id: rows[0].id, ver: old.row.ver }));
   ok(del.rev > r0);
   const dz = await W(T.ed, "naesinPaste", { id: E, cells: [{ attempt_id: rows[0].id, field: "memo", value: "z", from: "m" }] });
   eq([dz.status, dz.json.code], [409, "cell_conflict"], "삭제된 줄");
@@ -238,6 +240,24 @@ Deno.test({ name: "삭제·되살리기·변경 기록·되돌리기(최근부�
   eq(ok200(await W(T.ed2, "naesinPing", { id: E })).viewers, ["선생ed"]);
   eq((await W(T.sed, "naesinPing", { id: E2 })).status, 403, "담당 센터 밖 시험");
   eq((await W(T.vw, "naesinChanged", { id: E, since: "x" })).status, 400);
+}});
+
+Deno.test({ name: "명부에서 이름 · 학교를 고침: 5초 확인(naesinRev)의 people 이 달라지고, 그 수를 보낸 화면에만 그 학생의 줄을 준다 · 안 보내는 옛 화면은 전과 같음(할 일 128번)", ...opts, fn: async () => {
+  const get = async () => ok200(await W(T.vw, "naesinExamGet", { id: E })), rev = async () => ok200(await W(T.vw, "naesinRev", { id: E }));
+  await sql`update assess.attempts set updated_at = now() - interval '30 days' + id * interval '1 minute' where assessment_id = ${E}`; // 줄마다 1분씩 벌려, 기준 시각(30초 겹침)에는 마지막 한 줄만 걸린다
+  await sql`update people.students set updated_at = now() - interval '60 days' where id in (select student_id from assess.attempts where assessment_id = ${E})`;
+  const f0 = await get(), r0 = await rev(), t = (f0.rows as J[]).find((r) => r.student_id === S.가)!, since = (f0.rows as J[]).map((r) => r.updated_at).sort().at(-1);
+  eq(typeof f0.people, "number"); eq(r0.people, f0.people, "그대로면 같은 수");
+  const st = ok200(await W(T.owner, "studentGet", { id: S.가 })).student, save = async (v: J) => { const now = ok200(await W(T.owner, "studentGet", { id: S.가 })).student; ok200(await W(T.owner, "studentSave", { ...now, ...v })); };
+  await save({ name: "가상바뀜", school_name: "가상새중" });
+  const r1 = await rev(); eq(r1.rev, r0.rev, "시험의 변경 번호는 그대로"); ok(r1.people !== r0.people, "명부를 고친 것을 앎");
+  const ask = async (more: J) => ok200(await W(T.vw, "naesinChanged", { id: E, since, ...more })), c = await ask({ people: f0.people }), mine = (c.rows as J[]).filter((r) => r.student_id === S.가);
+  eq([c.people, c.rev], [r1.people, r0.rev]); ok(mine.length > 0, "그 학생의 줄"); eq(mine.every((r) => r.name === "가상바뀜"), true);
+  const m = mine.find((r) => r.id === t.id)!; eq([m.ver, m.score, m.school_name], [t.ver, t.score, t.school_name], "점수 · 줄의 학교(그때 학교) · 판은 그대로");
+  eq((c.rows as J[]).every((r) => r.student_id === S.가 || r.updated_at === since), true, "다른 학생의 줄은 전처럼 기준 시각에 걸친 것만");
+  eq(c.same !== undefined, true, "구별 글도 함께");
+  eq((await ask({ people: c.people })).rows.length, (await ask({})).rows.length, "같은 수를 보내면 더 주지 않음"); eq((await ask({})).rows.some((r: J) => r.student_id === S.가 && !r.deleted && r.updated_at !== since), false, "people 을 안 보내는 옛 화면은 전과 같음");
+  await save({ name: st.name, school_name: st.school_name });
 }});
 
 Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 학생은 내신 입력 권한, 같은 이름은 빈 번호 권함, 중학생 입학연도", ...opts, fn: async () => {

@@ -34,13 +34,13 @@ test("다시 채점: 정답을 고친 뒤 바뀌는 응시와 앞 → 뒤 점수
   const g = await call("diagGradeGet", { attempt_id: hand.id }), it = (g.items as J[]).find((x) => x.question_id === q0)!;
   await call("diagGradeSave", { attempt_id: hand.id, ver: g.attempt.ver, scores: { [it.item_id]: 0.5 } });
   await open(page, "diag/grading"); await expect(row(page, "diag-grading", "가상하늘")).toBeVisible(LOAD);
-  await box(page, "diag-regrade-open").click(); await expect(box(page, "diag-regrade-none")).toBeVisible(LOAD); await dlg(page, "다시 채점").getByRole("button", { name: "닫기", exact: true }).last().click();
+  await box(page, "diag-regrade-open").click(); await expect(box(page, "diag-regrade-none")).toBeVisible(LOAD); await expect(dlg(page, "다시 채점")).toContainText("이 시험지의 모든 응시를 다시 매깁니다"); await dlg(page, "다시 채점").getByRole("button", { name: "닫기", exact: true }).last().click();
   const had = [await tot("가상하늘"), await tot("가상바람"), await tot("가상구름"), await tot("가상노을")];
   const one = ((await call("bankQuestions", { paper_id: S.a.pid })).questions as J[]).find((x) => x.id === q0)!;
   expect(one.answer).toBe("2"); await call("bankQuestionSave", { id: q0, ver: one.ver, values: { ...one, answer: "1" } });
   await box(page, "diag-regrade-open").click(); const d = dlg(page, "다시 채점");
   await expect(d).toContainText("점수가 바뀌는 응시 2건 · 오름 1 · 내림 1", LOAD); await expect(d).toContainText("지금 정답 1"); await expect(d).toContainText("손으로 고친 점수 1개");
-  await expect(box(page, "diag-regrade-row")).toHaveCount(2); await shot(page, "1_다시채점_먼저보기");
+  await expect(box(page, "diag-regrade-row")).toHaveCount(2); await expect(d).toContainText("목록에서 거른 것과 상관없이 이 시험지의 모든 응시를 다시 매깁니다."); await shot(page, "1_다시채점_먼저보기");
   await d.getByRole("button", { name: "취소" }).click(); await expect(d).toHaveCount(0);
   expect([await tot("가상하늘"), await tot("가상바람"), await tot("가상구름"), await tot("가상노을")], "취소하면 그대로").toEqual(had);
   // 보던 사이 다른 분이 한 명을 손으로 고침 → 바꾸지 않고 새로 보임

@@ -138,6 +138,14 @@ Deno.test({ name: "③ 링크 하나 = 그 학생의 관리 중 등록 줄(가�
   eq((await sql`select track_id::int as t from admission.profiles where student_memo = '가상 학생 메모'`).map((x) => x.t), [K.A9]);
   const g = ok200(await W(T.ad, "admEssayGet", { track_id: K.A9 }));
   eq(g.profile.student_memo, "가상 학생 메모", "선생님 화면에서 읽힘");
+  // 두 기기에서 연 학생: 쓰기 시작할 때의 메모(seen)가 지금과 다르면 덮지 않는다 · 같은 글을 다시 보내면 그대로 · 본 값을 안 보내는 옛 화면은 전처럼
+  const memoNow = async () => (await sql`select student_memo as m from admission.profiles where track_id = ${K.A9}`)[0].m;
+  ok200(await P("stuMemoSave", L.A, { memo: "가상 휴대폰 메모", seen: "가상 학생 메모" }));
+  const late = await P("stuMemoSave", L.A, { memo: "가상 컴퓨터 메모", seen: "가상 학생 메모" });
+  eq([late.status, late.json.code, await memoNow()], [409, "conflict", "가상 휴대폰 메모"]);
+  eq(ok200(await P("stuMemoSave", L.A, { memo: "가상 휴대폰 메모", seen: "가상 학생 메모" })).changed, false, "답을 못 받아 똑같이 다시 보냄");
+  ok200(await P("stuMemoSave", L.A, { memo: "가상 컴퓨터 메모", seen: "가상 휴대폰 메모" })); eq(await memoNow(), "가상 컴퓨터 메모");
+  ok200(await P("stuMemoSave", L.A, { memo: "가상 학생 메모" })); eq(await memoNow(), "가상 학생 메모");
 }});
 
 Deno.test({ name: "④ 학생에게 보내지 않는 칸: 선생님 메모·이름·이메일·AI 도움받기·합불·진단·연락처·참고용·다른 학생·링크 값", ...opts, fn: async () => {
@@ -224,6 +232,23 @@ Deno.test({ name: "⑤-3 학생 저장 상한(PR #58 검수 낮음 2): 글 2만 
   eq(sub.status, 429, "제출 전 저장도 같은 상한");
   eq((await sql`select count(*)::int as n from admission.essays where track_id = ${b.track}`)[0].n, 300, "지운 이력 없음");
   ok200(await W(T.ad, "admEssaySave", { track_id: b.track, base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 선생님 저장" }] }));
+}});
+
+Deno.test({ name: "⑤-4 최종 제출(틀353): 학생이 화면을 연 뒤 선생님이 고쳐 저장한 글이 있으면 제출하지 않음 — 새 글을 받은 뒤 다시 누르면 제출 · 본 글 번호를 안 보내는 화면은 전처럼", ...opts, fn: async () => {
+  const open = async (link: string) => ok200(await P("stuEssayGet", link)).base as number, write = (link: string, base: number) => P("stuEssaySave", link, { base, items: [{ school: SCH, label: Q1, content: "가상 학생 글 하나" }, { school: SCH, label: Q2, content: "가상 학생 글 둘" }] });
+  const state = async (track: number) => (await sql`select essay_status as s from admission.profiles where track_id = ${track}`)[0].s as string, teach = async (track: number, content: string) => ok200(await W(T.ad, "admEssaySave", { track_id: track, base: 0, force: true, items: [{ school: SCH, label: Q2, content }] }));
+  const a = await freshLink("가상제출가"); ok200(await write(a.link, 0)); const seen = await open(a.link); await teach(a.track, "가상 선생님이 고친 글 둘");
+  // 고친 글 없이 제출 · 고쳤다가 되돌린(지금과 같은) 글을 함께 보낸 제출
+  for (const items of [[], [{ school: SCH, label: Q1, content: "가상 학생 글 하나" }]]) {
+    const r = await P("stuEssaySubmit", a.link, { base: seen, school: SCH, items });
+    eq([r.status, r.json.ok, r.json.conflict?.writer, await state(a.track)], [200, false, "선생님", "작성중"], `보낸 글 ${items.length}개`);
+    ok(!JSON.stringify(r.json).includes("@") && r.json.conflict.by_name === undefined, "학생에게 선생님 이름 · 메일을 보내지 않음");
+  }
+  const now = await open(a.link); ok(now > seen, "새로 받으면 선생님 글까지 본 것"); eq(ok200(await P("stuEssaySubmit", a.link, { base: now, school: SCH, items: [] })).status, "최종제출"); eq(await state(a.track), "최종제출");
+  // 먼저 온 저장이 내 것이면(답을 못 받은 앞 저장) 막지 않음 · base 를 안 보내는 화면은 전처럼
+  const b = await freshLink("가상제출나"), first = await open(b.link); ok200(await write(b.link, first));
+  eq(ok200(await P("stuEssaySubmit", b.link, { base: first, school: SCH, items: [{ school: SCH, label: Q1, content: "가상 학생 글 하나" }, { school: SCH, label: Q2, content: "가상 학생 글 둘" }] })).status, "최종제출");
+  const c = await freshLink("가상제출다"); ok200(await write(c.link, 0)); await teach(c.track, "가상 선생님이 고친 글"); eq(ok200(await P("stuEssaySubmit", c.link, { school: SCH, items: [] })).status, "최종제출");
 }});
 
 Deno.test({ name: "⑤-2 예상질문 답: lib saveAnswers 그대로(지금 질문만·바뀐 것만) · 다른 줄 번호를 넣어도 링크 줄에만", ...opts, fn: async () => {

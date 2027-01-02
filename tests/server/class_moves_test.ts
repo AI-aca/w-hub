@@ -397,17 +397,17 @@ Deno.test({ name: "homeroomRotate: 권한 · 값 검사 · 미리보기(쓰지 �
   }
   const before = await hrOf();
   const p = ok200(await W("hm", "homeroomRotate", b));
-  eq(await hrOf(), before, "미리보기는 쓰지 않음");
+  eq(await hrOf(), before, "미리보기는 쓰지 않음"); eq("need_ack" in p, false, "미리보기 답에는 need_ack 가 없음(다시 받으면 끊김 띠가 걷힘)");
   const want = [[3, "나"], [1, "가"], [2, "나"], [4, "가"], [7, "나"], [5, "가"], [6, "나"]];
   eq(p.rows.map((r: J) => [r.student_id, r.staff_id, r.order]), want.map(([i, t], k) => [H[`s${i}`], H[`t${t}`], k + 1]), "합계 → 2차 → 이름, 점수 빠진 학생은 맨 뒤 이름순, 선생님 차례대로 한 명씩");
   eq([p.changed, p.overwrite], [7, 1], "담1 은 이미 담임(다)이 있어 덮어씀");
   const n0 = (await sql`select count(*)::int as n from class.change_log where field = 'homeroom_staff_id'`)[0].n;
   const a = ok200(await W("hm", "homeroomRotate", { ...b, apply: true }));
-  eq(a.changed, 7);
+  eq([a.changed, "need_ack" in a], [7, false], "쓴 답에는 need_ack 가 없음");
   const now = await hrOf();
   for (const [i, t] of want) eq(now[H[`s${i}`]], H[`t${t}`], `담${i}`);
   eq((await sql`select count(*)::int as n from class.change_log where field = 'homeroom_staff_id'`)[0].n, n0 + 7, "학생마다 바뀐 내역 한 줄");
-  eq(ok200(await W("hm", "homeroomRotate", { ...b, apply: true })).changed, 0, "같은 조건 다시 적용 → 바뀌는 학생 없음");
+  const again = ok200(await W("hm", "homeroomRotate", { ...b, apply: true })); eq([again.changed, "need_ack" in again], [0, false], "같은 조건 다시 적용 → 바뀌는 학생 없음");
   // 적용 뒤에도 한 명씩 손으로 바꿀 수 있음
   eq(ok200(await W("hm", "rosterSave", { course_id: H.course, student_id: H.s6, field: "homeroom_staff_id", value: H.t다, from: H.t나 })).value, H.t다);
 }});
@@ -573,8 +573,8 @@ Deno.test({ name: "그 학기에서 고른 담임은 이어받던 분과 같아�
   // 미리 본 사이 다른 분이 다른 차례로 적용 → 알리고 쓰지 않음 → 새 미리 보기로 다시 적용
   const other = { ...rot, staff_ids: [H.t나, H.t다] };
   ok200(await W("owner", "homeroomRotate", { ...other, apply: true })); const was = await own(); eq(was.length, 7);
-  const st = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(pre) })); eq([st.stale, await own()], [true, was], "앞 사람 것이 그대로");
-  const done = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(st) })), now = await own(); eq([done.stale, now.length], [undefined, 7]);
+  const st = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(pre) })); eq([st.stale, st.need_ack, await own()], [true, true, was], "앞 사람 것이 그대로 · 쓰지 않은 답");
+  const done = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(st) })), now = await own(); eq([done.stale, done.need_ack, now.length], [undefined, undefined, 7]);
   eq(now, (done.rows as J[]).map((x) => [x.student_id, x.staff_id]).sort());
   await sql`delete from class.term_student_homerooms where term_id = ${t2}`; ok200(await W("hm", "homeroomRotate", { ...rot, apply: true })); // 옛 화면(seen 없음)도 그대로 됨
   for (const [sid] of now) await sql`insert into class.term_student_homerooms (term_id, student_id, staff_id) values (${H.term}, ${sid}, ${H.t다}) on conflict (term_id, student_id) do update set staff_id = excluded.staff_id`;
@@ -727,6 +727,39 @@ Deno.test({ name: "저장할 날짜는 2000 ~ 2100년만(총괄 2027-01-01): 옮
   const id = ok200(await W("owner", "classHistory", { course_id: cid, student_id: c })).periods[0].id;
   ok200(await pz(c, { id, start: OLD, end: day(-1) })); bad(await pz(c, { id, start: "0028-01-01", end: day(-1) }), "다른 틀린 해로는 못 고침");
   eq(ok200(await pz(c, { id, start: day(-5), end: day(-1) })).periods.map((x: J) => [x.start, x.end]), [[day(-5), day(-1)]]);
+}});
+
+/** 학기 전체 엑셀의 [조치 기록] 시트: 한 파일의 [성적기록] 시트와 반 · 이름이 어긋나지 않게 */
+Deno.test({ name: "학기 전체 엑셀 [조치 기록]: 반을 옮긴 학생은 조치를 쓸 때의 반(과학 과목은 과학 반) · 그만둔 날 없이 뺀 학생도 이름으로", ...opts, fn: async () => {
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), D = day(-7);
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 조치 엑셀" }));
+  const cid = ok200(await W("owner", "classMeta")).courses.find((c: J) => c.name === "가상 조치 엑셀").id;
+  await sql`update class.courses set split_sci = true where id = ${cid}`;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: cid, name: "지금", starts_on: day(-30), ends_on: day(30) }));
+  for (const [name, category] of [["대수", "수학"], ["물리", "과학"]]) ok200(await W("owner", "classSetup", { kind: "subject", course_id: cid, name, category }));
+  for (const n of ["가반", "나반", "다반"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: n }));
+  const m = ok200(await W("owner", "classMeta", { course_id: cid })), of = (L: J[], n: string) => L.find((x) => x.course_id === cid && x.name === n)!.id;
+  const t = of(m.terms, "지금"), ga = of(m.classes, "가반"), na = of(m.classes, "나반"), da = of(m.classes, "다반"), math = of(m.subjects, "대수"), sci = of(m.subjects, "물리");
+  const ver = async (sid: string) => (await sql`select ver::int as ver from class.enrollments where course_id = ${cid} and student_id = ${sid}`)[0].ver as number;
+  const kid = async (name: string) => { const id = ok200(await W("owner", "studentSave", { name })).id as string; ok200(await W("owner", "rosterAdd", { course_id: cid, student_ids: [id] })); ok200(await W("owner", "rosterSave", { course_id: cid, student_id: id, field: "class_id", value: ga })); return id; };
+  const [moved, gone, left] = [await kid("가상옮김"), await kid("가상날짜없이뺌"), await kid("가상그만둠")];
+  const lesson = async (start_t: string, end_t: string, subject_id: number) => { ok200(await W("owner", "sessionSave", { term_id: t, on_date: D, start_t, end_t, week_label: "1주차", cells: [ga, na, da].map((class_id) => ({ class_id, subject_id })) })); return (await sql`select max(id)::int as id from class.sessions where term_id = ${t}`)[0].id as number; };
+  const s1 = await lesson("10:00", "12:00", math), s2 = await lesson("13:00", "15:00", sci);
+  let n = 0;
+  for (const s of [moved, gone, left]) for (const [session_id, subject_id] of [[s1, math], [s2, sci]]) {
+    ok200(await W("owner", "recordSave", { session_id, class_id: ga, student_id: s, field: "att", value: "지각" }));
+    ok200(await W("owner", "followupSave", { term_id: t, student_id: s, subject_id, kind: "기타", body: "가상 조치", on_date: D, client_key: `fu-xlsx-${1000 + n++}` }));
+  }
+  // 수학 반은 나반, 과학 반은 다반으로 옮김 · 한 명은 그만둔 날을 적고, 한 명은 그만둔 날이 없던 때처럼(그만둔 날 줄이 없음) 뺌
+  ok200(await W("owner", "classMove", { course_id: cid, student_id: moved, to_class: na, kind: "기타", note: "", on_date: day(-3), from_ver: await ver(moved) }));
+  ok200(await W("owner", "rosterSave", { course_id: cid, student_id: moved, field: "sci_class_id", value: da }));
+  for (const s of [gone, left]) ok200(await W("owner", "rosterSave", { course_id: cid, student_id: s, field: "status", value: "left", from: "active", status_on: day(-1) }));
+  await sql`delete from class.class_moves where course_id = ${cid} and student_id = ${gone}`;
+  eq((await sql`select class_id::int as a, sci_class_id::int as b from class.enrollments where course_id = ${cid} and student_id = ${moved}`).map((x) => [x.a, x.b]), [[na, da]], "지금 반은 바뀜");
+  const sheets = ok200(await W("owner", "weeklyBackup", { term_id: t })).sheets as J[];
+  const rows = (name: string) => { const [h, ...L] = sheets.find((x) => x.name === name)!.rows as unknown[][], at = ["날짜", "반", "학생", "과목"].map((k) => h.indexOf(k)); return L.map((r) => at.map((i) => String(r[i])).join(" · ")).sort(); };
+  eq(rows("조치 기록"), ["가상그만둠", "가상날짜없이뺌", "가상옮김"].flatMap((k) => ["대수", "물리"].map((sub) => `${D} · 가반 · ${k} · ${sub}`)).sort());
+  eq(rows("조치 기록"), rows("성적기록"), "두 시트의 반 · 이름이 같음");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
