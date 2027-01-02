@@ -6,7 +6,7 @@ import { type PaperJob, printJob, printPapers } from "../../shared/ui/paper";
 import type { App } from "../../shell/app";
 import { freshNames, type Kept, outReady } from "./out_ready";
 import { askRatio } from "./ratio_bad";
-import { extraLate, extraReady, extraWhy, madeSheets } from "./report_extra";
+import { extraLate, extraFresh, extraWhy, madeSheets } from "./report_extra";
 import type { RSet } from "./report_make";
 import { hasK, type Rep, repClass, type Resp } from "./report_paper";
 import { dupName, S } from "./state";
@@ -24,7 +24,7 @@ export async function repJob(app: App, x: Now, ids: string[], what: "인쇄" | "
   const cname = x.cname();
   if (!d || !reps.length) { toast(`${what === "인쇄" ? "인쇄" : "저장"}할 리포트가 없습니다.`, "bad"); return null; }
   extraLate(app, d.k);
-  if (hasK(d) && !(await extraReady(app, d.k, term))) { toast(extraWhy(term, what), "bad"); return null; }
+  if (hasK(d) && !(await extraFresh(app, d.k, term))) { toast(extraWhy(term, what), "bad"); return null; }
   if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }], what))) return null;
   return { t: madeSheets(reps.map((r) => x.draw(app, r, cname, d))),
     name: `[학습 성취 분석 리포트] ${reps.length === 1 ? `${dupName(reps[0])}(${repClass(reps[0], cname)})` : `${cname} ${reps.length}명`}` };
@@ -44,7 +44,7 @@ export async function printAll(app: App, s: RSet, draw: Draw): Promise<void> {
     if (!set) { toast("이 리포트는 그사이 삭제되어 인쇄하지 않았습니다.", "bad"); return; }
     for (const c of set.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), c.name]);
     extraLate(app, s.no);
-    if (!(await extraReady(app, s.no, s.term_id))) { toast(extraWhy(s.term_id, "인쇄"), "bad"); return; }
+    if (!(await extraFresh(app, s.no, s.term_id))) { toast(extraWhy(s.term_id, "인쇄"), "bad"); return; }
     const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
     if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }
     const none = ds.reduce((a, [d]) => a + d.students.length, 0) - n; if (none) toast(`리포트가 없는 학생 ${none}명은 빼고 ${n}명을 인쇄합니다.`);

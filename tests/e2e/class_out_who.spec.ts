@@ -64,8 +64,8 @@ async function outs(p: Page): Promise<Out> {
 const school = (rows: string[][]) => rows.slice(1).find((r) => r.some((c) => c.startsWith(A)))![rows[0].indexOf("학교")];
 const tagOf = async (): Promise<string> => (await call("classTerm", { term_id: S.t })).same[S.stu[0]] ?? "";
 
-/** 인쇄 창 대신 종이마다 이름 줄의 글을 모은다 */
-const printed = (p: Page) => p.evaluate(() => { const w = window as unknown as { __pr: string[] }; w.__pr = []; window.print = () => { w.__pr.push(...[...document.querySelectorAll<HTMLElement>("#paper-print .rp-id")].map((x) => x.innerText)); dispatchEvent(new Event("afterprint")); }; });
+/** 인쇄 창 대신 종이마다 한 곳(처음 = 이름 줄)의 글을 모은다 */
+const printed = (p: Page, part = ".rp-id") => p.evaluate((sel) => { const w = window as unknown as { __pr: string[] }; w.__pr = []; window.print = () => { w.__pr.push(...[...document.querySelectorAll<HTMLElement>(`#paper-print ${sel}`)].map((x) => x.innerText)); dispatchEvent(new Event("afterprint")); }; }, part);
 const papers = (p: Page) => p.evaluate(() => (window as unknown as { __pr: string[] }).__pr);
 
 interface Kind { name: string; at: () => string; out: (p: Page) => Promise<void>; /** 나간 것에서 견줄 것 */ got: (o: Out) => Promise<string | undefined>; /** 고친 뒤에 나가야 할 것 */ want: () => Promise<string> }
@@ -161,4 +161,20 @@ test("리포트 전체 인쇄: 열어 둔 사이 비어 있던 반에 학생이 
   const on_date = "2026-03-08", x = await call("sessionSave", { term_id: S.t, on_date, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: S.empty, subject_id: S.sub, staff_id: null, note: "" }] });
   for (const [field, value] of [["att", "출석"], ["hw", "B"]]) await call("recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === on_date)!.id, class_id: S.empty, field, rows: [{ student_id: id, value }] });
   await press(/^리포트 전체 인쇄/)(p); await expect.poll(async () => (await papers(p)).map((t) => [A, B, "가상나감병"].find((n) => t.includes(n))).sort()).toEqual([A, "가상나감병", B].sort());
+});
+
+test.describe("리포트를 열어 둔 사이 다른 분이 고친 실행 계획", () => {
+  const NEWP = "가상 새 실행 계획", plan = async (value: string) => { const x = ((await call("reportExtra", { term_id: S.t, k: 1 })).plans as J[]).find((q) => q.student_id === S.stu[0] && q.line === 1); if ((x?.title ?? "") !== value) await call("reportPlanSave", { term_id: S.t, student_id: S.stu[0], k: 1, line: 1, field: "title", value, from: x?.title ?? "" }); };
+  test.beforeEach(() => plan("가상 앞 실행 계획"));
+  const open = async (p: Page) => { await openAs(p, OWNER, `/#/weiz/class/${S.t}/report/${S.cls}/1`, 60_000); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible(); await expect(p.locator(".loading")).toHaveCount(0); await printed(p, ".rp-plan"); };
+  for (const b of [/^반 전체 인쇄/, /^리포트 전체 인쇄/]) test(`[${b.source.slice(1)}]에 새 글이 나감`, async ({ page: p }) => {
+    await open(p); await plan(NEWP); await press(b)(p); await expect.poll(async () => (await papers(p)).length).toBeGreaterThan(0);
+    const all = (await papers(p)).join("\n"); expect(all).toContain(NEWP); expect(all).not.toContain("가상 앞 실행 계획");
+  });
+  test("새로 받지 못하면 인쇄하지 않고 알림 · 다시 누르면 나감", async ({ page: p }) => {
+    await open(p); await plan(NEWP);
+    await p.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === "reportExtra" ? r.fulfill({ status: 400, json: { ok: false, error: "가상으로 거절함" } }) : r.fallback()));
+    await press(/^반 전체 인쇄/)(p); await expect(toasts(p)).toContainText("적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다"); await p.waitForTimeout(800); await shot(p, "8_실행계획_못받음"); expect(await papers(p)).toEqual([]);
+    await p.unrouteAll({ behavior: "ignoreErrors" }); await press(/^반 전체 인쇄/)(p); await expect.poll(async () => (await papers(p)).join("\n")).toContain(NEWP);
+  });
 });
