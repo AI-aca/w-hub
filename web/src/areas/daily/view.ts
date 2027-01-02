@@ -12,6 +12,7 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav, withHead } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { pasteCellsOf } from "../../shared/core/paste_grid";
 import { dayCountCard, deletedCard, parsePaste, pasteDialog, dailyPaperBtns, pendingCard, reopenedMonthsNote, reopenedNote } from "./cards";
 import { monthTitle } from "./export";
@@ -34,8 +35,8 @@ export const DAILY_SCREENS = [
   { key: "settings", label: "일일보고 설정", icon: "gear" },
 ] as const;
 const AREA = "daily";
-/** 마지막으로 그린 화면 — 화면을 옮겨 들어올 때마다 주·달 보고를 다시 받아 일별에서 고친 것이 바로 보이게 */
-let lastScr = "";
+/** 마지막으로 그린 화면 — 화면을 옮겨 오거나 다른 메뉴에 다녀올 때마다 그 보고를 다시 받는다(일별에서 고친 것 · 그사이 다른 분이 넣은 줄이 바로 보이게. 안 보이면 같은 줄을 또 넣는다 — 목록 124번) */
+const SEEN = newSeen();
 /** 휴대폰(767px 이하) 일별: 그날 줄·비용 지출을 학생수 표보다 먼저 그린다(총괄 결정 D2, 12-17 — 넣는 칸이 스크롤 한 번 안에).
  *  CSS order 로 뒤집으면 보이는 차례와 Tab 차례가 어긋나므로 그리는 차례 자체를 바꾼다. 넓은 화면은 그대로(학생수 먼저) */
 const phoneMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
@@ -55,21 +56,20 @@ export function dailyView(app: App): View {
   const missing = unknownScreen("일일보고", want, DAILY_SCREENS.map((s) => s.key), { href: href(app.ws, "daily"), label: "‘일별 보고’ 화면으로 가기" });
   if (missing) return { side: nav, main: missing };
   if (want === "settings") {
-    lastScr = "settings";
+    cameBack(SEEN, "settings");
     if (!admin) return { side: nav, main: deniedMain({ kind: "perm", msg: "‘일일보고 설정’은 관리 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: href(app.ws, "daily", "day"), label: "‘일별 보고’ 화면으로 가기" } }) };
     resetSetup(app.ws);
     return { side: nav, main: setupMain(app) };
   }
   // 날짜: 주소(?d=)가 바뀌었을 때만 읽는다(화면 안에서 바꾼 날짜를 옛 주소로 되돌리지 않게)
-  const enter = scr !== lastScr;
-  lastScr = scr;
+  const enter = cameBack(SEEN, scr);
   let loaded = false;
   if (qChanged("daily", app.route.q) || D.ws !== app.ws || !D.day) {
     const q = app.route.q.d;
     const day = isDay(q) ? q : D.ws === app.ws && D.day ? D.day : todayKst();
     if (day !== D.day || D.ws !== app.ws || !D.data) { resetSaveView(); void loadDay(app, day); loaded = true; }
   }
-  // 다른 화면(주별·월별)에서 일별로 들어오면 그 날을 다시 받는다(그사이 바뀐 줄·달 마감이 바로 보이게 — 내 고침은 남김)
+  // 다른 화면(주별·월별)이나 다른 메뉴에서 일별로 들어오면 그 날을 다시 받는다(그사이 바뀐 줄·달 마감이 바로 보이게 — 내 고침은 남김)
   if (scr === "day" && enter && !loaded && D.day) void loadDay(app, D.day);
   if (D.day) markQ("daily", { d: D.day });
   if (scr !== "day" && D.day) ensureRange(app, scr, D.day, enter);
