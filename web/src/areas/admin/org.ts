@@ -7,6 +7,7 @@ import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui"
 import { longCells } from "../../shared/ui/long_cells";
 import { stillLong } from "../../shared/ui/lenguard";
 import { failHere } from "../../shared/ui/net";
+import { pressEnd } from "../../shared/ui/leave_wait";
 import { refused } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
@@ -139,6 +140,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
       try { await api(action, cur ? body : { ...body, ...keys.of(body) }); }
       catch (e) { // 학교 이름: 그 이름으로 적힌 학생이 있으면 서버가 준 글로 한 번 묻고 함께 바꾼다
         if (!(e instanceof ApiError && e.code === "ask_records")) throw e;
+        pressEnd(); // 넣은 값을 두고 묻는다 — 화면을 옮겼어도 묻는다
         if (!(await ask("학생의 학교도 함께 바꿀까요?", errMsg(e), "함께 바꾸기"))) { busy = false; redraw(); return; }
         await api(action, { ...body, with_records: true });
       }

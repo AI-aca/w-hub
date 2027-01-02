@@ -9,6 +9,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { leftPick } from "../../shared/ui/pick_seen";
 import { mySaves, netDown, serverErr } from "../../shared/ui/cell_queue";
+import { pressEnd } from "../../shared/ui/leave_wait";
 import { grow } from "../../shared/ui/textbox";
 import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -181,7 +182,7 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
     /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
     const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
     const apply = async () => {
-      if (UI.pend) await sv.run(redraw, () => mySaves(() => UI.pend));
+      if (UI.pend) { await sv.run(redraw, () => mySaves(() => UI.pend)); pressEnd(); } // 붙여넣은 값을 두고 묻는다 — 화면을 옮겼어도 묻는다
       for (const [k, x] of mine) if (RQ.has(k)) seen.set(x.at, x.was); // 끝내 못 보낸 칸은 전처럼 표의 값(답을 잃은 값은 was 로 보냄)
       mine.clear();
       const p = read(), n = p.lines.length, bad = p.lines.filter((l) => l.bad);

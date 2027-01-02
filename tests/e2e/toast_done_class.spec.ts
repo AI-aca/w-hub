@@ -40,7 +40,7 @@ test("새 학기 반(떠난 뒤 알림): 같은 배정을 다시 저장하면 �
   expect(await ok("nextPlace", b("가상1", 6, "새판", "k3")), "다른 반(무엇을 넣었는지 모르면 둠)").toBe(1);
   expect(await ok("nextPlace", b("가상1", 5, "새판", "k4")), "같은 배정").toBe(0);
   // 다시 읽기(load)를 기다리기 전에 이어 두어야 한다 — 1초가 지나면 잇지 못한다
-  const code = src("areas/class/nextsem.ts"); expect(code.indexOf("const said = x.conflict")).toBeLessThan(code.indexOf("await load(app, key, next);\n    if (said)"));
+  const code = src("areas/class/nextsem.ts"); expect(code.indexOf("const said = x.conflict")).toBeLessThan(code.indexOf("await load(app, N.key, next);\n    if (said)"));
 });
 test("그만둠 · 그만둔 날 고치기 · 다시 수강: 날짜를 고쳐 다시 해도 거둠 · 다른 학생 · 다른 과정 · 그 학생의 다른 칸이면 둠", async () => {
   const s = said("areas/class/quit.ts", "그사이 다른 분이 이 학생의 수강 상태를"), b = (o: Body = {}) => ({ course_id: 1, term_id: 2, student_id: "가상1", field: "status", value: "left", from: "active", status_on: "2097-03-02", client_key: "k1", ...o });
