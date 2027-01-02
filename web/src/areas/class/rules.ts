@@ -8,16 +8,19 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { lostKeys, type LostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
+import { behind } from "../../shared/ui/behind";
 import { ask, errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { badNum } from "../../shared/ui/numguard";
-import { failHere } from "../../shared/ui/net";
+import { failHandled, failHere } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
 import { head } from "../../shell/layout";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { S, termName } from "./state";
 import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
@@ -60,6 +63,16 @@ async function loadRules(app: App, at?: number): Promise<void> {
     R.at = at ?? (g.rules.own ? t : 0);
     R.rules = g.rules; R.form = structuredClone(g.rules); R.used = (R.at ? g.used : g.used_course ?? g.used) ?? null; R.ownTerms = g.own_terms ?? null;
   } catch (e) { if (no === loadNo) { R.at = at ?? 0; R.rulesErr = errMsg(e); } }
+  app.redraw();
+}
+const SEEN = newSeen();
+/** 다시 들어왔을 때: 보이던 기준을 둔 채 같은 쓸 곳(과정 공통 · 이 학기)의 것을 새로 받는다. 받는 사이 고쳤으면 버린다 — 본 값(from)이 그대로여야 서버가 다른 분의 고침을 알려 준다 */
+async function freshRules(app: App): Promise<void> {
+  const c = R.course, at = R.at, was = R.rules, no = ++loadNo;
+  const g = await behind(() => api<{ rules: Rules; used?: Used; used_course?: Used; own_terms?: number[] }>("rulesGet", { course_id: c, ...(at ? { term_id: at } : {}) }),
+    () => no === loadNo && R.rules === was && !edited() && !R.saving);
+  if (!g) return;
+  R.rules = g.rules; R.form = structuredClone(g.rules); R.used = (at ? g.used : g.used_course ?? g.used) ?? null; R.ownTerms = g.own_terms ?? null;
   app.redraw();
 }
 /** 화면이 떠 있는 채 다시 받을 때: 받는 동안 옛 칸이 남아 있으면 그사이 친 값이 답에 덮여 사라진다 → 바로 다시 그려 칸 · [저장]을 '불러오는 중…'으로 바꾼다.
@@ -177,11 +190,17 @@ async function saveRules(app: App): Promise<void> {
     toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
     done(true);
   } catch (e) {
+    const left = SW.now() !== wait; // 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다
     done(false); LOST.lost(body, refused(e));
     if (!isCode(e, "conflict")) { toast(errMsg(e), "bad", { away: true }); return; }
+    const said = left ? saidAs("다른 분이 먼저 바꿔 평가·경보 기준이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 고쳐 주세요.", { why: errMsg(e), of: ["course_id", "term_id"] }) : "";
+    if (left) failHandled("rulesSave"); // 위 알림이 까닭까지 말한다
     const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c, ...scope }).catch(() => null))?.rules;
+    const here = R.course === c && R.at === at;
+    // 떠났으면 묻지 않고 알린다. 버리고 남은 옛 기준을 새 기준과 견주면 '고친 것'이 되어, 돌아와 [저장]을 누르면 다른 분의 기준이 옛것으로 되돌아갔다(142번). 돌아와 다시 고치던 값이 있으면 아래에서 묻는다
+    if (left && !(here && edited())) { if (here && now) { R.rules = now; R.form = structuredClone(now); clearSaveState("rules"); } toast(said, "bad", { away: true }); return; }
     if (!now) { toast(errMsg(e), "bad"); return; }
-    if (R.course !== c || R.at !== at) return;
+    if (!here) return;
     R.rules = now;
     const fresh = await ask("다른 분이 먼저 바꿨습니다",
       `화면을 연 뒤에 ${by(app, now) ? `${by(app, now)} 님이` : "다른 분이"} 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
@@ -199,7 +218,9 @@ const COL = "flex:1 1 100%;flex-direction:column;align-items:stretch;gap:var(--s
 const leftOver = (): boolean => (!!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules));
 export function rulesMain(app: App): TemplateResult {
   // 학기를 바꾸면 그 학기가 쓰는 기준으로 다시 연다. 고치던 값이 있으면 그대로 둔다(쓸 곳 칸이 어느 기준인지 보여 준다)
+  const back = cameBack(SEEN);
   if (R.course !== S.courseId || (R.forTerm !== S.termId && !edited() && !R.saving)) void loadRules(app);
+  else if (back && R.rules) void freshRules(app);
   const f = R.rules ? R.form : null; // 화면은 받은 기준(R.rules)으로 가른다 — 받는 중·실패 중에는 고치는 칸·[저장]을 그리지 않음
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules", false, leftOver()), ...extra });
