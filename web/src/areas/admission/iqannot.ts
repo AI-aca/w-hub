@@ -81,7 +81,7 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
   const sel = selOf(k, title), tid = Q.tid, basis = bOf(k);
   if (!a && !sel) return;
   const quote = a?.quote ?? sel!.quote;
-  let color: IqAnnot["color"] = a?.color ?? "red", memo = a?.memo ?? "", err = "", stale = false, busy = false, kept = false;
+  let color: IqAnnot["color"] = a?.color ?? "red", memo = a?.memo ?? "", err = "", stale = false, busy = false, kept = false, ver = a?.ver; // ver = 창을 연 때의 판 — 저장 중에 닫고 다시 연 창이 늦게 온 답의 새 번호로 옛 메모를 보내지 않게(틀443)
   const dlg = openDialog(a ? "첨삭 고치기" : "첨삭 달기", (close, redraw) => html`<div class="db">
     <div class="ps-q" style="margin-bottom:8px">“${cut(quote, 80)}”</div>
     <div class="seg" role="radiogroup" aria-label="색">${(["red", "green", "blue"] as const).map((c) => html`<button role="radio" aria-checked=${color === c ? "true" : "false"}
@@ -96,11 +96,11 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     const more = typedMore(() => [color, memo]);
     busy = true; err = ""; kept = false; A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; dlg.redraw(); app.redraw();
     // 새 첨삭은 지금 보고 있는 묶음(종류 × 기준, 항목 116 (나))에 단다
-    const body = a ? { track_id: tid, id: a.id, ver: a.ver, color, memo } : { track_id: tid, kind: k, basis, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
+    const body = a ? { track_id: tid, id: a.id, ver, color, memo } : { track_id: tid, kind: k, basis, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
     try {
       const r = await api<{ id: number; ver: number }>("admIqAnnotSave", a ? body : { ...body, ...keys.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
       if (a) Object.assign(a, { ver: r.ver, color: body.color, memo: body.memo }); else keys.done(body); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
-      kept = more(); A.st = kept ? "" : "saved";
+      ver = r.ver; kept = more(); A.st = kept ? "" : "saved";
       if (!kept) dlg.close();
       toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
       if (!a) A.sel = null;

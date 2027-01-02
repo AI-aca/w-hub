@@ -2,7 +2,7 @@
 //   물음에는 다른 분 칸이 몇 개 · 누구 칸인지. [취소]면 보내지 않고 고친 값이 창에 남음 · 관리 계정, 다른 분 칸이 없는 줄, 요일 · 시간이 그대로인 저장은 묻지 않음
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
-import { resetDb } from "./fixtures";
+import { resetDb, showPast } from "./fixtures";
 import { countSent, secondWindow } from "./save_walk_kit";
 
 const expect = base.configure({ timeout: 30_000 });
@@ -66,6 +66,7 @@ test("요일별 시간표: 다른 분 칸이 든 줄의 요일 · 시간을 바�
 
 test("날짜별 수업: 날짜 · 시간을 바꾸면 묻고, 메모만 고치면 묻지 않음", async ({ browser }) => {
   const p = await secondWindow(browser, TEACHER, url("detail")), n = countSent(p, "sessionSave");
+  await showPast(p); // 앞 회차만 지난 날에는 그 줄이 숨은 채 열린다
   const row = () => p.locator("tr[data-ses]").filter({ hasText: "10:00~12:00" }).filter({ hasText: "가상강사셋" }).getByRole("button", { name: /날짜·시간 고치기$/ });
   await row().click(long); await edit(p).getByLabel("메모").fill("가상 메모"); await save(p); await expect(edit(p)).toHaveCount(0);
   expect(n.n, "메모만은 묻지 않고 저장").toBe(1);
