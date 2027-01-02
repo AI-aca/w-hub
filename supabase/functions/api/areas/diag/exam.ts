@@ -120,6 +120,7 @@ export default [
   }),
 
   /** 시작: { code, name, start_key? } → { session }. 응시 줄·문항 줄을 만들고 코드는 소진.
+   *  시험지에 문항이 하나도 없으면 시작하지 않는다(409 no_questions — 코드는 그대로라 문항을 넣은 뒤 그 코드로 시작). 이미 시작한 응시의 이어하기는 시작할 때의 시험지로 그대로.
    *  세션 토큰은 이때만 나간다. start_key = 그 브라우저 탭의 열쇠 — 답을 잃고 같은 열쇠로 다시 보내면 앞서 시작한 세션을 그대로 준다(줄 · 시각을 건드리지 않음) */
   defineDiagExamAction({
     name: "diagStart",
@@ -133,12 +134,11 @@ export default [
         return { session: token, examinee: examinee(r) };
       }
       const items = await syncItems(tx, r.assessment_id as number, r.paper_id as number);
+      if (!items.length) fail("이 시험지에는 아직 문항이 없어 시작할 수 없습니다. 손을 들어 선생님께 알려 주세요.", 409, "no_questions");
       const [a] = await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, started_at, time_limit_min, test_date, created_by, updated_by)
         values (${r.assessment_id}, ${r.taker_name}, ${r.grade || null}, ${r.class_name}, 'in_progress', ${now}, ${r.time_limit_min}, (${now}::timestamptz at time zone 'Asia/Seoul')::date, ${BY}, ${BY})
         returning id::int as id`;
-      if (items.length) {
-        await tx`insert into assess.item_scores (attempt_id, item_id, updated_by) select ${a.id}, x, ${BY} from unnest(${items.map((i) => i.item_id)}::bigint[]) as t(x)`;
-      }
+      await tx`insert into assess.item_scores (attempt_id, item_id, updated_by) select ${a.id}, x, ${BY} from unnest(${items.map((i) => i.item_id)}::bigint[]) as t(x)`;
       await tx`update assess.diag_sessions set status = 'active', session_hash = ${await sessionTokenHash(token)}, started_at = ${now}, attempt_id = ${a.id},
                ver = ver + 1, updated_at = now() where id = ${r.id}`;
       return { session: token, examinee: examinee(r) };

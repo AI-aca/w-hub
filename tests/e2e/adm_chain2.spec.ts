@@ -143,10 +143,10 @@ test("2-2. 자소서 AI 도움받기 · 체크리스트: 화면에서 누름 →
   await expect(res.locator("h4")).toHaveText("가상 AI 결과");
   await expect(res.locator("li b")).toHaveText("AI 조언");
   await shot(page, "2-2_AI도움받기");
-  await page.getByRole("tab", { name: "빠진 것 점검" }).click();
-  await page.locator(".ps-side").getByRole("button", { name: "AI로 빠진 것 점검하기" }).click();
+  const chk = page.locator(".ps-chk"); // 폭 1200 부터는 왼쪽 칸에 늘 보임
+  await chk.getByRole("button", { name: "AI로 빠진 것 점검하기" }).click();
   await expect(page.locator("#toasts")).toContainText("AI 결과를 받았습니다.", { timeout: 30_000 });
-  await expect(page.locator(".ps-side")).toContainText("가상 AI 결과");
+  await expect(chk).toContainText("가상 AI 결과");
   await shot(page, "2-2_체크리스트");
   expect(await aiKinds(request), "가짜 AI 를 두 번 거침").toEqual(["ESSAY", "ESSAY"]);
 });

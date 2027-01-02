@@ -77,7 +77,8 @@ async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessmen
 }
 
 export default [
-  /** 새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values, link? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
+  /** 아래 need_ack = 저장하지 않고 되물음(화면 api.ts notSaved 가 저장 안 됨으로 셈 — 앞서 안 된 저장의 붉은 알림을 거두지 않게). 응시 기록 고치기 · 학급 목록 저장의 물음도 같음
+   *  새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values, link? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
   defineAction({
     name: "diagManualSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -91,7 +92,7 @@ export default [
         if (old) sameAsSent(old.ver, rs);
         else if ((await tx`select deleted_at from bank.papers where id = ${p.id}`)[0].deleted_at) fail("삭제한 시험지에는 점수를 새로 넣을 수 없습니다."); // 입장 코드 발급과 같은 규칙. 이미 넣은 기록 고치기는 됨
         // 이름은 같은데 학년 · 학급이 다르면 이름이 같은 다른 학생일 수 있다 — 고치지 않고 화면이 묻게 한다(같은 학생이면 same_student 로 다시 보냄)
-        if (old && body.same_student !== true && ((old.grade_at ?? "") !== v.grade || old.class_name !== v.class_name)) return { ok: true, ask_same: true, had: { grade: old.grade_at ?? "", class_name: old.class_name, total: old.total } };
+        if (old && body.same_student !== true && ((old.grade_at ?? "") !== v.grade || old.class_name !== v.class_name)) return { ok: true, need_ack: true, ask_same: true, had: { grade: old.grade_at ?? "", class_name: old.class_name, total: old.total } };
         const [a] = old ? await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
           updated_by = ${me.email}, updated_at = now() where id = ${Number(rs.had)} returning id::int as id` : await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
           values (${p.assessment_id}, ${v.taker_name}, ${v.grade || null}, ${v.class_name}, 'submitted', 'manual', ${v.test_date}::date, now(), 'confirmed', ${me.email}, ${me.email})
@@ -108,7 +109,7 @@ export default [
       if (a.status !== "submitted" || !a.paper_id) fail("제출한 응시만 고칠 수 있습니다.", 409, "not_submitted");
       if (a.source !== "manual") fail("[점수 직접 넣기]로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
       const ask_link = await renameLink(tx, { ws, id: a.id, was: a.taker_name, now: v.taker_name, link: body.link, by: me.email });
-      if (ask_link) return { ok: true, ask_link, id: a.id };
+      if (ask_link) return { ok: true, need_ack: true, ask_link, id: a.id };
       const p = await paperAssessment(tx, ws, a.paper_id);
       await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
                updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;
