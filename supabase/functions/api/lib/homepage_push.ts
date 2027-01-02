@@ -11,7 +11,7 @@ import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, publicContent, type Question, reportView } from "./paper_calc.ts";
 import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
 import { josa } from "./josa.ts";
-import { detailOf, type QuestionRow } from "./homepage_detail.ts";
+import { checkNames, detailOf, type QuestionRow } from "./homepage_detail.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
@@ -125,8 +125,10 @@ export interface AnalysisInput {
   ws: string; centerCode: CenterCode;
   paper: { id: number; ver: number; school_year: number; subject: string; grade: number; semester: number; period: string; comment: string | null };
   school: { name: string; level: string }; layout: string; questions: Question[]; codes: (kind: CodeKind) => string[];
-  /** 있으면 유형 분포 · 문항별 표도 보냄(설정이 켜졌을 때만). names = 그 센터 학생 이름 — 세부 내용에 있으면 보내지 않음 */
-  detail?: { names: string[] };
+  /** 그 센터 학생 이름 — 나가는 칸에 있으면 보내지 않음(homepage_detail.ts checkNames) */
+  names: string[];
+  /** 유형 분포 · 문항별 표도 보냄(설정이 켜졌을 때만) */
+  detail?: boolean;
 }
 /** 기출 분석 → 보낼 글. 허용 칸만 새로 조립(메모·작성자·문항 비고·문항 원문은 넣지 않음) */
 export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPayload> {
@@ -137,6 +139,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
   const title = `${a.school.name} ${grade} ${e.year}학년도 ${semester} ${exam_name} ${e.subject} 기출 분석`;
   const rv = reportView(qs, a.layout, a.school.level, e.year, a.paper.grade, a.codes);
   const comment = publicContent(String(a.paper.comment ?? "")); // '[메모]' 줄부터는 내부 글 — 세부 내용과 같은 규칙(총괄 결정 01-01). 남는 글이 없으면 아래 기본 글
+  checkNames(qs, comment, a.names, a.codes, a.detail === true);
   const units = new Map<string, number>();
   for (const [u, c] of countBy(qs, "unit")) if (u !== "(미입력)") { const k = cleanUnit(u); units.set(k, (units.get(k) ?? 0) + c); }
   const body = {
@@ -151,7 +154,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
       form_dist: countBy(qs, "form").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([form, count]) => ({ form, count, ratio: r1(count * 100 / n) })),
       difficulty_dist: countBy(qs, "difficulty").filter(([k]) => k !== "(미입력)").sort((x, y) => diffRank(x[0], rv.dOrder) - diffRank(y[0], rv.dOrder))
         .map(([level, count]) => ({ level, count, ratio: r1(count * 100 / n) })),
-      ...(a.detail ? detailOf(qs, a.detail.names) : {}),
+      ...(a.detail ? detailOf(qs) : {}),
     },
   };
   assertNoPii(body); // 멱등 키를 붙이기 전에(검수 M-3)

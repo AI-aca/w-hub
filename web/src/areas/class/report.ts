@@ -43,6 +43,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, PLAN_F, type PlanF, planOf } from "./report_extra";
 import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
+import { setsBack } from "./report_make";
 
 const R = { key: "", dirty: -1, tag: 0, data: null as Resp | null, err: "", sid: "", all: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 
@@ -58,7 +59,6 @@ async function read(app: App, key: string, classId: number, k: KP): Promise<void
 }
 /** 열린 [고치기] 옆 창의 총평: 앞 창(닫은 창)의 저장이 늦게 끝나도 지금 열린 창이 쥔 리포트를 고친다. fresh = 리포트를 새로 받으면 쓰는 중이 아닌 총평만 새 값으로 */
 let OPEN: { key: string; r: Rep; fresh: () => void } | null = null;
-
 /** 보기 창 ↔ 주소(?o=<학생>): 연 학생 · 이 화면에서 열었는지(닫을 때 뒤로 가기) · 닫은 뒤 돌아갈 줄 · 인쇄용으로 고른 학생 */
 const V = { open: "", /** 보낸 때 것을 보는 중(?was=1) */ was: false, wasPushed: false, pushed: false, after: "", pick: new Set<string>(), pickKey: "", sort: { by: "name", desc: false } as ColSort };
 /** 목록의 줄 차례(보기 창의 앞 · 다음 학생도 같은 차례). 리포트가 없는 학생은 늘 아래 */
@@ -87,7 +87,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n || R.tag !== tagDirty.n) void load(app, key, c.id, kq);
   if (R.data && R.key === key && hasK(R.data) && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
   if (R.data && R.key === key) extraLate(app, R.data.k);
@@ -332,7 +332,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (!kq) return html`${hd0()}<div class="content"><div class="card"><div class="empty" data-testid="rp-none">이 학기에 만든 리포트가 없습니다. <a href=${href(app.ws, "class", String(S.termId), "report")}>학생 리포트</a>에서 리포트를 만들면 보낸 날을 적을 수 있습니다.</div></div></div>`;
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n || R.tag !== tagDirty.n) void load(app, key, c.id, kq);
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));

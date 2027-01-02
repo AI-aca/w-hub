@@ -14,6 +14,7 @@ import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, clearOldLink, convOf, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, stuSum, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areaListed, areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
+import { examClassSum } from "../../lib/class_sci.ts";
 import { tell, tellLines, tellOdd } from "../../lib/mock_tell.ts";
 import { ownPart } from "../../lib/mock_own.ts";
 import setupActions from "./setup.ts";
@@ -66,7 +67,13 @@ export async function mockRows(tx: Tx, ws: string) {
 export default [
   defineAction({
     name: "mockList", who: { area: AREA, need: "viewer" },
-    run: async ({ tx, ws }) => ({ ok: true, rows: await mockRows(tx, ws) }),
+    // classes = 성적 추이의 반 탭을 보는 중: 그 응시자들의 지금 반(examClassSum)
+    // people_year = 성적 추이의 10초 확인이 보고 있는 학년도: 그 학년도 응시자의 명부 판 번호 합(stuSum — 이름만 고친 것은 시험이 바뀌지 않아 이것으로 안다)
+    run: async ({ tx, ws, body }) => {
+      const rows = await mockRows(tx, ws), y = body.people_year == null ? 0 : yearOf(body.people_year);
+      const on = y ? rows.filter((e) => e.school_year === y).map((e) => e.id as number) : [];
+      return { ok: true, rows, ...(y ? { people: await stuSum(tx, on), ...(body.classes === true ? { classes: await examClassSum(tx, ws, on) } : {}) } : {}) };
+    },
   }),
 
   defineAction({
@@ -91,7 +98,7 @@ export default [
       const viewers = await tx`select name, email from assess.viewers where assessment_id = ${e.id} and email <> ${me.email}
                                and at > now() - interval '40 seconds' order by name`;
       const rev = (k: Subj) => Number(secs.find((s) => s.key === k)?.rev ?? 0);
-      return { ok: true, ver: e.ver, revs: { math: rev("math"), sci: rev("sci") }, people: await stuSum(tx, e.id), viewers: viewers.map((v) => v.name || String(v.email).split("@")[0]) };
+      return { ok: true, ver: e.ver, revs: { math: rev("math"), sci: rev("sci") }, people: await stuSum(tx, e.id), ...(body.classes === true ? { classes: await examClassSum(tx, ws, e.id) } : {}), viewers: viewers.map((v) => v.name || String(v.email).split("@")[0]) };
     },
   }),
 

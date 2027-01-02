@@ -2,11 +2,14 @@
 import { deepStrictEqual } from "node:assert";
 import { badConv, mockParts } from "../../supabase/functions/api/lib/mock_parts.ts";
 import { areasOf, badTook, type EPart, type EScore, examOf, type ExamS, examStats, in200 } from "../../supabase/functions/api/lib/exam_calc.ts";
+import { lowPick } from "../../supabase/functions/api/lib/class_focus.ts";
+import { recommend } from "../../supabase/functions/api/lib/weekly_admit.ts";
 import { computeAlerts, examIn } from "../../supabase/functions/api/lib/weekly_alerts.ts";
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
-import { actionPlan, hwLetter, mockTable, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { actionPlan, hwLetter, mockTable, pctOf, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { fullOf, fullShort, fullWord } from "../../supabase/functions/api/lib/mock_full.ts";
 import { noneText, tell, tellLines, tellOdd } from "../../supabase/functions/api/lib/mock_tell.ts";
+import { rankAmong } from "../../supabase/functions/api/lib/round1.ts";
 import { calc } from "../../supabase/functions/api/lib/mock_calc.ts";
 import type { MockExam } from "../../supabase/functions/api/lib/mock_calc.ts";
 
@@ -211,4 +214,38 @@ Deno.test("만점 186.7 인 회(수학 100 × 1.2 + 과학 100 × 2/3): 모의 �
   }).map((x) => [x.student_id, x.rs.map((r) => r.x)]);
   deepStrictEqual([say([low]), say([full, low])], [say([full]), say([full, full])]);
   deepStrictEqual(say([low]), [["c", ["모의고사 반 평균보다 −30.0"]]]);
+});
+
+// ---- 같은 점수인데 소수 끝자리만 다른 값(셈 차례가 달라 생김)도 같은 점수로 견준다: 석차만 그랬고 상위 %와 경계는 그대로 견주었다 ----
+/** 수학 100점 · 과학 120점 시험의 환산 */
+const convAt = (m: number, s: number) => m / 100 * 120 + s / 120 * 80;
+Deno.test("동점의 상위 %: 환산이 같은 두 학생(수학 60 · 과학 61 = 수학 65 · 과학 52)은 석차도 상위 %도 같음 — 상위 % = 석차 ÷ 본 학생 수", () => {
+  const a = convAt(60, 61), b = convAt(65, 52), L = [convAt(90, 100), a, b, convAt(30, 30)];
+  deepStrictEqual([a === b, Math.abs(a - b) < 1e-9], [false, true], "끝자리만 다른 같은 점수");
+  for (const v of [a, b]) deepStrictEqual([rankAmong(L, v), pctOf(L, v)], [2, 50]);
+  for (let k = 0; k < 300; k++) { const V = Array.from({ length: 12 }, () => convAt(Math.floor(Math.random() * 20) + 60, Math.floor(Math.random() * 30) + 60)); for (const v of V) deepStrictEqual(pctOf(V, v), Math.round(rankAmong(V, v) / V.length * 1000) / 10); }
+});
+Deno.test("경계에 딱 놓인 평균: 과제 평균 80 · 50 · 20 이 79.99999999999999 처럼 들려 있어도 그 등급, 0.1 아래는 다음 등급", () => {
+  const mean = (x: number[]) => x.reduce((p, q) => p + q, 0) / x.length, of = (subs: number[][]) => mean(subs.map(mean));
+  const A = of([[100, 100, 60, 100, 100, 100], [100, 100], [60, 60, 20]]), B = of([[60], [60, 60, 100], [60], [20, 0, 0]]), C = of([[20, 60, 60], [0, 20, 0], [20, 0, 0]]);
+  deepStrictEqual([A < 80, B < 50, C < 20], [true, true, true], "손셈으로는 딱 80 · 50 · 20");
+  deepStrictEqual([A, B, C].map((v) => hwLetter(v)), ["A", "B", "C"]);
+  deepStrictEqual([79.9, 49.9, 19.9].map((v) => hwLetter(v)), ["B", "C", "D"]);
+});
+Deno.test("강점 · 흐름의 경계: 딱 6점 오른 흐름과 반 평균보다 딱 3점 높은 과목은 적히고, 5.9점 · 2.9점은 적히지 않음", () => {
+  const st = { n: 2, sub: { 1: 61.1 }, math: null, sci: null, final: null, mockMath: null, mockSci: null, mockRecent: null, note: null, ntM: null, ntS: null, test: null, hw: null, act: null, att: null, round: {} };
+  const good = (from: number, to: number, sub: number) => strengths({ sub: { 1: sub }, mockMath: null, mockSci: null, trend: [{ round: 1, comp: from }, { round: 2, comp: to }], agg: { test: null, hw: null, act: 0 }, note: 1 } as never, st as never, [{ id: 1, name: "대수", category: "수학", sort: 1 }] as never).good.map((x) => x.k);
+  const from = convAt(77, 45), to = convAt(57, 90);
+  deepStrictEqual([to - from < 6, 64.1 - 61.1 < 3], [true, true], "손셈으로는 딱 6점 · 딱 3점");
+  deepStrictEqual([good(from, to, 61.1), good(from, to - 0.1, 61.1), good(0, 0, 64.1), good(0, 0, 64)], [["tr"], [], ["sub"], []]);
+});
+Deno.test("우리 판단 · 과목 하위 3 · 약한 과목: 차이가 같은 둘은 적힌 차례(끝자리가 아니라)", () => {
+  const g = (gi: number, m: number) => ({ gi, gname: String(gi), cut: 100, stu: 100 + m, m, pv: "근접" });
+  deepStrictEqual(recommend([g(0, -5.000000000000014), g(1, -5)])!.gi, 0);
+  deepStrictEqual(lowPick([{ n: 1, v: 50.00000000000001 }, { n: 2, v: 50 }, { n: 3, v: 90 }], (x) => x.v).map((x) => x.n), [1, 2]);
+});
+Deno.test("경보: 9.2 → 6.2 로 딱 3점 떨어진 것도 하락 폭 3 에 듦", () => {
+  deepStrictEqual(9.2 - 6.2 < 3, true);
+  const A = (v: number[]) => computeAlerts({ cfg: { rep: 1, drop: 3, gap: 99, days: 7 }, subjects: [{ id: 1, name: "대수", category: "수학" }], sessions: [], cells: [], records: [], follows: [], today: "2026-09-30", students: [{ student_id: "a", name: "가", class_id: 1 }], exam: { rounds: [], of: () => null, avg: () => null }, reviews: v.map((score, i) => ({ student_id: "a", subject_id: 1, no: i + 1, date: `2026-09-0${i + 1}`, state: "응시", score, session_id: null })) } as never).length;
+  deepStrictEqual([A([9.2, 6.2]), A([9.2, 6.3])], [1, 0]);
 });

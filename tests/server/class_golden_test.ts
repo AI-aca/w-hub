@@ -68,8 +68,10 @@ const oldHome = (j: J): unknown => {
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회)'. 번호 붙은 회차는 원본과 같은 'n회').
  *  실행 계획 목표 점수의 자리수('→ 74점' → '→ 74.0점')와 등급 과정의 이름('적극성' → '발표', '복습 테스트' → '테스트'), 등급이 B 아래일 때의 목표('유지하는' → '올리는'), 과제 목표의 'B 등급 · ' 뺀 것도 되돌린다.
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
+/** 성적표 회마다 더한 석차 기준(basis)은 빼고 비교(더하기만 했는지 — 값은 아래 '성적표의 석차 기준' 시험이 봄) */
+const noBasis = (j: J): J => ({ ...j, ...(j.reports ? { reports: (j.reports as J[]).map((r) => ({ ...r, mock: (r.mock as J[]).map(({ basis: _b, ...m }) => m) })) } : {}) });
 /** 리포트 기간(0044)이 더한 칸 periods · saved, 표 머리 이름용 act_mode · test_mode 는 빼고 비교(더하기만 했는지) */
-const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, act_mode: _a, test_mode: _t, ...j } = j0; return oldWords0(j); };
+const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, act_mode: _a, test_mode: _t, ...j } = noBasis(j0); return oldWords0(j); };
 /** 빈 회의 글 '결시' → '미응시'(빈 회 칸 · 그래프 설명 글의 'n회는 미응시') · 같은 글의 '본 회차만으로'('본 회만으로')도 되돌린다.
  *  성적표의 시험 날은 연도까지 보낸다(앞 학기 시험의 요일이 틀리던 것) — 옛 모양 '9/5' 로 되돌려 비교 */
 const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"round":(\d+),"date":"\d{4}-(\d\d)-(\d\d)"/g, (_a, n, m, d) => `"round":${n},"date":"${+m}/${+d}"`).replace(/"t":"미응시"/g, '"t":"결시"').replace(/(\d+회는) 미응시/g, "$1 결시").replace(/기간 평균은 본 회차만으로/g, "기간 평균은 본 회만으로").replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회\)/g, "$1차 기간($2~$3회)")
@@ -93,6 +95,8 @@ const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => 
 // 12-30: 1차 과정의 reportData 열둘을 새로 씀 — 이 과정은 과제 등급 점수를 처음 값과 다르게(B 70) 정해 두었는데 전에는 리포트가 처음 값(B 60)으로 셌다. 앞뒤 응답을 받아 견주니
 //   달라진 칸은 과제 등급 글자(habit.hwL)와 실행 계획의 과제 목표 점수(plan.goal) 둘뿐이고, 나머지 열둘은 그대로다
 // 01-02: weeklyBackup 둘을 새로 씀 — [조치 기록] 시트의 반 · 학생(쓸 때의 반 · 명부의 이름). 앞뒤 응답을 받아 견주니 과정마다 한 줄, 그만둔 날 없이 뺀 학생의 줄만 달라졌다(반: 빈칸 → 쓸 때의 반 · 학생: 학생 번호 → 이름)
+// 01-02: reportData 다섯 · evalResult 하나 · evalScores 일곱 · mockSheet 아홉을 새로 씀 — 환산이 같은데 소수 끝자리만 다른 학생의 상위 %(예: 19등 ÷ 73명이 28.8 → 26)와 회차 합계 석차(50 → 49)가 석차와 어긋나던 것.
+//   앞뒤 응답 95개를 칸마다 견주니 달라진 것은 상위 % · 합계 석차와 그 동점 학생끼리의 줄 차례뿐이다
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
@@ -229,6 +233,39 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   eq(Object.keys(got).sort(), Object.keys(want).sort(), "고정한 조회 목록이 같음");
   const diff = Object.keys(want).filter((k) => want[k] !== got[k]);
   eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
+}});
+
+Deno.test({ name: "상위 % · 합계 석차도 석차와 같은 셈: 같은 점수면 같은 상위 %(석차 ÷ 본 학생 수) · 회차 합계가 같으면 같은 석차", ...opts, fn: async () => {
+  if (WRITE) return;
+  const r9 = (x: number) => Math.round(x * 1e9) / 1e9; let ties = 0, sums = 0;
+  for (const t of w.terms) {
+    for (const r of (await W("owner", "evalRounds", { term_id: t })).json.rounds as J[]) {
+      const A = (await W("owner", "mockSheet", { term_id: t, round: r.no })).json, L = (A.rows as J[]).filter((x) => x.rank != null);
+      for (const x of L) eq(x.pconv, Math.round(x.rank / A.cnt * 1000) / 10, `${r.no}회 ${x.name}: 석차 ${x.rank} ÷ ${A.cnt}명`);
+      ties += L.filter((x) => L.some((y) => y.conv !== x.conv && r9(y.conv) === r9(x.conv))).length;
+    }
+    const S = ((await W("owner", "evalResult", { term_id: t, view: "mock", on_date: "2025-07-01" })).json.rows as J[]).filter((x) => x.sum != null);
+    for (const x of S) eq(x.sum_rank, 1 + S.filter((y) => r9(y.sum) > r9(x.sum)).length, `${x.student.name} 합계 석차`);
+    sums += S.filter((x) => S.some((y) => y.sum !== x.sum && r9(y.sum) === r9(x.sum))).length;
+  }
+  ok(ties > 0 && sums > 0, `끝자리만 다른 동점이 자료에 있음: 회차 ${ties} · 합계 ${sums}`);
+}});
+
+Deno.test({ name: "성적표의 석차 기준: 회차에 정한 기준이 그대로 실리고(3회 = 응시자 전체 · 나머지 = 특강 수강생), 평균은 그 기준 인원의 평균", ...opts, fn: async () => {
+  if (WRITE) return;
+  const t = w.terms[0], want = new Map(((await W("owner", "evalRounds", { term_id: t })).json.rounds as J[]).map((r) => [r.no, r.rank_basis])), avg = new Map<number, number>();
+  eq([want.get(1), want.get(2), want.get(3)], ["course", "course", "all"]);
+  let outs = 0, seen = 0;
+  for (const no of [1, 2, 3]) {
+    const L = ((await W("owner", "mockSheet", { term_id: t, round: no })).json.rows as J[]).filter((x) => x.conv != null && !x.skip), kids = want.get(no) === "all" ? L : L.filter((x) => !x.out);
+    if (no === 3) outs = L.filter((x) => x.out).length;
+    avg.set(no, kids.reduce((a, x) => a + x.conv, 0) / kids.length);
+  }
+  for (const c of w.classes[0]) for (const r of (await W("owner", "reportData", { term_id: t, class_id: c, k: 1 })).json.reports as J[]) for (const m of r.mock as J[]) {
+    eq(m.basis, want.get(m.round), `${m.round}회 기준`);
+    if (m.conv.v != null) { ok(Math.abs(m.conv.avg - avg.get(m.round)!) < 1e-6, `${m.round}회 평균`); seen++; }
+  }
+  ok(outs > 0 && seen > 30, `${outs} · ${seen}`);
 }});
 
 /** 화면이 처음 보내는 명단 기준일: 오늘, 끝난 학기는 끝 날(web cond.ts onFirst) */

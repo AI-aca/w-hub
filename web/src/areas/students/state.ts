@@ -7,8 +7,9 @@ import { namedAs } from "../../shared/core/same_name";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { stuSlot } from "../../shell/stuslot";
 import { onAccessChange } from "../../shell/permwatch";
-import { cameBackStale, freshStart, newFresh } from "../../shell/fresh";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
+import { behind } from "../../shared/ui/behind";
 import { failHandled } from "../../shared/ui/net";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
@@ -122,27 +123,35 @@ onAccessChange((old, now) => {
   if (S.ws && k(old) !== k(now)) { S.loaded = false; S.err = ""; }
 });
 
-/** 명단이 낡았는지(다른 메뉴에서 바꾸고 돌아옴 — shell/fresh.ts) */
-export const LIST = newFresh();
 /** 명단 요청 번호: 마지막에 부른 것의 답만 쓴다([명단에서 뺀 학생도 보기]를 켰다 바로 끄면 켰을 때의 답이 나중에 와 뺀 학생이 섞이던 것 — 틀294) */
 let listNo = 0;
 /** 작업공간을 바꿈: 기다리던 답을 버리고 새로 부를 수 있게 한다(앞 작업공간의 학생이 남던 것 — 틀295) */
 export function dropList(): void { listNo++; S.loading = false; S.err = ""; }
+interface ListResp { rows: Row[]; counts: Record<string, number> | null }
 export async function loadList(app: App): Promise<void> {
   const my = ++listNo;
   S.loading = true;
-  const got = freshStart(LIST);
   try {
-    const r = await api<{ rows: Row[]; counts: Record<string, number> | null }>("studentList", { include_archived: S.archived });
+    const r = await api<ListResp>("studentList", { include_archived: S.archived });
     if (my !== listNo) return;
     S.rows = r.rows;
     S.tracked = r.counts != null;
     if (!S.year) { S.year = FIRST_YEAR; S.yearNote = ""; }
     if (S.tracked && !S.pick) S.pick = defaultPick(app);
-    S.loaded = true; S.err = ""; got();
+    S.loaded = true; S.err = "";
   } catch (e) { if (my !== listNo) return; S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
+}
+
+const SEEN = { list: newSeen(), one: newSeen() };
+/** 목록을 그릴 때마다: 다른 화면에 다녀왔으면 보이던 명단을 둔 채 뒤에서 새로 받는다. 전에는 이 창에서 저장이 있었을 때만 받아, 다른 분이 등록하거나 뺀 학생이 새로 고칠 때까지 안 보였다 */
+export function listBack(app: App): void { if (cameBack(SEEN.list)) relist(app); }
+function relist(app: App): void {
+  if (!S.loaded || S.loading) return;
+  const my = ++listNo, ws = app.ws;
+  void behind(() => api<ListResp>("studentList", { ws, include_archived: S.archived }), () => my === listNo && S.ws === ws)
+    .then((r) => { if (r) { S.rows = r.rows; S.tracked = r.counts != null; app.redraw(); } });
 }
 
 /** 고친 칸(기준 = 마지막으로 서버에서 받은 값). 글자로 견준다(칸의 값은 글자, 서버 값은 숫자일 수 있음) */
@@ -155,11 +164,25 @@ export function changed(form: Partial<Student> | null, base: Student | null | un
 }
 
 /** 한 명 열기(고치던 것은 [정보 고치기] 창이 떠나기 전에 묻는다 — 맡아 두지 않음) */
-/** 학생 한 명 화면도 같음: 다른 메뉴(같은 학생 확인 · 내신 입력 등)에서 저장하고 같은 학생으로 돌아왔는지 */
-const ONE = newFresh();
-export const staleOne = (): boolean => cameBackStale(ONE);
+/** 학생 한 명을 그릴 때마다: 처음 여는 학생이면 받고, 다른 메뉴에 다녀왔으면 보이던 것을 둔 채 뒤에서 새로 받는다(탭 사이는 다녀온 것이 아님) */
+export function openOne(app: App, id: string): void {
+  const back = cameBack(SEEN.one);
+  if (id !== S.detailId || (back && S.detailErr)) { void loadDetail(app, id); return; }
+  const d0 = S.detail;
+  if (!back || !d0) return;
+  relist(app); // 왼쪽 명단(학생 목록에서 연 때)의 이름도 같은 때의 것으로
+  // 탭 묶음: 받지 못했던 것은 비워 다시, 받아 둔 것은 그 탭을 그릴 때 뒤에서 새로(loadTab)
+  for (const k of ["scores", "cls", "adm"] as const) { const t = S.tabs[k] as Load<unknown>; if (t.err) (S.tabs as Record<string, unknown>)[k] = {}; else if (t.data) t.at = BACK; }
+  let gone = false;
+  const ok = () => S.detailId === id && S.detail === d0;
+  void behind(() => api<Detail>("studentGet", { id, include_archived: S.archived }).catch((e) => { gone = e instanceof ApiError && (e.status === 403 || e.status === 404); throw e; }), ok).then((d) => {
+    if (!ok()) return;
+    if (!d) { if (gone) void loadDetail(app, id); return; } // 그사이 볼 수 없게 된 학생: 까닭을 보인다
+    S.detail = d; S.form = { ...d.student }; S.conflict = null; sumAt = saveCount();
+    app.redraw();
+  });
+}
 export async function loadDetail(app: App, id: string): Promise<void> {
-  const got = freshStart(ONE);
   sumAt = saveCount();
   Object.assign(S, { detailId: id, detail: null, detailErr: "", ...(S.editing === id ? {} : { conflict: null, saveBusy: false }) });
   S.tabs = { id, scores: {}, cls: {}, adm: {} };
@@ -167,7 +190,7 @@ export async function loadDetail(app: App, id: string): Promise<void> {
     const d = await api<Detail>("studentGet", { id, include_archived: S.archived }); // 명단에서 뺀 학생도 보고 있으면 이름의 구별 글도 그 명단과 같게
     if (S.detailId !== id || d.student.id !== id) return; // 늦게 온 앞 학생 응답은 버림
     if (!stillHere(id)) { S.detailId = ""; return; } // 주소가 다른 학생으로: 버리고, 다시 열면 새로 받게
-    S.detail = d; got();
+    S.detail = d;
     if (S.editing !== id) S.form = { ...d.student }; // 입시 끝냄 · 다시 관리 같은 앞 저장의 답으로 다시 읽은 것이면 창에 쓰던 글을 둔다(틀312)
   } catch (e) {
     if (S.detailId !== id) return;
@@ -192,18 +215,20 @@ export function leaveDetail(to = ""): void {
  *  읽기 시작한 뒤에 끝난 저장이 있으면 보이던 것은 둔 채 한 번 더 읽는다 — 모의고사 점수 저장이 끝나기 전에 학생 화면을 열면 옛 점수가 그대로 남았다(틀69) */
 export type TabBundle = "scores" | "cls" | "adm";
 const BUNDLE_ACTION: Record<TabBundle, string> = { scores: "studentScores", cls: "studentClass", adm: "studentAdmission" };
+/** 다른 메뉴에 다녀온 뒤 아직 새로 받지 않은 묶음(Load.at) */
+const BACK = -1;
 let sumAt = 0; // 탭 줄 아래 한 줄(요약)을 읽기 시작한 때의 끝난 저장 수
 export function loadTab(app: App, id: string, key: TabBundle): void {
   if (S.detail?.student.id === id && sumAt !== saveCount()) void refreshSummary(app, id);
   if (S.tabs.id !== id) S.tabs = { id, scores: {}, cls: {}, adm: {} };
   const cur = S.tabs[key] as Load<unknown>;
   if (cur.busy || cur.err || (cur.data && cur.at === saveCount())) return; // 실패 뒤에는 그리기마다 다시 부르지 않는다 — [다시 시도]가 retryTab 으로 비운다
-  const at = saveCount(), old = cur.data;
+  const at = saveCount(), old = cur.data, box = S.tabs, get = () => api(BUNDLE_ACTION[key], { id });
   (S.tabs as Record<string, unknown>)[key] = { data: old, busy: true };
   void (async () => {
     let v: Load<unknown>;
-    try { v = { data: await api(BUNDLE_ACTION[key], { id }), at }; } catch (e) { v = old ? { data: old, at } : { err: errMsg(e) }; }
-    if (S.tabs.id !== id) return;
+    try { v = old && cur.at === BACK ? { data: await behind(get, () => S.tabs === box) ?? old, at: saveCount() } : { data: await get(), at }; } catch (e) { v = old ? { data: old, at } : { err: errMsg(e) }; }
+    if (S.tabs !== box) return; // 다른 학생을 열었거나 같은 학생을 통째로 다시 받기 시작함
     if (!stillHere(id)) { S.tabs = { id: "", scores: {}, cls: {}, adm: {} }; return; }
     (S.tabs as Record<string, unknown>)[key] = v;
     app.redraw();
