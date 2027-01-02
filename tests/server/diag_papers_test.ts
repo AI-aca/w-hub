@@ -166,7 +166,8 @@ Deno.test({ name: "학생 기록 비우기: 관리만 · 이름 다시 적기 ·
   const open = await issue(P.pid, "가상대기");
   no(await W("be", "bankRecordsClear", { id: P.pid, name: "가상 기록 비우기" }), 403, "편집");
   no(await W("ba", "bankRecordsClear", { id: P.pid, dry: true }), 403, "문제은행 관리만(성적·온라인 진단 관리 없음)");
-  eq(ok200(await W("bd", "bankRecordsClear", { id: P.pid, dry: true })), { ok: true, attempts: 1, sessions: 2, live: 1 });
+  const { seen: _seen, ...counted } = ok200(await W("bd", "bankRecordsClear", { id: P.pid, dry: true }));
+  eq(counted, { ok: true, attempts: 1, sessions: 2, live: 1 });
   no(await W("owner", "bankRecordsClear", { id: P.pid, name: "다른 이름" }), 400, "이름 틀림");
   ok200(await W("owner", "bankRecordsClear", { id: P.pid, name: " 가상 기록 비우기 " }));
   eq((await sql`select deleted_at is not null as d from assess.attempts where id = ${b.attempt}`)[0].d, true);
@@ -188,6 +189,34 @@ Deno.test({ name: "학생 기록 비우기: 관리만 · 이름 다시 적기 ·
   ok200(await W("owner", "diagAttemptDelete", { id: b.attempt, ver: v2 }));
   eq(ok200(await W("owner", "bankTrashRestore", { id: t2.id })).same, true);
   eq((await sql`select deleted_at is not null as d, deleted_batch from assess.attempts where id = ${b.attempt}`)[0], { d: true, deleted_batch: null }, "따로 지운 것은 그대로");
+}});
+
+// 틀378: 창을 연 사이 시작 · 제출한 학생의 기록까지 비우고 풀던 코드를 끊지 않는다 — 창이 본 것(seen)과 다르면 비우지 않고 지금 수로 되묻는다
+Deno.test({ name: "학생 기록 비우기(틀378): 센 뒤에 시작 · 제출 · 삭제가 있으면 비우지 않고 되물음 · 그대로면 바로 · seen 이 없는 옛 화면은 전처럼", ...opts, fn: async () => {
+  const P = await paper("가상 본 것만"), name = "가상 본 것만", dry = async () => ok200(await W("bd", "bankRecordsClear", { id: P.pid, dry: true }));
+  const clear = async (seen?: unknown) => ok200(await W("bd", "bankRecordsClear", { id: P.pid, name, ...(seen === undefined ? {} : { seen }) }));
+  const left = async () => (await sql`select count(*)::int as n from assess.attempts a join bank.papers p on p.assessment_id = a.assessment_id where p.id = ${P.pid} and a.deleted_at is null`)[0].n;
+  const a = await begin(P.pid, "가상먼저");
+  ok200(await call({ action: "diagSubmit", session: a.session, answers: { [P.q[1]]: "apple" } }));
+  const d0 = await dry(), b = await begin(P.pid, "가상나중"); // 센 뒤에 시작
+  eq([d0.attempts, d0.sessions, d0.live], [1, 1, 0]);
+  const r0 = await clear(d0.seen);
+  eq([r0.need_ack, r0.ask_now, await left()], [true, { attempts: 2, sessions: 2, live: 1 }, 2], "비우지 않고 지금 수로 되물음");
+  ok200(await call({ action: "diagSubmit", session: b.session, answers: { [P.q[1]]: "apple" } })); // 풀던 학생은 끝까지 낸다
+  const r1 = await clear(r0.seen);
+  eq([r1.need_ack, r1.ask_now, await left()], [true, { attempts: 2, sessions: 2, live: 0 }, 2], "되물은 사이 제출함 → 또 되물음");
+  // 수는 같아도 다른 기록이면 되묻는다: 하나를 지우고 하나가 새로 듦(입장 코드는 세기 전에 준 것)
+  const c = await issue(P.pid, "가상바뀜"), d2 = await dry(), s = await call({ action: "diagStart", code: c.code, name: "가상바뀜" }, "10.1.2.9");
+  eq(s.json.ok, true);
+  ok200(await W("owner", "diagAttemptDelete", { id: a.attempt, ver: (await sql`select ver from assess.attempts where id = ${a.attempt}`)[0].ver }));
+  const r2 = await clear(d2.seen);
+  eq([d2.attempts, r2.need_ack, r2.ask_now.attempts, await left()], [2, true, 2, 2], "수가 같아도 되물음");
+  const r3 = await clear(r2.seen);
+  eq([r3.need_ack, r3.attempts, await left()], [undefined, 2, 0], "본 그대로면 비움");
+  eq((await clear(r2.seen)).same, true, "답을 잃고 다시 보내면 비울 것이 없다고");
+  // 옛 화면(seen 없음)
+  const e = await begin(P.pid, "가상옛화면");
+  eq([(await clear()).attempts, (await sql`select deleted_at is not null as d from assess.attempts where id = ${e.attempt}`)[0].d], [1, true]);
 }});
 
 /** 가상 응시 n개 제출(시험지 P) → 응시 번호들 */

@@ -28,6 +28,8 @@ import { tagsFor, withNumber, withSame } from "../../lib/same_tag.ts";
 import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 export { NAME_SPACE } from "../../lib/student_ident.ts";
+/** 여러 명 등록에서 고른 '이미 있는 학생'이 그사이 명단에서 빠짐 */
+const GONE = "명단에서 뺀 학생입니다. 그 학생을 쓰려면 학생 화면에서 [명단에 다시 넣기]를 누르고, 새 학생으로 넣으려면 [등록]을 다시 누르세요.";
 type Ctx = { tx: Tx; ws: string; access: AreaAccess; me: Parameters<typeof admRegScope>[1] };
 
 /** 새 학생 한 명(studentSave 의 새로 만들기 — 한 명 화면과 여러 명 등록이 같이 쓴다). 같은 학생이면 DUP 로 거절 */
@@ -268,6 +270,8 @@ export default [
               const info = admInfoOf(ws, r.adm) ?? (r.was_keys && r.adm ? r.adm as Record<string, unknown> : null), adm = info && admInfoAllowed(admAcc, sci); // 학생을 만들기 전에 거절(줄 전체 실패)
               const existing = str(r.existing_id, 40);
               const one: { id: string; fixed?: string } = existing ? { id: String((await loadOne(c.tx, ws, existing, make)).id) } : await newStudent(c, r, from), id = one.id;
+              // 고르는 사이 다른 분이 명단에서 뺀 학생: 등록했다고 하지 않고 그 줄을 까닭과 함께 돌려준다(입시 등록을 켜지 않은 때는 묻지 않아 된 것처럼 알렸다)
+              if (existing && (await c.tx`select status from people.students where id = ${id} for share`)[0]?.status !== "active") fail(GONE, 409, "archived");
               let reg = false;
               if (!sci && r.was_keys) await noTrackLeft(c.tx, ws, id, r, me.email);
               if (sci) {

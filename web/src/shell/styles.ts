@@ -4,6 +4,7 @@
 // 영역 파일이 CSS 를 새로 불러오면 여기에도 적는다(빠지면 web/vite.config.ts 의 검사가 빌드를 멈춘다).
 import "../areas/home/home.css";
 import "./guide/guide.css";
+import "./cover.css";
 import "../areas/students/sheet.css";
 import "../shared/ui/qchips.css";
 import "../areas/admin/admin.css";

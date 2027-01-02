@@ -15,6 +15,8 @@ const B = { on: "", key: "", data: null as BlankCount | null, err: "", all: fals
 
 /** 주소의 b 를 상태로(shell/naesin.ts applyQ) · 상태를 주소로(성적 입력 화면만 — 다른 화면 링크에는 싣지 않는다) */
 export function applyBlankQ(q: Record<string, string>): void { B.on = q.b ?? ""; B.key = ""; B.all = false; B.sheet = ""; }
+/** 모든 줄 보기로(가려진 칸으로 갈 때 — hidden.ts) */
+export const blankOff = (): void => { B.on = ""; };
 export const blankQ = (): Record<string, string> => (B.on ? { b: B.on } : {});
 
 /** 점수를 넣어야 하는데 빈 줄(미응시 · 휴회로 표시한 줄과 명단에서 뺀 학생의 줄은 넣을 점수가 없어 뺌 — 서버 lib/naesin_blank.ts 와 같은 조건) */

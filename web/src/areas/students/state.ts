@@ -65,6 +65,8 @@ export const S = {
   detailId: "", detail: null as Detail | null, form: null as Partial<Student> | null, saving: false,
   /** [정보 고치기] 창의 저장 응답을 기다리는 중(칸·단추 막음) */
   saveBusy: false,
+  /** 지금 [정보 고치기] 창이 열린 학생(닫히면 ""). 저장 응답이 왔을 때 그 창이 아직 열려 있는지로 알림 자리를 가른다(#185·#186 검수 M1). 그동안은 그 학생을 다시 읽어도 쓰던 칸을 덮지 않는다 */
+  editing: "",
   /** 동시 수정(409): 다른 분이 저장한 최신 학생 */
   conflict: null as Student | null,
   tabs: { id: "", scores: {} as Load<Scores>, cls: {} as Load<ClassResp>, adm: {} as Load<AdmResp> },
@@ -159,14 +161,14 @@ export const staleOne = (): boolean => cameBackStale(ONE);
 export async function loadDetail(app: App, id: string): Promise<void> {
   const got = freshStart(ONE);
   sumAt = saveCount();
-  Object.assign(S, { detailId: id, detail: null, detailErr: "", conflict: null, saveBusy: false });
+  Object.assign(S, { detailId: id, detail: null, detailErr: "", ...(S.editing === id ? {} : { conflict: null, saveBusy: false }) });
   S.tabs = { id, scores: {}, cls: {}, adm: {} };
   try {
     const d = await api<Detail>("studentGet", { id, include_archived: S.archived }); // 명단에서 뺀 학생도 보고 있으면 이름의 구별 글도 그 명단과 같게
     if (S.detailId !== id || d.student.id !== id) return; // 늦게 온 앞 학생 응답은 버림
     if (!stillHere(id)) { S.detailId = ""; return; } // 주소가 다른 학생으로: 버리고, 다시 열면 새로 받게
     S.detail = d; got();
-    S.form = { ...d.student };
+    if (S.editing !== id) S.form = { ...d.student }; // 입시 끝냄 · 다시 관리 같은 앞 저장의 답으로 다시 읽은 것이면 창에 쓰던 글을 둔다(틀312)
   } catch (e) {
     if (S.detailId !== id) return;
     // 입시 메뉴 주소로 바로 들어왔는데 학생 권한으로는 못 여는 학생(담당 센터 밖 403·학생 영역 꺼짐): 오류 대신 예전 입시 학생 화면으로(#193 검수 2)

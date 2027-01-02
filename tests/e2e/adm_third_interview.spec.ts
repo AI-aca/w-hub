@@ -52,7 +52,8 @@ test.afterAll(async () => { await S.rq?.dispose(); await db.end(); });
 const go = (page: Page, h: string) => page.evaluate((x) => { location.hash = x; }, h), at = (ws: Ws, n: string) => `#/${ws}/interview/${S[`${ws} ${n}`]}/${S[`${ws} ${n} 등록`]}`;
 const head = (p: Page) => p.locator(".head h1, .head h2").first(), toasts = (p: Page) => p.locator("#toasts"), late = (p: Page) => p.waitForTimeout(1200);
 
-const day = (p: Page, d = "") => p.locator(".content .card[aria-label$=' 모의면접']").filter({ hasText: d }), slots = async () => (await db`select to_char(d.day_date, 'MM-DD') as d, s.slot_time as t, s.student_id::text as s from admission.mock_interview_slots s join admission.mock_interview_days d on d.id = s.day_id order by 1, 2`).map((x) => [x.d, x.t, x.s]);
+/** 날짜 카드(이름으로 찾음 — 카드 글로 찾으면 고르기 칸에 적힌 '이미 잡힌 일정'의 날짜가 걸림) */
+const day = (p: Page, d = "") => p.locator(`.content .card${d && `[aria-label^="${d}"]`}[aria-label$=" 모의면접"]`), slots = async () => (await db`select to_char(d.day_date, 'MM-DD') as d, s.slot_time as t, s.student_id::text as s from admission.mock_interview_slots s join admission.mock_interview_days d on d.id = s.day_id order by 1, 2`).map((x) => [x.d, x.t, x.s]);
 const mock = (ws: Ws) => `/#/${ws}/interview/mock?${ws === "weiz" ? "kind=sci&" : ""}y=2028`, iv = (ws: Ws) => (ws === "weiz" ? "가상면접관가" : "가상면접관나");
 const dayOf = async (ws: Ws) => (await db`select id::int as id, ver from admission.mock_interview_days where workspace_id = ${ws} and school_year = 2028 order by day_date limit 1`)[0], assign = async (ws: Ws, n: string, slot_time = "09:00") => call(ws, "admMockSlotSave", { day_id: (await dayOf(ws)).id, slot_time, interviewer: iv(ws), slot_id: "", ver: 0, student_id: S[`${ws} ${n}`] });
 const notes = (p: Page) => p.getByLabel("첨삭 메모", { exact: true });
@@ -68,7 +69,7 @@ for (const ws of BOTH) {
   test(`${W.name} 모의면접: 앞 날짜가 끼어든 뒤 이어 배정함: 누른 날짜의 칸에`, async ({ page: p }) => {
     await days(); await openAs(p, OWNER, mock(ws), 60_000); await expect(day(p)).toHaveCount(1); const d = await dayOf(ws);
     await call(ws, "admMockDaySave", { school_year: 2028, ...(ws === "weiz" ? { kind: "sci" } : {}), day_date: "2027-07-10", category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: [iv(ws)] });
-    await cell(p, "", "09:00").selectOption(sid(A)); await expect(day(p)).toHaveCount(2); await shot(p, `${ws}_2_날짜_끼어듦`); await cell(p, "7/20", "09:30").or(cell(p, "7월 20일", "09:30")).or(cell(p, "07-20", "09:30")).first().selectOption(sid(B)); await late(p);
+    await cell(p, "", "09:00").selectOption(sid(A)); await expect(day(p)).toHaveCount(2); await shot(p, `${ws}_2_날짜_끼어듦`); await cell(p, "7/20", "09:30").selectOption(sid(B)); await late(p);
     expect(await slots()).toEqual([["07-20", "09:00", sid(A)], ["07-20", "09:30", sid(B)]]); expect((await dayOf(ws)).id).not.toBe(d.id);
   });
 

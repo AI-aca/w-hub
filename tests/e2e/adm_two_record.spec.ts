@@ -18,6 +18,16 @@ test.describe.configure({ timeout: 90_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 15_000 });
 
 let tk = "";
+/** 갑 · 을의 진단 결과(작업공간 A)를 새로 넣음: 결과표 · 점수 근거 · 진단 숨기기에 씀. 뒤의 일괄 진단 시험들이 지우므로(noDiag) 그 뒤에서 결과표를 여는 시험은 다시 부른다 */
+async function putDiag(): Promise<void> {
+  await db`delete from admission.diagnoses`;
+  const ex = makeExtract(rng(63), true);
+  for (const n of [A, B]) {
+    const s: J = { ...scoreByStage(ex, "A", DEFAULT_SCORING), gate: gateByStage(ex, "A") }, adv = { summary: `${n} 가상 요약`, itemAdvice: [], roadmap: [], finalChecks: [] };
+    S[`${n} 진단`] = (await db`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, status)
+      values (${S[`weiz ${n}`]}, ${S[`weiz ${n} 파일`]}, 'A', ${s.currentTotal}, 'pass', ${db.json(s as never)}, ${db.json(adv)}, 'test-model', ${OWNER}, 'active') returning id::int as id`)[0].id;
+  }
+}
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   resetDb();
@@ -32,13 +42,7 @@ test.beforeAll(async () => {
     S[`${ws} ${n} 파일`] = (await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
       values (${id}, ${stage}, ${`${id}/1_e2e.pdf`}, ${`${n} 생기부.pdf`}, 1000, ${`${n} ${WS[ws].only} 1학년 1학기 2학기 2학년 1학기 읽은 글 `.repeat(20)}, now(), ${OWNER}) returning id::int as id`)[0].id;
   }
-  // 갑 · 을의 진단 결과(작업공간 A): 결과표 · 점수 근거 · 진단 숨기기에 씀
-  const ex = makeExtract(rng(63), true);
-  for (const n of [A, B]) {
-    const s: J = { ...scoreByStage(ex, "A", DEFAULT_SCORING), gate: gateByStage(ex, "A") }, adv = { summary: `${n} 가상 요약`, itemAdvice: [], roadmap: [], finalChecks: [] };
-    S[`${n} 진단`] = (await db`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, status)
-      values (${S[`weiz ${n}`]}, ${S[`weiz ${n} 파일`]}, 'A', ${s.currentTotal}, 'pass', ${db.json(s as never)}, ${db.json(adv)}, 'test-model', ${OWNER}, 'active') returning id::int as id`)[0].id;
-  }
+  await putDiag();
   await db`insert into admission.exemplars (workspace_id, category, kind, content) select 'weiz', 'clubs', 'name', '가상 동아리 ' || g from generate_series(1, 9) g`;
 });
 test.beforeEach(async () => { await db`update admission.record_files set status = 'active'`; });
@@ -267,6 +271,7 @@ test("작업공간 A 148 넣을 학생을 세는 사이 다른 메뉴로 옮김:
   await go(page, "#/weiz/record/cases"); await expect(put).toBeEnabled(); await put.click(); await expect(page.getByRole("dialog", { name: "합격한 학생 목록에 넣기" })).toContainText("2명");
 });
 test("작업공간 A 140 결과표에서 [다음 학생 ▶]을 잇달아 누름(앞 답이 늦음): 주소의 학생과 종이의 학생이 같음", async ({ page }) => {
+  await putDiag();
   await openAs(page, OWNER, "/#/weiz/record", 60_000); await late(page); const next = page.getByRole("link", { name: "다음 학생 ▶" }), paper = page.locator("dialog.bv .dg .dg-page").first(); await go(page, `#/weiz/record?v=r.${S[`weiz ${A}`]}.${S[`${A} 진단`]}.teacher`); await expect(paper).toContainText(A); await expect(next).toBeVisible();
   const h = await hold(page, "admReport"); await next.click(); await expect.poll(h.sent).toBe(1); if (await next.count()) await next.click(); else await page.getByRole("link", { name: "◀ 앞 학생" }).click(); await late(page); h.free(); await late(page); await shot(page, "weiz_140_잇달아넘김");
   const id = Number(/v=r\.[^.]+\.(\d+)/.exec(decodeURIComponent(page.url()))?.[1]), n = [A, B, C].find((x) => S[`${x} 진단`] === id)!; expect(n).toBeTruthy(); await expect(paper).toContainText(n);
@@ -278,9 +283,11 @@ for (const ws of ["weiz"] as const) test(`${WS[ws].name} 151 지난 작업의 �
 });
 
 test("작업공간 A 센터가 없는 학생의 결과표(선생님용 · 학부모용): 이름 옆에 글자 없는 빈 칸이 나오지 않음", async ({ page }) => {
+  await putDiag();
   expect((await db`select center_id from people.students where id = ${S[`weiz ${A}`]}`)[0].center_id, "센터 없는 학생").toBeNull();
+  await openAs(page, OWNER, `/${rep(A, "teacher")}`, 60_000);
   for (const m of ["teacher", "parent"]) {
-    await openAs(page, OWNER, `/${rep(A, m)}`, 60_000); const pill = page.locator(".dg .dg-stu .dg-pill"); await expect(pill.first()).toBeVisible(); await shot(page, `weiz_140_센터없음_${m}`);
+    await go(page, rep(A, m)); await expect(page.getByRole("tab", { name: m === "teacher" ? "선생님용" : "학부모용", exact: true })).toHaveAttribute("aria-selected", "true"); const pill = page.locator(".dg .dg-stu .dg-pill"); await expect(pill.first()).toBeVisible(); await shot(page, `weiz_140_센터없음_${m}`);
     const all = await pill.evaluateAll((L) => L.map((x) => x.textContent!.trim())); expect(all.length).toBeGreaterThan(0); expect(all, m).not.toContain("");
   }
 });
