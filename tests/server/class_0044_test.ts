@@ -395,6 +395,11 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   await sql`update assess.cutoffs set name = '서울, 경기, KSA', math = null, sci = null, total = null where assessment_id = ${n1}`;
   eq((await cutOf())[0], true, "줄은 있어도 값이 비면 커트라인 없음");
   await sql`update assess.cutoffs set math = 80, sci = 50 where assessment_id = ${n1}`;
+  // 11월 진단도 안전 = 총점과 수학 환산을 함께(원장님 답 01-03): 줄의 합 130 은 그대로, 수학 몫만 100 으로. 가학생 수학 환산 96
+  await sql`update assess.cutoffs set math = 100, sci = 30 where assessment_id = ${n1}`;
+  const gs = ok200(await W("nv", "reportData", { term_id: I.t, class_id: I.P, k: 0 })).reports.find((x: J) => x.student_id === I.가);
+  eq([gs.grp.map((x: J) => [x.cut, x.pv, x.math]), gs.adm[0].pv, gs.rec], [[[130, "근접", { cut: 100, stu: 96, m: -4 }]], "근접", { gname: "서울, 경기, KSA", pv: "근접" }], "총점은 넘고 수학만 모자람");
+  await sql`update assess.cutoffs set math = 80, sci = 50 where assessment_id = ${n1}`;
   const [keep] = await sql`update assess.cutoffs set assessment_id = ${tm[3]} where assessment_id = ${n1} returning id`;
   eq(await cutOf(), [true, [], false, []], "커트라인 줄이 아예 없음");
   await sql`update assess.cutoffs set assessment_id = ${n1} where id = ${keep.id}`;

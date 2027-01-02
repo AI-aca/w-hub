@@ -19,7 +19,7 @@ import type { Tx } from "../../lib/db.ts";
 import { type MockData, mocksLoad, type TermMock, termMocks } from "../../lib/class_mock.ts";
 import { K_MAX, periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
-import { type Adm, admission, type Cut, cutBySchool, fullMean, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
+import { type Adm, admission, type Cut, cutBySchool, fullMean, gapOf, judge, mathBySchool, mathShort, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
 import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "../../lib/weekly_report.ts";
 import { R9, round1 } from "../../lib/round1.ts";
@@ -212,12 +212,12 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   if (!R.length) return { ...head, reports: [], students: [], cut: {}, noCut: true, on };
 
   // 커트라인(시험마다 줄 → 학교 그룹)
-  const cut: Cut = {};
+  const cut: Cut = {}, cutMath: Cut = {}, top = (no: number) => W.convMax(no).m ?? 0;
   const cutRows = await tx`select assessment_id::int as aid, name, math::float as math, sci::float as sci, total::float as total
                            from assess.cutoffs where assessment_id = any(${list.map((x) => x.assessment_id)}::bigint[]) order by sort, id`;
   for (const m of list) {
     const rs = cutRows.filter((c) => c.aid === m.assessment_id) as unknown as { name: string; math: number | null; sci: number | null; total: number | null }[];
-    if (rs.length) cut[m.no] = cutBySchool(rs);
+    if (rs.length) { cut[m.no] = cutBySchool(rs); cutMath[m.no] = mathBySchool(rs); }
   }
   // 지원 가능 표(사이트 11월 진단 꼴): 학교가 아니라 커트라인 줄(그룹) 하나씩 — 안전선 평균 = 학생이 본 회 가운데 그 줄이 있는 회의 값 평균(수학 + 과학, 둘 다 비면 총점)
   const gnames: string[] = [];
@@ -230,7 +230,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     if (!xs.length) return { name, cut: null, stu: null, m: null, pv: null, hope };
     const c = mean(xs.map((x) => cv(x.c!) as number))!, s = mean(xs.map((x) => x.t.comp))!;
     const full = fullMean(xs.map((x) => x.t)), m = gapOf(s, c, full);
-    return { name, cut: c, stu: s, m, pv: pvOf(m, full), hope, ...(full === FULL ? {} : { full }) };
+    return { name, cut: c, stu: s, m, ...judge(m, full, () => mathShort(xs.map((x) => ({ t: x.t, line: x.c!.math as number | null })), top)), hope, ...(full === FULL ? {} : { full }) };
   });
 
   // 반 학생(학기 시작일의 반) · 회차 값
@@ -253,7 +253,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     }
     r.mockMath = mean(nums(r.trend.map((x) => x.math))); r.mockSci = mean(nums(r.trend.map((x) => x.sci)));
     r.mockRecent = mean(r.trend.map((x) => x.comp));
-    return Object.assign(r, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? ""), adm: admission(r.trend, cut, SCHOOL_NAMES) });
+    return Object.assign(r, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? ""), adm: admission(r.trend, cut, SCHOOL_NAMES, { cut: cutMath, top }) });
   });
   const took = rs.filter((r) => r.trend.length);
   const avg = (f: (r: Row) => number | null) => mean(nums(took.map(f)));
@@ -278,7 +278,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const part = r.trend.filter((x) => x.part).map((x) => x.round);
     const sum = miss.length ? null : r.trend.reduce((p, x) => p + x.comp, 0);
     const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null;
-    const grp = grpOfRow(r), rec = grp.find((g) => g.m != null && g.m >= 0) ?? [...grp].filter((g) => g.m != null).sort((a, b) => R9(b.m!) - R9(a.m!))[0];
+    const grp = grpOfRow(r), rec = grp.find((g) => g.pv === "안전") ?? [...grp].filter((g) => g.m != null).sort((a, b) => R9(b.m!) - R9(a.m!))[0];
     const sw = strengths(r, st, [], nameOf, undefined, undefined, undefined, full);
     const x = pm("comp"), y = pc("comp");
     const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, full, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });

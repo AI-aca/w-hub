@@ -28,7 +28,7 @@ import { classes, className, dupName, S, today } from "./state";
 import { kidCol, kidView, nameCol, schoolTd } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { gapDigits, lineGap } from "../../shared/core/round1";
-import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, MOCK_OFF, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
+import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, mathGap, MOCK_OFF, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
@@ -37,7 +37,7 @@ import { outReady } from "./out_ready";
 import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
 import { oddBanner, ratioBanner } from "./ratio_bad";
-import { fullShort, pvSpan } from "../../shared/core/mock_full";
+import { fullShort, LINE_WHY, MATH_NEAR, pvSpan } from "../../shared/core/mock_full";
 import { EV } from "../../shared/core/class_words";
 import { mockMean } from "../../shared/core/mock_mean";
 import { careAlerts, careCount, careFresh, careHref, evalTabs } from "./care";
@@ -252,7 +252,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 경보는 '관리 대상' 칸과 따로(한 칸에 한 가지). 표 위 한 줄의 건수와 같은 자료라, 그 자료가 오기 전에는 0 으로 적지 않는다
   const alertCell = (r: EvRow) => !al ? html`<span class="note">…</span>` : al.get(r.student_id) ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", r.student_id)} aria-label=${`${r.name} 경보 ${al.get(r.student_id)}건 관리 대상으로`}>${al.get(r.student_id)}건</a>` : "-";
   const nPart = list.filter((r) => r.mockPart?.length).length;
-  const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
+  const pass = list.filter((r) => r.h1?.pv === "안전").length;
   const near = list.filter((r) => r.h1?.pv === "근접").length;
   // 1지망 카드: 1지망을 넣은 학생 가운데 통과 · 근접 · 지망 없음. 한 명도 안 넣었으면 값 자리에 '지망 없음 n명'(원장님 12-31). 인원은 표의 학생 모두로 센다
   const hoped = d.rows.filter((r) => r.hope1).length, none = d.rows.length - hoped, judged = list.some((r) => r.h1?.m != null);
@@ -260,7 +260,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">총점 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60}% + 과학 ${cw["과학"] ?? 40}%</div></div>
     <div class="kpi"><div class="k">${mockMean(scoredN(d.rounds), meanFull(d, list))}</div><div class="v">${f1(st.mockRecent)}</div><div class="s">시험마다 정한 환산 비율로 계산 · 저마다 최근 3번까지${nPart ? ` · 안 본 과목 있는 학생 ${nPart}명` : ""}</div></div>
-    <div class="kpi"><div class="k">1지망 합격선을 넘은 학생</div><div class="v">${!hoped ? html`<small style="margin-left:0">지망 없음</small> ${none}<small>명</small>` : judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s">${!hoped ? list.some((r) => r.rec?.m != null) ? "가장 가까운 학교를 표에 적음" : "" : judged ? `1지망 넣은 ${hoped}명 가운데 · ${pvSpan(list.map((r) => r.h1)).near} 안쪽으로 모자란 학생 ${near}명 · 지망 없음 ${none}명` : `1지망 넣은 학생 ${hoped}명 · 지망 없음 ${none}명`}</div></div>
+    <div class="kpi"><div class="k">1지망 합격선을 넘은 학생</div><div class="v">${!hoped ? html`<small style="margin-left:0">지망 없음</small> ${none}<small>명</small>` : judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s">${!hoped ? list.some((r) => r.rec?.m != null) ? "가장 가까운 학교를 표에 적음" : "" : judged ? `1지망 넣은 ${hoped}명 가운데 · ${pvSpan(list.map((r) => r.h1)).near} 안쪽으로 모자란 학생 ${near}명${list.some((r) => r.h1?.math) ? "(총점은 넘고 수학만 모자란 학생 포함)" : ""} · 지망 없음 ${none}명` : `1지망 넣은 학생 ${hoped}명 · 지망 없음 ${none}명`}</div></div>
     <div class="kpi"><div class="k">노트 미흡(학생 한 명당)</div><div class="v">${f1(st.note)}<small>번</small></div><div class="s">오답노트 ${f1(st.ntM)}번 · 이론노트 ${f1(st.ntS)}번</div></div>
   </div>
   ${careLine(app, cls)}
@@ -276,7 +276,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
       if (c.k === "cls") return html`<td style="white-space:nowrap">${v}</td>`;
       if (c.k === "rank" || c.k === "crank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
-      if (c.k === "gap") return html`<td class="num">${v == null ? dash1 : lineGap(v as number)}</td>`;
+      if (c.k === "gap") return html`<td class="num">${v == null ? dash1 : html`${lineGap(v as number)}${mathGap(r.hope1 ? r.h1 : nearOf(r))}`}</td>`;
       if (c.k === "hope") return html`<td>${r.hope1 ? wbSchool(schoolLabel(r.hope1)) : html`<span class="note">지망 없음</span>`}</td>`;
       if (c.k === "h1") return html`<td>${h1(r)}</td>`; // 이름은 한 줄로 두고 학교 이름 칸이 좁을 때만 띄어쓰기에서 꺾인다(글꼴이 넓은 컴퓨터의 1280 에서도 표가 상자 안에)
       if (c.k === "mock") return html`<td class="num">${f1(v as number | null)}</td>`;
@@ -304,7 +304,7 @@ function admTable(d: EvResp, r: EvRow): TemplateResult {
   const g1 = schoolAt(d, r.hope1), g2 = schoolAt(d, r.hope2);
   return html`<div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>영재학교</th><th class="num">합격선</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${r.adm.map((a) => html`<tr><td data-wrap="mid"><b>${schoolLabel(a.gname)}</b></td>
-      <td class="num">${a.cut == null ? html`<span class="note">합격선 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, r.trend)}</td><td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${lineGap(a.m)}</td>
+      <td class="num">${a.cut == null ? html`<span class="note">합격선 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, r.trend)}</td><td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${lineGap(a.m)}${mathGap(a)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
       <td style="white-space:nowrap">${g1 === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${g2 === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
@@ -331,10 +331,10 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
       <div class="rec"><span class="note">우리 판단 · 지원 가능(합격선 기준)</span>
         <b>${r.rec ? html`${r.rec.gname} <span class="chip ${pvClass(r.rec.pv)}">${r.rec.pv}</span>` : anyMock(d.rounds, now) ? `${EV} 설정에 커트라인을 넣으면 보입니다` : NO_MOCK}</b>
-        ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (합격선 ${gapPt(r.h1.m)})</span>` : nothing}
-        ${(() => { const g = schoolAt(d, r.hope2), a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (합격선 ${gapPt(a.m)})</span>` : nothing; })()}</div></div>
+        ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (합격선 ${gapPt(r.h1.m)}${mathGap(r.h1)})</span>` : nothing}
+        ${(() => { const g = schoolAt(d, r.hope2), a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (합격선 ${gapPt(a.m)}${mathGap(a)})</span>` : nothing; })()}</div></div>
     <h4>지원 가능 영재학교</h4>${anyMock(d.rounds, now) ? admTable(d, r) : html`<p class="note">${NO_MOCK}</p>`}
-    <p class="note" style="margin:4px 0 12px">합격선은 합격률이 80% 이상인 점수입니다. 합격선에 못 미쳐도 합격할 수 있습니다. 안전: 합격선 이상 · 근접: ${pvSpan(r.adm).near} 안쪽으로 모자람 · 소신: ${pvSpan(r.adm).far} 안쪽으로 모자람 · 도전: 그 아래. 학생 점수는 합격선이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 합격선은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘합격선 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
+    <p class="note" style="margin:4px 0 12px">합격선은 ${LINE_WHY}으로 정한 점수입니다. 합격선에 못 미쳐도 합격할 수 있습니다. 안전: 합격선 이상(환산 총점과 수학 환산 모두) · 근접: ${pvSpan(r.adm).near} 안쪽으로 모자람 · 소신: ${pvSpan(r.adm).far} 안쪽으로 모자람 · 도전: 그 아래. ${MATH_NEAR} 학생 점수는 합격선이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 합격선은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘합격선 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
     <div class="two">
       <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">${SW_NONE.good}</li>`}</ul></div>
       <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">${SW_NONE.bad}</li>`}</ul></div>
@@ -374,5 +374,5 @@ function cards(rows: EvRow[], fset: Set<string>, al: Map<string, number> | null,
   return html`<div role="list" aria-label="반별 성적">${rows.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} style="margin-bottom:var(--sp-3)">
     <div class="ch"><b>${noRec(r) ? "" : `${r.rank}위 `}${link(r)}</b>${r.crank != null ? html` <span class="note">${className(r.class_id ?? null)}${noRec(r) ? "" : ` ${r.crank}위`}</span>` : nothing}${S.schools[r.student_id] ? html` <span class="note">${S.schools[r.student_id]}</span>` : nothing}${fset.has(r.student_id) ? html` <span class="chip warn">관리 대상</span>` : nothing}${al?.get(r.student_id) ? html` <span class="chip warn">경보 ${al.get(r.student_id)}건</span>` : nothing}<span style="margin-left:auto">${see(r)}</span></div>
     <div class="cb"><div>${noRec(r) ? html`총점 <span class="note">기록 없음</span>` : html`총점 <b>${f1(r.final)}</b> · 수학 평균 ${f1(r.math)} · 과학 평균 ${f1(r.sci)}`}</div>
-      <div class="note">1지망 ${!r.hope1 ? noHope(r) : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> ${r.hope1}${r.h1.m == null ? "" : ` · 합격선 ${gapPt(r.h1.m)}`}` : "-"}</div></div></div>`)}</div>`;
+      <div class="note">1지망 ${!r.hope1 ? noHope(r) : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> ${r.hope1}${r.h1.m == null ? "" : html` · 합격선 ${gapPt(r.h1.m)}${mathGap(r.h1)}`}` : "-"}</div></div></div>`)}</div>`;
 }

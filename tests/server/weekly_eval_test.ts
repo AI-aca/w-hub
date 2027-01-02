@@ -509,8 +509,8 @@ Deno.test("리포트 견줌 글: 차이가 0.0 이면 '0.0점 높습니다'가 �
   type A = Parameters<typeof vsCut>[0];
   const adm = (m: number | null) => ({ m, stu: 130 + (m ?? 0), cut: 130, pv: "근접" }) as unknown as NonNullable<A>;
   deepStrictEqual([0, -0.02, 3, -3, null].map((m) => vsCut(adm(m), "가상고")), [
-    " 1지망 가상고의 합격 안전선(합격률 80% 이상)과 같습니다.", " 1지망 가상고의 합격 안전선(합격률 80% 이상) 바로 아래입니다.",
-    " 1지망 가상고의 합격 안전선(합격률 80% 이상)과의 차이는 +3.0점입니다.", " 1지망 가상고의 합격 안전선(합격률 80% 이상)과의 차이는 −3.0점입니다.", ""]);
+    " 1지망 가상고의 합격 안전선(최근 5개년 2단계 지필 통과 실적 기준)과 같습니다.", " 1지망 가상고의 합격 안전선(최근 5개년 2단계 지필 통과 실적 기준) 바로 아래입니다.",
+    " 1지망 가상고의 합격 안전선(최근 5개년 2단계 지필 통과 실적 기준)과의 차이는 +3.0점입니다.", " 1지망 가상고의 합격 안전선(최근 5개년 2단계 지필 통과 실적 기준)과의 차이는 −3.0점입니다.", ""]);
   // 총평 · 차트 아래 글 · 목표에 그대로 쓰임(1지망 = 안전선 표의 첫 학교)
   const hope = "서울과학고", row = { name: "가상", trend: [{ round: 1, comp: 130, math: 65, sci: 65 }], sub: {}, mockMath: null, mockSci: null, agg: { test: null, hw: null, act: 0 }, note: 0, final: 80 } as unknown as Parameters<typeof summaryText>[0];
   const st = { round: { 1: { comp: 130, math: 65, sci: 65 } }, sub: {}, mockMath: null, mockSci: null, test: null, hw: null, act: null, note: null } as unknown as Stats;

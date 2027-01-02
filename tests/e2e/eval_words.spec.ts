@@ -61,7 +61,7 @@ test("학생 상세: n명 가운데 n번째 · 총점 · 과목 점수 · 반 �
   await expect(d.locator(".ev-nav")).toContainText(/\d+명 가운데 1번째/);
   await expect(d.locator(".mini4")).toContainText("총점");
   await expect(d.locator(".mini4")).toContainText(/반 평균보다 [+−-]?\d/);
-  await expect(d).toContainText("합격선은 합격률이 80% 이상인 점수입니다");
+  await expect(d).toContainText("합격선은 최근 5개년 2단계 지필 통과 실적 기준으로 정한 점수입니다");
   await expect(d).not.toContainText(/표 차례|최종 종합|과목 종합/);
 });
 

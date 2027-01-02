@@ -166,6 +166,32 @@ Deno.test({ name: "1·2지망: 입력 권한, 목록 학교만, 평가 결과에
   eq(A.focus.map((x: J) => [x.hope1, x.h1pv]), [["경기과학고", "근접"]], "최종 낮은 순 + 1지망 판단");
 }});
 
+Deno.test({ name: "안전 = 환산 총점과 수학 환산을 함께 넘을 때(모의고사 성적표와 같음): 평가 · 집중관리 · 리포트의 표 · 글 · 계획, 1지망이 없는 학생도 학교마다 같은 기준, 수학 커트라인을 비우면 총점만", ...opts, fn: async () => {
+  // 나학생: 세 회 모두 환산 100(수학 60 + 과학 40). 서울 안전선 = (90 + 110) / 2 = 100 → 총점 차이 0. 1회 서울 줄의 합(90)은 그대로 두고 수학 몫만 바꾼다
+  const line = (math: number | null, sci: number) => sql`update assess.cutoffs set math = ${math}, sci = ${sci} where assessment_id = ${I.rounds[0].aid} and name = '서울, 경기, KSA'`;
+  const hope = async (now: string, was: string) => { const r = await W(tch, "hopeSave", { term_id: I.term, student_id: I["나학생"], field: "hope1", value: now, from: was }); eq(r.status, 200); };
+  const ev = async () => (await W(viewer, "evalClass", { term_id: I.term, class_id: I.A })).json.rows.find((r: J) => r.student_id === I["나학생"]);
+  const rep = async () => (await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((r: J) => r.student_id === I["나학생"]);
+  const safe = { ev: await ev(), rep: await rep() };
+  await hope("서울과학고", "경기과학고"); await line(70, 20);
+  const a = await ev(), b = await rep(), short = { cut: 70, stu: 60, m: -10 };
+  eq([safe.ev.adm[0].pv, safe.ev.adm[0].m, "math" in safe.ev.adm[0]], ["안전", 0, false], "수학 60 = 수학 안전선 60");
+  eq([a.adm[0].pv, a.adm[0].m, a.adm[0].math, a.h1.pv, a.rec.gname, a.rec.pv], ["근접", 0, short, "근접", "서울과학고", "근접"], "총점 차이는 그대로 0");
+  eq([b.adm[0].pv, b.adm[0].math, b.rec], ["근접", short, { gname: "서울과학고", pv: "근접" }]);
+  eq([b.summary.auto.includes("1지망(서울과학고)은 환산 총점으로는 합격 안전선을 넘었지만 수학 환산이 10.0점 모자라 '근접' 구간입니다."), b.summary.auto.includes("'안전'")], [true, false], b.summary.auto);
+  eq(b.chartNote.includes("수학 환산은 안전선 70.0점보다 10.0점 모자랍니다."), true, b.chartNote);
+  const f = (await W(viewer, "focusData", { term_id: I.term })).json.classes.find((c: J) => c.id === I.A).focus.find((x: J) => x.student_id === I["나학생"]);
+  eq([f.hope1, f.h1pv], ["서울과학고", "근접"], "집중관리도 같은 판단");
+  // 총점이 모자란 학교 · 다른 학생은 한 글자도 안 달라짐
+  eq(a.adm.slice(1), safe.ev.adm.slice(1));
+  // 1지망이 없는 학생: 학교마다의 판단과 우리 판단이 같은 기준, 1지망 칸만 빔
+  await hope("", "서울과학고"); const n = await ev(), nr = await rep();
+  eq([n.h1, n.adm, n.rec], [null, a.adm, a.rec]); eq([nr.adm, nr.rec, nr.summary.auto.includes("지망")], [b.adm, b.rec, false]);
+  // 수학 커트라인을 적지 않은 시험은 총점만(2회는 처음부터 총점만 적은 줄)
+  await line(null, 90); eq([(await ev()).adm[0].pv, (await rep()).rec], ["안전", { gname: "서울과학고", pv: "안전" }]);
+  await line(60, 30); await hope("경기과학고", ""); eq([(await ev()).adm, (await rep()).adm], [safe.ev.adm, safe.rep.adm], "되돌림");
+}});
+
 Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원 가능·총평 저장", ...opts, fn: async () => {
   eq((await W(onlyClass, "reportData", { term_id: I.term, class_id: I.A })).status, 403);
   // 반 번호 없이(또는 글자로) 부르면 500 이 아니라 쉬운 말 400(evalClass 와 같음, PR #46 검수)

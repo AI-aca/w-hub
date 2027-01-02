@@ -21,7 +21,7 @@ import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
-import { ACT_WORD, carPaper, f1, MOCK_OFF, pvPaper, testWord } from "./evaltext";
+import { ACT_WORD, carPaper, f1, MOCK_OFF, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
 import { classes, className, dupName, mdText, S } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
@@ -33,7 +33,7 @@ import { EV } from "../../shared/core/class_words";
 import { oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repClass, repName, type Resp } from "./report_paper";
+import { admTable, barsOf, cutNote, flowFull, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repClass, repName, type Resp } from "./report_paper";
 import { ALL, type Draw, type Now, printAll, printReps, repJob } from "./report_out";
 import { rangeText, reportListMain, setAt, setsErr, setsOf } from "./report_make";
 import { freshNames } from "./out_ready";
@@ -289,7 +289,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp, was?: Was): TemplateRes
     ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차${ourPick(r, noCut)}</small></h3>
     ${admTable(r, noCut)}
-    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. ${pvPaper(r.adm)}</p>` : nothing}
+    ${r.rec ? cutNote(r.adm, was) : nothing}
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
     <div class="rp-card fill">${frameBars(barsOf(r))}</div>
   `)}

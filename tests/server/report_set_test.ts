@@ -722,6 +722,9 @@ Deno.test({ name: "보낸 때의 종이와 석차 기준: 기준 칸이 생기�
   const paper = (basis?: string, v = 150): Copy => ({ v: 1, class_id: 1, cls: "가상 가반", course: "가상 과정", term: "가상 학기", d: { k: 1, nov: false, set: null, periods: [] }, r: { summary: { text: "가상" }, plan: [], mock: [{ round: 1, date: "2026-03-07", rows: [], conv: { v, max: 200, avg: 140, pct: 50 }, miss: null, ...(basis ? { basis } : {}) }] } });
   eq([copyChanged(paper(), paper("course")), copyChanged(paper(), paper("all")), copyChanged(paper(), paper("course", 151))], [false, false, true], "칸이 없던 종이는 값으로만");
   eq([copyChanged(paper("course"), paper("course")), copyChanged(paper("course"), paper("all"))], [false, true], "칸이 있는 종이는 기준까지");
+  // 안전선의 뜻을 적은 글만 바뀐 것(01-03)은 '값이 달라짐'이 아님 · 판단이 바뀐 것은 달라짐
+  const note = (v: 1 | 2, why: string, m = "+3.0", adm: J[] = []): Copy => { const c = paper("course"); return { ...c, v, r: { ...c.r, adm, chartNote: `가상 1지망 가상고의 합격 안전선(${why})과의 차이는 ${m}점입니다.` } }; }, was = "합격률 80% 이상", now = "최근 5개년 2단계 지필 통과 실적 기준";
+  eq([copyChanged(note(1, was), note(2, now)), copyChanged(note(1, was), note(2, now, "+4.0")), copyChanged(note(1, was, "+3.0", [{ m: 3, pv: "안전" }]), note(2, now, "+3.0", [{ m: 3, pv: "근접", math: { cut: 96, stu: 90, m: -6 } }]))], [false, true, true], "안전선 뜻 글");
 }});
 
 /** 이름 · 범위가 같은 리포트 둘(학생 13 것 · 14 것)을 만들고 14 에게 보낸 날을 적은 뒤 하나로 합친다. 보낸 기록은 남는 번호로 옮겨 가고, 담긴 종이에는 옛 번호가 남는다 */

@@ -35,8 +35,12 @@ export function pvSpan(xs: ({ m: number | null; full?: number } | null | undefin
   const of = (b: number) => pct ? `만점의 ${b / FULL * 100}%` : `${round1(spanAt(b, full))}점`;
   return { near: of(10), far: of(20), pct };
 }
+/** 총점은 넘고 수학만 모자란 학생의 판단(종이 · 화면 같은 글) */
+export const MATH_NEAR = "총점은 넘고 수학만 모자라면 근접입니다.";
+/** 합격 안전선(학교별 커트라인)의 뜻 — 원장님 답 01-03, 모의고사 성적표와 같은 말. 리포트 종이 · 화면이 이 글 하나를 쓴다 */
+export const LINE_WHY = "최근 5개년 2단계 지필 통과 실적 기준";
 /** 종이(리포트)의 판단 풀이 */
-export function pvPaper(xs: Parameters<typeof pvSpan>[0]): string {
+export function pvPaper(xs: Parameters<typeof pvSpan>[0], /** 총점만 보던 때(01-03 앞)의 종이 */ old = false): string {
   const w = pvSpan(xs), sign = w.pct ? "" : "−";
-  return `안전: 안전선 이상 · 근접: ${sign}${w.near} 이내 · 소신: ${sign}${w.far} 이내 · 도전: 그 아래`;
+  return `안전: 안전선 이상${old ? "" : "(환산 총점과 수학 환산 모두)"} · 근접: ${sign}${w.near} 이내 · 소신: ${sign}${w.far} 이내 · 도전: 그 아래${old ? "" : `. ${MATH_NEAR}`}`;
 }

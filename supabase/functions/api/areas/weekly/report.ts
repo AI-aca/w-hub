@@ -192,7 +192,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const [term] = await tx`select name from class.terms where id = ${t.id}`;
       const W = await examWorld(tx, t);
-      const cut = await cutOf(tx, t.id);
+      const { cut } = await cutOf(tx, t.id);
       const follows = await followsOf(tx, t.id);
       // 조치를 쓴 학생의 이름: 그만둔 날 없이 뺀 학생도 들게 명단이 아니라 명부에서 읽는다(전에는 이름 대신 학생 번호가 나갔다)
       const told = new Map((await tx`select id::text as id, name from people.students where id = any(${[...new Set(follows.map((f) => String(f.student_id)))]}::uuid[])`).map((x) => [x.id as string, x.name as string]));

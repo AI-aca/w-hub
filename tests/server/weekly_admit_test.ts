@@ -1,7 +1,7 @@
 // 커트라인·1지망 판단·리포트 계산 단위 시험(DB 없음). 숫자는 손으로 계산한 값(문서 50 규칙).
 // 참고사이트 admission·recommend·mockStats·fuSummary 와의 대조는 무작위 자료 10묶음(약 12만 건)으로 따로 함.
 import { deepStrictEqual } from "node:assert";
-import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, pvOf, recommend, schoolInRow, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
+import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, mathBySchool, pvOf, recommend, schoolInRow, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
 import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct, vsCut } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { pvPaper, pvSpan } from "../../supabase/functions/api/lib/mock_full.ts";
 import { fix1, gapDigits, lineGap } from "../../supabase/functions/api/lib/round1.ts";
@@ -42,12 +42,44 @@ Deno.test("안전선과의 차이 글: 0.0 으로 보이는 차이는 같음 · 
   for (let i = -25000; i <= 5000; i++) { const m = i / 1000, t = lineGap(m), n = Number(t.replace("−", "-")); if (!Number.isNaN(n)) eq(pvOf(n), pvOf(m), `${m} → ${t}`); }
 });
 Deno.test("리포트 글의 안전선 차이도 표와 같은 값: 같음 · 바로 위 · 바로 아래 · −10.03", () => {
-  const at = (m: number) => vsCut({ gi: 0, gname: "가상", cut: 150, stu: 150 + m, m, pv: pvOf(m) }, "가상과학고").replace(/^.*80% 이상\)/, "");
+  const at = (m: number) => vsCut({ gi: 0, gname: "가상", cut: 150, stu: 150 + m, m, pv: pvOf(m) }, "가상과학고").replace(/^.*실적 기준\)/, "");
   eq([0, 0.03, -0.03, -10.03, 2.5].map(at), ["과 같습니다.", " 바로 위입니다.", " 바로 아래입니다.", "과의 차이는 −10.03점입니다.", "과의 차이는 +2.5점입니다."]);
 });
 Deno.test("판단 구간: 0 이상 안전, −10 이상 근접, −20 이상 소신, 그 아래 도전(경계 포함)", () => {
   eq([0, 12, -0.1, -10, -10.1, -20, -20.1, -300].map((m) => pvOf(m)), ["안전", "안전", "근접", "근접", "소신", "소신", "도전", "도전"]);
   eq(pvOf(null), null);
+});
+
+Deno.test("안전은 환산 총점과 수학 환산을 함께 넘을 때(원장님 답 01-03, 모의고사 성적표와 같은 뜻): 수학만 모자라면 근접 · 수학 커트라인이 없는 회와 학교는 총점만 · 차이 숫자는 그대로", () => {
+  const top = () => 120, t = (round: number, math: number | null, sci: number) => ({ round, math, sci, comp: (math ?? 0) * 1.2 + sci * 0.8 });
+  const one = (trend: Trend[], cut: (number | null)[], math: (number | null)[]) => admission(trend, Object.fromEntries(cut.map((v, i) => [i + 1, { 0: v }])), ["가상"], { cut: Object.fromEntries(math.map((v, i) => [i + 1, { 0: v }])), top })[0];
+  // 수학 75(환산 90) · 과학 100(환산 80) = 170. 안전선 160
+  const a = one([t(1, 75, 100)], [160], [96]); eq([a.m, a.pv, a.math], [10, "근접", { cut: 96, stu: 90, m: -6 }], "총점 +10 · 수학 −6");
+  for (const line of [90, 80, null]) { const b = one([t(1, 75, 100)], [160], [line]); eq([b.m, b.pv, "math" in b], [10, "안전", false], `수학 안전선 ${line}`); }
+  // 총점이 모자란 학생은 수학과 상관없이 전과 같은 판단이고 칸도 늘지 않음
+  for (const [off, pv] of [[170.1, "근접"], [180.1, "소신"], [190.1, "도전"]] as const) { const b = one([t(1, 75, 100)], [off], [96]); eq([b.pv, "math" in b], [pv, false]); }
+  // 여러 회: 총점과 같은 회들의 평균끼리, 수학 커트라인을 적지 않은 회는 수학만 뺌(1회 환산 90 · 2회 102 · 3회 84)
+  const three = [t(1, 75, 100), t(2, 85, 100), t(3, 70, 100)];
+  eq([one(three, [160, 160, 160], [96, 96, null]).pv, one(three, [160, 160, 160], [96, 96, 96]).math!.m], ["안전", -4], "1 · 2회 평균 96 = 안전선 96 / 세 회 평균 92");
+  eq(one(three, [160, null, 160], [96, 130, 84]).math, { cut: 90, stu: 87, m: -3 }, "총점 안전선이 없는 회의 수학은 보지 않음");
+  // 손셈으로 딱 같으면 소수 끝자리 오차가 있어도 안전 · 수학을 안 본 회는 0점
+  eq(one([t(1, 41.5, 100), t(2, 64.3, 100), t(3, 95.1, 100)], [100, 100, 100], [49.8, 77.16, 114.12]).pv, "안전");
+  eq(one([t(1, null, 100)], [80], [1]).math, { cut: 1, stu: 0, m: -1 });
+  // 수학 칸을 넘기지 않으면(옛 부름) 총점만
+  eq(admission([t(1, 75, 100)], { 1: { 0: 160 } }, ["가상"])[0].pv, "안전");
+  // 우리 판단: 수학만 모자란 학교는 '안전인 첫 학교'가 아님. 안전이 없으면 전처럼 차이가 가장 큰 학교
+  const g = (gi: number, m: number, short = false) => ({ gi, gname: String(gi), cut: 100, stu: 100 + m, m, pv: short ? "근접" : pvOf(m), ...(short ? { math: { cut: 60, stu: 55, m: -5 } } : {}) });
+  eq([recommend([g(0, 20, true), g(1, 3)])!.gi, recommend([g(0, 2, true), g(1, -3)])!.gi, recommend([g(0, 2, true), g(1, 8, true)])!.gi], [1, 0, 1]);
+});
+Deno.test("수학 커트라인도 학교마다 그 줄 하나의 값: 적지 않았거나 줄이 둘 이상이면 없음", () => {
+  const rows = [{ name: "서울, 경기", math: 96, sci: 60, total: null }, { name: "광주", math: null, sci: null, total: 150 }, { name: "인천", math: 90, sci: 60, total: null }, { name: "인천, 부산", math: 80, sci: 60, total: null }];
+  eq(mathBySchool(rows), { 0: 96, 1: 96, 2: 80, 3: null, 4: null, 5: null, 6: null, 7: null });
+});
+Deno.test("리포트 글: 안전선의 뜻은 최근 5개년 2단계 지필 통과 실적 기준 · 수학만 모자라면 총평과 차트 아래 글 · 풀이 글이 그 까닭을 적음", () => {
+  const h = { gi: 0, gname: "서울과학고", cut: 160, stu: 170, m: 10, pv: "근접", math: { cut: 96, stu: 90, m: -6 } };
+  eq(vsCut(h, "서울과학고"), " 1지망 서울과학고의 합격 안전선(최근 5개년 2단계 지필 통과 실적 기준)과의 차이는 +10.0점입니다. 수학 환산은 안전선 96.0점보다 6.0점 모자랍니다.");
+  eq(vsCut({ ...h, math: { cut: 96, stu: 95.97, m: -0.03 } }, "서울과학고").split(". ")[1], "수학 환산은 안전선 96.0점보다 0.1점 미만 모자랍니다.");
+  eq(pvPaper([]), "안전: 안전선 이상(환산 총점과 수학 환산 모두) · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 총점은 넘고 수학만 모자라면 근접입니다.");
 });
 
 Deno.test("만점이 200 이 아닌 회: 근접 · 소신의 폭(10 · 20점)을 그 회 만점에 맞춤 · 차이 숫자는 그대로 · 같은 백분율이면 같은 판단", () => {
@@ -103,8 +135,8 @@ Deno.test("만점이 200 인 시험은 한 점도 안 달라짐: 환산 · 차�
 });
 Deno.test("판단 풀이 글: 200점 만점은 전과 같은 글자 · 만점이 다르면 그 폭 · 줄마다 만점이 다르면 만점의 5% · 10%", () => {
   const w = (...fs: (number | undefined)[]) => pvPaper(fs.map((full) => ({ m: -1, ...(full ? { full } : {}) })));
-  eq([w(undefined, undefined), w(240), w(186.7), w(undefined, 240), pvPaper([])], ["안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래", "안전: 안전선 이상 · 근접: −12점 이내 · 소신: −24점 이내 · 도전: 그 아래",
-    "안전: 안전선 이상 · 근접: −9.3점 이내 · 소신: −18.7점 이내 · 도전: 그 아래", "안전: 안전선 이상 · 근접: 만점의 5% 이내 · 소신: 만점의 10% 이내 · 도전: 그 아래", "안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래"]);
+  eq([w(undefined, undefined), w(240), w(186.7), w(undefined, 240), pvPaper([])], ["안전: 안전선 이상(환산 총점과 수학 환산 모두) · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 총점은 넘고 수학만 모자라면 근접입니다.", "안전: 안전선 이상(환산 총점과 수학 환산 모두) · 근접: −12점 이내 · 소신: −24점 이내 · 도전: 그 아래. 총점은 넘고 수학만 모자라면 근접입니다.",
+    "안전: 안전선 이상(환산 총점과 수학 환산 모두) · 근접: −9.3점 이내 · 소신: −18.7점 이내 · 도전: 그 아래. 총점은 넘고 수학만 모자라면 근접입니다.", "안전: 안전선 이상(환산 총점과 수학 환산 모두) · 근접: 만점의 5% 이내 · 소신: 만점의 10% 이내 · 도전: 그 아래. 총점은 넘고 수학만 모자라면 근접입니다.", "안전: 안전선 이상(환산 총점과 수학 환산 모두) · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 총점은 넘고 수학만 모자라면 근접입니다."]);
   eq(pvSpan([{ m: -3, full: 240 }, { m: null }, null]), { near: "12점", far: "24점", pct: false }, "판단이 없는 줄은 세지 않음");
 });
 

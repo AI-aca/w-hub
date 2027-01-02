@@ -1,5 +1,6 @@
 // 커트라인·1지망 판단(순수 함수). 참고사이트 SCHOOLS·GROUPS·admission·recommend·pvOf 와 같은 규칙 — 문서 50 대조표.
-// 모의 종합(200점)의 최근 3회 평균을, 그 회차에 커트라인(합격 안전선)이 입력된 학교(또는 그룹)별 안전선 평균과 비교한다.
+// 모의 종합(200점)의 최근 3회 평균을, 그 회차에 커트라인(합격 안전선 = 최근 5개년 2단계 지필 통과 실적 기준)이 입력된 학교(또는 그룹)별 안전선 평균과 비교한다.
+// '안전' = 환산 총점과 수학 환산을 함께 넘을 때(원장님 답 01-03 — 모의고사 성적표 mock_calc.ts cutsPassed 와 같은 뜻). 총점은 넘고 수학만 모자라면 '근접'. 수학 커트라인을 적지 않은 회는 총점만 본다.
 // 커트라인 = 모의고사 쪽 assess.cutoffs 하나(총괄 결정 12-19). 그 줄 이름(예: "서울, 경기, KSA")은 시험마다 묶음이 달라(같은 도시가 회마다 다른 묶음에 듦)
 //   묶음 번호로 잇지 않고 **학교 단위**로 잇는다: 학교마다 그 회 커트라인 줄 가운데 이름에 그 학교 글자(SCHOOL_WORDS — 이 파일 한 곳)가 든 줄 하나의 값.
 //   맞는 줄이 없거나 둘 이상이면 값을 지어내지 않는다(null = 커트라인 없음, 그 회는 판단에서 빠짐). 실전특강 class.cutlines(옛 4묶음 GROUPS)는 지우지 않되 셈이 읽지 않는다.
@@ -39,18 +40,17 @@ const byWord = (school: string, name: string) => wordsOf(name).some((w) => (SCHO
 const byFull = (school: string, name: string) => [...wordsOf(name), ...name.split(/[,·/]+/).map((w) => w.replace(/\s+/g, ""))].some((w) => !!FULL_NAMES[school]?.has(w));
 /** 학교가 그 커트라인 줄(이름)에 드는가 — 11월 진단의 줄(그룹) 표 '지망' 칸 */
 export const schoolInRow = (school: string, name: string) => byWord(school, name) || byFull(school, name);
-/** 한 회 모의고사 커트라인 줄들 → 학교 번호 → 값(환산 눈금: 수학 + 과학 — 모의고사 계산 파일과 같음, 둘 다 비면 total). 맞는 줄이 없거나 둘 이상이면 null.
+interface CutRow { name: string; math: number | null; sci: number | null; total: number | null }
+/** 학교 번호 → 그 학교의 줄 하나에서 읽은 값. 맞는 줄이 없거나 둘 이상이면 null.
  *  짧은 이름의 줄이 있으면 그 줄로만 본다(다 적은 이름의 줄이 더해져도 이어지던 결과가 바뀌지 않게) */
-export function cutBySchool(rows: { name: string; math: number | null; sci: number | null; total: number | null }[]): Record<number, number | null> {
-  const out: Record<number, number | null> = {};
-  SCHOOL_NAMES.forEach((sch, i) => {
-    const short = rows.filter((r) => byWord(sch, r.name)), hit = short.length ? short : rows.filter((r) => byFull(sch, r.name));
-    if (hit.length !== 1) { out[i] = null; return; }
-    const r = hit[0];
-    out[i] = r.math != null || r.sci != null ? (r.math ?? 0) + (r.sci ?? 0) : r.total;
-  });
-  return out;
-}
+const bySchool = (rows: CutRow[], val: (r: CutRow) => number | null): Record<number, number | null> => Object.fromEntries(SCHOOL_NAMES.map((sch, i) => {
+  const short = rows.filter((r) => byWord(sch, r.name)), hit = short.length ? short : rows.filter((r) => byFull(sch, r.name));
+  return [i, hit.length === 1 ? val(hit[0]) : null];
+}));
+/** 한 회 모의고사 커트라인 줄들 → 학교 번호 → 값(환산 눈금: 수학 + 과학 — 모의고사 계산 파일과 같음, 둘 다 비면 total) */
+export const cutBySchool = (rows: CutRow[]) => bySchool(rows, (r) => r.math != null || r.sci != null ? (r.math ?? 0) + (r.sci ?? 0) : r.total);
+/** 같은 줄의 수학 커트라인(환산 눈금). 적지 않았으면 null */
+export const mathBySchool = (rows: CutRow[]) => bySchool(rows, (r) => r.math);
 
 /** 커트라인 표: 모의 회차 → 그룹 번호 → 값(빈 칸 null). 회차 키가 있으면 '그 회차에 커트라인 줄이 있음'(원본 cut[회차]). */
 export type Cut = Record<number, Record<number, number | null>>;
@@ -64,26 +64,43 @@ export const pvOf = (m: number | null, full = FULL): string | null => m == null 
  *  (전에는 안전선과 딱 같은 학생 열에 하나쯤이 '안전' 대신 '근접' — 12-25 경계값 확인). 경계가 아닌 값은 그대로 */
 export const gapOf = (stu: number, cut: number, full = FULL): number => { const m = stu - cut; return PVL.map(([b]) => spanAt(b, full)).find((b) => Math.abs(m - b) < 1e-9) ?? m; };
 
+/** 수학 커트라인 표와 그 회 수학 환산 만점(추이의 수학은 100점 기준이라 환산으로 되돌린다) */
+export interface MathLine { cut: Cut; top: (round: number) => number }
+/** 수학 환산이 안전선에 모자란 만큼 */
+export interface MathShort { cut: number; stu: number; m: number }
+/** 수학 환산 평균이 수학 안전선 평균보다 모자라면 그 값, 넘거나 같으면 null. 수학 안전선을 적지 않은 회는 빼고, 하나도 없으면 null(총점만 봄). 견줌은 소수 끝자리 오차를 걷어 낸 값으로 */
+export function mathShort(xs: { t: Trend; line: number | null | undefined }[], top: MathLine["top"]): MathShort | null {
+  const L = xs.filter((x) => x.line != null);
+  if (!L.length) return null;
+  const cut = R9(mean(L.map((x) => x.line!))!), stu = R9(mean(L.map((x) => (x.t.math ?? 0) / 100 * top(x.t.round)))!), m = R9(stu - cut);
+  return m < 0 ? { cut, stu, m } : null;
+}
+/** 총점의 판단에 수학을 함께 본 것: 총점으로 '안전'인데 수학이 모자라면 '근접'. math 칸은 그때만 싣는다 */
+export const judge = (m: number, full: number, short: () => MathShort | null): { pv: string; math?: MathShort } => {
+  const pv = pvOf(m, full)!, math = pv === "안전" ? short() : null;
+  return math ? { pv: "근접", math } : { pv };
+};
+
 /** part: 판단에 쓴 회차 중 '일부 과목'(안 본 과목을 0점으로 센) 회차 — 화면이 표시한다(검수 M-2) */
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[]; /** 판단에 쓴 회의 환산 만점 평균(200 이 아닐 때만) */ full?: number }
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[]; /** 판단에 쓴 회의 환산 만점 평균(200 이 아닐 때만) */ full?: number; /** 총점은 넘었는데 수학 환산이 모자라 안전이 아닌 때만 */ math?: MathShort }
 /** 판단에 쓴 회들의 환산 만점 평균 */
 export const fullMean = (ts: Trend[]): number => mean(ts.map((t) => t.full ?? FULL)) ?? FULL;
 
 /** 학생의 모의 종합 추이에서 커트라인이 있는 최근 3회를 골라 그룹마다 비교 */
-export function admission(trend: Trend[], cut: Cut, names: readonly string[] = GROUPS): Adm[] {
+export function admission(trend: Trend[], cut: Cut, names: readonly string[] = GROUPS, math?: MathLine): Adm[] {
   const rounds = trend.filter((t) => cut[t.round] != null).slice(-3);
   return names.map((gname, gi) => {
     const rs = rounds.filter((t) => cut[t.round][gi] != null);
     if (!rs.length) return { gi, gname, cut: null, stu: null, m: null, pv: null };
     const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, full = fullMean(rs), m = gapOf(s, c, full);
     const part = rs.filter((t) => t.part).map((t) => t.round);
-    return { gi, gname, cut: c, stu: s, m, pv: pvOf(m, full), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}), ...(full === FULL ? {} : { full }) };
+    return { gi, gname, cut: c, stu: s, m, ...judge(m, full, () => math ? mathShort(rs.map((t) => ({ t, line: math.cut[t.round]?.[gi] })), math.top) : null), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}), ...(full === FULL ? {} : { full }) };
   });
 }
 
-/** 우리 판단: 안전(차이 ≥ 0)인 첫 그룹, 없으면 차이가 가장 큰(가장 가까운) 그룹 */
+/** 우리 판단: 안전(차이 ≥ 0 이고 수학도 넘음)인 첫 그룹, 없으면 차이가 가장 큰(가장 가까운) 그룹 */
 export function recommend(adm: Adm[]): Adm | null {
-  const ok = adm.filter((a) => a.m != null && a.m >= 0);
+  const ok = adm.filter((a) => a.m != null && a.m >= 0 && !a.math);
   if (ok.length) return ok[0];
   const c = adm.filter((a) => a.m != null).sort((a, b) => R9(b.m!) - R9(a.m!));
   return c[0] ?? null;
