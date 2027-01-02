@@ -35,13 +35,17 @@ test.beforeEach(async ({ page }) => {
     await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${t}, 'ps', ${db.json(qs(`${n} 처음`) as never)}, '자소서 최신버전', 'test-model', ${OWNER})`;
     await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${t}, 'ps', ${Q1}, ${`${n} 처음 답`})`;
   }
-  // 인쇄 창은 열지 않고 부른 수와 종이 글만 적음. PDF 로 저장할 종이(.paper-shot)는 만들어졌다 없어지므로 생길 때 글을 적음
+  // 인쇄 창은 열지 않고 부른 수와 종이 글만 적음. PDF 로 저장할 종이(.paper-shot)는 따로 가린 자리(shadow root)에 만들어졌다 없어지므로 그 자리를 지켜보다 글을 적음
   await page.addInitScript(() => {
     const w = window as unknown as { __out: string[]; __pdf: string };
     w.__out = []; w.__pdf = "";
     window.print = () => { w.__out.push(document.querySelector("#paper-print")?.textContent ?? ""); };
-    new MutationObserver(() => { for (const e of document.querySelectorAll(".paper-shot")) if ((e.textContent ?? "").length > w.__pdf.length) w.__pdf = e.textContent ?? ""; })
-      .observe(document, { childList: true, subtree: true, characterData: true });
+    const open = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) {
+      const root = open.call(this, init);
+      new MutationObserver(() => { const t = root.querySelector(".paper-shot")?.textContent ?? ""; if (t.length > w.__pdf.length) w.__pdf = t; }).observe(root, { childList: true, subtree: true, characterData: true });
+      return root;
+    };
   });
 });
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
@@ -50,6 +54,8 @@ test.afterAll(async () => { await S.rq?.dispose(); await db.end(); });
 const at = (ws: Ws, n: string) => `#/${ws}/interview/${S[`${ws} ${n}`]}/${S[`${ws} ${n} 등록`]}`;
 const out = (p: Page) => p.evaluate(() => (window as unknown as { __out: string[] }).__out), btn = (p: Page, t: string) => p.locator(".head").getByRole("button", { name: t, exact: true });
 const grid = (p: Page) => p.locator(".iq-grid");
+/** 그 학생(등록 번호)의 자료를 달라는 요청인지 — 번호가 한 자리라 글자로 찾으면 다른 학생 요청도 걸린다 */
+const asks = (body: string | null, action: string, tid: unknown) => { const b = JSON.parse(body || "{}") as J; return b.action === action && String(b.track_id) === String(tid); };
 /** 화면을 연 뒤에 학생이 답을 고치고 다른 분이 질문을 새로 만듦(제목은 그대로라 답이 이어짐) */
 const change = async (ws: Ws) => {
   const t = S[`${ws} ${A} 등록`];
@@ -87,8 +93,8 @@ for (const ws of BOTH) {
 
   test(`${W.name}: 새로 받는 사이 다른 학생으로 옮기면 아무것도 나가지 않음`, async ({ page: p }) => {
     await openAs(p, OWNER, `/${at(ws, A)}`, 60_000); await expect(grid(p)).toContainText(`${A} 처음`);
-    let free = () => {}; const held = new Promise<void>((r) => { free = r; }), mine = String(S[`${ws} ${A} 등록`]); let asked = 0;
-    await p.route("**/*", async (r) => { const b = r.request().postData() ?? ""; if (b.includes('"admIqGet"') && b.includes(mine)) { asked++; await held; } await r.fallback(); });
+    let free = () => {}; const held = new Promise<void>((r) => { free = r; }), mine = S[`${ws} ${A} 등록`]; let asked = 0;
+    await p.route("**/*", async (r) => { if (asks(r.request().postData(), "admIqGet", mine)) { asked++; await held; } await r.fallback(); });
     await btn(p, "인쇄").click(); await expect.poll(() => asked, "누르면 새로 받음").toBe(1);
     await p.evaluate((h) => { location.hash = h; }, at(ws, B)); await expect(grid(p)).toContainText(`${B} 처음`); free(); await p.waitForTimeout(1500);
     expect(await out(p)).toEqual([]); await expect(grid(p)).toContainText(`${B} 처음`);
@@ -128,8 +134,8 @@ test("작업공간 B [공통과제 답 PDF로 저장]: 새로 받지 못하면 �
 });
 
 test("작업공간 B [공통과제 답 PDF로 저장]: 새로 받는 사이 다른 학생으로 옮기면 아무것도 나가지 않음", async ({ page: p }) => {
-  await openAsg(p); let free = () => {}, asked = 0; const held = new Promise<void>((r) => { free = r; }), mine = String(S[`yonsei ${A} 등록`]);
-  await p.route("**/*", async (r) => { const b = r.request().postData() ?? ""; if (b.includes('"admAsgAnswers"') && b.includes(mine)) { asked++; await held; } await r.fallback(); });
+  await openAsg(p); let free = () => {}, asked = 0; const held = new Promise<void>((r) => { free = r; }), mine = S[`yonsei ${A} 등록`];
+  await p.route("**/*", async (r) => { if (asks(r.request().postData(), "admAsgAnswers", mine)) { asked++; await held; } await r.fallback(); });
   await asgBtn(p).click(); await expect.poll(() => asked, "누르면 새로 받음").toBe(1);
   await p.evaluate((h) => { location.hash = h; }, at("yonsei", B)); await expect(grid(p)).toContainText(`${B} 처음`); free(); await p.waitForTimeout(1500); expect(await pdf(p)).toBe("");
   await card(p).locator("summary").click(); await expect(card(p), "옮긴 학생의 답 그대로").toContainText(`${B} 처음 과제 답`); await expect(card(p)).not.toContainText(A);
