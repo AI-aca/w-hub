@@ -6,20 +6,21 @@
 //   상자(조언·카드·칸·문단 등) 경계에서 자르고 제목 바로 뒤에서는 자르지 않음, 3배 해상도, JPEG 92%.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { numText as nt } from "../../shared/core/numtext";
-import { api, ApiError } from "../../shared/core/api";
+import { api } from "../../shared/core/api";
 import { pct0 } from "../../shared/core/round1";
 import { brandSettled } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
-import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui"; import { saidAs } from "../../shared/ui/net_lost";
+import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { marginBoxes } from "../../shared/ui/paper";
-import { failHandled, failHere } from "../../shared/ui/net";
+import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, stayed, TERM_PAPER } from "./state";
+import { GATE_BLANK, GATE_HEAD, gateOf, label, noTermList, sch, type Stage, stayed, TERM_PAPER } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
+import { redoAdvice } from "./advredo";
 import { admCrumb } from "./crumb";
 import { fixLink, swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe"; import { cameBack, newSeen } from "../../shell/fresh";
@@ -357,40 +358,5 @@ async function pdfBytes(): Promise<Uint8Array> {
   return pdfOfJpegs(jpgs);
 }
 
-/** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단 결과표를 새로 읽음 */
-async function redo(app: App, did: number): Promise<void> {
-  if (R.busy) return;
-  const seen = R.data?.diagnosis.advice_sum; // 묻기 전에 보고 있던 조언
-  if (!(await ask("조언 다시 만들기", "조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.", "다시 만들기"))) return;
-  if (R.busy) return;
-  const key = R.key;
-  // 보내기 전에 바쁨을 켠다(응답을 기다리는 동안 다시 누르면 같은 작업이 두 번 시작됨). 시작하지 못했으면 finally 에서 끈다
-  R.busy = "만드는 중… (몇 분 걸릴 수 있습니다)"; app.redraw();
-  let started = false;
-  try {
-    const { job_id } = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: did, seen });
-    if (R.key !== key) return; // 그사이 다른 결과표로 옮김(바쁨은 load 가 이미 비움)
-    started = true;
-    R.stop = every(3000, async () => {
-      if (R.key !== key) return false;
-      const j = (await api<{ job: Job }>("admJobGet", { job_id })).job;
-      if (j.status === "done" || j.status === "failed" || j.status === "stopped") {
-        R.busy = ""; R.stop = null;
-        if (j.status === "done") toast(j.message, "ok"); else toast(j.error || j.message, "bad");
-        const [d, m] = key.split("/");
-        await load(app, Number(d), m as Mode);
-        return false;
-      }
-      return true;
-    });
-  } catch (e) {
-    // 그사이 다른 분이 새로 만듦: 시작하지 않고 그 조언을 보인다. 읽어 보고 다시 누르면 전처럼 묻고 만든다
-    if (e instanceof ApiError && e.code === "advice_changed" && R.key === key) {
-      failHandled("admAdviceRedo"); // 아래 알림이 까닭과 다음에 할 일을 말한다(위 띠로 또 알리지 않게)
-      const say = saidAs("그사이 다른 분이 이 조언을 새로 만들어, 다시 만들지 않고 새 조언을 불러왔습니다. 읽어 본 뒤에도 다시 만들려면 한 번 더 누르세요.", { why: errMsg(e) }), [d, m] = key.split("/");
-      await load(app, Number(d), m as Mode); toast(say, "bad");
-    } else toast(errMsg(e), "bad");
-  } finally {
-    if (!started && R.key === key) { R.busy = ""; app.redraw(); }
-  }
-}
+/** 조언 다시 만들기(advredo.ts) */
+const redo = (app: App, did: number): Promise<void> => redoAdvice(app, did, R, (d, m) => load(app, d, m as Mode));
