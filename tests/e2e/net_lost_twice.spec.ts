@@ -64,7 +64,7 @@ test("이미 띠로 알린 저장을 다시 눌러 또 잃음: 그 0.3초 사이
 
 test("net.ts 의 예약이 위 셈대로인가: 된 것(ok)이면 그만두고, 띄울 때 알린 표시(band)를 남김", () => {
   const src = readFileSync(`${import.meta.dirname}/../../web/src/shared/ui/net.ts`, "utf8");
-  expect(src).toContain("|| lost?.ok) return;");
+  expect(src).toContain("|| lost?.ok || (p?.told && !unsure)) return;");
   expect(src).toContain("if (lost) lost.band = true; showBand(msg, kind, lost?.id);");
   expect(src).toContain("const w = lostSave(); if (w) return showBand(w.msg, \"write\", w.id);");
 });
