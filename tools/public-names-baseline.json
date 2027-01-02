@@ -194,7 +194,7 @@
       "센터5": 2
     },
     "tests/e2e/students_bulk.spec.ts": {
-      "센터5": 6,
+      "센터5": 4,
       "센터6": 3
     },
     "tests/e2e/students_tracks.spec.ts": {
