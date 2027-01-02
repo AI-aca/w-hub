@@ -102,6 +102,14 @@ test("성적 입력: 중학교 줄로 더한 새 줄은 학교급을 고등학�
   if (await sch.count()) expect(await shown(), "보이는 새 줄의 학교").toBe("가상길중");
 });
 
+test("성적 입력: 1학년만 보는 채 그 줄의 학년을 2학년으로 고치면, 줄이 표에서 없어질 때 까닭을 말해 준다", async ({ page }) => {
+  await open(page, "input", "2-중간", { g: "1" });
+  const lv = page.getByLabel(/가하나 학년$/); await lv.focus(); await lv.selectOption("2"); await idle(page); // 줄의 고르기 칸은 커서가 올 때 목록을 채운다
+  await expect.poll(async () => ((await call("naesinExamGet", examKey("2-중간"))).rows as J[]).find((r) => r.name === "가하나")?.grade_at, "서버에는 2학년으로").toBe("중2");
+  const stays = await score(page, "가하나").count();
+  if (!stays) await expect(page.locator("#toasts, .row-note, [role=status]").filter({ hasText: "가하나" }), "안 보이게 된 까닭").not.toHaveCount(0);
+});
+
 test("성적 입력: 틀린 점수를 친 줄이 거르기로 안 보이게 돼도 저장되지 않은 칸이 있다는 말이 남는다", async ({ page }) => {
   await open(page, "input", "2-중간");
   await score(page, "가두리").fill("950"); await score(page, "가두리").blur();
@@ -109,6 +117,14 @@ test("성적 입력: 틀린 점수를 친 줄이 거르기로 안 보이게 돼�
   await grade(page, "2"); await expect(score(page, "가두리")).toHaveCount(0);
   await expect(page.getByText(/저장 안 됨|저장되지 않은|저장하지 못/).filter({ visible: true }), "보이는 화면 어딘가에 저장 안 됨").not.toHaveCount(0);
   await grade(page, "0"); await expect(score(page, "가두리"), "되돌아오면 친 글이 그대로").toHaveValue("950");
+});
+
+test("성적 입력: 틀린 점수 줄이 거르기로 안 보일 때 [저장 안 됨]을 누르면 그 칸으로 가거나, 못 가면 어느 줄인지 말해 준다", async ({ page }) => {
+  await open(page, "input", "2-중간");
+  await score(page, "가두리").fill("950"); await score(page, "가두리").blur(); await grade(page, "2"); await expect(score(page, "가두리")).toHaveCount(0);
+  await page.locator(".head").getByRole("button", { name: /저장 안 됨/ }).click(); await page.waitForTimeout(500);
+  const went = await score(page, "가두리").count(), told = await page.locator("#toasts").filter({ hasText: "가두리" }).count();
+  expect(went + told, "그 줄이 다시 보이거나 알림에 이름이 있음").toBeGreaterThan(0);
 });
 
 test("학생별 점수 변화: 학교 · 학년으로 거른 채 [다음 학생]은 거른 학생 안에서만 넘어간다", async ({ page }) => {
@@ -181,6 +197,20 @@ for (const [tab, name] of [["stats", "성적 통계"], ["school", "학교별 점
     expect(await main.textContent()).toBe(want);
   });
 }
+
+test("성적 통계: 처음 받는 답이 늦은 사이 성적 입력에서 점수를 고치고 돌아오면, 늦게 온 옛 답이 새 점수를 덮지 않는다", async ({ page }) => {
+  await open(page, "input", "2-기말");
+  const nav = page.getByRole("navigation", { name: "내신 화면" }), h = await hold(page, "naesinQuery");
+  await nav.getByRole("link", { name: "성적 통계" }).click(); await held(h); // 서버는 고치기 전 점수로 이미 답했다
+  await nav.getByRole("link", { name: "성적 입력" }).click(); await score(page, "다하나").fill("15"); await score(page, "다하나").blur(); await idle(page);
+  await expect.poll(async () => (await scores("2-기말")).다하나).toBe(15);
+  const main = page.locator(".content");
+  await nav.getByRole("link", { name: "성적 통계" }).click(); await expect(main, "통계 화면으로 바뀐 뒤에 잰다(입력 화면에도 같은 평균이 있다)").toContainText("점수대별 학생 수"); await idle(page);
+  const want = (await main.textContent())!; // 받는 중에는 빈 안내가 가려져 innerText 로는 달라 보인다
+  expect(want, "새 평균(91 · 92 · 93 · 94 · 15)").toContain("77");
+  h.go(); await page.waitForTimeout(800);
+  expect(await main.textContent(), "늦게 온 옛 답 뒤").toBe(want);
+});
 
 test("성적 통계: 자료의 답이 늦은 채 작업공간을 바꾸면 늦게 온 답이 다른 작업공간 화면에 섞이지 않는다", async ({ page }) => {
   await open(page, "input", "2-기말");
