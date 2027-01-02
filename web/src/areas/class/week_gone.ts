@@ -38,10 +38,13 @@ export function goneOf(app: App, st: Status, view: "now" | "item", c0: string | 
 const SHOWN = { k: "", sid: 0, name: "" };
 /** 주를 고르지 않고 들어옴(왼쪽 메뉴): 앞에 본 수업과 견주지 않는다 */
 export const freshWeek = (): void => { SHOWN.k = ""; };
+const nameOf = (s: { on_date: string; start_t: string }): string => `${mdw(s.on_date)}${s.start_t ? ` ${s.start_t}` : ""}`;
+/** 그 주의 첫 수업이라 주소에서 번호를 뗄 때(week.ts): 이제 이 수업이 보던 수업이다. 적어 두지 않으면 앞에 지워진 수업과 견주어, 알림에서 남은 수업을 골라도 알림이 그대로였다 */
+export const pickedFirst = (cls: number, sub: number, wk: number, sid: number): void => { const s = S.term?.sessions.find((x) => x.id === sid); Object.assign(SHOWN, { k: sheetKey(cls, sub, wk, 0), sid, name: s ? nameOf(s) : "" }); };
 /** 받은 표가 보던 수업의 표가 아니면 알림 카드 */
 export function goneSession(app: App, sh: Sheet, p: Pick, wk: number, sid: number): TemplateResult | null {
-  const k = sheetKey(p.cls, p.sub, wk, sid), want = sid || (SHOWN.k === k ? SHOWN.sid : 0), name = (s: { on_date: string; start_t: string }) => `${mdw(s.on_date)}${s.start_t ? ` ${s.start_t}` : ""}`;
+  const k = sheetKey(p.cls, p.sub, wk, sid), want = sid || (SHOWN.k === k ? SHOWN.sid : 0);
   if (!sh.cell || !sh.sessions) return null; // 남은 수업이 없으면 '수업이 없습니다' 글이 나온다
-  if (!want || sh.sessions.some((s) => s.session_id === want)) { Object.assign(SHOWN, { k, sid: sh.cell.session_id, name: name(sh.cell) }); return null; }
-  return card(app, p, "수업", SHOWN.sid === want ? SHOWN.name : "", sh.sessions.map((s) => [name(s), { x: `${wk}.${s.session_id}` }]));
+  if (!want || sh.sessions.some((s) => s.session_id === want)) { Object.assign(SHOWN, { k, sid: sh.cell.session_id, name: nameOf(sh.cell) }); return null; }
+  return card(app, p, "수업", SHOWN.sid === want ? SHOWN.name : "", sh.sessions.map((s) => [nameOf(s), { x: `${wk}.${s.session_id}` }]));
 }
