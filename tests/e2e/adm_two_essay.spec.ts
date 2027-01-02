@@ -1,7 +1,7 @@
 // 입시 › 자소서 · 학생 링크를 두 길로 걸음(검수 표 155 ~ 165 · 199 ~ 204줄): ① 적용 학년도로 거른 채 문항 고치기 · 지우기 = 누른 그 줄만
 //   ② 답이 오기 전에 다음 일을 함 — 늦은 답이 지금 보는 학생 · 묶음을 바꾸거나 친 글을 지우지 않는다. 진짜 시험 서버에 저장하고 DB 로 확인한다. AI 만 가짜 응답. 자료는 모두 가상.
 //   값이 다른 학생에게 들어가는 길(첨삭 함께 저장 · 자소서 저장 · 링크 복사)은 adm_right_student.spec.ts
-import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
+import { expect as base, request as rqNew, type Locator, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
@@ -149,6 +149,23 @@ for (const ws of BOTH) {
     expect(await now()).toEqual(["기본 가상 기본", "2028 가상 고친 2028", "2029 가상 2029"]); await shot(p, `${ws}_165_거른채`);
     await p.getByRole("button", { name: `${W.o} 2028 삭제` }).click(); await p.getByRole("dialog", { name: "문항 삭제" }).getByRole("button", { name: "삭제", exact: true }).click(); await expect(toasts(p)).toContainText("삭제했습니다"); await expect(row).toHaveCount(0); g.free(); await late(p); await expect(row, "늦게 온 목록이 지운 줄을 되살리지 않음").toHaveCount(0);
     expect(await now()).toEqual(["기본 가상 기본", "2029 가상 2029"]);
+  });
+
+  test(`${W.name} 165 문항을 저장한 바로 뒤(목록이 새로 오기 전) [고치기] · [여러 학교 한 번에 고치기]: 방금 저장한 글로 열림 · 여러 학교로 저장한 바로 뒤 [삭제]도 됨`, async ({ page: p }) => {
+    await db`delete from admission.essay_schools where school_name = ${W.o}`;
+    await call(ws, "admEssaySchoolSave", { school_name: W.o, school_year: 2027, include_spaces: true, questions: [{ label: "가상 처음", content: "가상 내용", limit_chars: 100, details: [] }] });
+    await openAs(p, OWNER, `/#/${ws}/essay/settings`, 60_000); await p.getByRole("tablist", { name: "적용 학년도 거르기" }).getByRole("tab", { name: "2027학년도" }).click();
+    const d = p.getByRole("dialog", { name: "자소서 문항 고치기" }), all = p.getByRole("dialog", { name: /^여러 .* 한 번에 고치기$/ }), text = (x: Locator) => x.getByLabel(/1번 문항 내용$/), open = p.getByRole("button", { name: `${W.o} 2027 고치기` });
+    await open.click(); await text(d).fill("방금 고친 가상 내용"); let g = await hold(p, "admSciSettings");
+    await d.getByRole("button", { name: "자소서 문항 저장" }).click(); await expect(d).toHaveCount(0); await open.click(); await p.waitForTimeout(500); g.free();
+    await expect(text(d), "방금 저장한 글로 열림").toHaveValue("방금 고친 가상 내용"); await shot(p, `${ws}_165_바로_고치기`);
+    await text(d).fill("두 번째로 고친 가상 내용"); g = await hold(p, "admSciSettings"); await d.getByRole("button", { name: "자소서 문항 저장" }).click(); await expect(d).toHaveCount(0);
+    await p.getByRole("button", { name: /^여러 .* 한 번에 고치기$/ }).click(); await p.waitForTimeout(500); g.free();
+    await expect(text(all), "여러 학교 창도 방금 저장한 글").toHaveValue("두 번째로 고친 가상 내용"); await text(all).fill("여러 학교 창에서 고친 가상 내용"); g = await hold(p, "admSciSettings");
+    await all.getByRole("button", { name: "바뀐 학교 모두 저장" }).click(); await expect(all).toHaveCount(0);
+    expect((await db`select q.content as c from admission.essay_schools s join admission.essay_questions q on q.school_id = s.id where s.school_name = ${W.o} and s.workspace_id = ${ws}`).map((x) => x.c)).toEqual(["여러 학교 창에서 고친 가상 내용"]);
+    await p.getByRole("button", { name: `${W.o} 2027 삭제` }).click(); await p.getByRole("dialog", { name: "문항 삭제" }).getByRole("button", { name: "삭제", exact: true }).click(); await expect(toasts(p)).toContainText("삭제했습니다."); g.free(); await late(p);
+    await expect(p.locator("tr").filter({ hasText: W.o })).toHaveCount(0); expect(await db`select id from admission.essay_schools where school_name = ${W.o} and workspace_id = ${ws}`).toHaveLength(0);
   });
 }
 /** 두 학생이 링크로 최종 제출한 것으로 */
