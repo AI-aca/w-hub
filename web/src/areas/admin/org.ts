@@ -162,8 +162,10 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
     catch (e) { busy = false; if (isChanged(e)) { changed = errMsg(e); redraw(); showChanged("org-changed"); } else { err = formErr(e); redraw(); showErr(title, err); } }
   };
   /** 명부를 새로 받고 그 항목의 지금 값으로 창을 다시 연다. 못 받았으면 창을 그대로(고치던 값 유지), 그사이 지워졌으면 닫고 알린다 */
+  let shut = false; // 기다리는 사이 창을 닫았거나 화면을 옮겼으면 다시 열지 않는다(142번)
   const reopen = async (close: () => void, redraw: () => void) => {
-    if (!(await loadOrg(app))) { err = { msg: "명부를 다시 불러오지 못했습니다. 연결을 확인한 뒤 [다시 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
+    const ok = await loadOrg(app); if (shut) return;
+    if (!ok) { err = { msg: "명부를 다시 불러오지 못했습니다. 연결을 확인한 뒤 [다시 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
     const list: (OrgCenter | OrgSchool | OrgStaff)[] = S.org?.[LIST[kind]] ?? [];
     const fresh = cur ? list.find((x) => x.id === cur.id) : null;
     close();
@@ -190,5 +192,5 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
         @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; redraw(); }}>사용 중</span></label>
       ${kind === "center" && cur?.active && !f.active ? html`<p class="note full" role="status" data-testid="center-off" style="margin:0">'사용 중'을 끄면 이 센터는 고르는 칸에서 빠지고, 이 센터의 내신 성적과 기출 분석이 화면에 보이지 않습니다. 자료는 그대로 남고, 다시 켜면 보입니다.</p>` : nothing}
     </div></div>
-    <div class="df">${kind === "school" && cur ? html`<button class="btn bad" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy), lock: () => busy });
+    <div class="df">${kind === "school" && cur ? html`<button class="btn bad" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy), lock: () => busy, onClose: () => { shut = true; } });
 }

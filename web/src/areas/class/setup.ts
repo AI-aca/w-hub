@@ -16,7 +16,7 @@ import { pressEnd } from "../../shared/ui/leave_wait";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
+import { badDates, classes, className, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { guideTextsCard, letterTextsCard } from "./syllabus";
 import { linksCard } from "./links";
@@ -120,7 +120,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
     sent?.(); // 저장 끝 — 아래 목록 다시 받기(loadMeta)는 저장 중이 아님
   } catch (e) {
     sent?.();
-    if (isCode(e, "class_has_students")) await toRoster(app, errMsg(e), close, "숨기기");
+    if (isCode(e, "class_has_students")) await toRoster(app, `${String(cur.name)}: ${errMsg(e)}`, close, "숨기기");
     else if (why && isCode(e, "sci_students")) why(errMsg(e));
     else toast(saveErr(e), "bad");
     app.redraw();
@@ -159,7 +159,7 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
   } catch (e) {
     sent?.(); lost?.(e);
     if (isCode(e, "conflict", "not_found")) await loadMeta(app); // 그사이 바뀌었거나 이미 지워진 것(삭제의 답만 잃고 다시 누름)이 목록에 옛 모양으로 남지 않게
-    if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close, body.remove === true ? "삭제" : "숨기기");
+    if ((e as { code?: string }).code === "class_has_students") await toRoster(app, `${className(Number(body.id))}: ${errMsg(e)}`, close, body.remove === true ? "삭제" : "숨기기");
     else toast(errMsg(e), "bad");
     return false;
   }

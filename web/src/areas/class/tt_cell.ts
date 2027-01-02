@@ -75,7 +75,7 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
           catch (e) { // 점수가 든 칸의 과목: 서버가 준 글로 한 번 묻는다. 과목이 첫 칸이라 [취소]면 아무것도 바뀌지 않는다
             if (moved || !isCode(e, "ask_records")) throw e;
             pressEnd(); // 넣은 값을 두고 묻는다 — 화면을 옮겼어도 묻는다
-            if (!(await ask("점수가 든 수업의 과목", errMsg(e), "과목 바꾸기"))) { stop = true; return { conflict: true }; }
+            if (!(await ask("점수가 든 수업의 과목", `${label}: ${errMsg(e)}`, "과목 바꾸기"))) { stop = true; return { conflict: true }; }
             moved = true; continue;
           }
           apply(r);
