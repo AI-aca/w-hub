@@ -1,7 +1,7 @@
 // 시험지 사진·PDF 올려 분석(항목 150) 화면 상태: 지금 보는 분석 하나(AIS) · 진행 확인(anaAiGet 3초마다, 공용 every) · 회전 보정 자동 올리기.
 //   다른 화면에 갔다 오면 문항 입력을 열 때 같은 시험의 진행 중 분석(anaAiCheck open_run)을 찾아 이어 보인다(입시 waitJob 과 같은 생각).
 //   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0033 ai_runs.status.
-import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
+import { api, ApiError, isDupUpload, putFile, saveCount } from "../../shared/core/api";
 import type { Question } from "../../shared/core/paper_calc";
 import { after, errMsg, every, loopAlive, toast, clearToast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
@@ -69,17 +69,30 @@ export const inReview = (): boolean => !!AIS.runId && AIS.got?.run.status === "r
 export const OPEN = ["uploading", "orienting", "rotate", "reading", "meta", "analyzing", "review"];
 export const runKey = (r: Run) => ({ school_id: r.school_id, school_year: r.school_year, subject: r.subject, grade: r.grade, semester: r.semester, period: r.period });
 
+const readyOf = (r: Ready): Ready => ({ basic: r.basic, english: r.english, hwpx: r.hwpx ?? null, subjects: r.subjects ?? [], set: !!r.set, base: r.base ?? [] });
 /** AI 준비 상태(과목 형식마다) — 작업공간마다 한 번 */
 export async function loadReady(app: App): Promise<void> {
   if (AIS.readyWs === app.ws) return;
   AIS.readyWs = app.ws;
   const ws = app.ws;
-  try { const r = await api<Ready>("anaAiReady", {}); AIS.ready = { basic: r.basic, english: r.english, hwpx: r.hwpx ?? null, subjects: r.subjects ?? [], set: !!r.set, base: r.base ?? [] }; AIS.readyBad = false; } catch {
+  try { const r = await api<Ready>("anaAiReady", {}); AIS.ready = readyOf(r); AIS.readyBad = false; } catch {
     // 못 받으면 15초 뒤 다시(전에는 화면을 새로 열 때까지 '확인하는 중…' 에 머묾 — 검수 Rv267Km6)
     AIS.ready = null; AIS.readyBad = true;
     after(15_000, () => { if (AIS.readyWs === ws && AIS.readyBad) { AIS.readyWs = ""; app.redraw(); } });
   }
   app.redraw();
+}
+
+/** 다른 메뉴에 다녀온 뒤 준비 상태 · AI 대상 과목을 뒤에서 새로 받는다(보이던 것은 두고 바꿈. 못 받으면 그대로) */
+export async function againReady(app: App): Promise<void> {
+  const ws = app.ws, n = saveCount();
+  if (!AIS.ready || AIS.readyWs !== ws) return; // 아직 받지 않았거나 받는 중: loadReady 가 받는다
+  try {
+    const r = await api<Ready>("anaAiReady", {});
+    if (AIS.readyWs !== ws || !AIS.ready) return;
+    if (saveCount() !== n) return againReady(app);
+    AIS.ready = readyOf(r); app.redraw();
+  } catch { /* 보이던 것 그대로 */ }
 }
 
 export function resetAi(): void {
@@ -109,15 +122,29 @@ export function follow(app: App, runId: number): void {
   void tick(app).then((go) => { if (go && AIS.runId === runId && !loopAlive(AIS.stop)) AIS.stop = every(3000, () => tick(app)); });
 }
 
-/** 진행 확인 한 번. 사람을 기다리는 상태(검수·미스매칭)나 끝난 상태면 멈춘다(false) */
-export async function tick(app: App, withText = false): Promise<boolean> {
+/** 다른 메뉴에 다녀와 같은 시험을 다시 봄: 그사이 다른 분이 시작 · 취소한 분석과 고친 초안을 받는다. 보이던 카드와 [확인함]은 두고 바꾸고,
+ *  저장되지 않은 내 초안(mine)은 덮지 않는다 */
+export async function backToRun(app: App, mine: () => boolean): Promise<void> {
+  const key = keyStr(), id = AIS.runId;
+  if (!key || AIS.key !== key || AIS.acting || AIS.confirming || AIS.rotating || AIS.sumWait) return;
+  if (id && AIS.got && OPEN.includes(AIS.got.run.status)) {
+    const go = await tick(app, false, mine);
+    if (AIS.runId !== id || AIS.key !== key) return;
+    if (go && !loopAlive(AIS.stop)) AIS.stop = every(3000, () => tick(app));
+    if (AIS.got?.run.status !== "cancelled") return;
+  }
+  AIS.key = ""; void findRun(app);
+}
+
+/** 진행 확인 한 번. 사람을 기다리는 상태(검수·미스매칭)나 끝난 상태면 멈춘다(false). mine = 저장되지 않은 내 초안이 있음(받은 초안으로 덮지 않는다) */
+export async function tick(app: App, withText = false, mine = () => false): Promise<boolean> {
   const id = AIS.runId;
   if (!id) return false;
   try {
     const g = await api<GetRes>("anaAiGet", { run_id: id, with_text: withText });
     if (AIS.runId !== id) return false;
     AIS.got = g; AIS.err = "";
-    if (g.run.draft && (AIS.draft === null || g.run.draft_ver > AIS.draftVer && !AIS.saving)) { AIS.draft = structuredClone(g.run.draft); AIS.draftVer = g.run.draft_ver; }
+    if (g.run.draft && (AIS.draft === null || g.run.draft_ver > AIS.draftVer && !AIS.saving && !mine())) { AIS.draft = structuredClone(g.run.draft); AIS.draftVer = g.run.draft_ver; }
     const st = g.run.status, busy = !!g.job && ["queued", "running"].includes(g.job.status);
     if (st !== "rotate") AIS.rotateErr = "";
     // 'rotate': 선생님이 각도를 확인한 뒤 [이 방향으로 읽기](rotateUp) — 자동으로 돌리지 않는다(총괄 ㉳). 고를 각도는 AI 값(null 은 0)으로 채워 둠

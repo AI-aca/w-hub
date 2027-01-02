@@ -1,15 +1,33 @@
-// 홈페이지로 보내기(항목 99)에 더하는 유형 분포 · 문항별 표(원장님 12-29). 설정 WHUB_HOMEPAGE_QUESTION_DETAIL 이 on 일 때만 쓴다(기본 꺼짐 — homepage_push.ts loadHomepageConfig).
+// 홈페이지로 보내기(항목 99)에 더하는 유형 분포 · 문항별 표(원장님 12-29). 설정 WHUB_HOMEPAGE_QUESTION_DETAIL 이 on 일 때만 쓴다(기본 꺼짐 — homepage_push.ts loadHomepageConfig). 나가는 칸의 학생 이름 막기(checkNames)는 늘 쓴다
 import { fail } from "./util.ts";
-import { cleanUnit, countBy, publicContent, type Question } from "./paper_calc.ts";
+import { cleanUnit, type CodeKind, countBy, KIND_LABEL, publicContent, type Question } from "./paper_calc.ts";
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 /** 문항 리포트의 문항별 표 한 줄: 번호 · 난이도 · 형태 · 유형 · 단원 · 세부 내용(빈 값은 빈 글, 세부 내용이 없으면 note 칸을 뺌) */
 export interface QuestionRow { no: string; difficulty: string; form: string; type: string; unit: string; note?: string }
-/** 세부 내용에 학생 이름이 들어 있는 문항 번호. 두 글자 이름은 낱말 첫머리일 때만(다른 낱말 속 두 글자까지 걸리지 않게) */
-export function namedRows(rows: QuestionRow[], names: string[]): string[] {
-  const list = [...new Set(names.map((x) => x.replace(/\s+/g, "")).filter((x) => [...x].length >= 2))];
-  const hit = (t: string) => list.some((x) => [...x].length > 2 ? t.replace(/\s+/g, "").includes(x) : t.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(x)));
-  return rows.flatMap((r, i) => (r.note && hit(r.note) ? [r.no || `${i + 1}번째 줄`] : []));
+/** 글에 학생 이름이 있는지 보는 함수. 이름 뒤에 붙인 숫자(같은 이름 구별)와 빈칸은 떼고 본다.
+ *  세 글자부터: 붙어 있으면 어디서든, 띄어 썼으면 낱말 첫머리에서 시작할 때만(긴 총평에서 낱말 둘에 걸친 글자까지 걸리지 않게). 두 글자: 낱말 첫머리일 때만 */
+function nameFinder(names: string[]): (t: string) => boolean {
+  const list = [...new Set(names.map((x) => x.replace(/\(\d+\)$/, "").replace(/\d+$/, "").replace(/\s+/g, "")).filter((x) => [...x].length >= 2))];
+  const esc = (c: string) => c.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  const apart = (t: string, x: string) => new RegExp(`(?<![\\p{L}\\p{N}])${[...x].map(esc).join("\\s*")}`, "u").test(t);
+  return (t) => {
+    const flat = t.replace(/\s+/g, ""), words = t.split(/[^\p{L}\p{N}]+/u);
+    return list.some((x) => flat.includes(x) && ([...x].length > 2 ? t.includes(x) || apart(t, x) : words.some((w) => w.startsWith(x))));
+  };
+}
+/** 나가는 칸에 그 센터 학생 이름이 있으면 어느 칸인지 알리고 막는다(이름은 안내에 적지 않음). 총평 · 형태 · 난이도 · 단원은 늘, 번호 · 유형 · 세부 내용은 문항별 표를 보낼 때(detail)만 나간다.
+ *  선택 목록에 있는 값은 보지 않는다 — 이름과 글자가 같아도 고칠 길이 없다 */
+export function checkNames(qs: Question[], comment: string, names: string[], codes: (k: CodeKind) => string[], detail: boolean): void {
+  const hit = nameFinder(names), at = comment.split(/\r?\n/).flatMap((t, i) => (hit(t) ? [`총평 ${i + 1}번째 줄`] : []));
+  const picks = (["difficulty", "form", "qtype", "unit"] as const).filter((k) => detail || k !== "qtype").map((k) => ({ k, known: new Set(codes(k)) }));
+  qs.forEach((q, i) => {
+    const row = !q.no.trim() || hit(q.no) ? `${i + 1}번째 줄` : `문항 ${sendNo(q.no)}`;
+    if (detail && hit(q.no)) at.push(`${row}의 번호`);
+    for (const { k, known } of picks) if (!known.has(q[k]) && hit(q[k])) at.push(`${row}의 ${KIND_LABEL[k]}`);
+    if (detail && hit(publicContent(q.content))) at.push(`${row}의 세부 내용`);
+  });
+  if (at.length) fail(`학생 이름과 같은 글자가 있어 보내지 않았습니다(${some(at)}). 그 글자를 고친 뒤 다시 보내 주세요.`, 400, "student_name");
 }
 /** 받는 쪽은 글 번호를 12자까지만, 글자 · 숫자로 시작하고 빈칸과 ( ) - . , · 만 섞인 것을 받는다 */
 const NO_MAX = 12, NO_OK = /^[\p{L}\p{Nd}][\p{L}\p{Nd} ()\-.,·]*$/u;
@@ -31,13 +49,11 @@ function checkNos(nos: string[]): void {
   const twice = [...at].filter(([, v]) => v.length > 1).map(([k, v]) => `${k} — ${v.join(" · ")}번째 줄`);
   if (twice.length) fail(`같은 문항 번호가 둘 이상 있어 보내지 않았습니다(${some(twice)}). 번호를 서로 다르게 고쳐 저장한 뒤 다시 보내 주세요. 서술형은 '서술형 1' 처럼 적어 주세요.`, 400, "question_no_twice");
 }
-export function detailOf(qs: Question[], names: string[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
+export function detailOf(qs: Question[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
   const questions = qs.map((q) => {
     const note = publicContent(q.content); // '[메모]' 뒤(내부 메모)는 나가지 않는다
     return { no: sendNo(q.no), difficulty: q.difficulty, form: q.form, type: q.qtype, unit: cleanUnit(q.unit), ...(note ? { note } : {}) };
   });
   checkNos(questions.map((q) => q.no));
-  const bad = namedRows(questions, names);
-  if (bad.length) fail(`세부 내용에 학생 이름과 같은 글자가 있어 보내지 않았습니다(문항 ${bad.slice(0, 10).join(", ")}${bad.length > 10 ? ` 밖 ${bad.length - 10}개` : ""}). 그 글자를 고친 뒤 다시 보내 주세요.`, 400, "student_name");
   return { type_dist: countBy(qs, "qtype").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([label, count]) => ({ label, count, ratio: r1(count * 100 / qs.length) })), questions };
 }

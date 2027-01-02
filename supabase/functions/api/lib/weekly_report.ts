@@ -183,6 +183,8 @@ export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
   /** 환산 만점이 200 이 아닌 회에만(lib/mock_full.ts) */
   full?: number;
+  /** 평균 · 석차 · 상위 %의 기준 인원: 특강 수강생 · 응시자 전체(회차 칸 rank_basis). 시험 계산(exam_calc.ts)만 싣는다 */
+  basis?: "course" | "all";
   max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, MockSum>;
   sub: Record<number, MockStat>; ms: MockStat; ss: MockStat; tot: MockStat; conv: MockStat; cm: MockStat; cs: MockStat; cnt: number; /** 환산 비율이 잘못 저장된 회(비율 오류) */ bad?: boolean; rank: (v: number) => number;
   /** 이 회차에 누군가 본 과목 번호(모든 반의 합) — 성적표 열·리포트 줄도 이것을 쓴다 */
@@ -328,7 +330,7 @@ export function mockStats(p: {
 
 export interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
 /** miss: 그 회차에 이 학생이 안 본 과목 이름(반이 본 과목 중) — 있으면 화면이 '일부 과목'으로 알린다 */
-export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss: string[] | null; /** 환산 비율이 잘못돼 환산을 내지 않은 회 */ bad?: boolean }
+export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss: string[] | null; /** 환산 비율이 잘못돼 환산을 내지 않은 회 */ bad?: boolean; /** 그 회차 평균 · 상위 %의 기준 인원(종이의 풀이 글) */ basis?: MockS["basis"] }
 /** 리포트용 학생 한 명의 모의고사 성적표(원본 mockReportTable): 원점수가 있는 회차만 */
 /** a · b: 기간 첫 · 끝 회차, R: 기간 회차 목록(리포트 기간 설정 — 주면 a · b 대신, 이어지지 않아도 됨) */
 export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byRound: (m: number) => MockS, dateOf: (m: number) => string, R?: number[]): MockTable[] {
@@ -352,7 +354,7 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
       { label: "총점", sum: true, c: sumCell("tot", o.tx != null ? o.tx : (o.mx ?? S.mx) != null && (o.sx ?? S.sx) != null ? (o.mx ?? S.mx)! + (o.sx ?? S.sx)! : null, S.tot) },
     ];
     const miss = o.miss ? o.miss.map((id) => subjects.find((s) => s.id === id)?.name ?? "") : null;
-    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: S.full ?? FULL, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: S.full ?? FULL, avg: null, pct: null }, miss, ...(S.bad ? { bad: true } : {}) });
+    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: S.full ?? FULL, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: S.full ?? FULL, avg: null, pct: null }, miss, ...(S.bad ? { bad: true } : {}), ...(S.basis ? { basis: S.basis } : {}) });
   }
   return out;
 }
