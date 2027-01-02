@@ -415,9 +415,9 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   const lee = (100 * 5 + 100 * 5 + 100 * 10 + 60 * 15 + 0 * 5 + 92 * 30 + ((86 / 100) * 120 + (90 / 120) * 80) / 2 * 30) / 100;
   expect([kim.toFixed(1), lee.toFixed(1)], "손으로 셈: 8580/100 · 8108/100").toEqual(["85.8", "81.1"]);
   await expect(rows.first()).toContainText("김하나");
-  // 칸 차례: 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 대수
-  await expect(rows.first().locator("td").nth(5)).toHaveText(kim.toFixed(1));
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText(lee.toFixed(1));
+  // 칸 차례: 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 경보 건수 · 대수
+  await expect(rows.first().locator("td").nth(6)).toHaveText(kim.toFixed(1));
+  await expect(rows.nth(1).locator("td").nth(6)).toHaveText(lee.toFixed(1));
   await rows.nth(1).locator('[data-act="detail"]').click(); // 학생 상세 = 평가 상세 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.locator(".dh .note")).toContainText("이두리");
@@ -648,7 +648,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(page.locator('table.fu tbody tr[data-kind="low5"]')).toContainText("김하나");
   await expect(row).toContainText("과제 C·D 2회 연속");
   await expect(row).toContainText(/조치 전 · \d+일 지남/);
-  await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeEnabled();
+  await expect(page.locator(".head").getByRole("button", { name: "처리할 것 복사" })).toBeEnabled();
   await shot(page, "24_관리대상_경보");
   await row.getByRole("button", { name: "조치 기록 쓰기" }).click();
   await expect(dlg(page)).toHaveAttribute("aria-label", "조치 기록 — 김하나");

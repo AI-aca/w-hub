@@ -12,8 +12,10 @@ import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../share
 import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { head } from "../../shell/layout";
 import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
+import { savedRows } from "./saved_rows";
 import "./admin.css";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
@@ -27,14 +29,18 @@ const S = { users: null as Users | null, t: { sort: "status", desc: false } as T
 
 /** 승인 대기 수(왼쪽 화면 목록 배지) */
 export const pendingCount = (): number | "" => S.users?.users.filter((u) => u.status === "pending").length || "";
-/** 처음 열 때만 목록을 받는다 */
-export const ensureUsers = (app: App): void => { if (!S.users && !S.loading && !S.err) void loadUsers(app); };
+/** 처음 열 때, 그리고 다른 화면에 갔다가 다시 들어올 때 받는다(그사이 다른 분이 넣거나 고친 계정이 새로 고칠 때까지 안 보였다). 다시 받는 동안은 앞 목록을 그대로 보인다 */
+const SEEN = newSeen(), SAVED = savedRows();
+export const ensureUsers = (app: App): void => { const back = cameBack(SEEN); if (!S.loading && (S.users ? back : !S.err)) void loadUsers(app); };
 
 /** 목록을 새로 받음. 받았으면 true(실패면 알림 뒤 false — 부른 쪽이 창을 닫을지 가른다, 검수 R-6) */
-const loadUsers = async (app: App): Promise<boolean> => {
+//   잇달아 저장하면 목록도 겹쳐 받는다. 늦게 온 앞 답은 버리고 뒤의 것을 기다린다 — 뒤에 저장한 줄이 고치기 전 모습으로 돌아갔다(걷기 01-02)
+let no = 0, job: Promise<boolean> = Promise.resolve(false);
+const loadUsers = (app: App): Promise<boolean> => job = readUsers(app, ++no);
+const readUsers = async (app: App, n: number): Promise<boolean> => {
   let ok = false;
   S.loading = true;
-  try { S.users = await api<Users>("userList"); S.err = ""; ok = true; } catch (e) { if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  try { const d = await api<Users>("userList"); if (n !== no) return job; S.users = d; S.err = ""; SAVED.clear(); ok = true; } catch (e) { if (n !== no) return job; if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
   return ok;
@@ -83,7 +89,7 @@ export function usersMain(app: App): TemplateResult {
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
     // 줄 누르기 대신 끝 칸 [고치기](항목 117 짜임 글 26 승인 msg_cf40a2eaba08)
     { key: "edit", label: "고치기", act: true, value: () => null,
-      cell: (u) => html`<button class="btn sm" aria-label=${`${u.name || u.email} 고치기`} @click=${() => editUser(app, u)}>고치기</button>` },
+      cell: (u) => html`<button class="btn sm" aria-label=${`${u.name || u.email} 고치기`} ?disabled=${SAVED.waiting(u.email)} @click=${() => void reEdit(app, u.email)}>${SAVED.waiting(u.email) ? "여는 중…" : "고치기"}</button>` },
   ];
   const narrow = ["name", ...(d?.workspaces ?? []).map((w) => `perm:${w.id}`)]; // 좁은 폭 차례(공용 표 opt.narrow): 이름(고정 칸) 다음 작업공간별 권한(H5)
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
@@ -108,6 +114,12 @@ function menuHint(a: AreaDef): TemplateResult | typeof nothing {
   return names.length && !areaKo(a.area, a.name).startsWith(names.join()) ? html`<div class="note" style="word-break:keep-all">메뉴 ${names.join(" · ")}</div>` : nothing;
 }
 
+/** 줄의 [고치기]: 방금 저장한 계정이면 새 목록이 온 뒤의 값으로 연다 */
+const reEdit = (app: App, email: string): Promise<void> => SAVED.open(email, () => (S.loading ? job : loadUsers(app)), app.redraw, () => {
+  const u = S.users?.users.find((x) => x.email === email);
+  if (u) editUser(app, u); else toast("이미 삭제된 계정입니다.", "bad");
+});
+
 function editUser(app: App, u: User | null): void {
   const d = S.users;
   if (!d) return;
@@ -119,7 +131,7 @@ function editUser(app: App, u: User | null): void {
   // 편집 창을 연 때의 계정 지문: 저장할 때 같이 보내, 그사이 다른 창·다른 분이 바꿨으면 서버가 덮지 않고 거절한다(품질 97 재검수 6-1)
   const stamp = u?.stamp ?? "";
   const guard = ownerGuard(app, u, d.users);
-  let busy = false, changed = "", err: FormErr | null = null;
+  let busy = false, changed = "", err: FormErr | null = null, lastAt = ""; // lastAt = 마지막 센터를 끄려던 영역(그 줄 아래에 까닭)
   // 승인 대기 계정은 상태가 '승인'으로 골라진 채 열린다 — 아직 승인 전이라는 것과 저장해야 승인된다는 것을 단추 · 상태 칸에(찾기 시험 A46)
   const wait = u?.status === "pending";
   const dlg = u ? "계정 고치기" : "계정 추가";
@@ -130,14 +142,18 @@ function editUser(app: App, u: User | null): void {
       if (!r) f.mem.delete(k); else f.mem.set(k, { workspace_id: a.workspace_id, area: a.area, role: r, center_ids: m?.center_ids ?? null });
       redraw();
     };
-    const cens = d.centers.filter((c) => c.workspace_id === a.workspace_id && c.active && c.kind !== "past"); // 과거 자료용 센터는 권한 범위로 못 고름
+    // 닫은 센터 · 과거 자료용 센터는 새로 못 고르지만, 이 계정에 이미 골라져 있던 것은 보여 끌 수 있게 한다(안 보이는 채 저장에 들어가지 않게)
+    const had = u?.memberships.find((x) => x.workspace_id === a.workspace_id && x.area === a.area)?.center_ids ?? [];
+    const cens = d.centers.filter((c) => c.workspace_id === a.workspace_id && ((c.active && c.kind !== "past") || had.includes(c.id)));
+    const cenKo = (c: (typeof cens)[number]) => `${c.name}${c.kind === "past" ? "(과거 자료)" : c.active ? "" : "(닫음)"}`;
     const togC = (id: number | null) => {
       if (!m) return;
+      lastAt = "";
       if (id == null) m.center_ids = null;
       else {
         const s = new Set(m.center_ids ?? []);
         if (s.has(id)) s.delete(id); else s.add(id);
-        m.center_ids = s.size ? [...s] : null;
+        if (s.size) m.center_ids = [...s]; else lastAt = k; // 마지막 하나는 꺼지지 않는다 — 끄면 모든 센터를 보게 되므로 [전체 센터]는 직접 눌러야 켜진다
       }
       redraw();
     };
@@ -146,7 +162,7 @@ function editUser(app: App, u: User | null): void {
       <div class="seg" role="group" aria-label=${areaKo(a.area, a.name) + " 권한"}>${(a.area === PUSH_AREA ? ["", "admin"] as const : ["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${!r ? "없음" : a.area === PUSH_AREA ? "보낼 수 있음" : ROLE_KO[r]}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
-        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${c.name}</button>`)}` : nothing}</div>
+        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${cenKo(c)}</button>`)}${lastAt === k && m.center_ids ? html`<span class="note bad" role="alert" data-testid="last-center">센터는 하나 이상 골라야 합니다. 모든 센터를 보게 하려면 [전체 센터]를 누르세요.</span>` : nothing}` : nothing}</div>
     </div>`;
   };
   // 계정 추가의 답만 끊긴 이메일들: 들어갔을 수 있다. 주소를 고쳐 다시 넣으면 앞 주소의 계정이 권한을 가진 채 남으므로 알린다(지우는 것은 사람이)
@@ -157,6 +173,7 @@ function editUser(app: App, u: User | null): void {
       await api("userSave", { email: f.email, name: f.name, status: f.status, is_owner: f.is_owner, memberships: [...f.mem.values()], stamp });
       toast("저장했습니다. 바뀐 권한은 바로 적용됩니다(그 선생님 화면의 메뉴도 창으로 돌아오면 따라 바뀝니다).", "ok"); // 서버는 부를 때마다 권한을 새로 읽는다(perm.ts accessMap) — 다시 로그인할 필요 없음(관리 걷기 2)
       close();
+      SAVED.add(mail());
       await loadUsers(app);
       const left = [...sent].filter((x) => x !== mail() && S.users?.users.some((y) => y.email === x));
       if (left.length) toast(`앞서 보낸 ${left.join(", ")} 계정도 이미 들어가 있습니다. 잘못 쓴 주소면 그 줄의 [고치기]에서 삭제해 주세요.`, "bad", { keep: true, away: true });
@@ -188,7 +205,7 @@ function editUser(app: App, u: User | null): void {
     if (!(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제")) || busy) return;
     // 창을 연 뒤 다른 창이 이 계정을 바꿨으면 서버가 지우지 않고 알린다(검수 R-13)
     busy = true; redraw();
-    try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { busy = false; fail(e, redraw); } finally { busy = false; redraw(); }
+    try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); SAVED.add(u.email); await loadUsers(app); } catch (e) { busy = false; fail(e, redraw); } finally { busy = false; redraw(); }
   };
   // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)
   const shot = () => JSON.stringify({ ...f, mem: [...f.mem.values()] });

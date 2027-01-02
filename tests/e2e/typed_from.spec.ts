@@ -60,6 +60,8 @@ interface Clash {
   arrive: () => () => Promise<void>;
   /** 새 값을 받은 뒤 칸에 더 머무는 시간(새로 받기가 여러 번 지나가게) */
   stay?: number;
+  /** 머문 채 멈추면 저장하는 화면(내신 점수): 저장하지 않는 덜 친 글을 쳐 두고 머물다가, 떠나기 바로 앞에 mine 을 마저 친다(다 친 글이면 1.2초 뒤 바로 창이 뜬다 — naesin_idle_save.spec.ts) */
+  half?: string;
   /** 저절로 새로 받지 않는 화면: 쓰는 동안에는 알 수 없어 칸 아래 알림이 없다(저장할 때 창) */
   noTip?: boolean;
   /** 충돌 창의 [그대로 두기] 글 */
@@ -70,16 +72,17 @@ async function clash(c: Clash): Promise<void> {
   const { me, other } = c, cell = c.cell(me);
   await expect(cell).toHaveValue(c.old, LOAD);
   await expect(c.cell(other)).toHaveValue(c.old, LOAD);
-  await cell.fill(c.mine); // 칸을 벗어나지 않음
+  await cell.fill(c.half ?? c.mine); // 칸을 벗어나지 않음
   const came = c.arrive();
   await c.cell(other).fill(c.theirs); await c.cell(other).blur();
   await expect.poll(c.server, LOAD).toBe(c.theirs);
   await came();
   if (c.stay) await me.waitForTimeout(c.stay);
   if (!c.noTip) await expect(tipOf(me)).toContainText(`"${c.theirs}"`, LOAD);
-  await expect(cell, "쓰던 글은 그대로").toHaveValue(c.mine);
+  await expect(cell, "쓰던 글은 그대로").toHaveValue(c.half ?? c.mine);
   await expect(cell).toBeFocused();
   await shot(me, `${c.name}_1_쓰는중`);
+  if (c.half) await cell.fill(c.mine);
   await cell.blur();
   await expect(dlgOf(me)).toContainText(`다른 분이 넣은 값: ${c.theirs}`, LOAD);
   await expect(dlgOf(me), "어느 화면이든 같은 글").toContainText(`내가 넣은 값: ${c.mine}`);
@@ -201,7 +204,7 @@ test("내신 성적 입력: 10초 넘겨 쓰는 동안 다른 분이 같은 점�
   const { me, other, close } = await two(browser);
   for (const p of [me, other]) await p.goto(`/#/weiz/naesin?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`);
   const g = async () => (await call(request, "naesinExamGet", { id: S.naesin })).rows[0].score;
-  await clash({ name: "내신성적", me, other, cell: (p) => p.getByLabel("겹침중 중2 가상내신 점수"), old: "88", theirs: "70", mine: "95", server: async () => String(await g()), arrive: () => next(me, "naesinChanged"), stay: 10_000 });
+  await clash({ name: "내신성적", me, other, cell: (p) => p.getByLabel("겹침중 중2 가상내신 점수"), old: "88", theirs: "70", half: "95.", mine: "95", server: async () => String(await g()), arrive: () => next(me, "naesinChanged"), stay: 10_000 });
   // 거절된 점수(100 넘음)가 칸에 남아 있을 때 바로 고쳐도 묻지 않고 저장(저장돼 있던 값을 고친 것)
   const cell = me.getByLabel("겹침중 중2 가상내신 점수");
   await cell.fill("105"); await cell.blur();

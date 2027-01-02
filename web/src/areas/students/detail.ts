@@ -78,11 +78,11 @@ export function detailMain(app: App): TemplateResult {
     // 생기부 탭 = 입시 영역의 생기부 진단(+ 점수 근거). 머리에 입시 등록 칩·입시 관리 켜기·그 저장 표시를 더한다
     part = stuSlot.record(app, s.id, app.route.parts.slice(1));
     body = part.body;
-  } else if (ADM.includes(tab)) body = pending(adm, LABEL[tab], retry) ?? admissionTab(app, s.id, adm.data!, tab as AdmPart) ?? hiddenTab("입시", back);
+  } else if (ADM.includes(tab)) body = pending(adm, LABEL[tab], retry) ?? admissionTab(app, s.id, label(s), adm.data!, tab as AdmPart) ?? hiddenTab("입시", back);
   else {
     const tracks = d.tracks
       ? trackCard(d.tracks, years, yr, {
-        studentId: s.id, admin: can(app, "students", "admin"), reg: admRegOk(app, s.center_id), busy: S.trackBusy, me: app.me.user,
+        studentId: s.id, who: label(s), admin: can(app, "students", "admin"), reg: admRegOk(app, s.center_id), busy: S.trackBusy, me: app.me.user,
         setBusy: (b) => { S.trackBusy = b; app.redraw(); },
         done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
         // 입시 관리 켜고 끄기(admProfileSave): 입시 입력 권한 + 입시 영역 열림 + 이 학생 센터가 내 입시 센터 범위(서버 areaOpen·inCenters, 3차 점검 A-1)

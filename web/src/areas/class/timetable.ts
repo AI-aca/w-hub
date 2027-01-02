@@ -18,6 +18,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, noneHere, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
+import { unseen } from "./unseen";
 import { saveCell } from "./tt_cell";
 import { marksHeld } from "./tt_marks";
 import { lostOr, rowBase } from "./rowbase";
@@ -129,10 +130,12 @@ function editSlot(app: App, s: Slot | null): void {
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
       if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
-      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, (t) => `저장했습니다.${wdNote(t.slots, f.weekday)}`, sent, told(redraw, b)))) { keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
+/** 한 요일만 보는 채 다른 요일로 저장했을 때(그 요일 줄이 남아 있어 거름이 그대로일 때만) */
+const wdNote = (slots: Slot[], wd: number): string => unseen(TV.wd >= 0 && wd !== TV.wd && slots.some((x) => x.weekday === TV.wd) ? [`${WD[TV.wd]}요일`] : [], "위 표");
 
 /** 새 시간대·새 회차의 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 눌러도 같은 내용이면 서버가 또 만들지 않는다 */
 const KEYS = sendKeys();
@@ -168,7 +171,7 @@ function batchCreate(app: App): void {
   };
   const sv = busyFlag(), L = longCells("batch", { label: ["주차 이름은", 30] });
   openDialog("여러 주 수업 한꺼번에 만들기", (close, redraw) => html`<div class="db">
-    <p class="note" style="margin-top:0">시간표 › 요일별 시간표를 고른 날짜에 그대로 복사해 날짜별 수업에 회차를 만듭니다. 같은 이름의 주차가 진도에 없으면 같이 만듭니다(주간 기록에 바로 나옴).</p>
+    <p class="note" style="margin-top:0">시간표 › 요일별 시간표를 고른 날짜에 그대로 복사해 날짜별 수업에 회차를 만듭니다. 같은 이름의 주차가 진도에 없으면 같이 만듭니다(주간 기록에 바로 나옴). 화면에서 고른 요일 · 반과 상관없이 모든 요일 · 모든 반의 수업을 만듭니다(숨긴 반은 빼고).</p>
     <div class="form"><label class="fld full"><span>주차 이름</span><input aria-invalid=${L.bad("label")} .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; L.input("label", f.week_label, redraw); redraw(); }}>${L.why("label")}</label>
     ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
     <label class="fld"><span>몇 주</span><input type="number" min="1" max=${WEEKS_MAX} step="1" value="1" @input=${(e: Event) => { if (badNum(e)) return; f.weeks = Number((e.target as HTMLInputElement).value); redraw(); }}></label>
@@ -243,7 +246,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, (base.row() ?? s).cells)}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적(복습 테스트 포함)이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, { ...f, ...base.was() }, keys, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
+    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells, TV.cls)) return; const v = base.row()?.ver; if (await saveSession(app, s, { ...f, ...base.was() }, keys, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
@@ -299,28 +302,28 @@ export function detailMain(app: App): TemplateResult {
   const clsSel = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { TV.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
     <option value="0" .selected=${live(!TV.cls)}>모든 반</option>${all.map((c) => html`<option value=${String(c.id)} .selected=${live(TV.cls === c.id)}>${c.name}</option>`)}</select>`);
   const past = cf(pastBox(app, hide));
+  // 구분 칸은 '중요' 회차가 있는 학기에만(휴강은 그 줄에 적혀 있음). 칸이 없는 학기에는 그 폭을 바로 왼쪽 칸이 가져 다른 칸의 자리가 학기마다 흔들리지 않는다
+  const star = S.term!.sessions.some((s) => s.important), RV = 120, KIND_W = 64;
   const cond = classCond(app, { summary: [TV.cls ? className(TV.cls) : "모든 반", hide ? "지난 회차 숨김" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "timetable", "detail"), body: condRow(html`${clsSel}${past}`) }); // 왼쪽에 붙임(총괄 12-20)
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" ?disabled=${noBase()} title=${noBase() ? BASE_WHY : ""} @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : undefined,
     actions: html`${logBtn(app)}${ed ? html`${batchBtn(app)}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}` })}
   <div class="content">${noneWhy(app, "class", "시간표를")}${batchWhy(app, "detail")}${pick.todo ? todoLine(app, rows.length) : nothing}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
-    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th>해설 수업 날</th><th>구분</th>${ed ? html`<th>날짜·시간 고치기</th>` : nothing}</tr></thead>
+    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th style=${`width:${star ? RV : RV + KIND_W}px`}>해설 수업 날</th>${star ? html`<th style=${`width:${KIND_W}px`}>구분</th>` : nothing}${ed ? html`<th>날짜·시간 고치기</th>` : nothing}</tr></thead>
     <tbody>${rows.map((s) => {
       const day = html`<span class="nw">${dlabel(s.on_date)}</span>`;
-      // 구분 칸: 휴강 · 모의 회차 · 중요 표시(글자로 — 기호만 쓰지 않음, 총괄 12-20). 날짜 칸은 날짜 하나
-      const kind = [s.kind === "holiday" ? "휴강" : "", s.important ? "중요" : ""].filter(Boolean).join(", ");
       const mis = missing(s);
       return html`<tr class=${`${s.kind === "holiday" ? "hol" : s.on_date < today ? "past" : ""}${s.id === pick.id ? " here" : ""}`} data-ses=${s.id}>
         <td class="fx c" style="left:0">${weekCell(s, mis)}</td>
         <td class="c">${day}</td>
         <td class="c">${s.kind === "holiday" ? "-" : html`<span class="nw">${s.start_t}~${s.end_t}</span>${badTimes(s.start_t, s.end_t) ? BAD_T : nothing}`}</td>
-        ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote c">${s.note || "휴강"}</td>`
+        ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote c">${s.note ? (s.note.includes("휴강") ? s.note : `휴강 · ${s.note}`) : "휴강"}</td>`
           : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); const v0 = cellView(cur, nth.get(`${s.id}:${c.id}`), ed ? "넣기" : "-"), v = mis?.cls.has(c.id) ? html`${noSubject}${cur?.staff_id || cur?.note ? html` ${v0}` : nothing}` : v0;
             return html`<td class="c">${ed ? cellBtn(`${dlabel(s.on_date)} ${s.start_t} ${c.name} 칸 고치기`,
               () => editCell(app, `${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
               : cur && score ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "week", "now", String(c.id), String(cur.subject_id ?? 0), `s${s.id}`)}>${v}</a>` : v}</td>`; })}
         <td class="c nw">${mockCell(mk, s)}</td><td class="c nw">${reviewCell(app, mk, s.id)}</td>
-        <td class="c">${kind}</td>
+        ${star ? html`<td class="c">${s.important ? "중요" : ""}</td>` : nothing}
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 날짜·시간 고치기`} @click=${() => editSession(app, s, s.kind)}>날짜·시간 고치기</button></td>` : nothing}
       </tr>`;
     })}</tbody></table></div>${looseLine(app, mk)}` : pick.todo ? nothing : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : hide && S.term!.sessions.length ? NO_LEFT : html`회차가 없습니다. ${ed ? "‘여러 주 수업 한꺼번에 만들기’로 요일별 시간표를 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
@@ -347,7 +350,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
     .sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
   const mine = S.meta?.staff.find((x) => x.email && x.email === app.me.user.email)?.id;
   const sid = want && ids.includes(want) ? want : mine && ids.includes(mine) ? mine : ids[0] ?? "";
-  const sel0 = html`<select class="sel" aria-label="선생님" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
+  const sel0 = html`<select class="sel fit" style=${SEL_FIT} aria-label="선생님" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
     ${ids.map((i) => html`<option value=${i} .selected=${live(i === sid)}>${staffName(i)}${i === mine ? " (나)" : ""}</option>`)}</select>`;
   const today = kstDay(), hide = pastHidden(pastSel(), ss.filter((s) => s.cells.some((x) => x.staff_id === sid)).map((s) => s.on_date), today);
   const cond = classCond(app, { summary: sid ? `${staffName(sid)}${hide ? " · 지난 회차 숨김" : ""}` : "선생님 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sid ? condRow(html`${cf(sel0)}${cf(pastBox(app, hide))}`) : undefined });

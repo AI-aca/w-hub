@@ -17,6 +17,7 @@ import { rosterViews } from "./nextsem";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { href } from "../../shared/core/route";
+import { SEL_LONG } from "./syllabus";
 
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
 interface HExam { id: number; school_year: number; round: number; title: string; date: string | null }
@@ -28,7 +29,7 @@ interface RotRow { student_id: string; staff_id: string; order: number; before: 
 interface RotResp { rows: RotRow[]; changed: number; overwrite: number; /** 앞 학기에서 이어받던 분 그대로 이 학기에 적는 학생 */ keep: number; /** 미리 본 뒤 담임이나 점수가 달라져 적용하지 않음 */ stale?: boolean; a: HExam; b: HExam }
 
 /** 탭 상태: key = 과정 · 고른 두 시험(바뀌면 다시 받음). pick = 고른 선생님(""= 전체 · "none" = 담임 없음) */
-const H = { key: "", loading: false, err: "", data: null as HList | null, ea: 0, eb: 0, pick: "" };
+const H = { key: "", /** 받은 자료의 과정 · 학기(앞 학기 것이면 쓰지 않음) */ at: "", loading: false, err: "", data: null as HList | null, ea: 0, eb: 0, pick: "" };
 /** 학생 표의 칸 머리 정렬. 처음 = 합계 석차 차례(점수가 없는 학생은 뒤에 이름순) */
 const HS: ColSort = { by: "", desc: false, home: true };
 const RULES = [
@@ -49,36 +50,38 @@ const exLabel = (e: HExam) => `${e.school_year} ${e.round}차 · ${e.title}`;
 
 /** 받은 자료의 열쇠: '맡은 반 · 과목'이 고른 학기 것이라 학기도 든다 */
 const keyOf = (at = `${S.courseId}:${S.termId}`) => `${at}:${H.ea}:${H.eb}`;
+let no = 0; // 요청 번호 — 답이 오기 전에 시험 · 학기를 또 바꾸면 늦게 온 앞 답은 버린다
 async function load(app: App, key: string): Promise<void> {
+  const me = ++no, at = key.split(":").slice(0, 2).join(":");
   H.key = key; H.loading = true; H.err = "";
   try {
     const d = await api<HList>("homeroomList", { course_id: S.courseId, term_id: S.termId || undefined, ...(H.ea && H.eb ? { exam_a: H.ea, exam_b: H.eb } : {}) });
-    if (H.key !== key) return;
-    H.data = d;
-    if (d.mock?.pair) { H.ea = d.mock.pair.a.id; H.eb = d.mock.pair.b.id; H.key = keyOf(key.split(":").slice(0, 2).join(":")); }
-  } catch (e) { if (H.key === key) H.err = errMsg(e); }
+    if (me !== no) return;
+    H.data = d; H.at = at;
+    if (d.mock?.pair) { H.ea = d.mock.pair.a.id; H.eb = d.mock.pair.b.id; H.key = keyOf(at); }
+  } catch (e) { if (me !== no) return; H.err = errMsg(e); }
   H.loading = false;
   app.redraw();
 }
 
 export function homeroomMain(app: App): TemplateResult {
   const key = keyOf();
-  if (H.key !== key && !H.loading) void load(app, key);
-  const d = H.data, mock = d?.mock ?? null;
+  if (H.key !== key) void load(app, key);
+  const d = H.at === `${S.courseId}:${S.termId}` ? H.data : null, mock = d?.mock ?? null;
   const exams = mock?.exams ?? [];
   // 같은 시험을 둘 다 고르면 두 칸을 맞바꾼다(서로 다른 두 시험만 합계를 낸다)
   const setEx = (k: "ea" | "eb", v: string) => { const o = k === "ea" ? "eb" : "ea"; if (Number(v) === H[o]) H[o] = H[k]; H[k] = Number(v); app.redraw(); };
   // 폭은 가장 긴 시험 이름대로(원장님 12-24 — 152px 고정이라 이름이 잘렸다). 한 줄에 안 들어가면 다음 줄로
-  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
+  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style=${SEL_LONG} aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
     ${H[k] ? nothing : html`<option value="0" .selected=${live(true)}>시험 고르기</option>`}${exams.map((x) => html`<option value=${String(x.id)} .selected=${live(H[k] === x.id)}>${exLabel(x)}</option>`)}</select>`, label);
-  const pair = mock?.pair ?? null;
+  const pair = mock?.pair ?? null, wait = H.loading && !!pair && (pair.a.id !== H.ea || pair.b.id !== H.eb); // 바꾼 시험의 점수가 아직 안 옴
   const act = (S.roster ?? []).filter((r) => r.status === "active" && !r.drop_here); // 고른 학기에서 빠진 학생은 세지 않음(서버 students 와 같음)
   const cnt = (id: string | null) => act.filter((r) => (r.homeroom_staff_id ?? null) === id).length;
   // 담임 고르기: 담임 학생이 있거나 시간표에 칸이 있는 선생님(이름순) + 담임 없는 학생
   const teachers = (d?.staff ?? []).filter((t) => t.tt.length || cnt(t.id) > 0), none = cnt(null);
   if (d && S.roster && H.pick && H.pick !== "none" && !teachers.some((t) => t.id === H.pick)) H.pick = "";
   const opt = (k: string, label: string, n: number) => html`<option value=${k} .selected=${live(H.pick === k)}>${label} · 학생 ${n}명</option>`;
-  const who = d && S.roster ? cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label="담임 고르기" @change=${(e: Event) => { H.pick = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+  const who = d && S.roster ? cf(html`<select class="sel fit" style=${SEL_LONG} aria-label="담임 고르기" @change=${(e: Event) => { H.pick = (e.target as HTMLSelectElement).value; app.redraw(); }}>
     ${opt("", "전체", act.length)}${teachers.map((x) => opt(x.id, x.name, cnt(x.id)))}${none ? opt("none", "담임 없음", none) : nothing}</select>`, "담임") : nothing;
   const cond = classCond(app, {
     lead: rosterViews(app, "home"),
@@ -90,7 +93,7 @@ export function homeroomMain(app: App): TemplateResult {
   // 모의고사 시험이 둘 없으면 단추를 잠근 채 보이고 까닭을 단추 아래 한 줄로(실전특강 걷기 12-22 총괄 결정 — 전에는 단추가 아예 안 보여 새 과정에서 찾지 못함)
   const noPair = !!(ed && d && !why && mock && !pair), off = noPair ? exams.length > 1 ? PICK_TWO : NO_PAIR : pair?.bad ?? "";
   const hd = head({ cond, title: "학생·반편성",
-    primary: ed && d && !why && pair && !off ? html`<button class="btn pri" @click=${() => rotateDialog(app, d, pair)}>담임 차례로 나눠 주기</button>`
+    primary: ed && d && !why && pair && !off ? html`<button class="btn pri" ?disabled=${wait} title=${wait ? "고른 시험의 점수를 불러오는 중입니다." : nothing} @click=${() => rotateDialog(app, d, pair)}>담임 차례로 나눠 주기</button>`
       : ed && d && !why && off ? html`<button class="btn pri" disabled aria-describedby="hr-rotate-why" title=${off}>담임 차례로 나눠 주기</button>` : undefined });
   if (H.err) return html`${hd}<div class="content">${failHere(H.err, () => { H.key = ""; H.err = ""; app.redraw(); })}</div>`;
   if (!d || !S.roster) return html`${hd}<div class="loading">불러오는 중…</div>`;
@@ -150,13 +153,14 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
   if (!on.size) order.forEach((id) => on.add(id));
   const st = { busy: false, stale: false, prev: null as RotResp | null, drag: -1 };
   const nm = (id: string | null) => d.staff.find((t) => t.id === id)?.name ?? "";
-  const stu = new Map((S.roster ?? []).map((r) => [r.student_id, r]));
+  /** 이 화면을 연 뒤 다른 분이 넣은 학생이 나뉘면 명단을 다시 받아 이름을 보인다(없으면 누구인지 모르고 적용하게 됨 — 셋째 길 걷기 01-02) */
+  const known = async (r: RotResp) => { const ids = new Set((S.roster ?? []).map((x) => x.student_id)); if (r.rows.some((x) => !ids.has(x.student_id))) await loadRoster(app, S.courseId); };
   const touch = (redraw: () => void) => { st.prev = null; st.stale = false; redraw(); };
   const move = (i: number, j: number, redraw: () => void) => { if (j < 0 || j >= order.length || i === j) return; const [x] = order.splice(i, 1); order.splice(j, 0, x); touch(redraw); };
   const body = () => ({ course_id: S.courseId, term_id: S.termId || undefined, exam_a: pair.a.id, exam_b: pair.b.id, staff_ids: order.filter((id) => on.has(id)) });
   const preview = async (redraw: () => void) => {
     st.busy = true; st.stale = false; redraw();
-    try { st.prev = await api<RotResp>("homeroomRotate", { ...body(), apply: false }); } catch (e) { toast(errMsg(e), "bad"); }
+    try { const r = await api<RotResp>("homeroomRotate", { ...body(), apply: false }); await known(r); st.prev = r; } catch (e) { toast(errMsg(e), "bad"); }
     st.busy = false; redraw();
   };
   const apply = async (close: () => void, redraw: () => void) => {
@@ -166,17 +170,18 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
     st.busy = true; redraw();
     try {
       const r = await api<RotResp>("homeroomRotate", { ...body(), apply: true, seen: p.rows.map((r) => [r.student_id, r.before, r.staff_id]) });
-      if (r.stale) { st.prev = r; st.stale = true; st.busy = false; redraw(); void loadRoster(app, S.courseId); return; }
+      if (r.stale) { st.prev = r; st.stale = true; st.busy = false; redraw(); await loadRoster(app, S.courseId); redraw(); return; }
       toast(`담임을 정했습니다(${r.changed}명 바뀜).`, "ok"); close();
       H.key = ""; await loadRoster(app, S.courseId);
     } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
   };
   openDialog("담임 차례로 나눠 주기", (close, redraw) => {
-    const picked = order.filter((id) => on.has(id));
+    const picked = order.filter((id) => on.has(id)), stu = new Map((S.roster ?? []).map((r) => [r.student_id, r]));
     const per = st.prev ? picked.map((id) => [nm(id), st.prev!.rows.filter((r) => r.staff_id === id).length] as const) : [];
     return html`<div class="db">
     <div class="note" data-rules style="display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3)">${RULES.map((x) => html`<div>${x}</div>`)}</div>
     <div class="note" style="margin-bottom:var(--sp-2)">앞 시험 = ${exLabel(pair.a)} · 뒤 시험 = ${exLabel(pair.b)} (조건 줄에서 바꿉니다)</div>
+    <div class="note" data-testid="hr-all" style="margin-bottom:var(--sp-2)">화면에서 고른 담임과 상관없이 수강 중인 학생 전체를 나눕니다.</div>
     ${fullDiff(pair)}
     <ol aria-label="맡을 선생님 차례" style="list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1)">${order.map((id, i) => { const t = d.staff.find((x) => x.id === id)!; return html`
       <li draggable="true" data-staff=${id} style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);cursor:grab"

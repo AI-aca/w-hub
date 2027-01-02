@@ -25,6 +25,7 @@ import { kidCol, schoolText } from "./kid_name";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
 import { SEL_FIT } from "./syllabus";
+import { unseen } from "./unseen";
 /** 답글 시각(서버 UTC 시각 글) → 한국 "YYYY-MM-DD HH:MM". 글을 앞 16자로 자르면 시각이 9시간 일렀다(한국 08:30 → 23:30, 날짜는 전날) */
 const replyAt = (at: unknown): string => { const d = new Date(String(at ?? "")); return Number.isNaN(d.getTime()) ? "" : `${kstDay(d)} ${kstHm(d)}`; };
 
@@ -39,6 +40,10 @@ interface Inc { id: number; on_date: string; kind: string; level: string; class_
   by: string; mine: boolean; checked_at: string | null; checked_name: string; ver: number }
 interface Req { id: number; on_date: string; kind: string; title: string; body: string; status: string; by: string; mine: boolean; ver: number; replies: number; last_reply: string | null }
 interface Resp { admin: boolean; incidents: Inc[]; requests: Req[] }
+
+/** 쓴 글이 지금 걸어 둔 조건에 가려 표에 없으면 저장 알림 뒤에 그렇다고 적는다(없으면 안 들어간 줄 알고 또 쓴다) */
+const incHid = (f: { level: string; class_id: number }): string => unseen([N.inc.lv === "urgent" && f.level !== "urgent" ? LEVEL_KO.urgent : "", N.inc.cls && f.class_id !== N.inc.cls ? className(N.inc.cls) : ""]);
+const reqHid = (): string => unseen([N.req.st === "review" || N.req.st === "done" ? STATUS_KO[N.req.st] : ""]);
 
 /** 받은 목록(과정마다) · 거르기 */
 const N = { course: 0, data: null as Resp | null, err: "", loading: 0,
@@ -60,14 +65,16 @@ function readQ(key: "incidents" | "requests"): number {
 const IST: TableState = { sort: "", desc: false };
 const RST: TableState = { sort: "", desc: false };
 
+/** 마지막으로 보낸 요청의 번호. 늦게 온 앞 답은 버린다 — 새로 받는 사이 [확인]하거나 새 글을 쓰면 그 뒤에 받은 목록이 옛것으로 되돌아갔다(걷기 01-02) */
+let asked = 0;
 async function load(app: App): Promise<void> {
-  const cid = S.courseId;
+  const cid = S.courseId, n = ++asked;
   N.loading = cid;
   try {
     const r = await api<Resp>("notesList", { course_id: cid });
-    if (S.courseId === cid) { N.data = r; N.err = ""; N.course = cid; }
-  } catch (e) { if (S.courseId === cid) { N.err = errMsg(e); N.course = cid; } }
-  finally { N.loading = 0; app.redraw(); }
+    if (n === asked) { N.data = r; N.err = ""; N.course = cid; }
+  } catch (e) { if (n === asked) { N.err = errMsg(e); N.course = cid; } }
+  finally { if (n === asked) { N.loading = 0; app.redraw(); } }
 }
 /** 창을 연 채 409 를 만났을 때: 목록만 새로 받는다(못 받으면 그대로 — 다시 [저장]하면 서버가 또 막음) */
 const fresh = async (app: App, e: unknown): Promise<void> => { if (e instanceof ApiError && e.code === "conflict") await load(app); };
@@ -84,12 +91,15 @@ export function notesBadge(): string {
 }
 
 function ready(app: App, hd: TemplateResult): TemplateResult | null {
-  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; away = false; void load(app); }
+  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; N.course = 0; away = false; void load(app); } // 받은 것 표시도 비운다 — 답이 오기 전에 보던 과정으로 돌아오면 '불러오는 중'에 멈췄다
   else if (away && N.data && N.course === S.courseId && !N.loading) { away = false; void load(app); } // 다시 들어옴: 보이는 목록은 둔 채
   if (N.err && N.course === S.courseId) return html`${hd}<div class="content">${failHere(N.err, () => { void reload(app); })}</div>`;
   if (!N.data || N.course !== S.courseId) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return null;
 }
+
+/** 거름으로 줄이 가려졌으면 표 위에 몇 건 가운데 몇 건인지(위 숫자 칸은 늘 모든 기록을 센다) */
+const shownLine = (all: number, n: number): TemplateResult | typeof nothing => all === n ? nothing : html`<p class="note" role="status" data-testid="notes-shown" style="margin:0 0 var(--sp-2)">모두 ${all}건 중 고른 조건에 맞는 ${n}건만 보입니다. 위의 수는 모두 센 것입니다.</p>`;
 
 // ── 특이사항 ────────────────────────────────────────────────────────────────
 export function incidentsMain(app: App): TemplateResult {
@@ -125,22 +135,24 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
       cell: (i) => html`<span class=${i.checked_at ? "chip ok" : "chip warn"} title=${i.checked_at ? `확인: ${i.checked_name || "-"}` : ""}>${i.checked_at ? "확인함" : "확인 전"}</span>` },
     { key: "check", label: "확인", act: true, value: () => "", cell: (i) => d.admin && !i.checked_at
-      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : "" },
+      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} ?disabled=${CHK.busy} @click=${() => check(app, i)}>확인</button>` : "" },
     { key: "edit", label: "고치기", act: true, value: () => "", cell: (i) => i.mine && ed
       ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 고치기`} @click=${() => editIncident(app, i)}>고치기</button>` : "" },
   ];
   const open = d.incidents.filter((i) => !i.checked_at).length, urgent = d.incidents.filter((i) => !i.checked_at && i.level === "urgent").length;
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">확인 전</div><div class="v">${open}건</div></div><div class="kpi"><div class="k">확인 전 긴급</div><div class="v">${urgent}건</div></div></div>
-    ${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true, rowCls: (i) => (i.id === N.here ? "here" : "") })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
+    ${shownLine(d.incidents.length, rows.length)}${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true, rowCls: (i) => (i.id === N.here ? "here" : "") })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
       : html`<div class="card"><div class="empty">${d.incidents.length ? "조건에 맞는 기록이 없습니다." : `특이사항이 없습니다.${ed ? " ‘+ 특이사항 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }
 
-async function check(app: App, i: Inc): Promise<void> {
+/** [확인]을 보내고 목록을 다시 받을 때까지 표의 [확인]을 모두 막는다 — '확인 전'만 보는 표는 답이 오면 그 줄이 빠지고 같은 자리에 다음 글이 온다 */
+const CHK = busyFlag();
+const check = (app: App, i: Inc): Promise<void> => CHK.run(() => app.redraw(), async () => {
   try { await api("incidentCheck", { id: i.id, ver: i.ver }); toast("확인했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
   await reload(app);
-}
+});
 
 /** 확인한 글의 내용이나 중요도를 고쳤나 — 저장하면 확인이 풀린다(서버 board_notes.ts unchecks 와 같은 셈) */
 const unchecks = (r: Inc | null, f: { body: string; level: string }): boolean => !!r?.checked_at && (r.body !== f.body.trim() || r.level !== f.level);
@@ -184,7 +196,7 @@ function editIncident(app: App, i: Inc | null): void {
           } catch (e) { err = e; if (!i) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
-        if (ok) { close(); toast(i ? "고쳤습니다." : "특이사항을 올렸습니다.", "ok"); await reload(app); }
+        if (ok) { close(); toast(`${i ? "고쳤습니다." : "특이사항을 올렸습니다."}${incHid(f)}`, "ok"); await reload(app); }
       }}>${i ? "저장" : "특이사항 쓰기"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
   // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
@@ -220,7 +232,7 @@ export function requestsMain(app: App): TemplateResult {
   const todo = d.requests.filter((q) => q.status !== "done").length;
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">끝나지 않음</div><div class="v">${todo}건</div></div><div class="kpi"><div class="k">끝남</div><div class="v">${d.requests.length - todo}건</div></div></div>
-    ${rows.length ? html`<div class="card">${table(rows, cols, RST, { redraw: () => app.redraw(), narrow: ["title", "st"], wide: true })}</div>`
+    ${shownLine(d.requests.length, rows.length)}${rows.length ? html`<div class="card">${table(rows, cols, RST, { redraw: () => app.redraw(), narrow: ["title", "st"], wide: true })}</div>`
       : html`<div class="card"><div class="empty">${d.requests.length ? "조건에 맞는 요청이 없습니다." : `요청·건의가 없습니다.${ed ? " ‘+ 요청 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }
@@ -249,7 +261,7 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
           catch (e) { err = e; if (!q) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
-        if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }
+        if (ok) { close(); toast(q ? "고쳤습니다." : `등록했습니다.${reqHid()}`, "ok"); await reload(app); after?.(); }
       }}>${q ? "저장" : "요청 쓰기"}</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 

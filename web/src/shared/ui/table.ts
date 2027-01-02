@@ -1,5 +1,6 @@
 // 공용 목록 표: 열 정의만 주면 정렬·행 클릭이 된다. 정렬·폭 규칙은 app.css table.t(내용 폭, 가운데 기본, 이름·제목 칸 left). (점수 입력표는 grid.ts — 성적 단계에서)
 import { html, nothing, type TemplateResult } from "lit-html";
+import { repeat } from "lit-html/directives/repeat.js";
 import { blankLast } from "../core/blank_last";
 
 export interface Col<T> {
@@ -66,15 +67,17 @@ export function narrowIdx(heads: string[], keys: string[], redraw: () => void): 
   return narrowOrder(heads.map((h, i) => ({ key: h, i })), keys, redraw).map((c) => c.i);
 }
 
-export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string | TemplateResult; narrow?: string[]; wide?: boolean; /** 꺾고 여백을 8px 로 줄여도 넓은 표: 이 표만 6px 까지(frame.css .dense) */ dense?: boolean; label?: string; rowCls?: (r: T) => string }): TemplateResult {
+export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string | TemplateResult; narrow?: string[]; wide?: boolean; /** 꺾고 여백을 8px 로 줄여도 넓은 표: 이 표만 6px 까지(frame.css .dense) */ dense?: boolean; label?: string; rowCls?: (r: T) => string;
+  /** 줄마다 하나뿐인 번호. 주면 줄을 차례가 아니라 이 번호로 그린다 — 칸에서 바로 저장하는 표: 저장 답이 와 줄이 빠지거나 차례가 바뀌어도 열어 둔 칸이 다른 줄의 칸이 되지 않는다 */ rowKey?: (r: T) => string | number }): TemplateResult {
   const cols = narrowOrder(sole ? allCols.filter((c) => !c.center) : allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
   const click = (c: Col<T>) => { st.desc = st.sort === c.key ? !st.desc : !!c.high; st.sort = c.key; opt.redraw(); };
+  const row = (r: T) => html`<tr class=${[opt.onRow ? "click" : "", opt.rowCls?.(r) ?? ""].filter(Boolean).join(" ")} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
+        ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? (c.mid ? "mid" : "") : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`;
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3). 칸이 8개 이상이면 .many(1600 아래 칸 양옆 12px — 화면_기준 4-11)
   return html`<div class="tbox"><table class=${["t", opt.wide ? "wide" : "", opt.dense ? "dense" : "", cols.length >= 8 ? "many" : "", cols.some((c) => c.w) ? "steady" : ""].filter(Boolean).join(" ")} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
     <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${canSort(c) ? () => click(c) : nothing} style=${c.w ? `--w:${c.w}%` : nothing} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", canSort(c) ? "sort" : ""].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html`<span class="sort-ar"> ${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
-    <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${[opt.onRow ? "click" : "", opt.rowCls?.(r) ?? ""].filter(Boolean).join(" ")} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
-        ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? (c.mid ? "mid" : "") : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
+    <tbody>${sorted.length ? opt.rowKey ? repeat(sorted, opt.rowKey, row) : sorted.map(row)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>
   </table></div>`;
 }

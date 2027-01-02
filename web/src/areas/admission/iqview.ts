@@ -61,14 +61,14 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄] · [PDF로 저장] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
     actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄</button><button class="btn" @click=${() => void savePdf(iqJob(app, k, qs))}>PDF로 저장</button>` : nothing}
-      ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}`,
+      ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid }, label(d.student))}>학생 링크 복사</button>` : nothing}`,
   })}<div class=${`content iqc-${k}`}>
     <div class="ps-top noprint">
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${`iqt-${x}${k === x ? " on" : ""}`}
         @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${josa(IQ_KO[x], "으로")} 만든 질문 <span class="note">${countOf(x)}</span></button>`)}</div>
     </div>
     ${basisBar(app, k)}
-    ${app.ws === "yonsei" ? asgTeacherCard(app, tid) : nothing}
+    ${app.ws === "yonsei" ? asgTeacherCard(app, tid, (y, body) => asgPaper(app, y, body)) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
         <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
@@ -175,6 +175,11 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   </div></div>`;
 }
 
+/** 공통과제 답 종이(작업공간 B): 머리는 아래 예상질문 종이와 같고, 표는 학생 링크의 공통과제 종이와 같음 */
+function asgPaper(app: App, year: string, body: TemplateResult): PaperJob & { name: string } {
+  const s = Q.data!.student, info = html`<b>${label(s)}</b>${["", sch(s.school_name), year].filter((x, i) => !i || x).join(" · ")}`;
+  return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: "공통과제", info, center: s.center_id }, body, { page: 1, pages: 1, cls: "flow" }), name: `[공통과제] ${s.name}` };
+}
 /** [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
 function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob & { name: string } {

@@ -4,7 +4,6 @@
 //   통째 저장(mockConfigSave)은 쓰는 화면이 없어 보지 않는다. 이미 그렇게 저장된 시험은 그대로 열리고 다른 칸도 고칠 수 있으며, 설정 화면이 알리기만 한다. 순수 함수 — 화면과 서버가 같이 쓴다(web shared/core/mock_dup.ts).
 import { parseRatio, R9, ratioOk } from "./mock_calc.ts";
 import { josa } from "./josa.ts";
-import { FULL } from "./mock_full.ts";
 import { round1 } from "./round1.ts";
 import { tell, type TellItem } from "./mock_tell.ts";
 
@@ -25,10 +24,10 @@ export const dupNos = (items: readonly { no: string }[], ko: string): SetBad[] =
 /** 띄어쓰기만 다른 이름은 같은 이름 */
 export const dupCuts = (cuts: readonly { name: string }[]): SetBad[] => twice(cuts.map((x) => x.name), (n) => n.replace(/\s+/g, ""), (n, l) => `커트라인 이름 ${josa(`'${n}'`, "이")} 겹칩니다(${l}번째 줄)`, "cut");
 
-/** 커트라인 칸의 만점(환산 점수). 두 과목 배점이 다 있으면 과목 만점 × 비율, 한 과목만 있는 시험은 환산이 200점 눈금이라 200. 배점이 없거나 비율이 틀리면 null(견주지 않음) */
+/** 커트라인 칸의 만점(환산 점수) = 그 과목 만점 × 비율. 한 과목만 있는 시험도 같다(모의 종합 만점 fullOf 와 같은 셈). 배점이 없거나 비율이 틀리면 null(견주지 않음) */
 export function cutLimit(items: Two<TellItem[]>, areas: Two<string[]>, conv: Two<unknown>): Two<number | null> {
-  const { max } = tell(items, areas, conv), on = ratioOk(conv.math) && ratioOk(conv.sci), both = max.math > 0 && max.sci > 0;
-  const of = (s: "math" | "sci") => (!on || !(max[s] > 0) ? null : both ? round1(max[s] * parseRatio(conv[s])) : FULL);
+  const { max } = tell(items, areas, conv), on = ratioOk(conv.math) && ratioOk(conv.sci);
+  const of = (s: "math" | "sci") => (!on || !(max[s] > 0) ? null : round1(max[s] * parseRatio(conv[s])));
   return { math: of("math"), sci: of("sci") };
 }
 export const overCuts = (cuts: readonly CutIn[], lim: Two<number | null>): SetBad[] => cuts.flatMap((c, i) => ([["math", "수학"], ["sci", "과학"]] as const).flatMap(([s, ko]) => {
