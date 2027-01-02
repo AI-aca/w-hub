@@ -21,7 +21,7 @@ import { aiWhy, blockOf } from "./ailock";
 export function foRecordCard(app: App, sid: string): TemplateResult {
   const d = D.data;
   if (!d || d.student.id !== sid) return html`${nothing}`;
-  if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id); // 끝나지 않은 작업(창을 닫아 쉬는 중 포함)은 이어서 보여 줌
+  if (d.job_id && D.job?.id !== d.job_id) watchJob(app, sid, d.job_id); // 끝나지 않은 작업(창을 닫아 쉬는 중 포함)은 이어서 보여 줌
   const editor = can(app, "admission", "editor"), busy = jobBusy();
   // 잠금 = 서버 판정(ready: PDF 읽기 · 자동 채점). 옛 서버는 ai 만(지금처럼) — ailock.ts
   const rd = d.ready, upOff = blockOf(rd && [rd.parse], d.ai), diagOff = blockOf(rd && [rd.diag], d.ai), why = blockOf(rd && [rd.parse, rd.diag], d.ai);
@@ -37,13 +37,14 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
 
 /** AI 자동 채점(관리): 이미 이 파일로 채점했으면 확인 뒤 redo */
 function aiScore(app: App, f: FileRow): Promise<void> {
+  const sid = D.id; // 누른 때의 학생 — 답을 기다리는 사이 다른 학생을 열 수 있다
   return startOnce(app, async () => {
     const redo = f.diagnosed > 0;
     if (redo && !await ask(...FO_REDO_ASK)) return;
     try {
       const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true, ...(redo ? { redo: true } : {}) });
       toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagStarted(true), "ok");
-      watchJob(app, r.job_id);
+      watchJob(app, sid, r.job_id);
     } catch (e) {
       toast(errMsg(e), "bad");
       if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) await loadStudent(app, D.id);
@@ -52,11 +53,12 @@ function aiScore(app: App, f: FileRow): Promise<void> {
 }
 
 function reparse(app: App, f: FileRow): Promise<void> {
+  const sid = D.id;
   return startOnce(app, async () => {
     try {
       const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: f.id, diagnose: false });
       toast("PDF 읽기를 시작했습니다.", "ok");
-      watchJob(app, r.job_id);
+      watchJob(app, sid, r.job_id);
     } catch (e) {
       toast(errMsg(e), "bad");
       if (e instanceof ApiError && e.code === "already_text" && D.id) await loadStudent(app, D.id); // 이미 읽은 파일이면 [다시 읽기]가 남지 않게

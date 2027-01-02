@@ -70,7 +70,7 @@ export function recordPart(app: App, id: string): StuPart {
   const d = D.data;
   if (!d || d.student.id !== id) return { body: html`<div class="loading" role="status" aria-live="polite">생기부 불러오는 중…</div>` };
   if (app.ws === "yonsei") return foPart(app, id);
-  if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);
+  if (d.job_id && D.job?.id !== d.job_id) watchJob(app, id, d.job_id);
   const last = d.diagnoses[0];
   // 진단 없이 올린 생기부만 있으면 주된 단추 = [진단하기](그 파일로 바로), 다시 올리기는 보조(검수 Rv162 ② — 목록 줄과 같은 나눔)
   const ready = last ? undefined : d.files.filter((f) => f.has_text && !f.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
