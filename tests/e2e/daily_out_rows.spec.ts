@@ -161,8 +161,8 @@ test("9 비용 구분: [빼기]의 답이 오기 전에 아래 줄을 침 → �
   await expect.poll(() => methods(), LOAD).toEqual(["가상두리", "가상세찬가나", "가상네모"]);
 });
 
-test("10 비용 구분: [위로]로 자리가 바뀌는 줄을 치는 중 → 커서와 글이 남고, 더 치지 않고 나가도 저장됨", async ({ page }) => {
-  for (const [at, want] of [["가상두리", ["가상세찬", "가상두리가", "가상네모"]], ["가상세찬", ["가상세찬가", "가상두리", "가상네모"]]] as [string, string[]][]) {
+for (const [at, want] of [["가상두리", ["가상세찬", "가상두리가", "가상네모"]], ["가상세찬", ["가상세찬가", "가상두리", "가상네모"]]] as [string, string[]][]) {
+  test(`10 비용 구분: [위로]로 자리가 바뀌는 줄(${at})을 치는 중 → 커서와 글이 남고, 더 치지 않고 나가도 저장됨`, async ({ page }) => {
     await methods(["가상두리", "가상세찬", "가상네모"]); await enter(page, "settings");
     const h = await holdAnswers(page, ["dailySettingsSave"]);
     await page.getByRole("button", { name: "가상세찬 위로" }).click(); await h.wait(1);
@@ -171,8 +171,8 @@ test("10 비용 구분: [위로]로 자리가 바뀌는 줄을 치는 중 → �
     expect.soft(await focused(page), `${at}: 커서가 있는 칸`).toBe(`${at}가`);
     await page.keyboard.press("Tab"); await saved(page);
     await expect.poll(() => methods(), LOAD).toEqual(want);
-  }
-});
+  });
+}
 
 test("11 비용 구분: 이름을 바꾸는 저장 중에 그 칸에 더 침 → 커서가 남고 마지막 글로 저장 · 새 구분 둘을 이어 넣음", async ({ page }) => {
   await methods(["가상두리", "가상세찬"]); await enter(page, "settings");
