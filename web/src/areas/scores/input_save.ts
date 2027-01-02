@@ -46,6 +46,9 @@ function badCount(): number {
   const s = M.sheet;
   return !BAD.size || !s ? 0 : s.takers.reduce((n, t) => n + (["math", "sci"] as Subj[]).reduce((m, sb) => m + s.items[sb].filter((it, i) => badOf(t, it, sb, i)).length, 0), 0);
 }
+/** 이 시험에서 저장되지 않고 남은 칸 수: 보내지 못해 보관 중인 점수 · 학년 + 틀려서 저장하지 않은 점수(out_ready.ts 가 내보내기 전에 묻는다) */
+export const leftCells = (s: Sheet): number => s.takers.reduce((n, t) => n + (RQ.has(`${s.exam.id}:${t.id}:grade`) ? 1 : 0) + (["math", "sci"] as Subj[]).reduce((m, sb) =>
+  m + s.items[sb].filter((it, i) => { const k = `${s.exam.id}:${t.id}:${it.id}`; return RQ.has(k) || BAD.get(k)?.base === savedOf(t, sb, i); }).length, 0), 0);
 token.onChange(() => { BAD.clear(); ROUND.clear(); }); // 앞 사람이 쓰다 둔 값이 뒷사람에게 보이지 않게
 /** 이 시험의 성적 입력 화면을 떠날 때만 묻는다: 서버가 늦게 거절한 점수는 옮긴 뒤에 빨간 칸이 되는데, 그때 다른 화면에서 물으면 무엇을 묻는지 알 수 없다(총괄 01-01). 돌아오면 빨간 칸이 그대로 있다 */
 const fromInput = (old: string): boolean => new RegExp(`/mock/${M.id}(/input)?$`).test(old);
