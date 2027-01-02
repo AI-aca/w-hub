@@ -78,8 +78,7 @@ function ready(app: App, hd: TemplateResult, place: string): TemplateResult | nu
 const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
 const none = (s: Sub) => SYL.every(([f]) => s[f].trim() === ""); // 네 칸이 모두 빈 과목
 
-/** 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다) */
-const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
+const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); }; // 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다)
 
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
 /** 쓰기 시작할 때 칸에 보이던 글('고치기 전 값'으로 보냄): 치는 사이 새로 받은 다른 분의 글을 내가 본 글인 것처럼 보내면 묻지 않고 덮는다. 보내지 못해 보관 중인 칸은 그 칸의 앞 값을 그대로 쓴다 */
