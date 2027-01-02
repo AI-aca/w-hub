@@ -4,8 +4,8 @@ import "./shared/styles/frame.css"; // 공용 틀(항목 117): 위 띠·머리·
 import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차트 색(화면_기준 4-8)
 import "./shell/styles"; // 영역 CSS 전부(나눠 받는 화면 코드와 달리 처음에 한 번에, 정해진 차례로)
 import { html, render } from "lit-html";
-import { api, ApiError, ended, setExpiredHandler, token } from "./shared/core/api";
-import { googleSignOut } from "./shared/core/google";
+import { api, ApiError, askUser, ended, setExpiredHandler, token } from "./shared/core/api";
+import { googleSignOut, renderGoogleButton } from "./shared/core/google";
 import { href, legacyRoute, parseRoute, replaceHash, type Route, routeHash } from "./shared/core/route";
 import { isStuId, stuTabOf } from "./shared/core/sturoute";
 import { isAdmMenu } from "./shared/core/admroute";
@@ -26,6 +26,7 @@ import { setSoleCenter } from "./shared/ui/table";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
+import { cover, coverSay, uncover } from "./shell/cover";
 import { type LoginResp, stopPendingWatch, watchPending } from "./shell/pendwatch";
 import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea } from "./shell/permwatch";
 import { layout, visibleMenus, watchMore } from "./shell/layout";
@@ -109,8 +110,9 @@ function endSession(msg = ""): void {
   app = null;
   if (ended.blocked) { resetHome(); reloadPage(); return; } // 차단: 로그인 값을 둔 채 새로 불러오면 boot 이 차단 화면을 연다
   holdToasts();
-  if (msg) toast(msg, "bad");
-  token.clear(); googleSignOut(); resetHome();
+  if (msg || other) toast(msg || other!.msg, "bad");
+  if (!token.moved()) token.clear(); // 다른 탭에서 로그인한 값은 지우지 않는다(그분의 로그인이 끊겼다, 틀377)
+  googleSignOut(); resetHome();
   reloadPage();
 }
 
@@ -217,6 +219,45 @@ function accessChanged(me: MeResp): void {
   draw();
 }
 
+/** 다른 탭에서 로그인이 바뀜(틀377): who = 누구로(이메일, 로그아웃이면 빈 글) · msg = 새로 연 뒤 보일 알림 글. null 이면 아님 */
+let other: { who: string; name: string; msg: string } | null = null;
+const nameOf = (me: MeResp): string => me.user.name || me.user.email;
+/** 이 화면을 연 분의 로그인이 아니게 됨(me = 새로 로그인한 분, 로그아웃이면 null): 알리고 새로 연다. 쓰던 글이 있으면 글은 두고 덮개를 씌운다(shell/cover.ts) */
+function leftBehind(me: MeResp | null): void {
+  const who = me?.user.email ?? "", name = me ? nameOf(me) : "";
+  if (!app || other?.who === who) return;
+  const first = !other;
+  other = { who, name, msg: me ? `다른 탭에서 다른 계정(${name})으로 로그인해 화면을 새로 열었습니다.` : "다른 탭에서 로그아웃해 로그인 화면으로 돌아왔습니다." };
+  if (first) dropStale(); else if (wouldLose()) coverUp();
+}
+function coverUp(): void {
+  if (!app || !other) return;
+  const who = nameOf(app.me), { name } = other;
+  cover({ who, title: name ? `다른 계정(${name})으로 로그인했습니다` : "다른 탭에서 로그아웃했습니다",
+    text: name ? `${who} 계정에서 저장하지 않은 글이 있습니다. 그 글은 ${name} 계정으로 넘어가지 않습니다.` : "저장하지 않은 글이 있습니다.",
+    drop: name ? `글을 버리고 ${name} 화면으로` : "글을 버리고 로그인 화면으로", onDrop: reloadPage, google: (el) => renderGoogleButton(el, clientId, again) });
+}
+/** 덮개 안에서 다시 로그인: 화면을 둔 채 누구인지 보고, 같은 분이면 덮개를 걷는다(isSameUser) */
+async function again(credential: string): Promise<void> {
+  const n = ++loginN;
+  try {
+    const r = await api<LoginResp>("login", { credential });
+    if (n !== loginN) return;
+    if (!r.token) { coverSay("이 계정은 승인을 기다리는 중이거나 차단되어 들어갈 수 없습니다."); return; }
+    token.again(r.token);
+    if (!await askUser() && app) coverSay(`${nameOf(app.me)} 계정이 아닙니다.`);
+  } catch (e) { if (n === loginN) coverSay(errMsg(e)); }
+}
+/** 로그인이 끝남(401 · 다른 탭에서 로그아웃) */
+function loginOver(msg: string): void { if (!app) return; if (token.out()) leftBehind(null); else endSession(msg); }
+/** 이 화면을 연 분과 같은 분인가(다른 탭에서 로그인이 바뀌면 묻는다 — api.ts askUser · permwatch.ts) */
+function isSameUser(me: MeResp): boolean {
+  if (!app) return true;
+  if (me.user.email !== app.me.user.email) { leftBehind(me); return false; }
+  if (other) { other = null; uncover(); toast(`${nameOf(me)} 계정으로 다시 로그인했습니다. 이어서 쓸 수 있습니다.`, "ok"); }
+  return true;
+}
+
 /** 권한이 바뀌어 받아 둔 자료(이제 볼 수 없는 센터의 학생 · 성적 · 자소서)를 버려야 하는가 — 다시 불러온 뒤 보일 알림 글. 비면 아님 */
 let staleData = "";
 /** 바뀐 권한으로 화면을 다시 불러온다(로그아웃과 같은 길 — 영역마다 비우면 빠지는 곳이 생긴다). to = 옮겨 갈 주소.
@@ -224,11 +265,12 @@ let staleData = "";
 function dropStale(to = ""): boolean {
   if (!savesLive() && !wouldLose()) {
     if (to) history.replaceState(history.state, "", to);
-    holdToasts(); toast(staleData);
+    holdToasts(); toast(other?.msg ?? staleData);
     reloadPage();
     return true;
   }
-  after(1000, () => { if (!leavingPage()) dropStale(); });
+  if (other && wouldLose()) coverUp();
+  after(1000, () => { if (!leavingPage() && (other || staleData)) dropStale(); });
   return false;
 }
 
@@ -257,11 +299,12 @@ async function loadMe(): Promise<MeResp> {
 let brandTok: string | null = null;
 /** still = 답을 기다린 뒤에도 이 계정으로 열 것인가(그사이 다른 계정을 골랐으면 아니다) */
 async function start(still: () => boolean = () => true): Promise<void> {
-  const me = await loadMe();
+  const tk = token.get(), me = await loadMe();
   if (!still()) return;
   if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
   gateKey = "";
-  app = { me, ws: "", route: parseRoute(), redraw: () => draw(), reloadMe: async () => { if (app) { app.me = await loadMe(); draw(); } } };
+  token.own(tk);
+  app = { me, ws: "", route: parseRoute(), redraw: () => draw(), reloadMe: async () => { const now = await loadMe(); if (app && isSameUser(now)) { app.me = now; draw(); } } };
   draw();
   // 위 띠·탭 그림 로고는 로그인한 사람에게만 준다(brandGet) — 시작할 때 받은 것이 같은 로그인으로 받은 것이면 다시 받지 않는다(한 번 열 때 두 번 받던 것)
   if (brandTok !== token.get()) { brandTok = token.get(); void loadBrand(); }
@@ -284,9 +327,9 @@ async function boot(): Promise<void> {
   if ((q.get("student") ?? q.get("id") ?? "").trim()) { bootOther(() => import("./areas/admission/studentpage").then((m) => m.studentBoot(root))); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   const expired = "로그인이 만료되었습니다. 다시 로그인해 주세요.";
-  setExpiredHandler(() => { if (app) endSession(expired); });
+  setExpiredHandler(() => loginOver(expired));
   // 권한이 바뀌면 화면이 따라온다(창으로 돌아올 때 · 403). 계정을 더 쓸 수 없게 됐으면(차단 등 401) 로그인을 끝낸다
-  watchAccess(() => app?.me ?? null, accessChanged, (moved) => { if (app) endSession(moved ? expired : "계정 상태가 바뀌었습니다. 다시 로그인해 주세요."); });
+  watchAccess(() => app?.me ?? null, accessChanged, (moved) => loginOver(moved ? expired : "계정 상태가 바뀌었습니다. 다시 로그인해 주세요."), isSameUser);
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
