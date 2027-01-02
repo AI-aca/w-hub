@@ -39,8 +39,14 @@ const S = {
   /** 온라인 진단 한 건에서 고른 응시 번호(비면 묶음 전체). 다른 건을 보면 비움 */ tick: new Set<number>(),
   /** 방금 누른 일이 주소를 바꿀 때는 그 알림·막힘 안내를 남긴다 */ keep: false,
   /** 지금 보는 건(주소 ?i) — 바뀌면 알림을 지운다 */ pick: "",
+  /** 오른쪽에 그린 건 · 묶음 표 */ show: null as Shown | null,
+  /** 다녀오기 전에 보던 것(at = 그때의 주소 — 다른 줄을 고르면 끝). 주소에 건 번호가 없어도 맨 앞의 다른 건으로 바뀌지 않게 */ was: null as { at: string; show: Shown } | null,
 };
 
+/** id = 건 번호(표면 0) · grp = 갈래 표("" = 한 번에 잇기 표) */
+interface Shown { id: number; grp: string; name: string }
+/** 보던 것이 새 목록에 그대로 있는가 */
+const still = (w: Shown, L: MItem[]): boolean => w.id ? L.some((x) => x.id === w.id) : w.grp ? groupsOf(L).some((g) => g.grp === w.grp) : L.some(isBulk);
 const srcOf = (app: App): Src => (app.route.q.s === "mock" || app.route.q.s === "diag" ? app.route.q.s : "naesin");
 const doneOf = (app: App): boolean => app.route.q.d === "1";
 const pickOf = (app: App): number => Number(app.route.q.i) || 0;
@@ -77,6 +83,7 @@ async function load(app: App): Promise<void> {
   try {
     const r = await api<ListResp>("mergeList", { source: srcOf(app), done: doneOf(app) });
     if (my !== turn || k !== S.key) return; // 늦게 온 앞 답이 새 목록을 덮지 않게
+    S.was = again && S.show ? { at: location.hash, show: S.show } : null;
     S.data = r; S.err = "";
   } catch (e) { if (my !== turn || k !== S.key) return; if (S.data) S.msg = { kind: "bad", text: errMsg(e) }; else S.err = errMsg(e); }
   again = false;
@@ -244,8 +251,12 @@ export function mergeMain(app: App): TemplateResult {
   // 온라인 진단 남은 것: 한 번에 이을 건은 표 하나로 묶고, 왼쪽에는 하나씩 볼 건만. 고른 건이 없으면 표가 먼저
   const bulk = done ? [] : d.items.filter(isBulk), items = done ? d.items : d.items.filter((x) => !inTable(x));
   const grps = done ? [] : groupsOf(d.items), tab = app.route.q.b;
-  const it = d.items.find((x) => x.id === want) ?? (bulk.length || grps.length ? null : items[0] ?? null), wide = !it && bulk.length > 0;
-  const grp = it ? null : grps.find((g) => g.grp === tab) ?? grps[0] ?? null;
+  const was = S.was?.at === location.hash ? S.was.show : null, it0 = d.items.find((x) => x.id === (want || was?.id));
+  // 보던 것을 그사이 다른 분이 정했으면 다음 건을 대신 열지 않는다(다른 학생을 정하게 됨)
+  const lost = want && !it0 ? { name: S.show?.id === want ? S.show.name : "" } : was && !still(was, d.items) ? was : null;
+  const it = it0 ?? (lost || bulk.length || grps.length ? null : items[0] ?? null), wide = !it && !lost && bulk.length > 0;
+  const grp = it || lost ? null : grps.find((g) => g.grp === (tab || was?.grp)) ?? grps[0] ?? null;
+  if (!lost) S.show = it ? { id: it.id, grp: "", name: nm(it.name, it.no) } : grp ? { id: 0, grp: grp.grp, name: GRPS[grp.grp].name } : wide ? { id: 0, grp: "", name: "한 번에 합치기" } : null;
   const seg = html`<div class="seg mq-seg" role="group" aria-label="보기">
     <button type="button" class=${done ? "" : "on"} aria-pressed=${!done} @click=${() => go(here(app, { d: false, i: 0 }))}>아직 안 정한 것 ${c.open}건</button>
     <button type="button" class=${done ? "on" : ""} aria-pressed=${done} @click=${() => go(here(app, { d: true, i: 0 }))}>이미 정한 것 ${c.done}건</button></div>`;
@@ -257,7 +268,9 @@ export function mergeMain(app: App): TemplateResult {
   const opt = it && { pos: at < 0 ? (it.plan ? GRPS[it.plan.grp].name : "한 번에 합치기") : `${at + 1} / ${items.length}`, busy: S.busy || again,
     same: (to: string) => void choose(app, it, "same", to), separate: () => void choose(app, it, "separate"), split: () => void choose(app, it, "split"), later: () => void choose(app, it, "later") };
   const batch = it?.decision?.batch ?? null;
-  const body = grp
+  const body = lost
+    ? html`<div class="card"><div class="empty" role="status" data-testid="mq-gone">보던 건${lost.name ? `(${lost.name})` : ""}은 이미 ${done ? "되돌려졌습니다" : "정해졌습니다"}. 다시 골라 주세요.</div></div>`
+    : grp
     ? grpCard(grp, { busy: S.busy || again, roster: d.roster, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void confirmGrp(app, grp.grp, grp.items) })
     : wide
     ? bulkCard(bulk, { busy: S.busy || again, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void linkAll(app) })
