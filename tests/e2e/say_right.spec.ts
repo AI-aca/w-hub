@@ -1,6 +1,6 @@
 // 알림 · 목록이 실제로 된 일을 그대로 말하는가(할 일 166번 — 저장되는 값은 전에도 맞았고 말만 틀렸다).
 //   ① 고치던 문장을 그사이 다른 분이 삭제함 → [저장]: 까닭을 알리고, 삭제된 줄이 목록에 남지 않음. 고치던 글은 칸에 남음(창을 닫기 전에 옮겨 적을 수 있게)
-//   ② 다른 분이 먼저 모아 이번에는 하지 않은 파일: 끝 창이 '완료'로 세지 않고 '이미 모은 파일이라 다시 하지 않음'으로 따로 말함
+//   ② 다른 분이 먼저 모아 이번에는 하지 않은 파일: 끝 창이 '완료'로 세지 않고 '이미 모은 파일이라 다시 하지 않음'으로 따로 말함. 그 문장이 ② 저장된 문장에도 보임
 //   ③ 모의고사 학생을 넣는 사이 다른 시험으로 옮김: '1명을 넣었습니다' 앞에 어느 시험인지. 옮기지 않았으면 전과 같음
 //   자료는 모두 가상. AI 는 부르지 않는다(가짜 키 — 걸음마다 서버가 시작하기 전에 막는다).
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
@@ -53,8 +53,10 @@ test("② 그사이 다른 분이 다 모은 파일: 끝 창이 완료로 세지
   const card = p.getByLabel("문장 모을 파일 고르기"), end = p.getByRole("dialog", { name: "문장 모으기 끝" }), log = p.getByLabel("문장 모으기 기록");
   const run = async (n: number) => { await card.getByRole("button", { name: "전체 고르기" }).click(); await card.getByRole("button", { name: `고른 ${n}명 문장 모으기` }).click(); await p.getByRole("dialog", { name: "문장 모으기", exact: true }).getByRole("button", { name: "확인" }).click(); };
   await cases(p); await expect(card.locator("tbody tr")).toHaveCount(2);
+  await expect(p.getByLabel("저장된 문장"), "②도 다 받은 뒤에 넣어야 화면이 모르는 문장이 된다").toContainText("저장된 문장 0개");
   for (const f of S.files as number[]) await text(`가상 다른 분이 모은 문장 ${f}`, f); // 화면은 아직 모르고 있음
-  await run(2); await expect(end).toContainText("문장 모으기가 모두 끝났습니다. (0건 완료 · 2건은 이미 문장을 모은 파일이라 다시 하지 않음)"); await expect(log).toContainText("이미 문장을 모은 파일이라 다시 하지 않았습니다"); await shot(p, "2_모두이미모음");
+  await run(2); await expect(end).toContainText("문장 모으기가 모두 끝났습니다. (0건 완료 · 2건은 이미 문장을 모은 파일이라 다시 하지 않음)"); await expect(log).toContainText("이미 문장을 모은 파일이라 다시 하지 않았습니다"); for (const f of S.files as number[]) await expect(p.getByLabel("저장된 문장"), "끝 창이 가리키는 ②에도 보임").toContainText(`가상 다른 분이 모은 문장 ${f}`);
+  await shot(p, "2_모두이미모음");
   await end.getByRole("button", { name: "확인" }).click(); expect((await db`select count(*)::int as n from core.jobs where kind = 'ex_extract'`)[0].n, "시작하지 않음").toBe(0);
   // 하나는 이미 모은 것, 하나는 새로 모음(새로 모으는 쪽은 서버 대신 답을 지어 준다 — AI 를 부르지 않게)
   await db`delete from admission.exemplars`; await p.reload(); await expect(card.locator("tbody tr")).toHaveCount(2); await text("가상 다른 분이 모은 문장", S.files[0]);

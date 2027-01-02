@@ -217,7 +217,7 @@ async function extractStart(list: ExFile[]): Promise<void> {
   addLog(X.logsX, `문장 모으기 시작 (2개씩, ${list.length}건)`);
   await pool(list, 2, exOne, () => X.stopX, (f) => { X.st[f.id] = { state: "skip", stopped: true, msg: "중지됨" }; addLog(X.logsX, `${nameOf(f)} 건너뜀(중지됨)`, "w"); });
   X.xPhase = "end"; X.stoppingX = false;
-  await loadFiles().catch(() => {});
+  await Promise.all([loadFiles().catch(() => {}), loadSaved().catch(() => {})]); // 다른 분이 먼저 모은 문장도 끝 창이 가리키는 ②에 보이게
   addLog(X.logsX, "문장 모으기 단계 종료", "o");
   const had = list.filter((f) => X.st[f.id]?.had).length, also = had ? ` · ${had}건은 이미 문장을 모은 파일이라 다시 하지 않음` : "";
   const st = list.map((f) => X.st[f.id]?.state), ok = st.filter((x) => x === "done").length - had, bad = st.filter((x) => x === "fail").length, skN = st.filter((x) => x === "skip").length;
