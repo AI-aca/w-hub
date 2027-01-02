@@ -37,7 +37,7 @@ async function walk(p: Page, action: string, a: string, b: string): Promise<void
   await save(p);
   await expect.poll(last).toBe(`${a}${CUT}${b}`);
   await expect.poll(h.held, "새 글을 받아 오는 중").toBeGreaterThan(0);
-  await p.getByRole("tab", { name: "빠진 것 점검" }).click(); // 화면이 다시 그려져도 방금 저장한 글이 그대로(전에는 여기서 저장 앞 글로 돌아감)
+  await p.getByRole("tab", { name: /^문장 표시/ }).click(); // 화면이 다시 그려져도 방금 저장한 글이 그대로(전에는 여기서 저장 앞 글로 돌아감)
   await part(p, 2).press("End"); await part(p, 2).pressSequentially(" 더 씀");
   await expect(part(p, 1), "기다리는 동안 첫 칸").toHaveValue(a);
   await expect(part(p, 2), "기다리는 동안 이어 쓴 칸").toHaveValue(`${b} 더 씀`);
