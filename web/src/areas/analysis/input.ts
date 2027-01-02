@@ -2,6 +2,7 @@
 // 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, PAPER_LIMIT, publicContent, type QField, unitOptions } from "../../shared/core/paper_calc";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
@@ -11,6 +12,7 @@ import { A, codesOf } from "./state";
 import { offKeys } from "./offlist";
 import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, openEditor, QK, rowWhy, savePaperField, saveQCell, type SheetQ } from "./editor";
 import { pasteCells } from "./paste_cells";
+import { keepCursor, keyed } from "./row_keep";
 import { moveRowUp } from "./row_move";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
@@ -86,7 +88,8 @@ export function inputMain(app: App): TemplateResult {
   const onEnd = () => { if (!ed) return; addBlankRows(1); app.redraw(); };
   const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}${ro ? nothing : html`<col style="width:60px"><col style="width:68px"><col style="width:56px">`}</colgroup>`;
   const head = html`<tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th class="acth">올리기</th><th class="acth">내리기</th><th class="acth">삭제</th>`}</tr>`;
-  const body = html`${E.rows.map((row, i) => html`<tr class=${row.id ? "" : "past"} data-qid=${row.id || ""}>
+  keepCursor();
+  const body = html`${repeat(keyed(E.rows), (x) => x.k, ({ row, i }) => html`<tr class=${row.id ? "" : "past"} data-qid=${row.id || ""}>
     <td class="c note">${i + 1}</td>
     ${cols.map((c, ci) => cell(app, i, ci, c, cols, ro, onEnd, off))}
     ${ro ? nothing : html`<td class="act"><button class="btn sm" ?disabled=${E.busy || i === 0} aria-label=${`${i + 1}번째 줄 위로`} @click=${() => void moveRowUp(app, i)}>위로</button></td>

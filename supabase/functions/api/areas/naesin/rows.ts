@@ -37,6 +37,8 @@ export default [
     //   ask_grade(새 화면만 보냄) = 같은 학생이 그 시험에 다른 학년으로 이미 있으면 만들지 않고 그 줄을 other 로 돌려준다 — 화면이 [그 줄 고치기][따로 넣기][취소]를 묻고, 따로 넣기면 ask_grade 없이 다시 보낸다(막지는 않음).
     // 답만 잃은 뒤(lib/resend.ts): 그대로 다시 보내면 앞서 들어간 줄을(again), 고쳐 보내면 그 줄을 고쳐 돌려준다 — 학년 · 학교 · 학생을 고치면 앞 줄이 남아 응시가 둘로 세어졌다.
     //   고친 값의 줄이 이미 있으면 앞서 들어간 내 줄은 삭제 표시하고(변경 기록에서 되살림) 그 줄로 합치기를 묻게 한다.
+    // need_ack = 넣지 않고 먼저 묻는 답(other): 화면 공용 notSaved 가 '저장 안 됨'으로 세어, 앞서 안 된 저장의 붉은 알림을 거두지 않는다.
+    //   exists 에는 붙이지 않는다: 답을 잃은 내 앞 요청이 만든 줄인지 전부터 있던 줄인지 이 답으로는 가를 수 없다.
     name: "naesinRowAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
@@ -60,7 +62,7 @@ export default [
         return { ok: true, exists: true, row: ex, rev: mine ? await bump(tx, e.id, me.email) : e.rev, gone: mine?.id, same: await tagsOf(tx, e.id) };
       }
       const other = b.ask_grade === true ? await otherGrade(tx, e.id, { grade_at: g, detail_subject: v.detail_subject, student_id: s.id }, mine?.id) : null; // 앞서 들어간 내 줄(mine)의 학년을 고치는 것은 묻지 않는다
-      if (other) return { ok: true, other, rev: e.rev, same: await tagsOf(tx, e.id) };
+      if (other) return { ok: true, need_ack: true, other, rev: e.rev, same: await tagsOf(tx, e.id) };
       if (mine) {
         const row = await fixRow(tx, e, mine, { school: sc, grade_at: g, student: s, v }, me.email);
         await rs.keep(row.id, row.ver);

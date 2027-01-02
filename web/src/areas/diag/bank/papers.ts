@@ -17,6 +17,7 @@ import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
 import { NO_TIME, loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
+import { clearWait } from "./empty_words";
 import { withTaking } from "./taking";
 import { enterNo } from "./fresh";
 import { copyDialog } from "./paper_copy";
@@ -25,16 +26,17 @@ import { paperExtraButtons } from "./trash";
 const ST: TableState = { sort: "", desc: false };
 const KEYS = sendKeys();
 let showDeleted = false, at = 0;
-type Rows = { rows: Paper[]; conflict?: boolean; id?: number };
+type Rows = { rows: Paper[]; conflict?: boolean; /** codes = 비우기를 누른 사이 입장 코드를 새로 받은 학생이 있음 */ why?: string; id?: number };
 
 const CONFLICT = "그사이 다른 분이 이 시험지를 고쳤습니다. 목록을 다시 불러왔으니 다시 해 주세요.";
+const NEW_CODES = "그사이 이 시험지의 입장 코드를 새로 받은 학생이 있어 비우지 않았습니다. 목록을 다시 불러왔으니 다시 해 주세요.";
 /** 시험지 창에서 저장이 막힐 때: 창은 연 때의 판을 들고 있어 다시 눌러도 막힌다 — 닫고 다시 열라고 창 안에 적는다 */
 const SAVE_CONFLICT = "그사이 다른 분이 이 시험지를 고쳐 저장하지 않았습니다. 창을 닫고 다시 열면 지금 내용이 보입니다.";
 /** 저장 응답: 목록을 바꾸고, 그사이 바뀜이면 알린다(true = 저장됨) */
 function took(app: App, r: Rows, msg: string): boolean {
   setPapers(r.rows);
   app.redraw();
-  if (r.conflict) { toast(saidAs(CONFLICT), "bad"); return false; }
+  if (r.conflict) { toast(saidAs(r.why === "codes" ? NEW_CODES : CONFLICT), "bad"); return false; }
   toast(msg, "ok");
   return true;
 }
@@ -139,12 +141,14 @@ function paperDialog(app: App, p: Paper | null): void {
     } catch (e) { err = errMsg(e); lost?.(e); redraw(); }
   };
   /** 비우기: 지우기 직전에 다시 받아, 그사이 문항·묶음 수가 달라졌으면 멈추고 새 수로 다시 묻는다
-   *  (문항·묶음 저장은 시험지의 판을 올리지 않음). 받은 뒤 비우기까지의 짧은 틈은 본 수를 같이 보내 서버가 막는다(저장 걷기 12-24) */
+   *  (문항·묶음 저장은 시험지의 판을 올리지 않음). 코드를 받고 아직 시작하지 않은 학생 수도 알리고, 그사이 늘었으면 다시 묻는다. 받은 뒤 비우기까지의 짧은 틈은 본 수를 같이 보내 서버가 막는다(저장 걷기 12-24) */
   const clear = async (x: Paper, redraw: () => void, close: () => void) => {
     const count = (y: Paper) => `문항 ${y.q_count}개와 묶음 ${y.bundle_count}개`;
-    let at = x, seen = count(x), was = "";
+    const wait = (y: Paper) => (y.q_count ? y.code_wait ?? 0 : 0);
+    let at = x, seen = count(x), was = "", more = "";
     for (;;) {
-      if (!await ask("시험지 비우기", `${was ? `그사이 다른 분이 고쳐 ${was}에서 바뀌었습니다. ` : ""}‘${x.name}’의 ${seen}를 모두 삭제할까요? 시험지 이름과 올린 파일은 남고, ‘되살리기’에서 되돌릴 수 있습니다.`, "비우기")) return;
+      const say = `${was ? `그사이 다른 분이 고쳐 ${was}에서 바뀌었습니다. ` : ""}‘${x.name}’의 ${seen}를 모두 삭제할까요? 시험지 이름과 올린 파일은 남고, ‘되살리기’에서 되돌릴 수 있습니다.`, left = clearWait(wait(at));
+      if (!await ask("시험지 비우기", left ? html`<p>${say}</p><p data-testid="diag-clear-wait">${more}${left}</p>` : say, "비우기")) return;
       err = "";
       try {
         const r = await sv.run(redraw, async () => api<Rows>("bankPapers", {}));
@@ -153,11 +157,11 @@ function paperDialog(app: App, p: Paper | null): void {
         app.redraw();
       } catch (e) { err = errMsg(e); redraw(); return; }
       const now = paperOf(x.id);
-      if (!now || count(now) === seen) break; // 시험지가 없어졌으면 서버가 알린다
-      was = seen;
+      if (!now || (count(now) === seen && wait(now) <= wait(at))) break; // 시험지가 없어졌으면 서버가 알린다
+      was = count(now) === seen ? "" : seen; more = wait(now) > wait(at) ? "그사이 코드를 새로 받은 학생이 있습니다. " : "";
       at = now; seen = count(now);
     }
-    await send(redraw, close, "bankPaperClear", { id: x.id, ver: x.ver, q_count: at.q_count, bundle_count: at.bundle_count }, "시험지를 비웠습니다.", () => { if (S.pid === x.id) S.partsFor = 0; });
+    await send(redraw, close, "bankPaperClear", { id: x.id, ver: x.ver, q_count: at.q_count, bundle_count: at.bundle_count, code_wait: wait(at) }, "시험지를 비웠습니다.", () => { if (S.pid === x.id) S.partsFor = 0; });
   };
   const lock = !ed;
   /** 시험지 창 안 단추가 여는 다른 창(복사·되살리기·학생 기록 비우기): 창 위에 보통 창을 겹치지 않게 시험지 창을 먼저 닫는다(화면 기준 '겹침').

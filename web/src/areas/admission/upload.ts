@@ -21,6 +21,8 @@ import { ownerOk, whyText } from "./owner";
 import { askShort, fileShortTerms } from "./termcheck";
 
 let uploading = false;
+/** 파일 크기(MB, 소수 한 자리). 한도를 넘은 파일은 올림 — 조금 넘은 파일이 이름 옆에는 '20.0MB', 안내에는 '지금 20.1MB'로 나오지 않게 */
+const mbOf = (n: number): string => (n > REC_MAX ? Math.ceil(n / 1024 / 1024 * 10) / 10 : n / 1024 / 1024).toFixed(1);
 /** 저장소에 올렸는데 등록 응답을 못 받은 파일(항목 128 L11): 같은 파일을 다시 올리면 새로 올리지 않고 같은 위치로 다시 등록한다.
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
 let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
@@ -63,7 +65,7 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
         ${last ? html`<small class="note" data-testid="last-stage">앞서 올린 생기부: ${TERM_UP[last.stage]} · ${ymd(last.uploaded_at)}</small>` : nothing}</label>
       <div class="fld"><span>올릴 생기부 PDF</span>
         <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
-          hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+          hint: u.file ? `${u.file.name} (${mbOf(u.file.size)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     </div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
@@ -81,7 +83,7 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
   return html`<div style=${bare ? "" : "padding-bottom:12px;border-bottom:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
       <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
-        hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+        hint: u.file ? `${u.file.name} (${mbOf(u.file.size)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
@@ -98,7 +100,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   u.err = "";
   if (!fo && !u.stage) { u.err = "올릴 생기부의 학기를 고르세요."; app.redraw(); return; }
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
-  if (u.file.size > REC_MAX) { u.err = `파일이 20MB를 넘습니다(지금 ${(Math.ceil(u.file.size / 1024 / 1024 * 10) / 10).toFixed(1)}MB). 용량을 줄여 주세요.`; app.redraw(); return; }
+  if (u.file.size > REC_MAX) { u.err = `파일이 20MB를 넘습니다(지금 ${mbOf(u.file.size)}MB). 용량을 줄여 주세요.`; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
   const stage = fo ? "ALL" : u.stage as Stage, file = u.file;
   if (diagnose && !fo) { // 고른 반영 학기보다 PDF 의 학기가 모자라면 올리기 전에 한 번 묻는다(막지 않음)
@@ -118,8 +120,8 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
     sent = null;
     Object.assign(u, { open: false, stage: "", file: null, busy: "" });
     toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? `올렸습니다. ${diagStarted(app.ws === "yonsei")}` : "올렸습니다. PDF 읽기를 시작했습니다.", "ok");
-    if (r.job_id) watchJob(app, r.job_id);
-    await loadStudent(app, sid);
+    if (r.job_id) watchJob(app, sid, r.job_id);
+    if (D.id === sid) await loadStudent(app, sid); // 그사이 다른 학생을 열었으면 그 학생 화면을 비우지 않게
   } catch (e) {
     u.err = errMsg(e); u.busy = "";
     // 서버가 4xx 로 확실히 거절했으면 올린 위치를 잊는다 — 다음 [업로드]는 새 위치로 다시 올린다(같은 실패를 되풀이하지 않게, #168 확인 검수 N7).
@@ -154,16 +156,17 @@ async function startChecked(app: App, sid: string, name: string, body: Record<st
 
 /** 이미 올린 파일로 진단(관리) 또는 PDF 다시 읽기(입력) */
 export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
+  const sid = D.id, who = D.data?.student; // 누른 때의 학생 — 답을 기다리는 사이 다른 학생을 열 수 있다
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
     const redo = diagnose && f.diagnosed;
     if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
     try {
       const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
-      const r = diagnose && D.data ? await startChecked(app, D.id, label(D.data.student), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
+      const r = diagnose && who ? await startChecked(app, sid, label(who), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
       if (!r) return;
       toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? diagStarted(app.ws === "yonsei") : "PDF 읽기를 시작했습니다.", "ok");
-      watchJob(app, r.job_id);
+      watchJob(app, sid, r.job_id);
       app.redraw();
     } catch (e) {
       toast(errMsg(e), "bad");
@@ -232,10 +235,11 @@ export function diagLatest(app: App, sid: string): Promise<void> {
   });
 }
 
-/** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다 */
-export function watchJob(app: App, id: string): void {
+/** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다.
+ *  sid = 그 작업의 학생(누른 때의 학생). 답을 기다리는 사이 다른 학생을 열었으면 켜지 않는다 — 그 학생 화면에 앞 학생의 진행 · 결과가 뜨지 않게. 그 학생을 다시 열면 서버가 준 작업 번호로 이어 보인다 */
+export function watchJob(app: App, sid: string, id: string): void {
+  if (D.id !== sid) return;
   D.jobStop?.();
-  const sid = D.id;
   D.job = { id, kind: "", status: "queued", step: 0, steps: 1, message: "시작 대기", error: null, result: null, created_at: "", started_at: null, finished_at: null, now: "" };
   const tick = async (): Promise<boolean> => {
     if (D.id !== sid) return false;
@@ -249,7 +253,7 @@ export function watchJob(app: App, id: string): void {
       stuSlot.changed?.(sid); // 서버에서 끝난 일이라 저장 수로는 모른다: 탭 이름 아래 '진단 전' → '진단 월.일'
       const did = Number(j.result?.diagnosis_id ?? 0);
       // 작업공간 B 의 AI 자동 채점 결과는 [생기부 채점] 화면이 새로 읽는다(foreign_basis.ts) — 400점 진단 요약은 없음
-      if (did && j.kind !== "record_fo") await loadDiag(app, did);
+      if (did && j.kind !== "record_fo" && D.id === sid) await loadDiag(app, did); // 새로 받는 사이 다른 학생을 열었으면 그 학생 화면에 이 결과를 싣지 않는다
       if (L.data) void loadList(app); // 목록 줄의 '진단 중'·점수를 바로 바꾼다(목록에서 올린 경우, 항목 117)
       app.redraw();
       return false;
@@ -271,17 +275,18 @@ function restartable(app: App, j: Job): boolean {
   return !!fid && !!D.data?.ai && can(app, "admission", isDiag(j) ? "admin" : "editor");
 }
 function restart(app: App, j: Job): Promise<void> {
+  const sid = D.id; // 누른 때의 학생(startDiag 와 같음)
   return startOnce(app, async () => {
     try {
       if (j.kind === "record_advice") {
         const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id) });
         toast("다시 시작했습니다.", "ok");
-        watchJob(app, r.job_id);
+        watchJob(app, sid, r.job_id);
         return;
       }
       // 글자 바꾸기만 하던 작업: 멈춘 뒤에 글자가 이미 저장돼 있으면 할 일이 없다(재검수 낮음 2) — 새로 읽어 보고 쉬운 말로 알린다
-      if (!isDiag(j) && D.id) {
-        await loadStudent(app, D.id);
+      if (!isDiag(j) && sid) {
+        await loadStudent(app, sid);
         if (D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.has_text) {
           toast("이 파일은 이미 읽어 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
           D.job = null; app.redraw();
@@ -290,8 +295,8 @@ function restart(app: App, j: Job): Promise<void> {
       }
       // 작업공간 B AI 자동 채점: 이 파일로 이미 채점한 것이 있으면(다시 AI 채점이 멈춘 경우) [다시 AI 채점]과 같은 확인 뒤 redo(검수 L-1)
       let redo = false;
-      if (j.kind === "record_fo" && D.id) {
-        await loadStudent(app, D.id);
+      if (j.kind === "record_fo" && sid) {
+        await loadStudent(app, sid);
         if ((D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.diagnosed ?? 0) > 0) {
           if (!await ask(...FO_REDO_ASK)) return;
           redo = true;
@@ -299,7 +304,7 @@ function restart(app: App, j: Job): Promise<void> {
       }
       const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: isDiag(j), ...(redo ? { redo: true } : {}) });
       toast("다시 시작했습니다.", "ok");
-      watchJob(app, r.job_id);
+      watchJob(app, sid, r.job_id);
     } catch (e) { toast(errMsg(e), "bad"); }
   });
 }
