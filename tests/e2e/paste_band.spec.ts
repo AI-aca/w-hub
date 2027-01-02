@@ -3,7 +3,6 @@
 //   반대쪽: 다시 붙여도 안 들어갔으면(그사이 다른 분이 그 칸을 고침) · 앞에 보낸 칸을 다 다시 보내지 않았으면 띠가 남는다. 셈만 보는 것은 paste_band_rule.spec.ts. 자료는 모두 가상.
 import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { okIfAsked } from "./ask_ok";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { naesinYear as year } from "./naesin_year";
@@ -34,7 +33,7 @@ test.beforeAll(async ({ request: rq }) => {
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${S.center.id}, '띠시험중', '중')`);
   S.school = ((await call(rq, "naesinPick", { area: "analysis" })).schools as J[]).find((s) => s.name === "띠시험중")!.id;
   S.naesin = (await call(rq, "naesinExamEnsure", { center_id: S.center.id, school_year: year, semester: 1, period: "중간", subject: "수학" })).id;
-  for (const name of KIDS) {
+  for (const name of ["내신가", "내신나"]) {
     const id = (await call(rq, "naesinStudentAdd", { center_id: S.center.id, school_year: year, school_id: S.school, grade_at: "중2", name })).student.id;
     await call(rq, "naesinRowAdd", { id: S.naesin, school_id: S.school, grade_at: "중2", student_id: id });
   }
@@ -58,7 +57,11 @@ async function lose(p: Page, action: string): Promise<{ n: () => number; stop: (
   await p.route(API, async (r) => { if (!on || (r.request().postDataJSON() as J | null)?.action !== action) return r.fallback(); await r.fetch(); n++; await r.abort("internetdisconnected"); });
   return { n: () => n, stop: () => { on = false; } };
 }
-const over = (p: Page) => okIfAsked(p, "이미 값이 있는 칸을 바꿉니다", "계속", 1200), band = (p: Page) => p.locator("#net .net-band");
+/** 값이 든 칸을 바꾸면 묻는 창(표마다 다름)이 뜨면 큰 단추를 누름 */
+const over = async (p: Page) => { const d = p.getByRole("dialog", { name: /이미 값이 있는 칸을 바꿉니다|붙여넣기로 계산 값 바꾸기/ }); if (await d.waitFor({ state: "visible", timeout: 1200 }).then(() => true, () => false)) await d.locator(".btn.pri").click(); };
+/** 띠는 단추를 누른 지 1초 안에 나간 저장에만 뜬다(net.ts start — 묻는 창의 [계속] · [넣기] · 그 밖의 단추). 묻지 않는 표도 같은 길을 보게 붙여넣기 바로 앞에 단추를 누른 것으로 한다 */
+const pressed = (p: Page) => p.evaluate(() => { document.querySelector("header button")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
+const band = (p: Page) => p.locator("#net .net-band");
 /** 그 칸부터 세로로 붙여넣기 */
 const down = (at: (p: Page) => Locator) => async (p: Page, v: string[]) => {
   const el = at(p); await el.focus();
@@ -87,7 +90,7 @@ const TABLES: Table[] = [
   { name: "커트라인", action: "mockSetupPaste", v: nums, to: "50", open: (p) => p.goto(`/#/weiz/mock/${S.mock}/settings`).then(() => {}), paste: down((p) => p.getByLabel("커트라인 1 수학", { exact: true })),
     now: async (rq) => (await cuts(rq)).map((x) => x.math),
     other: async (rq, to) => { const x = (await cuts(rq))[1]; return call(rq, "mockCutoffCell", { id: S.mock, cutoff_id: x.id, field: "math", value: to, from: x.math }); } },
-  { name: "내신 점수", action: "naesinPaste", v: nums, to: "50", open: (p) => p.goto(`/#/weiz/naesin?c=${S.center.id}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`).then(() => {}), paste: down((p) => p.getByLabel("띠시험중 중2 가상가 점수")),
+  { name: "내신 점수", action: "naesinPaste", v: nums, to: "50", open: (p) => p.goto(`/#/weiz/naesin?c=${S.center.id}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`).then(() => {}), paste: down((p) => p.getByLabel("띠시험중 중2 내신가 점수")),
     now: async (rq) => (await nae(rq)).map((r) => r.score),
     other: async (rq, to) => { const x = (await nae(rq))[1]; return call(rq, "naesinCell", { id: S.naesin, attempt_id: x.id, field: "score", value: to, from: x.score }); } },
   { name: "기출 문항", action: "anaCells", v: [["첫 하나", "첫 둘"], ["첫 하나", "고친 둘"], ["셋째 하나", "셋째 둘"], ["셋째 하나", "넷째 둘"]], to: "다른 분 글", paste: down((p) => p.locator(".main").getByLabel("1번째 줄 세부 내용")),
@@ -98,7 +101,7 @@ const TABLES: Table[] = [
     },
     now: async (rq) => ((await call(rq, "anaSheet", paper())).questions as J[]).map((q) => q.content),
     other: async (rq, to) => { const s = await call(rq, "anaSheet", paper()), q = s.questions[1]; return call(rq, "anaCell", { id: s.paper.id, q_id: q.id, field: "content", value: to, from: q.content }); } },
-  { name: "주간 기록", action: "recordsPaste", v: [["A", "B"], ["A", "C"], ["B", "A"], ["B", "D"]], to: "C", open: (p) => p.goto(`/#/weiz/class/${S.term}/input/${S.ses}/${S.cls}`).then(() => {}),
+  { name: "주간 기록", action: "recordsPaste", v: [["A", "B"], ["A", "C"], ["B", "A"], ["B", "D"]], to: "B", open: (p) => p.goto(`/#/weiz/class/${S.term}/input/${S.ses}/${S.cls}`).then(() => {}),
     paste: async (p, v) => {
       const d = p.getByRole("dialog", { name: "엑셀에서 붙여넣기" }); if (!await d.count()) await p.getByRole("button", { name: "엑셀에서 붙여넣기" }).click(LOAD);
       await d.getByLabel("붙여넣을 내용").fill(v.map((x, i) => `${KIDS[i]} ${x}`).join("\n")); await d.getByRole("button", { name: "넣기", exact: true }).click(); await over(p);
@@ -110,7 +113,7 @@ const like = (v: string[]) => v.map((x) => Number.isNaN(Number(x)) ? x : Number(
 
 for (const t of TABLES) test(`${t.name}: 답만 끊긴 뒤 다시 붙여 저장되면 붉은 띠가 걷힘(고친 표 · 똑같은 표). 그사이 다른 분이 고쳐 안 들어갔으면 남음`, async ({ page: p, request: rq }) => {
   const [lost, fixed, lost2, fixed2] = t.v, unsure = () => expect(band(p)).toContainText("저장됐는지 알 수 없습니다", LOAD);
-  const cut = async (v: string[]) => { const s = await lose(p, t.action); await t.paste(p, v); await expect.poll(s.n, LOAD).toBe(1); s.stop(); await unsure(); expect(await t.now(rq), "답만 끊김 — 서버에는 들어감").toEqual(like(v)); };
+  const cut = async (v: string[]) => { const s = await lose(p, t.action); await pressed(p); await t.paste(p, v); await expect.poll(s.n, LOAD).toBe(1); s.stop(); await unsure(); expect(await t.now(rq), "답만 끊김 — 서버에는 들어감").toEqual(like(v)); };
   const gone = async (why: string) => { await expect(band(p), why).toHaveCount(0, LOAD); await p.waitForTimeout(700); await expect(band(p), why).toHaveCount(0); };
   await openAs(p, ME, "/#/weiz/mock", 45_000); await t.open(p);
   await cut(lost); await shot(p, `${t.name}_1_끊김`);
@@ -121,9 +124,9 @@ for (const t of TABLES) test(`${t.name}: 답만 끊긴 뒤 다시 붙여 저장�
   expect((await t.now(rq))[1], "다른 분 값 그대로").toEqual(theirs[1]);
 });
 
-test("앞에 보낸 두 칸 가운데 한 칸만 다시 붙이면 띠가 남고, 두 칸을 다 다시 붙이면 걷힘", async ({ page: p, request: rq }) => {
+test("앞에 보낸 두 학생 가운데 한 학생 줄만 다시 붙이면 띠가 남고, 둘을 다 다시 붙이면 걷힘", async ({ page: p, request: rq }) => {
   const t = TABLES[0]; await openAs(p, ME, "/#/weiz/mock", 45_000); await t.open(p);
-  const s = await lose(p, t.action); await t.paste(p, ["61", "62"]); await expect.poll(s.n, LOAD).toBe(1); s.stop(); await expect(band(p)).toHaveCount(1, LOAD);
-  await t.paste(p, ["63"]); await expect.poll(async () => (await t.now(rq))[0], LOAD).toBe(63); await p.waitForTimeout(1000); await expect(band(p), "둘째 칸은 아직 모름").toContainText("저장됐는지 알 수 없습니다");
+  const s = await lose(p, t.action); await pressed(p); await t.paste(p, ["61", "62"]); await expect.poll(s.n, LOAD).toBe(1); s.stop(); await expect(band(p)).toHaveCount(1, LOAD);
+  await t.paste(p, ["63\t70"]); await expect.poll(() => t.now(rq), LOAD).toEqual([63, 62]); await p.waitForTimeout(1000); await expect(band(p), "둘째 학생 칸은 아직 모름").toContainText("저장됐는지 알 수 없습니다");
   await t.paste(p, ["63", "64"]); await expect.poll(() => t.now(rq), LOAD).toEqual([63, 64]); await expect(band(p)).toHaveCount(0, LOAD);
 });
