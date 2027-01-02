@@ -14,7 +14,10 @@ const box = (name: string, ...kids: El[]) => new El(name, true, kids);
 const text = (at: El | null) => ({ target: { parentElement: at }, addedNodes: [] });
 const nodes = (at: El, added: unknown[] = []) => ({ target: at, addedNodes: added });
 
-(globalThis as unknown as { Element: unknown }).Element ??= El;
+// 가짜 요소는 이 파일의 시험 동안만 둔다 — 남기면 같은 묶음에서 뒤에 읽히는 시험이 가짜를 본다
+const G = globalThis as unknown as Record<string, unknown>;
+test.beforeAll(() => { G.Element = El; });
+test.afterAll(() => { delete G.Element; });
 const pick = (...rs: unknown[]) => [...changedBoxes(rs as MutationRecord[]) as unknown as Set<El>].filter((b) => b.box).map((b) => b.name).sort();
 /** 본문에 표 둘(가 · 나)과 알림 자리 */
 function page() {
