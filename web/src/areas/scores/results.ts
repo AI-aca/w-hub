@@ -32,7 +32,7 @@ const head3 = (app: App, st: { sort: Sort | null }, key: string) => ([["v", "점
 /** 정렬에서 부르는 칸 이름: 영역은 과목 + 영역 이름, 합계 넷은 그대로 */
 const sortKey = (key: string, name: string): string => (/^[ms]\d+$/.test(key) ? `${key[0]}:${name}` : key);
 const PCT_NOTE = "상위 %(백분위)는 석차 ÷ 응시자 수입니다(예: 3.0% = 상위 3%, 작을수록 잘한 것).";
-const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
+export const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
 /** 학생 이름: 명부 학생이면 학생 요약 옆 창를 여는 링크(보존용 기록·센터 밖 학생은 글자만) */
 export const nameLink = (app: App, t: Taker): TemplateResult | string => stuName(nameIn(t), t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined });
 /** 응시자가 없는 시험(종합성적 · 순위별 정리 · 성적표): 까닭 + 응시자가 있는 시험으로 가는 단추 */
@@ -66,7 +66,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const xls = () => {
     const rows: Cell[][] = [["번호", "이름", "센터", "학교", "학년", "반(지금)", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 상위 %"])]];
     shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, nameIn(t), t.center, t.school || "", t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key], na = emptyWhy(cf, key); return [isNum(c.v[i]) ? numFmt(c.v[i], "0.0") : "-", c.rk[i] ?? na, pctCell(c.pct[i], na)]; })]); });
-    downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
+    downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
   putXls(xls, classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : "");
   return html`<div class="content">

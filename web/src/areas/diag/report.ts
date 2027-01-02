@@ -118,7 +118,7 @@ function open(app: App, id: number): void {
     load: async (key) => { const r = await fetchRep(key); spec.width = V.land ? 1123 : 794; return sheet(app, r); },
     pdf: (key) => { const r = R.cache.get(key); if (r && noClass(r)) return; toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return print(key); },
     edit: can(app, "scores_diag", "editor") ? (key) => { location.hash = withQ(href(app.ws, "diag", "grading"), { p: S.pid, a: key }); } : undefined, // 그 학생 채점 창까지
-    below: (key) => below(app, key), dirty: commentDirty, moved: clearBelow, onClose: clearBelow,
+    below: (key) => below(app, key), dirty: () => commentDirty(true), moved: clearBelow, onClose: clearBelow,
     width: V.land ? 1123 : 794,
   };
   openViewer(spec, String(id));
