@@ -8,7 +8,9 @@ import { testDb } from "./test_db";
 import { API } from "./urls";
 import { gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 
-const expect = base.configure({ timeout: 15_000 }), OWNER = "owner@test.kr", S: J = {}, db = testDb({ max: 1 }), shot = shooter("adm_out_fresh", false);
+const expect = base.configure({ timeout: 15_000 }), OWNER = "owner@test.kr", S: J = {}, db = testDb({ max: 1 }), snap = shooter("adm_out_fresh", false);
+/** 사진은 두 너비로(1280 을 찍고 처음 너비로 돌아옴) */
+const shot = async (p: Page, n: string) => { for (const [w, h] of [[1280, 720], [1707, 897]]) { await p.setViewportSize({ width: w, height: h }); await snap(p, `${n}_${w}`); } };
 const A = "가상옛갑", B = "가상옛을", NEW = "가상새갑", OLD_SCH = "가상옛중학교", NEW_SCH = "가상새중학교", C1 = "가상옛센터", C2 = "가상새센터", ASG = "가상 공통과제 1";
 const WS = { weiz: { name: "작업공간 A", s: "가상밖과학고" }, yonsei: { name: "작업공간 B", s: "가상밖외고" } } as const;
 type Ws = keyof typeof WS;
