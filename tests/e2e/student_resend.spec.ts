@@ -53,7 +53,7 @@ for (const WS of ["weiz", "yonsei"]) test.describe(`작업공간 ${WS === "weiz"
     await start(page, "students"); const L = await loser(page), d = page.getByRole("dialog", { name: "학생 등록" }), go = d.getByRole("button", { name: "등록", exact: true }), q = page.getByRole("dialog", { name: "앞서 보낸 등록을 먼저 확인할까요?" });
     const open = async (a: string, b: string) => {
       await page.getByRole("button", { name: "+ 학생 등록" }).first().click(); await d.getByRole("tab", { name: "여러 명" }).click();
-      const all = d.getByLabel("모두 이 센터로"); if (await all.isEnabled()) await all.selectOption({ index: 1 });
+      const all = d.getByLabel("모두 이 센터로"); if (await all.count() && await all.isEnabled()) await all.selectOption({ index: 1 });
       await d.getByLabel("1번째 줄 이름").fill(a); await d.getByLabel("2번째 줄 이름").fill(b); L.next("studentBulkSave"); const n = L.n(); await go.click(); await expect.poll(L.n).toBe(n + 1); await expect(go).toBeEnabled();
     };
     await open("가상여럿하나", "가상여럿둘"); await go.click(); await expect(d).toHaveCount(0); await expect(q).toHaveCount(0);
@@ -99,7 +99,7 @@ for (const WS of ["weiz", "yonsei"]) test.describe(`작업공간 ${WS === "weiz"
       if (how === "ok") return r.fallback(); await r.fetch(); await r.abort("internetdisconnected");
     });
     await page.getByRole("button", { name: "+ 학생 등록" }).first().click(); await d.getByRole("tab", { name: "여러 명" }).click();
-    const all = d.getByLabel("모두 이 센터로"); if (await all.isEnabled()) await all.selectOption({ index: 1 });
+    const all = d.getByLabel("모두 이 센터로"); if (await all.count() && await all.isEnabled()) await all.selectOption({ index: 1 });
     const text = Array.from({ length: 251 }, (_, i) => `${nm(i === 250 ? 4 : i + 1)}\t가상중\t중2`).join("\n"); // 마지막 줄은 넷째 줄과 같은 학생
     await d.getByLabel("1번째 줄 이름").evaluate((el, t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
     await expect(d.getByRole("row")).toHaveCount(251, long);
@@ -130,7 +130,7 @@ for (const WS of ["weiz", "yonsei"]) test.describe(`작업공간 ${WS === "weiz"
     test.setTimeout(120_000); const long = { timeout: 60_000 };
     await start(page, "students"); const d = page.getByRole("dialog", { name: "학생 등록" });
     await page.getByRole("button", { name: "+ 학생 등록" }).first().click(); await d.getByRole("tab", { name: "여러 명" }).click();
-    const all = d.getByLabel("모두 이 센터로"); if (await all.isEnabled()) await all.selectOption({ index: 1 });
+    const all = d.getByLabel("모두 이 센터로"); if (await all.count() && await all.isEnabled()) await all.selectOption({ index: 1 });
     const text = Array.from({ length: 101 }, (_, i) => `가상백${String(i + 1).padStart(3, "0")}\t가상중\t중2`).join("\n");
     await d.getByLabel("1번째 줄 이름").evaluate((el, t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
     await expect(d.getByRole("row")).toHaveCount(101, long); await d.getByRole("button", { name: "등록", exact: true }).click();

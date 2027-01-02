@@ -249,7 +249,7 @@ for (const ws of [WS, "yonsei"]) { // 학생 등록 창은 두 작업공간이 �
     await expect(save).toHaveText("등록");
     await expect(save).toBeInViewport();
     await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("늦은등록");
-    await reg(page).getByLabel("모두 이 센터로").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터)
+    if (ws === WS) await reg(page).getByLabel("모두 이 센터로").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터). 작업공간 B 는 센터가 하나라 고르기가 없음
     const h = await holdAction(page, "studentBulkSave");
     await save.click();
     await expect(save).toHaveText("등록 중…");
