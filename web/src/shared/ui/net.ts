@@ -12,7 +12,7 @@
 //     저장에는 [그만두기]를 주지 않는다 — 끊어도 서버는 이미 저장했을 수 있어 화면과 서버가 어긋난다(#161 검수 낮음 1).
 //     '오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다'만 보이고, 끝나면 알림. 끝내 실패하면 실패 띠에 '저장됐는지 확인하려면 [다시 불러오기]'.
 //   · 누른 사람이 기다리던 요청이 실패했는데 화면이 아무것도 알리지 않았으면 실패 띠. 읽기는 [다시 시도](같은 주소를 다시 불러옴),
-//     저장은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘김)는 화면이 알렸어도 띠를 띄운다(보관했다가 다시 보내는 칸 저장은 빼고 — heldSave).
+//     저장은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘긴 뒤의 500대)는 화면이 알렸어도 띠를 띄운다(보관했다가 다시 보내는 칸 저장은 빼고 — heldSave).
 //   · 주기 확인(every 안에서 부른 요청)은 띠를 켜지 않고, 세 번 잇달아 실패할 때만 '연결이 끊겼습니다' 한 줄.
 //   · 화면을 처음 그리는 요청(새로 고침·주소로 바로 들어옴 — 누름이 없음)도 주소를 바꾼 읽기(nav)와 같이 띠·8초 안내·실패 띠를 켠다(항목 117 #11:
 //     시작 요청 config 가 12초 늦으면 12초 동안 빈 화면에 아무 표시가 없었다). 시작(initNet)부터 처음 조용해질 때(idle)까지의 요청이 그것이다.
@@ -46,7 +46,7 @@ const CHAIN_MS = 60;
 const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
-/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · held = 못 보내면 보관했다가 다시 보내는 칸 저장(heldSave) · all = 요청을 가르는 글(조용한 요청까지 — 붉은 알림을 거두는 데만 씀) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
+/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이 실패하면 '저장됐는지 모름'으로 본다. 400대 거절은 빼고) · held = 못 보내면 보관했다가 다시 보내는 칸 저장(heldSave) · all = 요청을 가르는 글(조용한 요청까지 — 붉은 알림을 거두는 데만 씀) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
 interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; id?: string; held?: boolean; all?: string }
 /** 동작마다 시작한 저장 수 — 실패 0.3초 뒤 확인 때 같은 저장을 그새 다시 시작했으면(다시 누름) 앞 실패의 띠를 띄우지 않는다(그 결과는 새 요청이 알린다). 읽기는 요청마다(net_lost.ts) */
 const started = new Map<string, number>();
@@ -194,15 +194,15 @@ export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { 
 }
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
- *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]). sent = 거절이지만 '답을 못 받은 앞 저장'이 들어간 것은 서버가 확인함(resend.ts sameAsSent) — 그 앞 저장의 띠만 거둔다. 다른 저장의 띠는 둔다 */
+ *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면(8초를 넘겼어도 400대는 분명한 거절이라 아님 — 152번) 화면이 알렸어도 띠([다시 불러오기]). sent = 거절이지만 '답을 못 받은 앞 저장'이 들어간 것은 서버가 확인함(resend.ts sameAsSent) — 그 앞 저장의 띠만 거둔다. 다른 저장의 띠는 둔다 */
 export function fail(r: Req | null, msg: string, code = "", status = 0, sent = false): void {
   if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
   release(r); if (sent && !r.read && gotSave(r.id ?? "", r.at).includes(bandId)) settle();
-  if (!r.read) refuseSave(r.all ?? "", msg, !!r.long || status === 0 || status >= 500 || code === "bad_body"); if (code === "cancel" || r.kind === "quiet") return;
+  if (!r.read) refuseSave(r.all ?? "", msg, status === 0 || status >= 500 || code === "bad_body"); if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const miss = r.read && r.id ? missRead(r.id, msg, kind) : null;
-  const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network"), lost = unsure ? missSave(r.id ?? "", msg) : null;
+  const unsure = saving(r) && (!!r.long && !(status >= 400 && status < 500) || code === "timeout" || code === "network"), lost = unsure ? missSave(r.id ?? "", msg) : null;
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
   const dlg = topDialog(), seq = started.get(r.action ?? "");
   // 그 글을 보고 곧바로(0.3초 안) 다음 단추를 눌러 화면이 글을 바꾼 것도 화면이 알린 것이다 — 누르는 순간 보이던 글이면 띠로 또 알리지 않는다(계정 창: 저장이 거절되자마자 [삭제] → 창 안 붉은 안내가 둘. admin.spec 흔들림, CI 82e4a50f)
