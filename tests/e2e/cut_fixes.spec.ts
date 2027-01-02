@@ -330,7 +330,10 @@ test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌�
       c.scrollTop += 4; await wait(900); // 줄 경계에서 멈춤
       const was = c.scrollTop;
       if (k === "옮기는 중") { c.scrollTop = was + 0.2 * h; for (let i = 0; i < 100 && c.scrollTop <= was + 0.2 * h + 2; i++) await wait(5); c.scrollTop = was + 0.45 * h; }
-      else { c.scrollTop = was + 0.6 * h; for (let i = 0; i < 200 && c.scrollTop < was + h - 1.6; i++) await wait(2); c.scrollTop = was + 1.4 * h; }
+      else { // 닿기 직전: 그 자리를 알리는 scroll 신호를 받은 바로 뒤에 굴린다(scrollTop 은 신호보다 한 그림 먼저 바뀌기도 해서, 값만 보고 굴리면 화면이 아직 모르는 사이가 된다 — 01-02)
+        const near = new Promise<void>((ok) => { const f = () => { if (c.scrollTop >= was + h - 1.6) { document.removeEventListener("scroll", f, true); ok(); } }; document.addEventListener("scroll", f, true); });
+        c.scrollTop = was + 0.6 * h; await Promise.race([near, wait(2000)]); c.scrollTop = was + 1.4 * h;
+      }
       await wait(1100);
       out[k] = Math.round((c.scrollTop - was) / h * 10) / 10;
     }

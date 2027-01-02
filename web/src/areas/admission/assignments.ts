@@ -20,7 +20,6 @@ import { head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
 import { stuButtons, type StuJob, stuJob, stuWho } from "./stupaper";
 import { menuPrint } from "../../shared/ui/paper";
-import { savePdf } from "../../shared/ui/paper_pdf";
 import type { Home } from "./studentpage";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
@@ -52,7 +51,7 @@ const pickYear = (y: string) => {
 };
 async function loadSettings(app: App, keep = ""): Promise<void> {
   try {
-    A.data = await api<Settings>("admAsgSettings"); A.err = "";
+    A.data = await api<Settings>("admAsgSettings", { ws: A.ws }); A.err = "";
     pickYear(keep || oneYear());
   } catch (e) { A.err = errMsg(e); }
   app.redraw();
@@ -143,8 +142,17 @@ const cardOpen = (tid: number) => ref((el) => {
 });
 /** 예상질문 화면을 다시 열 때(iqview.ts): 그사이 학생이 답을 썼을 수 있어 새로 읽는다 */
 export const asgAgain = (): void => { T.tid = 0; };
-/** paper = 선생님 종이 틀(머리 글은 예상질문 종이와 같게 — iqview.ts) */
-export function asgTeacherCard(app: App, tid: number, paper: (info: string, body: TemplateResult) => StuJob): TemplateResult {
+/** [공통과제 답 PDF로 저장]을 누를 때 새로 받음(목록 109번 — iqview.ts outAsg). 못 받았거나 그사이 다른 학생을 열었으면 null(까닭과 [다시 시도]는 카드 위) */
+export async function asgNow(app: App, tid: number): Promise<Answers | null> {
+  let d: Answers | null = null;
+  try { d = await api<Answers>("admAsgAnswers", { track_id: tid }); if (T.tid === tid) Object.assign(T, { data: d, err: "" }); } catch (e) { if (T.tid === tid) T.err = errMsg(e); }
+  app.redraw();
+  return T.tid === tid ? d : null;
+}
+/** 선생님 PDF 의 표 */
+export const asgBody = (d: Answers): TemplateResult => asgTable(d, "학생 답", (x) => x.answer.trim() ? x.answer : "아직 답이 없습니다.");
+/** out = [공통과제 답 PDF로 저장](종이 틀은 iqview.ts) */
+export function asgTeacherCard(app: App, tid: number, out: () => void): TemplateResult {
   if (T.tid !== tid) {
     Object.assign(T, { tid, data: null, err: "" });
     void api<Answers>("admAsgAnswers", { track_id: tid }).then((d) => { if (T.tid === tid) T.data = d; }, (e) => { if (T.tid === tid) T.err = errMsg(e); }).then(() => app.redraw());
@@ -154,7 +162,7 @@ export function asgTeacherCard(app: App, tid: number, paper: (info: string, body
   return html`${T.err ? html`<div style="margin-bottom:8px">${failHere(T.err, () => { T.tid = 0; app.redraw(); })}</div>` : nothing}<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ${cardOpen(tid)}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
       <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 아직 없음` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length} 답함`}</span></summary>
     ${d && !d.generated ? html`<div class="cb note">공통과제가 아직 없어 PDF로 저장할 것이 없습니다.</div>` : nothing}${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">
-      <div><button class="btn sm" data-act="asg-pdf" @click=${() => void savePdf(paper(`${d.school_year}학년도`, asgTable(d, "학생 답", (x) => x.answer.trim() ? x.answer : "아직 답이 없습니다.")))}>공통과제 답 PDF로 저장</button></div>
+      <div><button class="btn sm" data-act="asg-pdf" @click=${out}>공통과제 답 PDF로 저장</button></div>
       ${d.items.map((x) => html`<div><b>${x.label}</b>
       <div class="note" style="white-space:pre-wrap;margin:4px 0">${x.content}</div>
       <div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px">${x.answer || html`<span class="note">아직 답이 없습니다.</span>`}</div>

@@ -8,7 +8,7 @@
 //   주소: #/<작업공간>/admission/<학생 id>/interview/<등록 줄 번호>
 import { html, nothing, type TemplateResult } from "lit-html";
 
-import { dt, ymdhm } from "../../shared/ui/ui";
+import { dt, toast, ymdhm } from "../../shared/ui/ui";
 import { fitDown } from "../../shared/ui/fit";
 import { accessOf, type App, can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -21,6 +21,7 @@ import { workCtl, workOffPage } from "./work";
 import { iqFileName } from "./print";
 import { menuPrint, type PaperJob, paperSheet, printJob } from "../../shared/ui/paper";
 import { savePdf } from "../../shared/ui/paper_pdf";
+import { asgBody, asgNow } from "./assignments";
 import { stuHead } from "./stuhead";
 import { copyLink } from "./scilist";
 import { AI_OFF, annotsOf, answered, answerOf, BASIS_KO, bOf, CLOSED, IQ_KO, iqBlock, type IqKind, type IqQ, jobKey, load, NO_TARGET, open, Q, readyWhy, reset, retry, setKo, setOf, split, start } from "./iqstate";
@@ -50,7 +51,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const k = Q.kind, s = setOf(k), qs = s?.questions ?? [];
   const sel = qs.find((q) => q.title === Q.sel) ?? qs[0];
   const sh = stuHead(app, sid, d.student.school_name);
-  if (s) menuPrint("body:not(.stu-body) .iq-grid", () => (Q.data ? iqJob(app, k, qs) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(위 띠 · 목록 · 단추가 찍히지 않게)
+  if (s) menuPrint("body:not(.stu-body) .iq-grid", () => (Q.data ? iqJob(app, k, bOf(k), qs) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(위 띠 · 목록 · 단추가 찍히지 않게)
   // 머리 = 학생 한 명 화면 꼴(항목 117 E9 — 자소서 보기와 같이): 사실 줄(학교 · 센터 등) · 목록으로 돌아가기
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
@@ -60,7 +61,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄] · [PDF로 저장] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
-    actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄</button><button class="btn" @click=${() => void savePdf(iqJob(app, k, qs))}>PDF로 저장</button>` : nothing}
+    actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void outIq(app, k, printJob)}>인쇄</button><button class="btn" @click=${() => void outIq(app, k, savePdf)}>PDF로 저장</button>` : nothing}
       ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid }, label(d.student))}>학생 링크 복사</button>` : nothing}`,
   })}<div class=${`content iqc-${k}`}>
     <div class="ps-top noprint">
@@ -68,7 +69,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
         @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${josa(IQ_KO[x], "으로")} 만든 질문 <span class="note">${countOf(x)}</span></button>`)}</div>
     </div>
     ${basisBar(app, k)}
-    ${app.ws === "yonsei" ? asgTeacherCard(app, tid, (y, body) => asgPaper(app, y, body)) : nothing}
+    ${app.ws === "yonsei" ? asgTeacherCard(app, tid, () => void outAsg(app, tid)) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
         <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
@@ -170,18 +171,36 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
 }
 
 /** 공통과제 답 종이(작업공간 B): 머리는 아래 예상질문 종이와 같고, 표는 학생 링크의 공통과제 종이와 같음 */
-function asgPaper(app: App, year: string, body: TemplateResult): PaperJob & { name: string } {
-  const s = Q.data!.student, info = html`<b>${label(s)}</b>${["", sch(s.school_name), year].filter((x, i) => !i || x).join(" · ")}`;
+function asgPaper(app: App, s: NonNullable<typeof Q.data>["student"], year: string, body: TemplateResult): PaperJob & { name: string } {
+  const info = html`<b>${label(s)}</b>${["", sch(s.school_name), year].filter((x, i) => !i || x).join(" · ")}`;
   return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: "공통과제", info, center: s.center_id }, body, { page: 1, pages: 1, cls: "flow" }), name: `[공통과제] ${s.name}` };
+}
+/** [공통과제 답 PDF로 저장]: outIq 와 같게 누를 때 새로 받은 답으로. 못 받았거나 그사이 다른 학생으로 옮겼으면 내보내지 않음 */
+async function outAsg(app: App, tid: number): Promise<void> {
+  const s = Q.data!.student, d = await asgNow(app, tid);
+  if (!d || !parseRoute().parts.includes(String(tid))) return;
+  if (!d.generated) return toast("그사이 다른 분이 이 학년도 공통과제를 삭제해 내보낼 것이 없습니다.", "bad");
+  return savePdf(asgPaper(app, s, `${d.school_year}학년도`, asgBody(d)));
+}
+/** [인쇄] · [PDF로 저장]: 누를 때 새로 받은 질문 · 답으로 만든다(화면을 열어 둔 사이 학생이 고친 답 · 다른 분이 만든 질문, 목록 109번 — 자소서 outEssay 와 같은 길).
+ *  못 받았으면 내보내지 않는다 — 화면에 까닭과 [다시 시도]. 메뉴 인쇄(Ctrl+P)는 브라우저가 기다려 주지 않아 화면에 보이는 것 그대로 */
+async function outIq(app: App, k: IqKind, out: (j: PaperJob & { name: string }) => Promise<void>): Promise<void> {
+  const b = bOf(k); // 기다리는 사이 다른 묶음을 골라도 누른 묶음으로
+  if (!await load(app, Q.tid)) return;
+  const s = setOf(k, b);
+  if (!s) return toast("그사이 다른 분이 이 질문을 삭제해 내보낼 것이 없습니다.", "bad");
+  return out(iqJob(app, k, b, s.questions));
 }
 /** [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
-function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob & { name: string } {
+function iqJob(app: App, k: IqKind, b: ReturnType<typeof bOf>, qs: IqQ[]): PaperJob & { name: string } {
   const d = Q.data!, target = d.target === UNASSIGNED || !d.target ? "미정" : d.target;
   const info = html`<b>${label(d.student)}</b>${["", sch(d.student.school_name), `지원학교 ${target}`].filter((x, i) => !i || x).join(" · ")}`;
-  return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 예상 면접 질문`, info, center: d.student.center_id },
-    html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
+  const meta = { ws: app.ws, org: wsName(app), title: `${setKo(k, b)} 예상 면접 질문`, info, center: d.student.center_id };
+  // 글을 여기서 다 정해 둔다: 로고 · PDF 도구를 기다리는 사이 다른 학생을 열어도 그 학생의 답이 이 종이에 들어가지 않게
+  const body = html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${qs.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${noPicText(q.mainQuestion)}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${tailText(noPicText(t))}</li>`)}</ul>` : nothing}</td>
-        <td>${answerOf(k, q.title)?.answer || ""}</td></tr>`)}
-    </tbody></table></div>`, { page: 1, pages: 1, cls: "flow" }), name: iqFileName(setKo(k), label(d.student), sch(d.student.school_name)) };
+        <td>${answerOf(k, q.title, b)?.answer || ""}</td></tr>`)}
+    </tbody></table></div>`;
+  return { t: () => paperSheet(meta, body, { page: 1, pages: 1, cls: "flow" }), name: iqFileName(setKo(k, b), label(d.student), sch(d.student.school_name)) };
 }

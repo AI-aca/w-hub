@@ -9,6 +9,7 @@
 //   숨긴 학생(끝낸 등록·보관)은 '이름 (숨김)'으로 보이고 새로 고를 목록에는 넣지 않는다(E-18). 칸 시각 계산은 서버와 한 파일(fowords slotTimes·dayLabel).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { api, ApiError } from "../../shared/core/api";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { admHref, parseRoute, withQ } from "../../shared/core/route";
@@ -17,6 +18,7 @@ import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
+import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -62,6 +64,7 @@ export const mockKind = (app: App): Kind => {
 const sameKind = (d: Resp, k: Kind) => d.kind === (k === "gifted" ? "gifted" : "");
 
 async function load(app: App): Promise<void> {
+  if (M.ws !== app.ws) { M.data = null; return; } // 저장 답을 기다리는 사이 작업공간을 옮김: 돌아올 때 새로 받는다(틀299)
   const my = ++M.seq, y = yearOf(), k = tab;
   M.loadingYear = y; M.loadingKind = k; app.redraw();
   try {
@@ -101,7 +104,7 @@ export function mockMain(app: App): TemplateResult {
   const tabKo = tab ? `${KIND_KO[tab]} ` : "";
   const cond = oneYearCond(app);
   const hd = head({ title: "모의면접 일정", cond, tabs: kTabs, tab: tab || undefined, save: saveState(M.st, { detail: M.msg }),
-    chips: M.data ? html`<span class="chip">면접 보는 날 ${M.data.days.length}일</span><span class="chip">잡힌 학생 ${M.data.slots.length}명</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
+    chips: M.data ? html`<span class="chip">면접 보는 날 ${M.data.days.length}일</span><span class="chip">잡힌 학생 ${new Set(M.data.slots.map((s) => s.student_id)).size}명</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
   if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${M.err}
     <div style="margin-top:12px"><button class="btn" @click=${() => { M.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
@@ -111,7 +114,7 @@ export function mockMain(app: App): TemplateResult {
     ${d.warnings.length ? html`<div class="callout al-in" role="alert" aria-label="확인 필요"><b>확인 필요 ${d.warnings.length}건</b>
       <ul style="margin:6px 0 0;padding-left:18px">${d.warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : nothing}
     ${schoolsCard(app, d)}
-    ${d.days.length ? html`${d.days.map((x) => dayCard(app, d, x))}${mockSummary(app, d)}` : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.${oneYearAway(app, yearOf()) ?? nothing}</div></div>`}
+    ${d.days.length ? html`${repeat(d.days, (x) => x.id, (x) => dayCard(app, d, x)) /* 날짜 · 시각 · 면접관 · 학교 모두 열쇠로 그린다: 펼쳐 둔 사이 다른 분이 앞에 하나를 더해도 그 칸이 옆 날짜 · 옆 면접관 것이 되지 않게(틀367) */}${mockSummary(app, d)}` : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.${oneYearAway(app, yearOf()) ?? nothing}</div></div>`}
   </div>`;
 }
 
@@ -135,7 +138,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
   if (!names.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
-      ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
+      ${repeat(names, (n) => n, (n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
         // 칸 값이 화면에 그린 값과 같거나 지금 보내는 중인 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
         const key = `${d.school_year}|${n}`, edit = ivEdit.get(key);
         const commit = (el: HTMLInputElement) => {
@@ -164,12 +167,18 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
   const pick = d.students.filter((s) => !s.hidden && !s.other_center && !s.ref), got = gotBy(d);
+  /** 칸(학생 · 차수)을 펼칠 때 보던 값과 그 자리의 번호 · 판. 펼쳐 둔 사이 새 일정을 받아 그 칸이 다른 분의 값이 되었으면 펼칠 때의 것으로 보내, 서버가 덮지 않고 알리게 한다(틀363) */
+  const see = (e: Event, key: string, now: string, s: Slot | undefined) => seePick(e, key, `${now}|${s?.id ?? ""}`, s?.ver ?? 0);
+  const base = (key: string, now: string, s: Slot | undefined): Pick<Slot, "id" | "ver"> | undefined => {
+    const o = seenPick(key), i = o?.val.lastIndexOf("|") ?? 0;
+    return !o || o.val.slice(0, i) === now ? s : { id: Number(o.val.slice(i + 1)), ver: o.ver }; // 번호 0 = 펼칠 때 빈 칸
+  };
   /** 칸 저장(학생 v · 차수 r — 안 고르면 서버가 자동). 같은 시간 · 같은 차수가 겹치면 먼저 묻고, [취소]면 저장된 값 그대로 */
-  const put = async (t: string, who: string, s: Slot | undefined, v: string, r?: 1 | 2) => {
+  const put = async (t: string, who: string, s: Pick<Slot, "id" | "ver"> | undefined, v: string, r?: 1 | 2) => {
     const others = (got.get(v) ?? []).filter((g) => g.s.id !== s?.id), al = v ? slotAlerts(others, x.day_date, t, r ?? autoOf(others)) : [];
     if (al.length && !await ask("그대로 저장할까요?", html`<p style="margin:0 0 6px"><b>${stuName(byId.get(v))}</b> · ${dayLabel(x.day_date)} ${t} ${who}</p>${al.map((m) => html`<p style="margin:0">${m}</p>`)}`, "그대로 저장")) { app.redraw(); return; }
     Object.assign(SENT, { at: `${x.id}|${t}|${who}`, v, r: r ?? 0 }); // 저장이 오가는 동안 고른 값을 보인다
-    await run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: v, ...(r ? { round: r } : {}) }), "칸을 저장했습니다.");
+    await run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id || "", ver: s?.ver ?? 0, student_id: v, ...(r ? { round: r } : {}) }), "칸을 저장했습니다.");
     SENT.at = ""; app.redraw();
   };
   const cell = (t: string, who: string) => {
@@ -186,12 +195,14 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
       <span style="display:inline-grid;grid-template-columns:204px 72px;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
       <select class="sel" style="width:100%;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
-        @change=${(e: Event) => void put(t, who, s, (e.target as HTMLSelectElement).value)}>
+        @mousedown=${(e: Event) => see(e, `mock|${at}`, on, s)} @keydown=${(e: Event) => see(e, `mock|${at}`, on, s)} @blur=${leftPick}
+        @change=${(e: Event) => void put(t, who, base(`mock|${at}`, on, s), (e.target as HTMLSelectElement).value)}>
         <option value="" .selected=${live(!on)}>빈 칸</option>
         ${opts.map((o) => html`<option value=${o.id} .selected=${live(on === o.id)}>${lab(o)}${o.id !== on && more(o) ? ` · ${more(o)}` : ""}</option>`)}
         ${s && !cur ? html`<option value=${s.student_id} .selected=${live(on === s.student_id)}>${stuName(undefined)}</option>` : nothing}</select>
       ${!s ? nothing : locked || !cur ? html`<span class="chip">${rd}차</span>` : html`<select class="sel" style="width:100%" aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 차수`} ?disabled=${M.busy}
-        @change=${(e: Event) => void put(t, who, s, s.student_id, (e.target as HTMLSelectElement).value === "2" ? 2 : 1)}>
+        @mousedown=${(e: Event) => see(e, `round|${at}`, `${on}|${rd}`, s)} @keydown=${(e: Event) => see(e, `round|${at}`, `${on}|${rd}`, s)} @blur=${leftPick}
+        @change=${(e: Event) => void put(t, who, base(`round|${at}`, `${on}|${rd}`, s), s.student_id, (e.target as HTMLSelectElement).value === "2" ? 2 : 1)}>
         <option value="1" .selected=${live(rd === 1)}>1차</option><option value="2" .selected=${live(rd === 2)}>2차</option></select>`}</span>
       ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };
@@ -200,7 +211,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
       <span class="note">${x.start_time}~${x.end_time} · 한 명에 ${x.slot_minutes}분 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
       <button class="btn sm" data-act="mock-day-edit" ?disabled=${M.busy} @click=${() => dayDialog(app, x, d)}>날짜 고치기</button></div>
     <div class="tbox"><table class="t"><thead><tr><th>시각</th>${x.interviewers.map((w) => html`<th>${w}</th>`)}</tr></thead><tbody>
-      ${x.times.map((t) => html`<tr><td>${nw(t)}</td>${x.interviewers.map((w) => cell(t, w))}</tr>`)}
+      ${repeat(x.times, (t) => t, (t) => html`<tr><td>${nw(t)}</td>${repeat(x.interviewers, (w) => w, (w) => cell(t, w))}</tr>`)}
     </tbody></table></div></div>`;
 }
 
@@ -275,6 +286,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
         const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, ...keys.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
         if (!at) keys.done(nb);
         M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more(); if (f.kept) { M.st = ""; M.msg = ""; }
+        if (x) Object.assign(x, { ver: r.ver, day_date: b.day_date, category: b.category, start_time: b.start_time, end_time: b.end_time, slot_minutes: b.slot_minutes, breaks: b.breaks, interviewers: b.interviewers }); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         at = { id: Number(r.id), ver: r.ver }; if (!f.kept) close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
         await load(app);
       } catch (e) { if (!at) keys.lost(nb, refused(e)); f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
