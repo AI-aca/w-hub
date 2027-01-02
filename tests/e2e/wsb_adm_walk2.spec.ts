@@ -284,8 +284,9 @@ test("(나-2) 입시 입력 계정: 점수 넣기 칸 없음(근거 카드는 �
   await expect(row(page, NAME)).not.toContainText("…", { timeout: 30_000 });
   S.edIv = await flat(row(page, NAME));
   console.log("ED interview row", S.edIv);
-  // 작업공간 B 목록은 종류마다 칸(생기부 기반 · 자소서 기반)이라 '만듦 · 다른 종류'(작업공간 A 묶음 칸, 5123cdf3)는 쓰지 않는다 — 관리 계정과 같은 글
-  expect(S.edIv, "입력 계정 목록 줄 = 관리 계정 줄").toBe(S.ivRow1);
+  // 작업공간 B 목록은 종류마다 칸(생기부 기반 · 자소서 기반)이라 '만듦 · 다른 종류'(작업공간 A 묶음 칸, 5123cdf3)는 쓰지 않는다 — 관리 계정과 같은 글(만드는 사람에게만 보이는 빈 칸의 [질문 만들기] 자리 '생기부 필요'만 빼고)
+  expect(S.ivRow1, "관리 계정: 만들 수 없는 까닭").toContain(" 생기부 필요");
+  expect(S.edIv, "입력 계정 목록 줄 = 관리 계정 줄").toBe(S.ivRow1.replace(" 생기부 필요", ""));
   await expect(row(page, NAME).getByRole("button")).toHaveCount(0);
   await shot(page, "13_입력_면접목록");
   await row(page, NAME).locator("td").first().click();

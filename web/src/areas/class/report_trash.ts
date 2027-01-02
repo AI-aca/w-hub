@@ -29,7 +29,9 @@ export function trashDialog(app: App): void {
         if (x.dup || x.ask) return x;
         L = x.trash ?? L; setsAgain(); app.redraw();
         toast(x.conflict ? saidAs("그사이 다른 분이 이 리포트를 바꿨습니다. 다시 확인해 주세요.", { of: ["term_id", "no"] }) : x.gone ? "이미 되살렸거나 정말 삭제한 리포트입니다." : done(x), x.conflict || x.gone ? "bad" : "ok");
-      } catch (e) { toast(errMsg(e), "bad"); } finally { busy = false; redraw(); }
+      } catch (e) {
+        toast(saidAs(errMsg(e), { why: errMsg(e), of: ["term_id", "no"] }), "bad"); // 어느 리포트의 일인지 적는다: 이름을 바꿔 되살린 저장은 내용이 달라, 적지 않으면 되살린 뒤에도 이 알림이 남는다
+      } finally { busy = false; redraw(); }
       return null;
     };
     const back = async (s: Trash): Promise<void> => {

@@ -66,8 +66,9 @@ function inTerm(app: App, r: Mock): TemplateResult {
 
 /** 응시 칸: 수강생 몇 명 가운데 몇 명이 봤는지. 수강생이 없는 과정은 모든 응시자 */
 const tookText = (r: Mock): string => (r.of ? `${r.of}명 중 ${r.took}명` : `${r.takers}명`);
-/** 점수 칸: 본 수강생 몇 명 가운데 몇 명의 점수가 들어왔는지 */
-const scoredText = (r: Mock): string | TemplateResult => (r.of ? r.scored : r.has) ? (r.of ? `${r.took}명 중 ${r.scored}명` : "있음") : html`<span class="note">아직 없음</span>`;
+/** 점수 칸: 본 수강생 몇 명 가운데 몇 명의 점수가 들어왔는지. 지금 수강생의 점수는 없고 그만둔 학생의 점수만 있으면 그렇게 적는다(그 시험도 이 학기 평가의 회차에 든다 — 0064, 총괄 01-01) */
+const scoredText = (r: Mock): string | TemplateResult => r.scored ? `${r.took}명 중 ${r.scored}명`
+  : r.has ? (r.of == null ? "있음" : html`<span class="note" data-testid="left-only">그만둔 학생 점수만 있음</span>`) : html`<span class="note">아직 없음</span>`;
 
 /** 학년도 모의고사 표 */
 export function mockPick(app: App): TemplateResult {

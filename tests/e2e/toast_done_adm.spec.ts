@@ -59,6 +59,15 @@ test("삭제한 리포트 되살리기 · 정말 삭제: 같은 리포트에 같
   await ok(send("reportSetRestore", 1, 4)); expect(left(), "이름을 바꾸지 않고 되살림").toEqual([]);
   await no(at, send("reportSetPurge", 1, 3, { seen: "1|1|0" })); await ok(send("reportSetPurge", 1, 4, { seen: "2|1|1" })); expect(left(), "물은 수가 달라짐").toEqual([]);
 });
+test("삭제한 리포트 되살리기: 서버가 오류로 막음 → 다시 눌러 되묻고 이름을 바꿔 되살리면 거두고, 다른 리포트 · 정말 삭제면 둠", async () => {
+  const at = place("class/report_trash.ts", "errMsg(e)"), send = (act: string, no: number, ver: number, more: Body = {}) => key(act, { term_id: 7, no, ver, ...more });
+  expect(at.why, "까닭을 넘김").toBe(true);
+  await no(at, send("reportSetRestore", 1, 3));
+  await ok(send("reportSetRestore", 2, 3, { name: "가상(2)" })); expect(left(), "다른 리포트").toEqual([SAID]);
+  await ok(send("reportSetPurge", 1, 3, { seen: "0|0|0" })); expect(left(), "되살리지 않고 정말 삭제함").toEqual([SAID]);
+  await ok(send("reportSetRestore", 1, 3, { name: "가상(2)" })); expect(left(), "이름을 바꿔 되살림").toEqual([]);
+  await no(at, send("reportSetPurge", 1, 3, { seen: "1|1|0" })); await ok(send("reportSetPurge", 1, 3, { seen: "2|1|1" })); expect(left(), "정말 삭제도 같음").toEqual([]);
+});
 test("리포트 서버가 저장하지 않고 되묻는 답(need_ack) 세 자리: 되물은 뒤에도 붉은 알림이 남고, 확인해서 정말 되면 거둠", async () => {
   // api.ts 는 빌드 때 넣는 값을 읽어 여기서 그대로 부를 수 없다 — 판정 함수만 떼어 진짜 코드로 본다(toast_done.spec.ts 와 같은 방식)
   const read = (f: string) => readFileSync(`${import.meta.dirname}/../../${f}`, "utf8"), src = read("web/src/shared/core/api.ts"), from = src.indexOf("const WROTE =");
