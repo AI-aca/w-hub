@@ -18,14 +18,17 @@ export const ko = (t: Record<string, string>, k: string): string | undefined => 
 /** 자리를 읽는 데 쓰는 칸만 */
 export interface Placed { kind?: string; groups?: { label: string }[]; analysis?: { questions?: { no: string }[] } }
 
+/** 문항별 표의 몇 번째 줄(i 는 0부터)인지. 문항 번호는 세 자리까지의 숫자일 때만 적는다(번호 칸에 적힌 이름 · 전화번호가 안내에 나오지 않게) */
+export const plainNo = (no: string): boolean => /^\d{1,3}\s?번?$/.test(no);
+export const lineOf = (i: number, part = "문항별 표"): string => `${part} ${i + 1}번째 줄`;
 /** 칸 자리 → 쉬운 말. 명단 자리는 보낸 본문의 묶음 이름·줄 번호로(받는 쪽 4절: 번호는 보낸 순서). 줄의 값(이름·학교)은 읽지 않는다.
- *  기출 분석은 문항 번호와 몇 번째 줄인지로 — 번호가 세 자리까지의 숫자일 때만 적는다(번호 칸에 적힌 이름 · 전화번호가 안내에 나오지 않게) */
+ *  기출 분석은 문항 번호와 몇 번째 줄인지로(번호는 plainNo 일 때만) */
 export function placeKo(f: string, p: Placed): string {
   const a = /^analysis\.([a-z_]+)(?:\[(\d+)\](?:\.([a-z_]+))?)?$/.exec(f), part = a && ko(PART_KO, a[1]);
   if (a && part) {
     if (a[2] == null) return part;
     const i = Number(a[2]), no = a[1] === "questions" ? String(p.analysis?.questions?.[i]?.no ?? "") : "";
-    const row = /^\d{1,3}\s?번?$/.test(no) ? `문항 ${no}(${i + 1}번째 줄)` : `${part} ${i + 1}번째 줄`;
+    const row = plainNo(no) ? `문항 ${no}(${i + 1}번째 줄)` : lineOf(i, part);
     return a[3] ? `${row}의 ${ko(CELL_KO, a[3]) ?? a[3]}` : row;
   }
   if (f === "summary" && p.kind === "exam_analysis") return "총평 첫 줄"; // 요약은 총평 첫 줄에서 만든다 — 화면에 요약 칸이 없다

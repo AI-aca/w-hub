@@ -653,6 +653,11 @@ Deno.test("한도 ① 글자 수: 세부 내용 300 · 난이도 10 · 형태 30
   const e = await failOfAsync(send(many(12, () => ({ content: "다".repeat(412) }))));
   assert(e.message.includes("문항 1의 세부 내용이 300자를 넘습니다(지금 412자)") && e.message.includes("문항 10의") && !e.message.includes("문항 11의") && e.message.includes("밖 2개") && !e.message.includes("다다"), e.message);
 });
+Deno.test("한도를 넘은 문항의 번호가 세 자리까지의 숫자가 아니면 번호를 적지 않고 몇 번째 줄인지로(번호 칸에 적힌 전화번호 · 이름이 안내에 나오지 않게)", async () => {
+  const say = async (no: string) => (await failOfAsync(buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "1" }), q({ no, content: "가".repeat(301) })], detail: true }))).message;
+  for (const no of ["13", "13번", "200"]) assert((await say(no)).includes(`문항 ${no}의 세부 내용이 300자를 넘습니다(지금 301자)`), no);
+  for (const no of ["010 12345678", "가상이름", "서술형 1"]) { const m = await say(no); assert(m.includes("문항별 표 2번째 줄의 세부 내용이 300자를 넘습니다(지금 301자)") && !m.includes(no), m); }
+});
 Deno.test("한도 ② 총평 2,000자: 문항별 표를 꺼도 막음 · [메모] 뒤는 세지 않음", async () => {
   await buildAnalysisPayload(analysisIn({ comment: "가".repeat(2000) + "\n[메모] 내부 글" }));
   const e = await failOfAsync(buildAnalysisPayload(analysisIn({ comment: "가".repeat(2001) })));

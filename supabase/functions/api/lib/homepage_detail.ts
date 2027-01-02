@@ -1,6 +1,7 @@
 // 홈페이지로 보내기(항목 99)에 더하는 유형 분포 · 문항별 표(원장님 12-29). 설정 WHUB_HOMEPAGE_QUESTION_DETAIL 이 on 일 때만 쓴다(기본 꺼짐 — homepage_push.ts loadHomepageConfig). 나가는 칸의 학생 이름 막기(checkNames)는 늘 쓴다
 import { fail } from "./util.ts";
 import { josa } from "./josa.ts";
+import { lineOf, plainNo } from "./homepage_place.ts";
 import { cleanUnit, type CodeKind, countBy, KIND_LABEL, publicContent, type Question } from "./paper_calc.ts";
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -58,7 +59,7 @@ const COMMENT_MAX = 2000;
 const over = (what: string, max: number, n: number) => `${josa(what, "이")} ${max.toLocaleString()}자를 넘습니다(지금 ${n.toLocaleString()}자)`;
 const tooLong = (xs: string[]) => fail(`홈페이지가 받는 글자 수를 넘어 보내지 않았습니다. ${some(xs)}. 줄여 저장한 뒤 다시 보내 주세요.`, 400, "too_long");
 function checkRows(rows: QuestionRow[]): void {
-  const xs = rows.flatMap((r) => ROW_MAX.flatMap(([k, what, max]) => { const n = (r[k] ?? "").length; return n > max ? [`문항 ${r.no}의 ${over(what, max, n)}`] : []; }));
+  const xs = rows.flatMap((r, i) => ROW_MAX.flatMap(([k, what, max]) => { const n = (r[k] ?? "").length; return n > max ? [`${plainNo(r.no) ? `문항 ${r.no}` : lineOf(i)}의 ${over(what, max, n)}`] : []; }));
   if (xs.length) tooLong(xs);
 }
 /** 총평(내부 메모를 뗀 글)은 문항별 표를 끄고 보낼 때도 본다 */
