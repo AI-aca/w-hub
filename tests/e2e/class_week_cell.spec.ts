@@ -1,7 +1,7 @@
 // 시간표 › 날짜별 수업의 주차 칸: 진도에서 지운 주차면 '주차 없음' 하나만(전에는 '1주 주차 없음'이 한 칸에 같이). 지운 이름은 칸 설명과 [고치기] 창에. 자료는 모두 지어낸 가상 자료.
 import { expect, test } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
-import { resetDb } from "./fixtures";
+import { resetDb, showPast } from "./fixtures";
 
 test.describe.configure({ timeout: 180_000 });
 const shot = shooter("class_week_cell"), OWNER = "owner@test.kr";
@@ -20,6 +20,7 @@ test("주차 칸에는 하나만: 이어진 주차 이름 또는 '주차 없음'
   const w = ((await c("classTerm", { term_id })).weeks as J[]).find((x) => x.label === "1주" && x.category === "수학")!;
   await c("weekSave", { term_id, category: "수학", id: w.id, remove: true });
   await openAs(page, OWNER, `/#/weiz/class/${term_id}/detail`, 60_000);
+  await showPast(page); // 앞 회차만 지난 날에는 그 줄이 숨은 채 열린다
   const week = (d: string) => page.locator("tr[data-ses]").filter({ hasText: d }).locator("td").first();
   await expect(week("01-16")).toHaveText("2주", { timeout: 30_000 });
   await shot(page, "주차_칸");
