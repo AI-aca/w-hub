@@ -8,6 +8,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { lostKeys, type LostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
+import { behind } from "../../shared/ui/behind";
 import { ask, errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
@@ -18,6 +19,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
 import { head } from "../../shell/layout";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { S, termName } from "./state";
 import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
@@ -60,6 +62,16 @@ async function loadRules(app: App, at?: number): Promise<void> {
     R.at = at ?? (g.rules.own ? t : 0);
     R.rules = g.rules; R.form = structuredClone(g.rules); R.used = (R.at ? g.used : g.used_course ?? g.used) ?? null; R.ownTerms = g.own_terms ?? null;
   } catch (e) { if (no === loadNo) { R.at = at ?? 0; R.rulesErr = errMsg(e); } }
+  app.redraw();
+}
+const SEEN = newSeen();
+/** 다시 들어왔을 때: 보이던 기준을 둔 채 같은 쓸 곳(과정 공통 · 이 학기)의 것을 새로 받는다. 받는 사이 고쳤으면 버린다 — 본 값(from)이 그대로여야 서버가 다른 분의 고침을 알려 준다 */
+async function freshRules(app: App): Promise<void> {
+  const c = R.course, at = R.at, was = R.rules, no = ++loadNo;
+  const g = await behind(() => api<{ rules: Rules; used?: Used; used_course?: Used; own_terms?: number[] }>("rulesGet", { course_id: c, ...(at ? { term_id: at } : {}) }),
+    () => no === loadNo && R.rules === was && !edited() && !R.saving);
+  if (!g) return;
+  R.rules = g.rules; R.form = structuredClone(g.rules); R.used = (at ? g.used : g.used_course ?? g.used) ?? null; R.ownTerms = g.own_terms ?? null;
   app.redraw();
 }
 /** 화면이 떠 있는 채 다시 받을 때: 받는 동안 옛 칸이 남아 있으면 그사이 친 값이 답에 덮여 사라진다 → 바로 다시 그려 칸 · [저장]을 '불러오는 중…'으로 바꾼다.
@@ -199,7 +211,9 @@ const COL = "flex:1 1 100%;flex-direction:column;align-items:stretch;gap:var(--s
 const leftOver = (): boolean => (!!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules));
 export function rulesMain(app: App): TemplateResult {
   // 학기를 바꾸면 그 학기가 쓰는 기준으로 다시 연다. 고치던 값이 있으면 그대로 둔다(쓸 곳 칸이 어느 기준인지 보여 준다)
+  const back = cameBack(SEEN);
   if (R.course !== S.courseId || (R.forTerm !== S.termId && !edited() && !R.saving)) void loadRules(app);
+  else if (back && R.rules) void freshRules(app);
   const f = R.rules ? R.form : null; // 화면은 받은 기준(R.rules)으로 가른다 — 받는 중·실패 중에는 고치는 칸·[저장]을 그리지 않음
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules", false, leftOver()), ...extra });
