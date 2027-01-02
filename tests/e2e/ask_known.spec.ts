@@ -60,6 +60,7 @@ const PLACES: Place[] = [
   { what: "리포트 저장(같은 범위의 리포트가 이미 있음)", act: "reportSetSave", file: "weekly/report_set.ts", kind: "dup", first: make, sure: { ...make, how: "merge", seen: [{ no: 2, ver: 1 }], sum: "가상" }, quiet: true },
   { what: "리포트 되살리기", act: "reportSetRestore", file: "weekly/report_trash.ts", kind: "dup", first: set, sure: { ...set, name: "가상 리포트(2)" }, of: () => trash },
   { what: "리포트 정말 삭제", act: "reportSetPurge", file: "weekly/report_trash.ts", kind: "ask", first: set, sure: { ...set, seen: "1|1|0" }, of: () => trash },
+  { what: "진단 학생 기록 비우기(창을 연 사이 바뀜)", act: "bankRecordsClear", file: "bank/trash.ts", kind: "ask_now", first: { id: 5, name: "가상 시험지", seen: "가" }, sure: { id: 5, name: "가상 시험지", seen: "나" } },
   { what: "모의고사 시행일", act: "mockExamCell", file: "mock/setup.ts", kind: "regrade", first: { ...date, regrade: 0 }, sure: { ...date, regrade: 3 }, of: () => cellOf("exam") },
   { what: "모의고사 배점 줄이기", act: "mockItemCell", file: "mock/setup.ts", kind: "over", first: { ...max, cap: [] }, sure: { ...max, cap: [{ a: 1, who: "가상", score: 9 }] }, of: () => cellOf("item") },
   { what: "응시 기록 고치기(이은 응시의 이름)", act: "diagAttemptSave", file: "diag/attempts.ts", kind: "ask_link", first: { ...att, link: "ask" }, sure: { ...att, link: "cut" } },
