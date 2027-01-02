@@ -1,6 +1,7 @@
 // 시간표: 전에 '미응시' · '빼기'로 둔 복습 칸이 회차 삭제 · 반 칸 비우기를 막을 때(서버 400 old_marks — lib/week_fill.ts stopScored).
 //   주간 기록의 복습 칸은 이제 점수 하나라, 점수 없이 표시만 남은 칸은 빈칸으로 보여 무엇이 막는지 알 수 없었다. 누구의 칸인지 알리고 비우는 단추를 준다.
 import { api } from "../../shared/core/api";
+import { pressEnd } from "../../shared/ui/leave_wait";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { isCode, saveErr, saveOnce } from "./log";
@@ -17,6 +18,7 @@ export function marksHeld(app: App, e: unknown, at: { session_id: number; class_
 async function unmark(app: App, first: string, at: { session_id: number; class_id?: number }): Promise<void> {
   const term_id = S.termId;
   for (let told = first; ;) {
+    pressEnd(); // 막힌 까닭과 푸는 길을 알린다 — 화면을 옮겼어도 알린다
     if (!await ask("전에 둔 표시가 남아 있습니다", `${told} [표시 비우기]를 누르면 이 칸들의 미응시 · 빼기 표시와 남은 점수가 삭제됩니다. 다른 점수는 그대로입니다.`, "표시 비우기", "닫기")) return;
     try {
       const r = await saveOnce(app, "timetable", () => api<{ kids: number; scores: number }>("reviewUnmark", { term_id, ...at, told }), true);
