@@ -53,6 +53,16 @@ test("평가·경보 기준: 떠났다가 돌아와 다시 고치던 중이면 �
   const ask = p.getByRole("dialog", { name: ASK }); await expect(ask).toBeVisible(); await ask.getByRole("button", { name: "취소" }).click(); await expect(abs(p)).toHaveValue("8"); expect((await now()).points.abs).toBe(6);
 });
 
+test("평가·경보 기준: 막힌 뒤 새 기준을 받는 사이 [버리고 옮기기]로 떠나도 묻지 않고 알림 · 돌아오면 다른 분의 기준이고 '고친 것'이 없음 · 위 붉은 띠는 겹치지 않음", async ({ page: p }) => {
+  await openAs(p, OWNER, `/${rulesAt()}`, 45_000); await expect(abs(p)).toBeVisible(); await abs(p).fill("9"); const r = await now(); await call("rulesSave", { course_id: S.course, ...r, points: { ...r.points, abs: 1 }, from: r });
+  const h = await hold(p, "rulesGet"), band = p.locator("#net .net-band"); await p.getByRole("button", { name: "저장", exact: true }).first().click(); await expect.poll(h.sent).toBe(true); await p.waitForTimeout(900); await expect.soft(band, "새 기준을 받는 동안").toHaveCount(0, { timeout: 1000 });
+  await go(p, `#/${WS}/home`); await moveAsk(p).getByRole("button", { name: "버리고 옮기기" }).click(); await expect(p.locator("main h1").first()).not.toHaveText("실전특강 설정"); await expect(p.locator("dialog[open]")).toHaveCount(0); h.free();
+  const ask = p.getByRole("dialog", { name: ASK }), told = toasts(p).locator(".toast.bad", { hasText: "다른 분이 먼저 바꿔 평가·경보 기준이 저장되지 않았습니다" }); await expect(ask.or(told).first()).toBeVisible();
+  const asked = await ask.isVisible(); if (asked) await ask.getByRole("button", { name: "취소" }).click(); else await both(p, "1_기준_받는중_떠남");
+  await go(p, rulesAt()); await expect(abs(p), "돌아오면 다른 분이 바꾼 값").toHaveValue("1"); await expect(p.getByRole("button", { name: "고친 것 버리기" }), "고친 것이 없음").toBeDisabled(); expect((await now()).points.abs).toBe(1);
+  expect(asked, "떠난 뒤에는 묻지 않음").toBe(false); await expect(band).toHaveCount(0);
+});
+
 test("평가·경보 기준(과정 공통): 저장되지 않았다는 알림은 학기 기준을 저장한 것으로는 남고, 같은 기준을 다시 저장하면 걷힘", async ({ page: p }) => {
   const h = await leftWhileSaving(p, "9", 3), bad = toasts(p).locator(".toast.bad:not(.out)", { hasText: "평가·경보 기준이 저장되지 않았습니다" }), at = p.getByLabel("기준을 쓸 곳"), save = async (v: string) => { await abs(p).fill(v); const ok = p.waitForResponse((r) => (r.request().postData() ?? "").includes('"action":"rulesSave"')); await p.getByRole("button", { name: "저장", exact: true }).first().click(); expect((await ok).status()).toBe(200); await p.waitForTimeout(800); };
   h.free(); await expect(bad).toHaveCount(1); await go(p, rulesAt()); await expect(abs(p)).toHaveValue("3"); await expect(at).toHaveValue("0");
