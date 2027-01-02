@@ -27,7 +27,7 @@ import { classes, dupName, mdText, S } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { classCond, condRow, EVC, setupGo } from "./cond";
-import { weeklyDirty } from "./week_state";
+import { rowsVer, weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
@@ -46,7 +46,7 @@ const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all
 const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
   const same = R.key === key, my = ++R.seq; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
-  R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = "";
+  R.key = key; R.dirty = rowsVer(); if (!same) R.data = null; R.err = "";
   try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (my === R.seq) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s), plain: s.name })), sent_gone: d.sent_gone?.map((s) => ({ ...s, name: dupName(s) })) }; }
   catch (e) { if (my === R.seq) R.err = errMsg(e); }
   app.redraw(); OPEN?.fresh();
@@ -86,7 +86,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
   if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
-  if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
+  if (R.key !== key || R.dirty !== rowsVer()) void load(app, key, c.id, kq);
   if (R.data && R.key === key && hasK(R.data) && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
   if (R.data && R.key === key) extraLate(app, R.data.k);
   const d = R.key === key ? R.data : null;
@@ -334,7 +334,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
   if (cameBack(SEEN, "send")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
-  if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
+  if (R.key !== key || R.dirty !== rowsVer()) void load(app, key, c.id, kq);
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));
   if (d && hasK(d) && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);

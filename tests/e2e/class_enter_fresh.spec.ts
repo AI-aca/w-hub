@@ -275,3 +275,19 @@ test("반별 성적: 같은 이름이던 학생의 이름이 바뀐 뒤 다녀�
   await expect(page.locator("main tbody")).toContainText(KIDS[1], LOAD);
   await expect(cells).toHaveCount(1); await expect(cells).not.toContainText("(");
 });
+
+test("관리 대상: 다녀오는 사이 이름이 같아진 학생을 번호로 가름 · 이름이 다시 달라지면 새 이름(옛 이름 · 옛 번호가 남지 않음)", async ({ page }) => {
+  const other = async (k: number, v: J) => { await call("studentSave", { ...(await call("studentGet", { id: S.kids[k] })).student, ...v }); };
+  await open(page, `care/class/${S.cls[0]}`);
+  const main = page.locator("main tbody"), one = main.locator("tr").filter({ hasText: KIDS[0] });
+  await expect(main).toContainText(KIDS[1], LOAD); await expect(one.first()).toBeVisible(); await expect(one.filter({ hasText: /\([12]\)/ })).toHaveCount(0);
+  await home(page);
+  await other(1, { name: KIDS[0], name_no: 2, school_name: "가상을중" });
+  await page.goBack();
+  await expect(one.filter({ hasText: "(2)" }).first()).toBeVisible(LOAD); await expect(one.filter({ hasText: "(1)" }).first()).toBeVisible(); await expect(main).not.toContainText(KIDS[1]);
+  await both(page, "7_관리대상_번호");
+  await home(page);
+  await other(1, { name: KIDS[1], name_no: 0 });
+  await page.goBack();
+  await expect(main).toContainText(KIDS[1], LOAD); await expect(one.filter({ hasText: /\([12]\)/ })).toHaveCount(0);
+});

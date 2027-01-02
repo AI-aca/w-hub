@@ -8,7 +8,7 @@ import { behind } from "../../shared/ui/behind";
 import type { App } from "../../shell/app";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { loadRoster, type Meta, metaDirty, metaOf, planEdit, S, setMeta, setTerm, type TermData, termDirty, termOf } from "./state";
-import { weeklyDirty } from "./week_state";
+import { tagDirty } from "./week_state";
 
 const SEEN = newSeen();
 let due = false, no = 0;
@@ -33,13 +33,13 @@ export function refreshClass(app: App, screen: string): void {
   // 명단은 늘 갈아 끼운다(딸린 자료가 없음). 저장과 겹치는 것은 loadRoster 가 가린다. 못 받으면 보이던 명단을 둔다
   if (S.roster && S.rosterCourse === S.courseId && ROSTER.has(screen)) void loadRoster(app, S.courseId).then(() => { if (S.roster) S.rosterErr = ""; tagsMoved(app); });
 }
-/** 이름에 구별 글을 붙여 둔 자료(반별 성적 · 관리 대상 · 학생 리포트)는 그 글이 바뀌면 다시 받게 한다 — 그대로 두면 '이름 (옛 센터) (새 센터)'처럼 옛것이 함께 보인다. 바뀐 때가 드물어 무거운 셈도 그때만 */
+/** 이름에 구별 글을 붙여 둔 자료(반별 성적 · 학생 리포트)는 그 글이 바뀌면 다시 받게 한다 — 그대로 두면 이름 옆에 옛 글이 남는다. 관리 대상은 받은 이름을 그대로 두고 쓸 때 붙인다(care.ts careData) */
 let tags = "";
 const tagKey = (): string => JSON.stringify(Object.entries(S.same).sort(([a], [b]) => (a < b ? -1 : 1)));
 function tagsMoved(app: App): void {
   const t = tagKey();
   if (t === tags) return;
-  tags = t; weeklyDirty.n++; app.redraw();
+  tags = t; tagDirty.n++; app.redraw();
 }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 

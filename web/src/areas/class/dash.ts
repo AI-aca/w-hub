@@ -30,7 +30,7 @@ import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } 
 import { gapDigits, lineGap } from "../../shared/core/round1";
 import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, MOCK_OFF, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
-import { weeklyDirty } from "./week_state";
+import { rowsVer, weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { carriedTable } from "./carried";
@@ -58,7 +58,7 @@ async function load(app: App, key: string, classId: number | "all"): Promise<voi
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
   const same = D.key === key;
   const my = ++D.seq;
-  D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = "";
+  D.key = key; D.dirty = rowsVer(); if (!same) D.data = null; D.err = "";
   try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId, ...onBody() }); if (D.seq !== my) return; D.data = { ...d, rows: d.rows.map((r) => ({ ...r, name: dupName(r) })) }; }
   catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
   app.redraw();
@@ -72,7 +72,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   if (!EVC.all) EVC.cls = one.id;
   const k: { id: number | "all"; name: string } = EVC.all ? { id: "all", name: "전체" } : one;
   const key = `${S.termId}:${k.id}:${evalOn()}`;
-  if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
+  if (cameBack(SEEN) || D.key !== key || D.dirty !== rowsVer()) void load(app, key, k.id);
   const to = (c: number | "all", s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const base = href(app.ws, "class", String(S.termId), "dash", String(k.id));
   const d = D.key === key ? D.data : null;
