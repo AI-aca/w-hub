@@ -17,6 +17,7 @@ import { rosterViews } from "./nextsem";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { href } from "../../shared/core/route";
+import { SEL_LONG } from "./syllabus";
 
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
 interface HExam { id: number; school_year: number; round: number; title: string; date: string | null }
@@ -69,7 +70,7 @@ export function homeroomMain(app: App): TemplateResult {
   // 같은 시험을 둘 다 고르면 두 칸을 맞바꾼다(서로 다른 두 시험만 합계를 낸다)
   const setEx = (k: "ea" | "eb", v: string) => { const o = k === "ea" ? "eb" : "ea"; if (Number(v) === H[o]) H[o] = H[k]; H[k] = Number(v); app.redraw(); };
   // 폭은 가장 긴 시험 이름대로(원장님 12-24 — 152px 고정이라 이름이 잘렸다). 한 줄에 안 들어가면 다음 줄로
-  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
+  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style=${SEL_LONG} aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
     ${H[k] ? nothing : html`<option value="0" .selected=${live(true)}>시험 고르기</option>`}${exams.map((x) => html`<option value=${String(x.id)} .selected=${live(H[k] === x.id)}>${exLabel(x)}</option>`)}</select>`, label);
   const pair = mock?.pair ?? null;
   const act = (S.roster ?? []).filter((r) => r.status === "active" && !r.drop_here); // 고른 학기에서 빠진 학생은 세지 않음(서버 students 와 같음)
@@ -78,7 +79,7 @@ export function homeroomMain(app: App): TemplateResult {
   const teachers = (d?.staff ?? []).filter((t) => t.tt.length || cnt(t.id) > 0), none = cnt(null);
   if (d && S.roster && H.pick && H.pick !== "none" && !teachers.some((t) => t.id === H.pick)) H.pick = "";
   const opt = (k: string, label: string, n: number) => html`<option value=${k} .selected=${live(H.pick === k)}>${label} · 학생 ${n}명</option>`;
-  const who = d && S.roster ? cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label="담임 고르기" @change=${(e: Event) => { H.pick = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+  const who = d && S.roster ? cf(html`<select class="sel fit" style=${SEL_LONG} aria-label="담임 고르기" @change=${(e: Event) => { H.pick = (e.target as HTMLSelectElement).value; app.redraw(); }}>
     ${opt("", "전체", act.length)}${teachers.map((x) => opt(x.id, x.name, cnt(x.id)))}${none ? opt("none", "담임 없음", none) : nothing}</select>`, "담임") : nothing;
   const cond = classCond(app, {
     lead: rosterViews(app, "home"),
@@ -177,6 +178,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
     return html`<div class="db">
     <div class="note" data-rules style="display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3)">${RULES.map((x) => html`<div>${x}</div>`)}</div>
     <div class="note" style="margin-bottom:var(--sp-2)">앞 시험 = ${exLabel(pair.a)} · 뒤 시험 = ${exLabel(pair.b)} (조건 줄에서 바꿉니다)</div>
+    <div class="note" data-testid="hr-all" style="margin-bottom:var(--sp-2)">화면에서 고른 담임과 상관없이 수강 중인 학생 전체를 나눕니다.</div>
     ${fullDiff(pair)}
     <ol aria-label="맡을 선생님 차례" style="list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1)">${order.map((id, i) => { const t = d.staff.find((x) => x.id === id)!; return html`
       <li draggable="true" data-staff=${id} style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);cursor:grab"

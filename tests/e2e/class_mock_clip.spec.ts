@@ -13,7 +13,7 @@ test.beforeAll(() => { resetDb(); });
 test("준비: 보통 자료 + 학생 24명 · 이름이 긴 반 · 회차 12개", async ({ request }) => {
   test.setTimeout(180_000);
   const { owner, me } = await seedBase(request);
-  Object.assign(S, await seedNormal(request, owner, me));
+  Object.assign(S, await seedNormal(request, owner, me), { owner });
   const c = (a: string, b: J = {}) => call(request, owner, a, b, S.wsA);
   const m = await c("classMeta"), course = m.courses[0].id, cls = (m.classes as J[]).map((x) => x.id as number);
   const sub = (x: string) => m.subjects.find((s: J) => s.name === x).id;
@@ -62,6 +62,29 @@ for (const [name, to] of [["시간표 날짜별 수업", "detail"], ["평가 반
     expect(text).toBeLessThanOrEqual(room - 2); // 글 폭에 딱 맞으면 마지막 글자 끝이 깎여 보인다
   });
 }
+
+test("고르기 칸 글이 끝까지 보인다: 담임 · 앞뒤 시험 · 선생님별 시간표 · 주간 기록 · 안내장(글 폭에 딱 맞으면 마지막 글자 끝이 깎여 2px 넘게 남아야 함)", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await call(request, S.owner, "mockCreate", { school_year: calYear + 3, round: 9, title: "가상 이름이 아주 긴 모의고사 아홉 번째 시험" }, S.wsA);
+  const bad: string[] = [], seen: string[] = [];
+  await open(page, `class/${S.term}/roster`);
+  for (const to of ["roster", "roster/homeroom", "byteacher", "week", "letter"]) {
+    await page.goto(`/#/weiz/class/${S.term}/${to}`);
+    const sel = page.locator("main.main .cond select:visible");
+    await expect(sel.first(), to).toBeVisible();
+    await expect(page.locator(".loading")).toHaveCount(0);
+    for (const x of await sel.evaluateAll((es) => es.map((n) => {
+      const e = n as HTMLSelectElement, c = getComputedStyle(e), g = document.createElement("canvas").getContext("2d")!;
+      g.font = c.font;
+      const long = Math.max(...[...e.options].map((o) => g.measureText(o.text.trim()).width));
+      return { name: e.getAttribute("aria-label") ?? "", long, room: e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), cap: e.offsetWidth >= parseFloat(c.maxWidth) - 1 };
+    }))) { seen.push(`${to} ${x.name}`); if (x.long > x.room - 2 && !x.cap) bad.push(`${to} ${x.name}: 글 ${Math.round(x.long)} · 칸 ${Math.round(x.room)}`); }
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/고르기칸_${to.replace("/", "_")}_1707.png` });
+  }
+  console.log("[고르기 칸]", seen.join(" / "));
+  for (const x of ["roster/homeroom 담임 고르기", "roster/homeroom 앞 시험", "roster/homeroom 뒤 시험", "byteacher 선생님", "week 주", "week 반", "letter 받는 분"]) expect.soft(seen, "본 칸").toContain(x);
+  expect(bad).toEqual([]);
+});
 
 test("표 상자 마지막 줄이 반만 잘려 보이지 않는다 · 반편성 표는 옆으로 넘치지 않는다", async ({ page }) => {
   await open(page, `class/${S.term}/roster`);

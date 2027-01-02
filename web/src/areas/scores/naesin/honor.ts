@@ -17,6 +17,7 @@ import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N, nameBy } from "./state";
+import { honorReady } from "./out_ready";
 import { centerName, fewWhy, inputGo, manyTakers, qRows, takersOf, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
@@ -89,7 +90,7 @@ export function honorPushBtn(app: App): TemplateResult | undefined {
   if (!shown || !rows) return undefined;
   const n = honorGroups(rows, N.sem, N.period, H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0);
   return html`<button class="btn pri" ?disabled=${!n || !!pushWhy} aria-describedby=${pushWhy ? "nr-push-no" : !n ? "nr-push-why" : nothing} title=${pushWhy || (!n ? "명단이 비어 보낼 것이 없습니다" : "") || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
-    @click=${() => pushHonorsList(app, centerName())}>홈페이지에 명단 보내기</button>`;
+    @click=${() => void pushHonorsList(app, centerName())}>홈페이지에 명단 보내기</button>`;
 }
 
 /** 두 표에 고른 정렬 */
@@ -176,9 +177,11 @@ export function pushLabels(rows: QRow[]): { school: string; grade: string } {
 /** 명단으로 보내기(exam_honors_list): 미리 보기는 화면 자료를 서버가 보내는 줄과 같게(같은 계산 honorGroups → honorListPreview: 가린 이름 ·
  *  보내는 점수 · 보내는 순서 — 검수 Rv137 참고 2), 보낼 때는 시험·기준·묶음만 보내고
  *  명단은 서버가 성적 자료에서 다시 만든다(이름·점수를 화면이 보내지 않음). 기준은 규격 값(90 · 100)일 때만 부른다(단추가 막음) */
-function pushHonorsList(app: App, nm: string): void {
+async function pushHonorsList(app: App, nm: string): Promise<void> {
   if (!PUSH_CUTS.includes(H.cut)) return;
-  const raw = honorGroups(qRows(app, false) ?? [], N.sem, N.period, H.cut, H.groups);
+  const rows = await honorReady(app);
+  if (!rows || !PUSH_CUTS.includes(H.cut)) return;
+  const raw = honorGroups(rows, N.sem, N.period, H.cut, H.groups);
   const groups = honorListPreview(raw);
   const { school, grade } = pushLabels(raw.flatMap(([, v]) => v));
   const k = { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject, cut: H.cut >= FULL ? FULL : BASE,

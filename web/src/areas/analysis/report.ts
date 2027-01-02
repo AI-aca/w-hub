@@ -14,6 +14,7 @@ import { blankBox, paperHref } from "./blank";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { offCount } from "./offlist";
 import { type PaperHead, reportPaper, reportScreen } from "./paper_view";
+import { notFresh, outReady, type OutTo } from "./out_ready";
 import { paperBtns, paperSet } from "./paper_export";
 import { savePapers } from "../../shared/ui/paper_pdf";
 import { krFontCss } from "../../shared/core/font_kr";
@@ -27,19 +28,31 @@ const R = { key: "", loading: false, err: "", paper: null as Paper | null, qs: [
 export const staleReport = (): void => { R.key = ""; };
 
 const SEEN = newSeen();
-let readAt = 0, seq = 0;
+let readAt = 0, seq = 0, last: Promise<string> = Promise.resolve("");
 /** again = 읽기 시작한 뒤에 끝난 저장이 있어 한 번 더 읽음(문항 입력의 저장이 끝나기 전에 열면 옛 문항이 그대로 남았다 — 틀69). 보이던 것은 두고 바꾼다 */
-async function load(app: App, key: string, again = false): Promise<void> {
+const load = (app: App, key: string, again = false): Promise<string> => (last = read(app, key, again));
+/** 돌려줌 = 받지 못한 까닭(빈 글 = 받음). 뒤에 시작한 읽기가 있으면 그것의 답 */
+async function read(app: App, key: string, again: boolean): Promise<string> {
   const my = ++seq;
   readAt = saveCount();
   if (!again) Object.assign(R, { key, loading: true, err: "", paper: null, qs: [], sc: null });
   try {
     const [r, sc] = await Promise.all([api<{ layout: string; level: string; paper: Paper | null; questions: Question[] }>("anaGet", keyArgs()),
       api<Scores>("anaScores", keyArgs()).catch(() => null)]);
-    if (my !== seq || R.key !== key) return;
+    if (my !== seq) return last;
+    if (R.key !== key) return "";
     Object.assign(R, { paper: r.paper, qs: r.questions, layout: r.layout, level: r.level, loading: false, sc });
-  } catch (e) { if (my === seq && R.key === key && !again) Object.assign(R, { loading: false, err: errMsg(e) }); }
-  app.redraw();
+  } catch (e) { if (my !== seq) return last; if (R.key === key && !again) Object.assign(R, { loading: false, err: errMsg(e) }); app.redraw(); return errMsg(e); }
+  app.redraw(); return "";
+}
+/** 내보내기 바로 앞: 내 저장이 끝난 뒤의 저장본을 새로 받는다(틀320). false = 그만둠 · 못 받음 · 그사이 다른 시험으로 옮김 */
+async function fresh(app: App, what: OutTo): Promise<boolean> {
+  const key = R.key;
+  if (!await outReady(what)) return false;
+  const why = await load(app, key, true);
+  if (R.key !== key || keyStr() !== key) return false;
+  if (why) notFresh(what, why);
+  return !why;
 }
 
 const view = () => reportView(R.qs, R.layout, R.level, A.year, A.grade, (k) => codesOf(k, A.subject, R.level));
@@ -50,10 +63,15 @@ const head = (): PaperHead => ({ school: schoolOf()?.name ?? "", grade: A.grade,
 /** 보내기 단추: 작업공간 A 에서 모두에게 보이고, 홈페이지 보내기 권한이나 서버 설정이 없으면 꺼 두고 까닭을 글로(원장님 12-24) */
 const pushWhy = (app: App): string => pushNo(can(app, PUSH_AREA, "admin"), A.pushReady), PUSH_WHY = "ana-push-why";
 const PUSH_SUBJECTS = ["수학", "과학"];
-function push(): void {
+async function push(app: App): Promise<void> {
+  if (R.busy) return;
+  const at = keyArgs(); // 누른 때의 시험(기다린 뒤에 읽지 않는다)
+  R.busy = true; app.redraw();
+  const ok = await fresh(app, "보내기").finally(() => { R.busy = false; app.redraw(); });
+  if (!ok || !R.qs.length) return;
   const h = head();
   openAnalysisPushModal({ center: h.center, school: h.school, grade: `${A.grade}학년`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
-    questions: R.qs.length, comment: h.comment, mark: JSON.stringify([R.qs, h.comment]) }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
+    questions: R.qs.length, comment: h.comment, mark: JSON.stringify([R.qs, h.comment]) }, () => api<PushOutcome>("anaPushHomepage", at));
 }
 
 /** 종이 한 벌(paper_export): [보기·인쇄] · [이미지로 저장] · [PDF로 저장]이 모두 이것을 쓴다 */
@@ -65,7 +83,7 @@ const paper = (app: App) => {
 async function savePdf(app: App): Promise<void> {
   if (R.busy) return;
   R.busy = true; app.redraw();
-  try { const p = paper(app), sheets = await p.sheets(); await savePapers({ t: () => html`${sheets}`, name: p.base, css: krFontCss }); }
+  try { if (!await fresh(app, "저장")) return; const p = paper(app), sheets = await p.sheets(); await savePapers({ t: () => html`${sheets}`, name: p.base, css: krFontCss }); }
   catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
 }
 
@@ -73,9 +91,9 @@ async function savePdf(app: App): Promise<void> {
 const WHY_ID = "ana-blank-why", NO_Q = "문항이 없어 만들 것이 없습니다";
 /** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 5 — 본문 도구 줄을 없애고 머리로): 리포트를 다 받은 뒤에만 */
 const ready = (): boolean => R.key === keyStr() && !R.loading && !R.err;
-export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? paperBtns(app, R, () => paper(app), R.qs.length ? "" : NO_Q, WHY_ID, !R.qs.length, () => savePdf(app)) : undefined);
+export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? paperBtns(app, R, async (what) => (await fresh(app, what) ? paper(app) : null), R.qs.length ? "" : NO_Q, WHY_ID, !R.qs.length, () => savePdf(app)) : undefined);
 export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${app.ws === "weiz" ? html`<button class="btn" ?disabled=${R.busy || !!pushWhy(app) || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
-        aria-describedby=${pushWhy(app) ? PUSH_WHY : R.qs.length ? nothing : WHY_ID} title=${pushWhy(app) || (!R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다")} @click=${push}>홈페이지로 보내기</button>` : nothing}` : nothing);
+        aria-describedby=${pushWhy(app) ? PUSH_WHY : R.qs.length ? nothing : WHY_ID} title=${pushWhy(app) || (!R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다")} @click=${() => void push(app)}>홈페이지로 보내기</button>` : nothing}` : nothing);
 
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();

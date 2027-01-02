@@ -235,7 +235,7 @@ for (const cls of [K1, K2]) {
       const d = page.getByRole("dialog", { name: "학생 상세" }), h = hand(s, 2);
       const it = d.locator("table").filter({ has: page.getByRole("columnheader", { name: /^태도 점수/ }) });
       await expect(it.locator("tbody tr")).toHaveCount(Object.keys(h.sub).length);
-      const rows = Object.fromEntries((await it.locator("tbody tr").all()).length ? await Promise.all((await it.locator("tbody tr").all()).map(async (r) => { const c = (await r.locator("td").allInnerTexts()).map((x) => x.trim()); return [c[0], [...c.slice(1, 8), c[9]]]; })) : []);
+      const rows = Object.fromEntries((await it.locator("tbody tr").all()).length ? await Promise.all((await it.locator("tbody tr").all()).map(async (r) => { const c = (await r.locator("td").allInnerTexts()).map((x) => x.trim()); return [c[0], [...c.slice(1, 8), c[10]]]; /* 8 노트 미흡 횟수 · 9 노트 감점 · 10 과목 종합 */ })) : []);
       for (const [n, c] of Object.entries(h.sub) as [string, J][]) expect.soft(rows[n], `${s.n} ${n}`).toEqual([c.att, c.book, c.beh, c.act, c.hw, c.test, c.mock, c.total].map(f1));
       const dots = await d.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("title").allTextContents().catch(() => [] as string[]);
       expect.soft(dots.filter((t) => t.startsWith(`${s.n} `)), `${s.n} 추이`).toEqual(s.mock.flatMap((x, i) => x ? [`${s.n} ${i + 1}회 ${f1(comp(x))}점`] : []));

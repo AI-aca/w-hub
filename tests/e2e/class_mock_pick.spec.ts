@@ -104,13 +104,13 @@ test("평가·경보 기준: 과정 학생이 봤거나 아직 아무도 안 본
   const card = table(page), rows = card.locator("tbody tr"), dlg = page.locator("dialog[open]").last();
   const col = (n: number) => rows.locator(`td:nth-child(${n})`), ROUNDS = [1, 2, 3, 4].map((n) => `2026학년도 ${n}회`);
   await expect(rows).toHaveCount(4, LOAD);
-  await expect(card.locator("thead th")).toHaveText(["모의고사 회차", "시험 이름", "시험 날", "응시", "점수", "이 학기 평가", "석차 기준"]);
+  await expect(card.locator("thead th")).toHaveText(["모의고사 회차", "시험 이름", "시험 날", "응시", "점수 들어옴", "이 학기 평가", "석차 기준"]);
   await expect(col(1), "6회(과정 밖 학생만 봄)와 다른 학년도는 없음").toHaveText(ROUNDS);
   await expect(card.getByRole("checkbox")).toHaveCount(0);
-  await expect(col(5)).toHaveText(["있음", "아직 없음", "아직 없음", "아직 없음"]);
+  await expect(col(5)).toHaveText(["2명 중 2명", "아직 없음", "아직 없음", "아직 없음"]);
   await expect(col(6)).toHaveText(["1회", "점수를 넣으면 들어갑니다", "점수를 넣으면 들어갑니다", "'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)"]);
   await expect(rows.nth(0)).toContainText("2026-10-10");
-  await expect(rows.nth(1).locator("td").nth(3)).toHaveText("2명");
+  await expect(rows.nth(1).locator("td").nth(3), "수강생 둘이 모두 봄").toHaveText("2명 중 2명");
   await expect(page.locator(".content")).not.toContainText(/이은|이을|잇기|풀기|리포트 기간|체크/);
   await expect(page.locator("[data-card=report-periods]"), "리포트 묶음을 정하던 카드는 없음").toHaveCount(0);
   // 석차 기준: 점수가 있는 시험은 묻고([취소]면 그대로), 점수가 없는 시험은 바로

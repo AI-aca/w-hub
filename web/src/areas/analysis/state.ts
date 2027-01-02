@@ -87,11 +87,13 @@ async function bootPick(): Promise<{ r: NaesinPickRes; key: string }> {
   return { r: await api<NaesinPickRes>("naesinPick", { area: "analysis" }), key: "" };
 }
 export async function loadBoot(app: App): Promise<void> {
+  const ws = A.ws;
   try {
     const [{ r: b, key }, c] = await Promise.all([bootPick(), api<{ codes: Code[]; ai: boolean }>("anaCodes", {})]);
+    if (A.ws !== ws) return; // 받는 사이 다른 작업공간을 열었음: 앞 작업공간의 센터 · 과목 · 학교를 넣지 않는다(내신 성적과 같게)
     A.boot = bootOf(b); A.pushReady = b.push_ready; A.codes = c.codes; A.ai = c.ai;
     if (key && b.marks !== undefined) { A.marks = b.marks; A.marksKey = A.marksAt = key; }
-  } catch (e) { A.err = errMsg(e); }
+  } catch (e) { if (A.ws !== ws) return; A.err = errMsg(e); }
   app.redraw();
 }
 export async function loadMarks(app: App, force = false): Promise<void> {
@@ -109,7 +111,8 @@ export async function loadMarks(app: App, force = false): Promise<void> {
   app.redraw();
 }
 export async function reloadCodes(app: App): Promise<void> {
-  try { const c = await api<{ codes: Code[]; ai: boolean }>("anaCodes", {}); A.codes = c.codes; A.ai = c.ai; } catch { /* 다음에 */ }
+  const ws = A.ws;
+  try { const c = await api<{ codes: Code[]; ai: boolean }>("anaCodes", {}); if (A.ws !== ws) return; A.codes = c.codes; A.ai = c.ai; } catch { /* 다음에 */ }
   app.redraw();
 }
 /** 센터·학년도·과목의 시험 목록(원본 examList + schoolSummary). draw = false 면 받기만 하고 그리지 않는다(저장 뒤 다시 받기는 끝에 한 번만 그림) */

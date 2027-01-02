@@ -1,6 +1,6 @@
 // 실전특강 걷기 — 다른 걸음 시험이 화면만 열었거나 값까지 견주지 않은 일. 자료는 모두 가상(지어낸 학생 · 선생님 · 반).
 //   250 '보이는 수업'에서 남은 회차 전부 · 252 달력 칸의 수업 회차 · 휴강 · 254 요일 틀 칸의 과목 · 선생님 · 메모 고치기와 비우기 · 261 선생님별 회차 표 ·
-//   281 명단 기준일을 바꾸면 석차 명단이 그날의 반으로 · 283 관리 대상 [요약 복사]의 글 = 화면의 줄 · 298 과정 이름 고치기 · 숨기기, 과목 · 반 삭제와 숨기기 ·
+//   281 명단 기준일을 바꾸면 석차 명단이 그날의 반으로 · 283 관리 대상 [처리할 것 복사]의 글 = 화면의 줄 · 298 과정 이름 고치기 · 숨기기, 과목 · 반 삭제와 숨기기 ·
 //   299 경보 기준 네 칸 저장 → 관리 대상의 말이 바뀜 · 300 모의고사 석차 기준 바꾸기
 import { expect, type Page, test } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
@@ -141,7 +141,7 @@ test("281 합친 석차: 명단 기준일을 앞날로 돌리면 그날의 반 �
   await expect.poll(names).toEqual(["가상네모", "가상세찬"]);
 });
 
-test("283 관리 대상 [요약 복사]: 복사한 글의 건수 · 줄 = 화면의 처리할 것", async ({ page }) => {
+test("283 관리 대상 [처리할 것 복사]: 복사한 글의 건수 · 줄 = 화면의 처리할 것", async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __copied: string[] };
     w.__copied = [];
@@ -150,8 +150,8 @@ test("283 관리 대상 [요약 복사]: 복사한 글의 건수 · 줄 = 화면
   await openAs(page, OWNER, url("care"));
   const open = Number(/\d+/.exec(await page.locator(".kpi", { hasText: "처리할 것" }).locator(".v").innerText())![0]);
   expect(open).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "요약 복사" }).click();
-  await expect(page.locator("#toasts")).toContainText("요약을 복사했습니다.");
+  await page.getByRole("button", { name: "처리할 것 복사" }).click();
+  await expect(page.locator("#toasts")).toContainText("처리할 것을 복사했습니다.");
   const text = (await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).at(-1)!, lines = text.split("\n");
   console.log("[복사한 글]\n" + text);
   expect(lines[0]).toContain(`모든 반 · 처리할 것 ${open}건`);
