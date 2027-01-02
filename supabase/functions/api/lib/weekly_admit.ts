@@ -4,6 +4,7 @@
 //   묶음 번호로 잇지 않고 **학교 단위**로 잇는다: 학교마다 그 회 커트라인 줄 가운데 이름에 그 학교 글자(SCHOOL_WORDS — 이 파일 한 곳)가 든 줄 하나의 값.
 //   맞는 줄이 없거나 둘 이상이면 값을 지어내지 않는다(null = 커트라인 없음, 그 회는 판단에서 빠짐). 실전특강 class.cutlines(옛 4묶음 GROUPS)는 지우지 않되 셈이 읽지 않는다.
 import { FULL, spanAt } from "./mock_full.ts";
+import { R9 } from "./round1.ts";
 import { mean, type Trend } from "./weekly_eval.ts";
 
 /** 영재학교와 커트라인 그룹(원본 상수 그대로). [학교, 그룹 번호] */
@@ -84,6 +85,6 @@ export function admission(trend: Trend[], cut: Cut, names: readonly string[] = G
 export function recommend(adm: Adm[]): Adm | null {
   const ok = adm.filter((a) => a.m != null && a.m >= 0);
   if (ok.length) return ok[0];
-  const c = adm.filter((a) => a.m != null).sort((a, b) => b.m! - a.m!);
+  const c = adm.filter((a) => a.m != null).sort((a, b) => R9(b.m!) - R9(a.m!));
   return c[0] ?? null;
 }

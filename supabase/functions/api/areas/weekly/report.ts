@@ -13,7 +13,7 @@ import { K_MAX } from "../../lib/report_periods.ts";
 import { pctOf, sumPct } from "../../lib/weekly_report.ts";
 import { hwOf } from "../../lib/week_default.ts";
 import { actPoint, leftOut } from "../../lib/week_score.ts";
-import { round1 } from "../../lib/round1.ts";
+import { R9, round1 } from "../../lib/round1.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import reportSets from "./report_set.ts";
 import reportTrash from "./report_trash.ts";
@@ -176,7 +176,7 @@ export default [
           pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null && S.ranked.has(sid) ? pctOf(S.conv.vals, o.conv) : null,
           rank: o.conv != null && S.ranked.has(sid) ? S.rank(o.conv) : null,
         };
-      }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
+      }).sort((a, b) => R9(b.conv ?? -1) - R9(a.conv ?? -1));
       return {
         ok: true, convMax: W.convMax(R.round), rounds: W.rounds, round, rank_basis: R.rank_basis,
         subjects: cols, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows, mixed: S.mixed, groups: [], waiting,
