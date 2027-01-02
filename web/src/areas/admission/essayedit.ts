@@ -196,11 +196,13 @@ async function lockToggle(app: App): Promise<void> {
     ${err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${err}</div>` : nothing}</div>
     <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${() => void go(close, redraw)}>${sv.busy ? "바꾸는 중…" : "못 고치게 하기"}</button></div>`, { leave: savingLeave(() => sv.busy), onClose: () => { open = false; } });
 }
+const LOST = "다른 분이 먼저 학생이 못 고치게 해 두었습니다. 여기 쓴 메모는 들어가지 않았습니다. 메모를 바꾸려면 이 창을 닫고 [다시 고치게 하기]를 누른 뒤 다시 해 주세요.";
 /** 못 하면 까닭(글)을 돌려준다. done = 서버가 받은 뒤(창 닫기) */
 async function lockSend(app: App, lock: boolean, note: string, done?: () => void): Promise<string> {
   E.busy = "lock"; app.redraw();
   try {
-    const r = await api<{ changed: boolean }>("admEssayLock", { track_id: E.tid, lock, note });
+    const r = await api<{ changed: boolean; note_lost?: boolean }>("admEssayLock", { track_id: E.tid, lock, note });
+    if (r.note_lost) { await load(app, E.tid); return LOST; } // 창을 닫지 않음(쓴 메모가 남게). 뒤 화면에는 먼저 잠근 분의 메모가 보임
     done?.();
     toast(!r.changed ? (lock ? "이미 학생이 못 고치는 상태입니다." : "이미 학생이 고칠 수 있는 상태입니다.") : lock ? "학생은 이제 읽기만 할 수 있습니다." : "학생이 다시 고칠 수 있습니다.", "ok");
     await load(app, E.tid);

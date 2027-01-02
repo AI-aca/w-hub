@@ -31,6 +31,8 @@ import { oneYearAway } from "./emptyyear";
 import { SL, type SliceKind } from "./kindslice";
 import { isManage } from "./work";
 import { KIND_KO } from "./essayschools";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 import { autoOf, type Day, gotBy, gotText, mockSummary, type Resp, type Slot, slotAlerts, type Stu, stuName } from "./mock_sum";
 
 
@@ -74,6 +76,14 @@ async function load(app: App): Promise<void> {
   } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); M.errY = y; M.errK = k; }
   M.loadingYear = ""; app.redraw();
 }
+const SEEN = newSeen();
+let old = false;
+/** 다른 화면에 갔다가 돌아옴: 보이던 일정은 둔 채 뒤에서 새로(그사이 다른 분이 넣은 학생 · 날짜). 고르고 아직 저장하지 않은 면접일이 있으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const seq = M.seq, ws = M.ws, y = yearOf(), k = tab;
+  const d = await behind(() => api<Resp>("admMockGet", { ws, school_year: Number(y), ...(k ? { kind: k } : {}) }), () => M.seq === seq && M.ws === ws && !!M.data && !ivEdit.size);
+  if (d) { M.data = d; app.redraw(); }
+}
 /** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다. del = 삭제(막히면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않음) */
 /** 지금 저장 중인 칸과 고른 학생(칸이 저장된 값에 묶여 있어, 끝날 때까지 고른 값을 보이게) */
 const SENT = { at: "", v: "", r: 0 };
@@ -94,12 +104,13 @@ const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선�
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부로 만든 질문으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
-  tab = mockKind(app);
+  tab = mockKind(app); old = cameBack(SEEN) || old;
   // 왼쪽 학년도나 학교 탭을 바꾸면 앞 일정은 내리고(그 칸을 고치지 않게) 새로 부른다
   if (M.data && (String(M.data.school_year) !== yearOf() || !sameKind(M.data, tab))) M.data = null;
-  if (M.err && (M.errY !== yearOf() || M.errK !== tab)) M.err = "";
+  if (M.err && (old || M.errY !== yearOf() || M.errK !== tab)) M.err = "";
   yearScreen({ extra: admYears() });
-  if (oneYearReady() && !M.data && !(M.loadingYear === yearOf() && M.loadingKind === tab) && !M.err) void load(app);
+  if (oneYearReady() && !M.data && !(M.loadingYear === yearOf() && M.loadingKind === tab) && !M.err) { old = false; void load(app); }
+  else if (old && M.data) { old = false; if (!M.busy) void again(app); } // 저장하는 중이면 끝난 뒤 스스로 받는다
   const kTabs = tab ? (["gifted", "sci"] as const).map((k) => ({ key: k, label: KIND_KO[k], href: withQ(admHref(app.ws, "mock"), { ...app.route.q, kind: k }) })) : undefined;
   const tabKo = tab ? `${KIND_KO[tab]} ` : "";
   const cond = oneYearCond(app);
