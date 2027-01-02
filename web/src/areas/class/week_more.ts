@@ -162,7 +162,11 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   if (!sh.cell) return;
   const sid = sh.cell.session_id, list = sh.rows.filter((r) => !r.paused);
   const stus = (L: Sheet["rows"]) => L.map((r) => ({ id: r.student.id, name: r.student.name, shown: who(r.student) }));
-  W.pmsg = ""; W.pt = "";
+  // 글 · 항목 · 알림은 이 창의 것이다: 답을 기다리는 사이 닫고 다른 반의 창을 열어도 섞이지 않게(앞 창이 새 창의 글을 앞 반에 넣던 것, 할 일 161번)
+  const f = { pt: "", pf: PASTE_F.includes(W.pf) ? W.pf : "hw" as Field, msg: "" };
+  let shut = false;
+  /** 넣지 못한 까닭: 창이 닫혔으면 볼 곳이 없으므로 어느 반의 것인지 적어 알림으로 */
+  const fail = (m: string): void => { f.msg = m; if (shut) toast(`${className(cls)} ${subjName(sh.cell!.subject_id)} 붙여넣기: ${m}`, "bad", { away: true, keep: true }); };
   // 창을 열 때 보던 값(칸마다 서버에 같이 보냄 — 칸 하나 저장의 from 과 같음). 방금 내가 저장했는데 표가 아직 옛것이면 저장한 값
   const seen = new Map<string, unknown>();
   // 답이 아직 안 온 내 칸 저장: 그 값이 '보던 값'이다(아래 apply 가 끝나기를 기다린 뒤 견준다 — 모의고사 · 내신 붙여넣기와 같음)
@@ -177,61 +181,60 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   openDialog("엑셀에서 붙여넣기", (close, redraw, cancel) => {
     const fields: [Field, string][] = [["hw", "과제 (A~D)"], ["act", five(sh.modes) ? "발표 점수 (0~5)" : "발표 횟수"], ["test", "테스트 점수"],
       ["nt", "노트 미흡 횟수"], ["beh", "태도 지적 횟수"], ["att", "출결 (출석/지각/결석)"]];
-    if (!fields.some(([x]) => x === W.pf)) W.pf = "hw";
-    const read = () => readPaste(W.pt, stus(list), W.pf, stus(sh.rows.filter((r) => r.paused)), sh.modes);
+    const read = (t = f.pt, item = f.pf) => readPaste(t, stus(list), item, stus(sh.rows.filter((r) => r.paused)), sh.modes);
     /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
-    const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
+    const nowOf = (st: string, item = f.pf) => { const v = seen.get(`${st}:${item}`); return v == null ? "" : String(v); };
     const apply = async () => {
+      const t = f.pt, item = f.pf; // 누른 때의 글과 항목(아래에서 기다린다)
       if (UI.pend) { await sv.run(redraw, () => mySaves(() => UI.pend)); pressEnd(); } // 붙여넣은 값을 두고 묻는다 — 화면을 옮겼어도 묻는다
       for (const [k, x] of mine) if (RQ.has(k)) seen.set(x.at, x.was); // 끝내 못 보낸 칸은 전처럼 표의 값(답을 잃은 값은 was 로 보냄)
       mine.clear();
-      const p = read(), n = p.lines.length, bad = p.lines.filter((l) => l.bad);
+      const p = read(t, item), n = p.lines.length, bad = p.lines.filter((l) => l.bad);
       const rows = p.lines.filter((l) => l.stu && l.value !== "" && !l.bad).map((l) => ({ student_id: l.stu!.id, value: l.value }));
       const blank = p.lines.filter((l) => l.stu && l.value === "").length;
-      const over = rows.filter((r) => { const now = nowOf(r.student_id); return now !== "" && now !== r.value && !(Number(now) === Number(r.value)); });
-      if (p.unknown.length) W.pmsg = `이 주 이 반에서 찾지 못했거나 동명이인인 이름: ${p.unknown.join(", ")}. 아무것도 넣지 않았습니다.`;
-      else if (!p.byName && n > list.length) W.pmsg = `줄 수(${n})가 학생 수(${list.length})보다 많습니다. 아무것도 넣지 않았습니다.`;
-      else if (bad.length) W.pmsg = `${bad.slice(0, 5).map((l) => `${l.no}번째 줄${l.stu ? ` ${who(list.find((r) => r.student.id === l.stu!.id)!.student)}` : ""} ‘${l.value}’: ${l.bad}`).join(" / ")}${bad.length > 5 ? ` 외 ${bad.length - 5}줄` : ""}. 아무것도 넣지 않았습니다.`;
-      else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 값 하나, 또는 '이름 값' 형식으로 붙여넣어 주세요.";
+      const over = rows.filter((r) => { const now = nowOf(r.student_id, item); return now !== "" && now !== r.value && !(Number(now) === Number(r.value)); });
+      if (p.unknown.length) fail(`이 주 이 반에서 찾지 못했거나 동명이인인 이름: ${p.unknown.join(", ")}. 아무것도 넣지 않았습니다.`);
+      else if (!p.byName && n > list.length) fail(`줄 수(${n})가 학생 수(${list.length})보다 많습니다. 아무것도 넣지 않았습니다.`);
+      else if (bad.length) fail(`${bad.slice(0, 5).map((l) => `${l.no}번째 줄${l.stu ? ` ${who(list.find((r) => r.student.id === l.stu!.id)!.student)}` : ""} ‘${l.value}’: ${l.bad}`).join(" / ")}${bad.length > 5 ? ` 외 ${bad.length - 5}줄` : ""}. 아무것도 넣지 않았습니다.`);
+      else if (!rows.length) fail("읽을 수 있는 값이 없습니다. 한 줄에 값 하나, 또는 '이름 값' 형식으로 붙여넣어 주세요.");
       // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 먼저 묻는다(모의고사 · 내신 붙여넣기와 같은 규칙 — 총괄 12-27)
       else if (over.length && !(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${over.slice(0, 5).map((r) => who(list.find((x) => x.student.id === r.student_id)!.student)).join(", ")}${over.length > 5 ? ` 외 ${over.length - 5}명` : ""}. 계속할까요?`, "계속", "취소"))) return;
       else {
         try {
-          const f = W.pf;
-          const at = new Map(rows.map((r) => [qKey("rec", sid, cls, r.student_id, f), r]));
+          const at = new Map(rows.map((r) => [qKey("rec", sid, cls, r.student_id, item), r]));
           // 답을 잃은 앞 값(was)을 같이 보낸다: 저장은 됐는데 답만 끊긴 뒤 고친 표를 다시 붙이면, 앞서 보낸 내 값을 다른 분이 고친 칸으로 보던 것(틀193)
           const got = await sv.run(redraw, () => RQ.hold(() => track(api<{ records: Record<string, unknown>[]; blocked?: { student_id: string }[] }>("recordsPaste",
-            { session_id: sid, class_id: cls, field: f, rows: [...at].map(([k, r]) => ({ ...r, from: seen.get(`${r.student_id}:${f}`) ?? null, was: RQ.tried(k) })) })),
-            (k, x) => { const r = at.get(k); return r && (x.records.find((y) => String(y.student_id) === r.student_id)?.[f] ?? null); },
-            new Map([...at].map(([k, r]) => [k, recValue(f, r.value)]))));
+            { session_id: sid, class_id: cls, field: item, rows: [...at].map(([k, r]) => ({ ...r, from: seen.get(`${r.student_id}:${item}`) ?? null, was: RQ.tried(k) })) })),
+            (k, x) => { const r = at.get(k); return r && (x.records.find((y) => String(y.student_id) === r.student_id)?.[item] ?? null); },
+            new Map([...at].map(([k, r]) => [k, recValue(item, r.value)]))));
           if (!got) return;
           weeklyDirty.n++;
           for (const r of got.records) see(String(r.student_id), r); // 같은 창에서 다시 붙여넣으면 지금 값이 보던 값
           BLOCKED.clear();
-          for (const b of got.blocked ?? []) BLOCKED.add(qKey("rec", sid, cls, b.student_id, f));
+          for (const b of got.blocked ?? []) BLOCKED.add(qKey("rec", sid, cls, b.student_id, item));
           if (got.blocked?.length) { // 막힌 칸이 표에 보이게 창을 닫고 알림 하나로
-            W.pt = ""; refresh(app); close();
+            f.pt = ""; refresh(app); close();
             toast(`${got.blocked.length}칸은 그사이 다른 분이 고쳐 붙여넣지 않았습니다`, "", { keep: true });
             return;
           }
-          W.pmsg = `${rows.length}명에게 넣었습니다${p.byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.${blank ? ` 빈 줄 ${blank}명은 있던 값을 그대로 두었습니다.` : ""}`;
-          W.pt = "";
+          f.msg = `${rows.length}명에게 넣었습니다${p.byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.${blank ? ` 빈 줄 ${blank}명은 있던 값을 그대로 두었습니다.` : ""}`;
+          f.pt = "";
           refresh(app);
-        } catch (e) { W.pmsg = `${saveErr(e)} ${netDown(e) || serverErr(e) ? "붙여넣은 값이 저장됐는지 알 수 없습니다. 연결되면 [넣기]를 다시 눌러 주세요." : "아무것도 넣지 않았습니다."}`; }
+        } catch (e) { fail(`${saveErr(e)} ${netDown(e) || serverErr(e) ? "붙여넣은 값이 저장됐는지 알 수 없습니다. 연결되면 [넣기]를 다시 눌러 주세요." : "아무것도 넣지 않았습니다."}`); }
       }
       redraw();
     };
-    const pv = W.pt.trim() === "" ? null : read();
+    const pv = f.pt.trim() === "" ? null : read();
     return html`<div class="db">
       <div class="note" style="margin-bottom:var(--sp-2)">${sh.week.label}${(sh.sessions?.length ?? 0) > 1 ? ` ${mdw(sh.cell!.on_date)}` : ""} ${className(cls)} ${subjName(sh.cell!.subject_id)}에 들어갑니다. 점수만 복사하면 위에서부터 차례로(휴회 학생 빼고), 이름과 점수를 같이 복사하면 이름에 맞춰 들어갑니다. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
       <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
-        <select class="sel" style=${SEL_FIT} aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; W.pmsg = ""; redraw(); }}>
-          ${fields.map(([f, l]) => html`<option value=${f} .selected=${live(f === W.pf)}>${l}</option>`)}</select>
+        <select class="sel" style=${SEL_FIT} aria-label="붙여넣을 항목" @change=${(e: Event) => { f.pf = W.pf = (e.target as HTMLSelectElement).value as Field; f.msg = ""; redraw(); }}>
+          ${fields.map(([k, l]) => html`<option value=${k} .selected=${live(k === f.pf)}>${l}</option>`)}</select>
         <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--input-line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
-          .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; W.pmsg = ""; redraw(); }}></textarea>
+          .value=${live(f.pt)} @input=${(e: Event) => { f.pt = (e.target as HTMLTextAreaElement).value; f.msg = ""; redraw(); }}></textarea>
       </div>
-      ${W.pmsg ? html`<div class="note" style="margin-top:var(--sp-2)"><b>${W.pmsg}</b></div>` : nothing}
+      ${f.msg ? html`<div class="note" style="margin-top:var(--sp-2)"><b>${f.msg}</b></div>` : nothing}
       ${pv ? preview(pv, list.length, nowOf) : nothing}
     </div><div class="df"><button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
-  }, { dirty: () => W.pt.trim() !== "", leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+  }, { dirty: () => f.pt.trim() !== "", leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: () => { shut = true; } });
 }
