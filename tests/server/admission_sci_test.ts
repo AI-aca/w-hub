@@ -201,6 +201,11 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   eq((await sql`select count(*)::int as n from people.student_access where token_hash = ${l1.token}`)[0].n, 0, "링크 값 자체는 DB 에 없음");
   const l2 = ok200(await W(T.ad, "admLink", { track_id: K.A, sms: true }));
   eq(l2.token, l1.token, "다시 복사하면 같은 링크");
+  const [a1] = await sql`select name, center_id::int as center_id from people.students where id = ${S.A}`;
+  eq([l1.who, l2.who], [undefined, { name: a1.name, center_id: a1.center_id }], "문자 글에 적을 이름 · 센터는 문자일 때만");
+  await sql`update people.students set name = '가상새이름' where id = ${S.A}`;
+  eq(ok200(await W(T.ad, "admLink", { track_id: K.A, sms: true })).who.name, "가상새이름", "그사이 고친 이름(틀394)");
+  await sql`update people.students set name = ${a1.name} where id = ${S.A}`;
   eq(essayLink("https://ai-aca.github.io/w-hub/essay.html#x", l1.token), `https://ai-aca.github.io/w-hub/essay.html?student=${l1.token}`, "주소 규칙(52번 D-20 B안)");
   // 문자 추가 안내(설정) → 문구
   ok200(await W(T.ad, "admSmsNoticeSave", { notice: "  가상 안내 문장입니다.\r\n둘째 줄  " }));

@@ -83,7 +83,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const reload = () => { D.dirty = -1; app.redraw(); };
   const xlsx = async () => {
     let al = null as Map<string, number> | null;
-    if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n, async () => { al = await careFresh(app, String(k.id)); }) && D.data) exportDash(D.data, k.name, al);
+    if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n, async () => { al = await careFresh(app, String(k.id)); }) && D.data) exportDash(D.data, k.id === "all" ? k.name : className(k.id) || k.name, al); // 반 이름은 새로 받은 것
   };
   const found = !!d && !!sPart && d.rows.some((r) => r.student_id === sPart);
   SH.sid = found ? sPart! : "";

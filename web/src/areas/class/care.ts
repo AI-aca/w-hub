@@ -146,9 +146,9 @@ function summaryText(L: Row[], title: string, today: string): string {
     return `- ${classText(r)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${al ? ` ${al.rs.map((x) => x.x).join(", ")}` : ""} [${al ? stText(al) : "조치 전"}]`; }).join("\n");
 }
 /** 누른 뒤 저장과 새로 받기가 끝난 줄로 복사한다(목록 95번 — 주간 기록을 고치고 바로 누르면 앞 목록이 복사되던 것) */
-async function copyFresh(rows: (d: { f: FResp; a: AResp }) => Row[], title: string): Promise<void> {
+async function copyFresh(rows: (d: { f: FResp; a: AResp }) => Row[], title: () => string): Promise<void> {
   const at = location.hash;
-  if (await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a) await copy(summaryText(rows({ f: C.f, a: C.a }), title, C.a.today));
+  if (await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a) await copy(summaryText(rows({ f: C.f, a: C.a }), title(), C.a.today));
 }
 async function copy(text: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast("처리할 것을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
@@ -177,7 +177,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const mine = (x: Row[]) => (p.s ? x.filter((r) => r.student_id === p.s) : x), every = d ? sortRows(pickRows(allRows(d), p.by, p.pick)) : [], L = mine(every);
   const one = p.s && d ? allRows(d).find((r) => r.student_id === p.s)?.name ?? "이 학생" : ""; // 한 학생만 보는 중
   const s = stats(L), left = every.filter(open).length; // left = 왼쪽 [평가 기록 대시보드] 숫자와 같은 셈(careBadge — 고른 묶음의 처리할 것 전체)
-  const title = one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
+  const titleOf = (): string => one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick)), title = titleOf();
   const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치함 ${s.done}`], ["all", `전체 ${s.n}`]];
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="모아 보기" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
@@ -189,7 +189,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;
   const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기를 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
-  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => void copyFresh((x) => mine(pickRows(allRows(x), p.by, p.pick)), title)}>처리할 것 복사</button>` : undefined });
+  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => void copyFresh((x) => mine(pickRows(allRows(x), p.by, p.pick)), titleOf)}>처리할 것 복사</button>` : undefined });
   if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.a.cfg;
