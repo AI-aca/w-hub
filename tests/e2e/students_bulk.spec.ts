@@ -43,11 +43,12 @@ async function clean(page: Page, where: string) {
 }
 const P: J = {};
 /** 명부(서버 studentList — 관리 토큰)에서 그 이름의 학생들 */
-async function people(rq: APIRequestContext, name: string): Promise<J[]> {
-  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action: "studentList", token: P.owner, ws: "weiz" } })).json();
+async function people(rq: APIRequestContext, name: string, ws = "weiz"): Promise<J[]> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action: "studentList", token: P.owner, ws } })).json();
   return (j.rows as J[]).filter((r) => r.name === name);
 }
-const count = async (rq: APIRequestContext, name: string) => (await people(rq, name)).length;
+const count = async (rq: APIRequestContext, name: string, ws = "weiz") => (await people(rq, name, ws)).length;
+const call1 = async (rq: APIRequestContext) => await (await rq.post(API, { headers: { origin: WEB }, data: { action: "me", token: P.owner } })).json() as J;
 const centerName = (id: number) => (P.centers as J[]).find((c) => c.id === id)?.name;
 
 test("준비: 입력 계정(학생 입력만)·입시 영역 켜기(시험 DB 만)", async ({ request }) => {
@@ -175,34 +176,35 @@ test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘�
 
 // 검수 Tz4K 2-2 뒤: 그래도 물리면(다른 저장이 같은 학생 잠금을 거꾸로 쥠) 서버 오류 대신 쉬운 말이 화면에 보이고, 표의 줄은 그대로 남아 다시 누를 수 있음.
 //   시험 쪽 연결이 둘째 이름 잠금을 쥐고, 화면의 등록이 첫째 이름을 잡은 뒤 둘째를 기다릴 때 시험 쪽이 첫째를 청함 → 먼저 기다린 등록 쪽이 끊김(시험 쪽은 늦게 알아채게).
-test("물림(409): '다른 분이 같은 학생을 저장하는 중입니다'가 화면에 보이고 줄이 남음 · 다시 누르면 등록", async ({ page, request }) => {
-  const db = testDb();
-  try {
-    await open(page, "owner@test.kr", "/#/weiz/students/new/many");
-    await form(page).getByLabel("모두 이 센터로").selectOption({ label: "송도" });
-    await row(page, 1, "이름").fill("물림가");
-    await row(page, 2, "이름").fill("물림나");
-    const so = (P.centers as J[]).find((c) => c.name === "송도")!.id;
-    const lk = (n: string) => `student-name|weiz|${so}|${n}`;
-    await db.begin(async (t) => {
-      await t`set local deadlock_timeout = '10s'`;
-      await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
-      const done = page.waitForResponse((r) => r.request().postData()?.includes("studentBulkSave") ?? false);
+for (const ws of ["weiz", "yonsei"]) {
+  test(`작업공간 ${ws === "weiz" ? "A" : "B"} 물림(409): '다른 분이 같은 학생을 저장하는 중입니다'가 화면에 보이고 줄이 남음 · 다시 누르면 등록`, async ({ page, request }) => {
+    const db = testDb(), c0 = ((await call1(request)).centers as J[]).find((c) => c.workspace_id === ws && c.active !== false && c.kind !== "past")!;
+    try {
+      await open(page, "owner@test.kr", `/#/${ws}/students/new/many`);
+      await form(page).getByLabel("모두 이 센터로").selectOption({ label: c0.name });
+      await row(page, 1, "이름").fill("물림가");
+      await row(page, 2, "이름").fill("물림나");
+      const lk = (n: string) => `student-name|${ws}|${c0.id}|${n}`;
+      await db.begin(async (t) => {
+        await t`set local deadlock_timeout = '10s'`;
+        await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
+        const done = page.waitForResponse((r) => r.request().postData()?.includes("studentBulkSave") ?? false);
+        await regBtn(page).click();
+        await page.waitForTimeout(500);
+        await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
+        expect((await done).status()).toBe(409);
+      });
+      await expect(form(page)).toContainText("다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.");
+      await expect(form(page).getByRole("row")).toHaveCount(3);
+      await expect(row(page, 1, "이름")).toHaveValue("물림가");
+      expect(await count(request, "물림가", ws)).toBe(0);
+      await shot(page, `05_물림_409_${ws}`);
       await regBtn(page).click();
-      await page.waitForTimeout(500);
-      await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
-      expect((await done).status()).toBe(409);
-    });
-    await expect(form(page)).toContainText("다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.");
-    await expect(form(page).getByRole("row")).toHaveCount(3);
-    await expect(row(page, 1, "이름")).toHaveValue("물림가");
-    expect(await count(request, "물림가")).toBe(0);
-    await shot(page, "05_물림_409");
-    await regBtn(page).click();
-    await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다.");
-    expect([await count(request, "물림가"), await count(request, "물림나")]).toEqual([1, 1]);
-  } finally { await db.end(); }
-});
+      await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다.");
+      expect([await count(request, "물림가", ws), await count(request, "물림나", ws)]).toEqual([1, 1]);
+    } finally { await db.end(); }
+  });
+}
 
 test("끝: 시험 DB 입시 영역 다시 끄기", () => {
   sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`);

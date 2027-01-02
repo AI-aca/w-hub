@@ -46,7 +46,7 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, tk = I.
 const open = async (page: Page, path: string, email = "owner@test.kr") => { await prepare(page); await page.goto("/"); await loginAs(page, email); await page.goto(path); };
 const reg = (page: Page) => page.getByRole("dialog", { name: "학생 등록" });
 const ask = (page: Page) => page.getByRole("dialog", { name: "닫을까요?" });
-const byName = async (rq: APIRequestContext, name: string) => (await call(rq, "studentList")).rows.find((r: J) => r.name === name);
+const byName = async (rq: APIRequestContext, name: string, ws = WS) => (await call(rq, "studentList", { ws })).rows.find((r: J) => r.name === name);
 
 test("준비: 입시 영역 켜기 · 가상 학생 · 입시 등록(지원·합격 목록)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
@@ -57,65 +57,69 @@ test("준비: 입시 영역 켜기 · 가상 학생 · 입시 등록(지원·합
   await call(request, "studentTrackSave", { student_id: I.가, school_year: AY, status: "active", adm_work: "manage" });
 });
 
-for (const [w, h] of WIDTHS) {
-  test(`① 학생 목록 [+ 학생 등록](${w}): 주소 그대로 창 · 꼭 쓸 칸이 위 · [등록] 뒤 목록 그대로 새 줄 · 닫히면 연 단추로 커서`, async ({ page, request }) => {
-    await page.setViewportSize({ width: w, height: h });
-    await open(page, `/#/${WS}/students?y=none`);
-    const add = page.locator(".head").getByRole("button", { name: "+ 학생 등록" });
-    await add.click();
-    await expect(reg(page)).toBeVisible();
-    await expect(page).not.toHaveURL(/\/new/);
-    await expect(page.locator(".main table")).toBeVisible(); // 뒤 목록 그대로
-    await expect(reg(page).getByRole("tab")).toHaveText(["한 명", "여러 명"]);
-    await expect(reg(page).getByRole("tab", { name: "한 명" })).toHaveAttribute("aria-selected", "true");
-    // 꼭 쓸 칸(이름·학교·학년·센터)이 위, 나머지(연락처 둘·입학 연도·메모)가 아래 — 다 보임(접지 않음)
-    const top = ["1번째 줄 이름", "1번째 줄 학교", "1번째 줄 학년", "센터"], low = ["학생 연락처", "학부모 연락처", "중1 입학 연도", "메모"];
-    for (const l of [...top, ...low]) await expect(reg(page).getByLabel(l, { exact: true })).toBeVisible();
-    const yOf = async (l: string) => (await reg(page).getByLabel(l, { exact: true }).boundingBox())!.y;
-    expect(Math.max(...await Promise.all(top.map(yOf)))).toBeLessThan(Math.min(...await Promise.all(low.map(yOf))));
-    await shot(page, `01_등록창_${w}`);
-    const name = `창등록${w}`;
-    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill(name);
-    await reg(page).getByLabel("1번째 줄 학년", { exact: true }).selectOption({ label: "중2" });
-    await reg(page).getByLabel("학생 연락처", { exact: true }).fill("01012345678");
-    await reg(page).getByLabel("학부모 연락처", { exact: true }).fill("0212345678");
-    await reg(page).getByLabel("메모", { exact: true }).fill("가상 메모");
-    await reg(page).getByRole("button", { name: "등록", exact: true }).click();
-    await expect(reg(page)).toHaveCount(0);
-    await expect(page).toHaveURL(new RegExp(`#/${WS}/students(\\?|$)`));
-    await expect(page.locator(".main table tbody tr", { hasText: name })).toBeVisible(); // 보던 목록(연도 없음)에 새 줄
-    await expect(add).toBeFocused();
-    const s = (await call(request, "studentGet", { id: (await byName(request, name)).id })).student;
-    expect([s.student_phone, s.parent_phone, s.memo]).toEqual(["010-1234-5678", "021-234-5678", "가상 메모"]);
-  });
+for (const ws of [WS, "yonsei"]) { // 학생 등록 창은 두 작업공간이 함께 쓴다
+  for (const [w, h] of WIDTHS) {
+    test(`① 작업공간 ${ws === WS ? "A" : "B"} 학생 목록 [+ 학생 등록](${w}): 주소 그대로 창 · 꼭 쓸 칸이 위 · [등록] 뒤 목록 그대로 새 줄 · 닫히면 연 단추로 커서`, async ({ page, request }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await open(page, `/#/${ws}/students?y=none`);
+      const add = page.locator(".head").getByRole("button", { name: "+ 학생 등록" });
+      await add.click();
+      await expect(reg(page)).toBeVisible();
+      await expect(page).not.toHaveURL(/\/new/);
+      await expect(page.locator(".main table")).toBeVisible(); // 뒤 목록 그대로
+      await expect(reg(page).getByRole("tab")).toHaveText(["한 명", "여러 명"]);
+      await expect(reg(page).getByRole("tab", { name: "한 명" })).toHaveAttribute("aria-selected", "true");
+      // 꼭 쓸 칸(이름·학교·학년·센터)이 위, 나머지(연락처 둘·입학 연도·메모)가 아래 — 다 보임(접지 않음)
+      const top = ["1번째 줄 이름", "1번째 줄 학교", "1번째 줄 학년", "센터"], low = ["학생 연락처", "학부모 연락처", "중1 입학 연도", "메모"];
+      for (const l of [...top, ...low]) await expect(reg(page).getByLabel(l, { exact: true })).toBeVisible();
+      const yOf = async (l: string) => (await reg(page).getByLabel(l, { exact: true }).boundingBox())!.y;
+      expect(Math.max(...await Promise.all(top.map(yOf)))).toBeLessThan(Math.min(...await Promise.all(low.map(yOf))));
+      await shot(page, `01_등록창_${ws}_${w}`);
+      const name = `창등록${w}`;
+      await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill(name);
+      await reg(page).getByLabel("1번째 줄 학년", { exact: true }).selectOption({ label: "중2" });
+      await reg(page).getByLabel("학생 연락처", { exact: true }).fill("01012345678");
+      await reg(page).getByLabel("학부모 연락처", { exact: true }).fill("0212345678");
+      await reg(page).getByLabel("메모", { exact: true }).fill("가상 메모");
+      await reg(page).getByRole("button", { name: "등록", exact: true }).click();
+      await expect(reg(page)).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`#/${ws}/students(\\?|$)`));
+      await expect(page.locator(".main table tbody tr", { hasText: name })).toBeVisible(); // 보던 목록(연도 없음)에 새 줄
+      await expect(add).toBeFocused();
+      const s = (await call(request, "studentGet", { ws, id: (await byName(request, name, ws)).id })).student;
+      expect([s.student_phone, s.parent_phone, s.memo]).toEqual(["010-1234-5678", "021-234-5678", "가상 메모"]);
+    });
+  }
 }
 
-test("① 옛 주소 students/new → 목록 위 [한 명] 창, 닫으면 목록 주소 · students/new/many → [여러 명] 탭 큰 창 · 쓴 줄이 있으면 닫기 전에 물음", async ({ page }) => {
-  await open(page, `/#/${WS}/students/new`);
-  await expect(reg(page)).toBeVisible();
-  await expect(reg(page).getByRole("tab", { name: "한 명" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".main table")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(reg(page)).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`#/${WS}/students(\\?[^/]*)?$`));
-  await page.goto(`/#/${WS}/students/new/many`);
-  await expect(reg(page)).toBeVisible();
-  await expect(reg(page).getByRole("tab", { name: "여러 명" })).toHaveAttribute("aria-selected", "true");
-  await expect(reg(page)).toHaveClass(/size-l/);
-  await expect(reg(page).getByLabel("등록할 학생").getByRole("row")).toHaveCount(3);
-  await expect(page.locator(".main table")).toBeVisible();
-  await shot(page, "02_여러명_창_1440");
-  await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("붙임가");
-  await page.keyboard.press("Escape");
-  await expect(ask(page)).toBeVisible();
-  await ask(page).getByRole("button", { name: "취소" }).click();
-  await expect(reg(page).getByLabel("2번째 줄 이름", { exact: true })).toHaveValue("붙임가");
-  await reg(page).getByRole("button", { name: "닫기" }).first().click();
-  await expect(ask(page)).toBeVisible();
-  await ask(page).getByRole("button", { name: "버리고 닫기" }).click();
-  await expect(reg(page)).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`#/${WS}/students(\\?[^/]*)?$`));
-});
+for (const ws of [WS, "yonsei"]) { // 학생 등록 창은 두 작업공간이 함께 쓴다
+  test(`① 작업공간 ${ws === WS ? "A" : "B"} 옛 주소 students/new → 목록 위 [한 명] 창, 닫으면 목록 주소 · students/new/many → [여러 명] 탭 큰 창 · 쓴 줄이 있으면 닫기 전에 물음`, async ({ page }) => {
+    await open(page, `/#/${ws}/students/new`);
+    await expect(reg(page)).toBeVisible();
+    await expect(reg(page).getByRole("tab", { name: "한 명" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".main table")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(reg(page)).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`#/${ws}/students(\\?[^/]*)?$`));
+    await page.goto(`/#/${ws}/students/new/many`);
+    await expect(reg(page)).toBeVisible();
+    await expect(reg(page).getByRole("tab", { name: "여러 명" })).toHaveAttribute("aria-selected", "true");
+    await expect(reg(page)).toHaveClass(/size-l/);
+    await expect(reg(page).getByLabel("등록할 학생").getByRole("row")).toHaveCount(3);
+    await expect(page.locator(".main table")).toBeVisible();
+    await shot(page, `02_여러명_창_${ws}_1440`);
+    await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("붙임가");
+    await page.keyboard.press("Escape");
+    await expect(ask(page)).toBeVisible();
+    await ask(page).getByRole("button", { name: "취소" }).click();
+    await expect(reg(page).getByLabel("2번째 줄 이름", { exact: true })).toHaveValue("붙임가");
+    await reg(page).getByRole("button", { name: "닫기" }).first().click();
+    await expect(ask(page)).toBeVisible();
+    await ask(page).getByRole("button", { name: "버리고 닫기" }).click();
+    await expect(reg(page)).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`#/${ws}/students(\\?[^/]*)?$`));
+  });
+}
 
 test("② 입시 정보 창 → [정보 고치기]: 화면을 옮기지 않고 고치기 창 · 저장·취소 뒤 입시 정보 창을 새 값으로 다시 엶 · 입시 정보에 고친 것이 있으면 먼저 물음", async ({ page }) => {
   await open(page, `/#/${WS}/apply?y=${AY}`);
@@ -192,74 +196,78 @@ const edit = (page: Page) => page.getByRole("dialog", { name: "학생 정보 고
 const calm = (page: Page) => page.evaluate(() => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))), new Promise((ok) => setTimeout(ok, 2_000))]));
 const fills = (loc: ReturnType<Page["getByRole"]>) => loc.evaluate((d) => d.scrollWidth <= d.clientWidth + 1 && [...d.querySelectorAll(".db")].every((b) => b.scrollWidth <= b.clientWidth + 1));
 
-test("#199-1 등록 창: 탭마다 쓴 줄이 따로 남음 · 안 보이는 탭에 쓴 것도 닫기 전에 물음 · [한 명] Enter = 등록 · 알림의 [학생 화면 열기]", async ({ page, request }) => {
-  await open(page, `/#/${WS}/students?y=none`);
-  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
-  await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("탭남김");
-  await reg(page).getByLabel("메모", { exact: true }).fill("가상");
-  await reg(page).getByRole("tab", { name: "여러 명" }).click();
-  await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("");
-  await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("여럿남김");
-  await reg(page).getByRole("tab", { name: "한 명" }).click();
-  await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("탭남김");
-  await expect(reg(page).getByLabel("메모", { exact: true })).toHaveValue("가상");
-  await reg(page).getByRole("tab", { name: "여러 명" }).click();
-  await expect(reg(page).getByLabel("2번째 줄 이름", { exact: true })).toHaveValue("여럿남김");
-  // 보이는 [여러 명] 탭을 비워도 [한 명] 탭에 쓴 것이 남아 있으면 닫기 전에 묻는다
-  await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("");
-  await page.keyboard.press("Escape");
-  await expect(ask(page)).toBeVisible();
-  await ask(page).getByRole("button", { name: "취소" }).click();
-  // [여러 명] 탭에서 Enter 는 등록하지 않음
-  await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("엔터아님");
-  await reg(page).getByLabel("1번째 줄 이름", { exact: true }).press("Enter");
-  await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("엔터아님");
-  await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("");
-  // [한 명] Enter = [등록](그 탭의 줄만)
-  await reg(page).getByRole("tab", { name: "한 명" }).click();
-  await reg(page).getByLabel("1번째 줄 이름", { exact: true }).press("Enter");
-  await expect(reg(page)).toHaveCount(0);
-  const t = page.locator(".toast", { hasText: "1명을 등록했습니다" });
-  await expect(t).toBeVisible();
-  expect(await byName(request, "탭남김")).toBeTruthy();
-  expect(await byName(request, "엔터아님")).toBeFalsy();
-  await expect(page).toHaveURL(new RegExp(`#/${WS}/students(\\?|$)`)); // 목록에 남음(보던 자리)
-  const id = (await byName(request, "탭남김")).id;
-  await t.getByRole("button", { name: "학생 화면 열기" }).click();
-  await expect(page).toHaveURL(new RegExp(`/students/${id}`));
-});
+for (const ws of [WS, "yonsei"]) { // 학생 등록 창은 두 작업공간이 함께 쓴다
+  test(`#199-1 작업공간 ${ws === WS ? "A" : "B"} 등록 창: 탭마다 쓴 줄이 따로 남음 · 안 보이는 탭에 쓴 것도 닫기 전에 물음 · [한 명] Enter = 등록 · 알림의 [학생 화면 열기]`, async ({ page, request }) => {
+    await open(page, `/#/${ws}/students?y=none`);
+    await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("탭남김");
+    await reg(page).getByLabel("메모", { exact: true }).fill("가상");
+    await reg(page).getByRole("tab", { name: "여러 명" }).click();
+    await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("");
+    await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("여럿남김");
+    await reg(page).getByRole("tab", { name: "한 명" }).click();
+    await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("탭남김");
+    await expect(reg(page).getByLabel("메모", { exact: true })).toHaveValue("가상");
+    await reg(page).getByRole("tab", { name: "여러 명" }).click();
+    await expect(reg(page).getByLabel("2번째 줄 이름", { exact: true })).toHaveValue("여럿남김");
+    // 보이는 [여러 명] 탭을 비워도 [한 명] 탭에 쓴 것이 남아 있으면 닫기 전에 묻는다
+    await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("");
+    await page.keyboard.press("Escape");
+    await expect(ask(page)).toBeVisible();
+    await ask(page).getByRole("button", { name: "취소" }).click();
+    // [여러 명] 탭에서 Enter 는 등록하지 않음
+    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("엔터아님");
+    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).press("Enter");
+    await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("엔터아님");
+    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("");
+    // [한 명] Enter = [등록](그 탭의 줄만)
+    await reg(page).getByRole("tab", { name: "한 명" }).click();
+    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).press("Enter");
+    await expect(reg(page)).toHaveCount(0);
+    const t = page.locator(".toast", { hasText: "1명을 등록했습니다" });
+    await expect(t).toBeVisible();
+    expect(await byName(request, "탭남김", ws)).toBeTruthy();
+    expect(await byName(request, "엔터아님", ws)).toBeFalsy();
+    await expect(page).toHaveURL(new RegExp(`#/${ws}/students(\\?|$)`)); // 목록에 남음(보던 자리)
+    const id = (await byName(request, "탭남김", ws)).id;
+    await t.getByRole("button", { name: "학생 화면 열기" }).click();
+    await expect(page).toHaveURL(new RegExp(`/students/${id}`));
+  });
+}
 
-test("#199-6·7 등록 창: 저장 중 닫으면 '등록하는 중' 물음 · 닫은 뒤 온 응답은 다시 연 창을 건드리지 않음 · 줄이 늘어도 [등록]은 아래 줄 · 1440 창 안 가로 넘침 없음", async ({ page, request }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, `/#/${WS}/students?y=none`);
-  const add = page.locator(".head").getByRole("button", { name: "+ 학생 등록" });
-  await add.click();
-  expect(await fills(reg(page)), "1440 한 명 탭: 창 안 가로 넘침").toBe(true);
-  await reg(page).getByRole("tab", { name: "여러 명" }).click();
-  expect(await fills(reg(page)), "1440 여러 명 탭: 창 안 가로 넘침").toBe(true);
-  for (let i = 0; i < 3; i++) await reg(page).getByRole("button", { name: "+ 5줄" }).click();
-  const save = reg(page).locator(".df .btn.pri"); // 주 단추(누르면 글이 '등록 중…'으로 바뀜)
-  await expect(save).toHaveText("등록");
-  await expect(save).toBeInViewport();
-  await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("늦은등록");
-  await reg(page).getByLabel("모두 이 센터로").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터)
-  const h = await holdAction(page, "studentBulkSave");
-  await save.click();
-  await expect(save).toHaveText("등록 중…");
-  await page.keyboard.press("Escape");
-  await expect(ask(page)).toContainText("등록하는 중입니다");
-  await ask(page).locator(".df").getByRole("button", { name: "닫기", exact: true }).click();
-  await expect(reg(page)).toHaveCount(0);
-  await add.click();
-  await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("새창줄");
-  h.open();
-  await expect(page.locator(".toast", { hasText: "1명을 등록했습니다" })).toBeVisible();
-  await expect(reg(page)).toBeVisible();
-  await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("새창줄");
-  await expect(reg(page).locator(".db [role=status]")).toHaveCount(0); // 늦은 응답의 글이 새 창에 적히지 않음
-  await page.unroute(API);
-  expect(await byName(request, "늦은등록")).toBeTruthy();
-});
+for (const ws of [WS, "yonsei"]) { // 학생 등록 창은 두 작업공간이 함께 쓴다
+  test(`#199-6·7 작업공간 ${ws === WS ? "A" : "B"} 등록 창: 저장 중 닫으면 '등록하는 중' 물음 · 닫은 뒤 온 응답은 다시 연 창을 건드리지 않음 · 줄이 늘어도 [등록]은 아래 줄 · 1440 창 안 가로 넘침 없음`, async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, `/#/${ws}/students?y=none`);
+    const add = page.locator(".head").getByRole("button", { name: "+ 학생 등록" });
+    await add.click();
+    expect(await fills(reg(page)), "1440 한 명 탭: 창 안 가로 넘침").toBe(true);
+    await reg(page).getByRole("tab", { name: "여러 명" }).click();
+    expect(await fills(reg(page)), "1440 여러 명 탭: 창 안 가로 넘침").toBe(true);
+    for (let i = 0; i < 3; i++) await reg(page).getByRole("button", { name: "+ 5줄" }).click();
+    const save = reg(page).locator(".df .btn.pri"); // 주 단추(누르면 글이 '등록 중…'으로 바뀜)
+    await expect(save).toHaveText("등록");
+    await expect(save).toBeInViewport();
+    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("늦은등록");
+    await reg(page).getByLabel("모두 이 센터로").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터)
+    const h = await holdAction(page, "studentBulkSave");
+    await save.click();
+    await expect(save).toHaveText("등록 중…");
+    await page.keyboard.press("Escape");
+    await expect(ask(page)).toContainText("등록하는 중입니다");
+    await ask(page).locator(".df").getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(reg(page)).toHaveCount(0);
+    await add.click();
+    await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("새창줄");
+    h.open();
+    await expect(page.locator(".toast", { hasText: "1명을 등록했습니다" })).toBeVisible();
+    await expect(reg(page)).toBeVisible();
+    await expect(reg(page).getByLabel("1번째 줄 이름", { exact: true })).toHaveValue("새창줄");
+    await expect(reg(page).locator(".db [role=status]")).toHaveCount(0); // 늦은 응답의 글이 새 창에 적히지 않음
+    await page.unroute(API);
+    expect(await byName(request, "늦은등록", ws)).toBeTruthy();
+  });
+}
 
 test("#199-2 고치기 창을 연 채 뒤로 가기: 옮겨 간 화면 위에 입시 정보 창이 다시 뜨지 않음", async ({ page }) => {
   await open(page, `/#/${WS}/students?y=none`);
