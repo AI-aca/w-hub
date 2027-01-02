@@ -101,3 +101,41 @@ for (const ws of BOTH) {
     expect(await out(p)).toEqual([]); await expect(grid(p)).toHaveCount(0);
   });
 }
+
+// 공통과제 답(작업공간 B 만): 예상질문 화면의 접힌 카드 › [공통과제 답 PDF로 저장]
+const ASG = "가상 공통과제 1", card = (p: Page) => p.getByLabel("공통과제 답", { exact: true }), pdf = (p: Page) => p.evaluate(() => (window as unknown as { __pdf: string }).__pdf);
+const openAsg = async (p: Page) => {
+  await db`delete from admission.assignment_answers`; await db`delete from admission.assignments`;
+  await db`insert into admission.assignments (workspace_id, school_year, label, content) values ('yonsei', 2028, ${ASG}, '가상 처음 과제 글')`;
+  for (const n of [A, B]) await db`insert into admission.assignment_answers (track_id, label, answer) values (${S[`yonsei ${n} 등록`]}, ${ASG}, ${`${n} 처음 과제 답`})`;
+  await openAs(p, OWNER, `/${at("yonsei", A)}`, 60_000); await card(p).locator("summary").click(); await expect(card(p)).toContainText(`${A} 처음 과제 답`);
+};
+const asgBtn = (p: Page) => card(p).getByRole("button", { name: "공통과제 답 PDF로 저장" });
+
+test("작업공간 B [공통과제 답 PDF로 저장]: 연 사이 학생이 고친 답 · 바뀐 과제 글이 파일에 나감", async ({ page: p }) => {
+  await openAsg(p); await db`update admission.assignment_answers set answer = ${`${A} 나중 과제 답`}, ver = ver + 1, updated_at = now() where track_id = ${S[`yonsei ${A} 등록`]}`; await db`update admission.assignments set content = '가상 나중 과제 글', ver = ver + 1`;
+  const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 60_000 }), asgBtn(p).click()]); expect(dl.suggestedFilename()).toContain(A);
+  const t = await pdf(p); for (const x of [A, `${A} 나중 과제 답`, "가상 나중 과제 글"]) expect(t).toContain(x); expect(t).not.toContain("처음 과제");
+  await expect(card(p), "화면도 파일과 같음").toContainText(`${A} 나중 과제 답`); await shot(p, "yonsei_4_공통과제_저장뒤");
+});
+
+test("작업공간 B [공통과제 답 PDF로 저장]: 새로 받지 못하면 내보내지 않고 까닭을 알림, [다시 시도] 뒤에는 지금 것으로", async ({ page: p }) => {
+  await openAsg(p); await db`update admission.assignment_answers set answer = ${`${A} 나중 과제 답`} where track_id = ${S[`yonsei ${A} 등록`]}`; let down = true;
+  await p.route("**/*", (r) => (down && r.request().postData()?.includes('"admAsgAnswers"') ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"가상 오류"}' }) : r.fallback()));
+  await asgBtn(p).click(); await expect(p.getByRole("button", { name: "다시 시도" })).toBeVisible(); await p.waitForTimeout(1500); await shot(p, "yonsei_5_공통과제_못받음"); expect(await pdf(p)).toBe("");
+  down = false; await p.getByRole("button", { name: "다시 시도" }).click(); await expect(card(p)).toContainText(`${A} 나중 과제 답`);
+  await Promise.all([p.waitForEvent("download", { timeout: 60_000 }), asgBtn(p).click()]); expect(await pdf(p)).toContain(`${A} 나중 과제 답`);
+});
+
+test("작업공간 B [공통과제 답 PDF로 저장]: 새로 받는 사이 다른 학생으로 옮기면 아무것도 나가지 않음", async ({ page: p }) => {
+  await openAsg(p); let free = () => {}, asked = 0; const held = new Promise<void>((r) => { free = r; }), mine = String(S[`yonsei ${A} 등록`]);
+  await p.route("**/*", async (r) => { const b = r.request().postData() ?? ""; if (b.includes('"admAsgAnswers"') && b.includes(mine)) { asked++; await held; } await r.fallback(); });
+  await asgBtn(p).click(); await expect.poll(() => asked, "누르면 새로 받음").toBe(1);
+  await p.evaluate((h) => { location.hash = h; }, at("yonsei", B)); await expect(grid(p)).toContainText(`${B} 처음`); free(); await p.waitForTimeout(1500); expect(await pdf(p)).toBe("");
+  await card(p).locator("summary").click(); await expect(card(p), "옮긴 학생의 답 그대로").toContainText(`${B} 처음 과제 답`); await expect(card(p)).not.toContainText(A);
+});
+
+test("작업공간 B [공통과제 답 PDF로 저장]: 연 사이 다른 분이 공통과제를 지웠으면 빈 종이 대신 알림", async ({ page: p }) => {
+  await openAsg(p); await db`delete from admission.assignments`; await asgBtn(p).click();
+  await expect(p.locator("#toasts")).toContainText("공통과제를 삭제"); await p.waitForTimeout(800); expect(await pdf(p)).toBe(""); await expect(asgBtn(p)).toHaveCount(0);
+});
