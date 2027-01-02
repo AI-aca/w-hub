@@ -259,7 +259,7 @@ export interface SyncGuard {
  *  서버가 내가 방금 고친 칸을 다른 분이 바꾼 칸으로 보고 붙여넣기 전체를 거절한다(틀67). 가는 저장이 없으면 바로 돌아온다 */
 export async function mySaves(pend: () => number): Promise<void> {
   if (!(pend() > 0)) return;
-  const from = pressSent(); // 기다리는 사이 화면을 옮기면 뒤의 확인 창을 띄우지 않게 누름을 이어 준다(할 일 142번)
+  const from = pressSent(); // 기다리는 사이 화면을 옮기면 뒤의 확인 창을 띄우지 않게 누름을 이어 준다(할 일 142번). 그사이 온 다른 답이 적어 둔 누름이 있어도 내 누름으로
   while (pend() > 0) await new Promise<void>((ok) => { after(50, ok); });
   pressAgain(from);
 }

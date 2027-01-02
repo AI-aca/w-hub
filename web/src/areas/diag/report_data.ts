@@ -1,6 +1,6 @@
 // 온라인 진단 › 성적표 종이의 자료 꼴 · 화면 상태 · 종이에 보일 줄(셈은 서버 값 그대로, 여기서는 반올림해 보이기만). 종이 = report_sheet.ts.
 //   영역별 한 줄 평 = 정해진 문장 틀(AI 부름 없음): 앞 문장 = 평균 대비(만점의 5% 안이면 '비슷'), 뒤 문장 = 정답률 구간(90 · 70 · 50 · 30). 종이에 보이는 숫자로만 가른다.
-import type { AvgSet } from "../../shared/core/diag_calc";
+import { type AvgSet, vsAvg } from "../../shared/core/diag_calc";
 import { pct0, round1 } from "../../shared/core/round1";
 import type { AiBlock } from "../../shared/ui/ai_block";
 import { pt } from "./common";
@@ -62,7 +62,6 @@ const BANDS: [number, string][] = [
 export function say(l: Line, clsName: string): string {
   if (l.s == null || l.rate == null) return "";
   const [name, avg] = l.all != null ? ["전체 평균", l.all] : [clsName, l.cls];
-  const gap = avg == null ? null : l.s - avg;
-  const than = gap == null ? "" : Math.abs(gap) < l.m * 0.05 ? `${name}과 비슷합니다. ` : `${name}보다 ${gap > 0 ? "높습니다" : "낮습니다"}. `;
+  const than = avg == null ? "" : { same: `${name}과 비슷합니다. `, up: `${name}보다 높습니다. `, down: `${name}보다 낮습니다. ` }[vsAvg(l.s, avg, l.m)];
   return than + BANDS.find(([p]) => l.rate! >= p)![1];
 }

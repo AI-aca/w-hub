@@ -103,8 +103,9 @@ export const pressEnd = (): void => { press = null; };
 export const pressSent = (): Press | null => press && { at: pathNow(), left: press.left };
 /** 그 답이 왔다 */
 export const pressBack = (p: Press | null | undefined): Press | null => during(p ? { at: pathNow(), left: p.left || p.at !== pathNow() } : null);
-/** 내 칸 저장이 끝나기를 기다린 뒤(cell_queue.ts mySaves) 앞 누름을 잇는다. 그사이 새로 누른 것이 적혀 있으면 덮지 않는다(새 누름의 물음이 옛 화면 기준으로 막히지 않게) */
-export const pressAgain = (p: Press | null): void => { if (p && !press) pressBack(p); };
+/** 내 칸 저장이 끝나기를 기다린 뒤(cell_queue.ts mySaves) 앞 누름을 잇는다. 그 순간 다른 누름이 적혀 있어도 덮는다 — 옮겨 간 화면이 새로 받은 목록의 답이 '이 화면에서 누름'을 적어 두어, 떠난 화면의 확인 창이 떴다.
+ *  덮인 누름의 물음은 막히지 않는다: 제 차례에 이미 끝났거나, 제 답이 올 때 다시 적는다 */
+export const pressAgain = (p: Press | null): void => { if (p) pressBack(p); };
 /** 답을 기다린 뒤 창을 열기 바로 앞에 한 줄: if (leftScreen("save")) return; — 누른 화면을 떠났으면 true(창을 열지 않는다).
  *  "view" = 보기만 하는 창: 말없이 · "save" = 저장 · 삭제 · 보내기를 묻는 창: 하지 않았다고 알린다. 저장되지 않은 것이나 새로 만든 것을 알리는 창에는 쓰지 않는다(막으면 모르고 지나간다).
  *  답을 받은 코드가 이어서(타이머 없이) 부를 때만 안다 — 모르면 false 라 전처럼 열린다. ask() 는 안에서 이미 본다 */
