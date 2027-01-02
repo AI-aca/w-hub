@@ -27,6 +27,8 @@ export function mockDays(app: App): MockDay[] {
   }
   return MD.days;
 }
+/** 방금 받은 모의고사 날을 넣는다(안내장을 내보내기 바로 앞 — letter_fresh.ts) */
+export const mockDaysIn = (days: MockDay[]): void => { MD.key = `${S.termId}:${termDirty.n}`; MD.days = days; };
 
 /** 회차마다 모의고사 · 해설 글. 수업 없는 날의 모의고사 · 해설은 따로(표 아래 한 줄).
  *  rno = 그 회차에서 해설하는 모의고사 번호, off = 해설 날에 수업이 없거나(date) 뒤에 수업이 없어 아직 날이 없는(null) 회 */

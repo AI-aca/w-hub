@@ -7,8 +7,10 @@ import * as n from "../../web/src/shared/ui/net_lost";
 class Box { gone = false; dataset: Record<string, string>; constructor(msg: string) { this.dataset = { msg, at: String(Date.now()), kind: "bad" }; } querySelector(): null { return null; } }
 let boxes: Box[] = [];
 const G = globalThis as unknown as Record<string, unknown>;
-G.location ??= { hash: "#/b/diag" };
-G.document = { querySelectorAll: () => boxes.filter((b) => !b.gone) };
+// 가짜 창 값은 이 파일의 시험 동안만 둔다 — 남기면 같은 묶음에서 뒤에 읽히는 시험이 lit 을 읽다 진다(createTreeWalker is not a function)
+const FAKE: Record<string, unknown> = { location: { hash: "#/b/diag" }, document: { querySelectorAll: () => boxes.filter((b) => !b.gone) } };
+test.beforeAll(() => { Object.assign(G, FAKE); });
+test.afterAll(() => { for (const k of Object.keys(FAKE)) delete G[k]; });
 type Body = Record<string, unknown>;
 type Call = [action: string, body: Body];
 const key = ([action, body]: Call) => JSON.stringify([action, "b", body]);
@@ -24,7 +26,7 @@ const SITES: Site[] = [
   { name: "응시 기록 고치기(199)", no: ["diagAttemptSave", { id: 1, ver: 2, values: { taker_name: "가상", grade: "중2", class_name: "", test_date: null } }], other: [["diagAttemptSave", { id: 2, ver: 2, values: { taker_name: "가상", grade: "중2", class_name: "", test_date: null } }]], again: ["diagAttemptSave", { id: 1, ver: 3, values: { taker_name: "가상둘", grade: "중2", class_name: "가상반", test_date: null } }] },
   { name: "묶음 삭제(bundle 42)", no: ["bankBundleDelete", { id: 1, ver: 2, taking: 0 }], other: [["bankBundleDelete", { id: 2, ver: 2, taking: 0 }]], again: ["bankBundleDelete", { id: 1, ver: 3, taking: 2 }] },
   { name: "시험지 삭제(papers 36)", no: ["bankPaperDelete", { id: 1, ver: 2, taking: 0 }], other: [["bankPaperDelete", { id: 2, ver: 2, taking: 0 }]], again: ["bankPaperDelete", { id: 1, ver: 3, taking: 1 }] },
-  { name: "문항 옮기기(questions 38)", no: ["bankQuestionMove", { id: 1, ver: 2, to: 3, taking: 0 }], other: [["bankQuestionMove", { id: 2, ver: 2, to: 3, taking: 0 }]], again: ["bankQuestionMove", { id: 1, ver: 3, to: 2, taking: 0 }] },
+  { name: "문항 옮기기(questions 38)", no: ["bankQuestionMove", { id: 1, ver: 2, over: 5, dir: "down", to: 3, taking: 0 }], other: [["bankQuestionMove", { id: 2, ver: 2, over: 5, dir: "down", to: 3, taking: 0 }]], again: ["bankQuestionMove", { id: 1, ver: 3, over: 4, dir: "up", to: 2, taking: 0 }] },
   { name: "채점(grading 116): 그분이 고친 문항은 빠지고 점수를 고침", of: ["attempt_id"],
     whole: "대상 = 응시. 고친 문항만 보내지만 [저장] · [확정]은 그 응시에서 아직 저장하지 않은 점수를 늘 모두 보낸다. AI 채점 뒤 바로 확정하는 저장만 점수를 싣지 않는데, 그때 친 점수가 남았으면 화면이 '아직 저장 전입니다'를 새로 알린다(grading.ts more)", no: ["diagGradeSave", { attempt_id: 1, ver: 2, scores: { 11: 1, 12: 3 }, confirm: false }], other: [["diagGradeSave", { attempt_id: 2, ver: 2, scores: { 11: 1, 12: 3 }, confirm: false }], ["diagGradeAi", { attempt_id: 1 }]], again: ["diagGradeSave", { attempt_id: 1, ver: 3, scores: { 12: 2 }, confirm: false }] },
   { name: "점수 직접 넣은 기록 고치기(manual 181)", of: ["id"], whole: "대상 = 기록(id). 이름 · 학급 · 점수를 모두 보낸다", no: ["diagManualSave", { id: 1, ver: 2, values: { taker_name: "가상", mode: "items", items: { 11: 1 }, sections: {} } }], other: [["diagManualSave", { id: 2, ver: 2, values: { taker_name: "가상", mode: "items", items: { 11: 1 }, sections: {} } }]], again: ["diagManualSave", { id: 1, ver: 3, values: { taker_name: "가상", mode: "sections", items: {}, sections: { reading: 1 } } }] },

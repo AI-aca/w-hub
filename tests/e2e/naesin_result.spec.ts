@@ -523,7 +523,9 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main).not.toContainText("기록이 없습니다");
-  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학생별 점수 변화", exact: true }).click();
+  q = queried();
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학생별 점수 변화", exact: true }).click(); // 들어올 때마다 새로 받는다
+  await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main.getByLabel("학생 이름 검색")).toHaveCount(0);
   q = queried();
