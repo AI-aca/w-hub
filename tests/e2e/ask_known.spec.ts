@@ -40,7 +40,7 @@ async function answer(id: string, r: unknown): Promise<void> {
 }
 /** 서버 코드가 되묻는 답을 그대로 읽어 만든다: 그 자리에서 need_ack 이 빠지면 진다 */
 function asks(file: string, kind: string): Body {
-  const rows = read(`supabase/functions/api/areas/${file}`).split("\n").filter((x) => new RegExp(`return .*[{,] need_ack: true, ([a-z]+: [a-z]+, )?${kind}[:,]`).test(x));
+  const rows = read(`supabase/functions/api/areas/${file}`).split("\n").filter((x) => new RegExp(`return .*[{,] need_ack: true, ([a-z]+: [a-z]+, )?${kind}[:,}\\s]`).test(x));
   expect(rows.length, `${file}: 쓰지 않고 되묻는 답(need_ack · ${kind}) 자리 수`).toBe(1);
   return { ok: true, need_ack: true, [kind]: [{}] };
 }
@@ -60,6 +60,7 @@ const PLACES: Place[] = [
   { what: "리포트 저장(같은 범위의 리포트가 이미 있음)", act: "reportSetSave", file: "weekly/report_set.ts", kind: "dup", first: make, sure: { ...make, how: "merge", seen: [{ no: 2, ver: 1 }], sum: "가상" }, quiet: true },
   { what: "리포트 되살리기", act: "reportSetRestore", file: "weekly/report_trash.ts", kind: "dup", first: set, sure: { ...set, name: "가상 리포트(2)" }, of: () => trash },
   { what: "리포트 정말 삭제", act: "reportSetPurge", file: "weekly/report_trash.ts", kind: "ask", first: set, sure: { ...set, seen: "1|1|0" }, of: () => trash },
+  { what: "진단 학생 기록 비우기(창을 연 사이 바뀜)", act: "bankRecordsClear", file: "bank/trash.ts", kind: "ask_now", first: { id: 5, name: "가상 시험지", seen: "가" }, sure: { id: 5, name: "가상 시험지", seen: "나" } },
   { what: "모의고사 시행일", act: "mockExamCell", file: "mock/setup.ts", kind: "regrade", first: { ...date, regrade: 0 }, sure: { ...date, regrade: 3 }, of: () => cellOf("exam") },
   { what: "모의고사 배점 줄이기", act: "mockItemCell", file: "mock/setup.ts", kind: "over", first: { ...max, cap: [] }, sure: { ...max, cap: [{ a: 1, who: "가상", score: 9 }] }, of: () => cellOf("item") },
   { what: "응시 기록 고치기(이은 응시의 이름)", act: "diagAttemptSave", file: "diag/attempts.ts", kind: "ask_link", first: { ...att, link: "ask" }, sure: { ...att, link: "cut" } },
@@ -67,6 +68,13 @@ const PLACES: Place[] = [
   // 학급을 고쳐 다시 넣음: 답을 못 받은 앞 기록과 이름만 같으면 같은 학생인지 묻는다
   { what: "진단 점수 직접 넣기(같은 학생)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_same", first: put("k1", "가상 A"), again: put("k2", "가상 B", ["k1"]), sure: { ...put("k2", "가상 B", ["k1"]), same_student: true }, quiet: true },
   { what: "진단 점수 직접 넣기(다른 학생)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_same", first: put("k1", "가상 A"), again: put("k2", "가상 B", ["k1"]), sure: put("k3", "가상 B"), quiet: true },
+  // 앞 저장이 들어가지 않은 것을 서버가 열쇠로 본 뒤에, 같은 이름 · 응시일 · 총점의 다른 기록이 있는지 묻는다
+  { what: "진단 점수 직접 넣기(같은 기록이 이미 있음)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_dup", first: { ...put("k1", "가상 A"), dup_ok: false }, sure: { ...put("k1", "가상 A"), dup_ok: true }, quiet: true },
+  // 점수를 치는 사이 다른 분이 시험지의 문항을 바꿈: 새 문항을 보이고 다시 누르게 한다
+  { what: "진단 점수 직접 넣기(그사이 문항이 바뀜)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_items", first: { ...put("k1", "가상 A"), seen: { a: 1 }, dup_ok: false }, sure: { ...put("k1", "가상 A"), seen: { a: 1, b: 5 }, dup_ok: false }, quiet: true },
+  // 목록을 받은 뒤 학생이 시작했거나 다른 분이 코드를 줌: 지금 상태를 알리고 다시 묻는다
+  { what: "진단 코드 못 쓰게 하기(그사이 바뀜)", act: "diagSessionRevoke", file: "diag/sessions.ts", kind: "ask_now", first: { id: 5, ver: 1, want: 500 }, sure: { id: 5, ver: 2, want: 500 } },
+  { what: "진단 이어하기 코드(그사이 바뀜)", act: "diagSessionResume", file: "diag/sessions.ts", kind: "ask_now", first: { id: 5, ver: 2, want: 500 }, sure: { id: 5, ver: 3, want: 500 } },
   { what: "진단 학급 목록(평균이 이미 있음)", act: "diagClassesSave", file: "bank/classes.ts", kind: "avg_ask", first: { ...cls, avg_seen: "" }, sure: { ...cls, avg_seen: "가상" }, of: () => ["grade"] },
 ];
 test.beforeEach(() => { boxes = []; });

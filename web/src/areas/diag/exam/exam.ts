@@ -17,7 +17,7 @@
 import { html, render, type TemplateResult } from "lit-html";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { getFile } from "../../../shared/core/api";
-import { heldSave, unbound } from "../../../shared/ui/net";
+import { failHandled, heldSave, unbound } from "../../../shared/ui/net";
 import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, LATE_KEY, SESSION_KEY, START_KEY } from "./types";
 import { entryInit, type EntryState, entryView } from "./entry";
 import { isDone, type PaperState, paperView } from "./paper";
@@ -225,6 +225,9 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       s.saveNote = over.length ? `${overText(over)} 지금은 앞 ${ANSWER_MAX.toLocaleString()}자까지만 저장되어 있습니다.` : "";
       if (!dirty && !over.length) dropLocal();
     } catch (e) {
+      // 늦게 온 거절이 지금 시험의 것이 아니면 여기서 끝낸다 — 그사이 제출하고 [다음 응시자]가 시작했으면 그 학생의 시험을 끝내거나 위 붉은 띠로 [제출]을 누르라 하지 않게,
+      //   내 [제출]의 답을 기다리는 중이면 '이미 제출된 시험 · 이어 쓸 수 없습니다'라고 하지 않게(그 답이 스스로 알린다)
+      if (paperS() !== s || (s.submitting && gone(e))) { failHandled("diagSave"); return; }
       dirty = true;
       if (leave(s, e)) return;
       if (s.limited && codeOf(e) === "time_over") { deadline = Date.now(); return; } // 서버 시각으로는 끝났다 — 다음 차례에 쓴 답으로 제출(이 PC 시계가 느린 때)
