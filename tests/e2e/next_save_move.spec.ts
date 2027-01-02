@@ -1,5 +1,5 @@
 // 새 학기 반 [임시 저장]의 답을 기다리지 않고 다른 학기로 옮겼을 때(할 일 122번): 늦게 온 답이 옮겨 간 학기의 표를 앞 학기 것으로 다시 받지 않는다.
-//   옮겨 간 표에서 고른 반은 그대로 남고, 저장은 누른 때의 학기에만 들어간다. 넣을 학기가 같으면(이번 학기만 바꿈) 보고 있는 표를 다시 받아 바로 저장된다. 자료는 모두 가상.
+//   고르는 칸은 저장이 끝날 때까지 잠겨 있어 고른 것이 지워지지는 않았고, 표를 두 번 더 받았다. 저장은 누른 때의 학기에만 들어간다. 넣을 학기가 같으면(이번 학기만 바꿈) 보고 있는 표를 다시 받아 바로 저장된다. 자료는 모두 가상.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";

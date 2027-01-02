@@ -114,7 +114,7 @@ async function save(app: App, key: string, next: number): Promise<void> {
     done(!x.conflict);
     // 같은 배정을 다시 저장하면 거두는 알림(다시 읽기 전에 이어 둔다). 고친 학생 줄만 보내는 저장이라 대상 칸(of)은 적지 않음 — 다른 학생이 저장됐다고 걷히면 안 된다
     const said = x.conflict && left ? saidAs("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.") : "";
-    // 기다리는 사이 다른 학기 표로 옮겼으면 그 표를 앞 학기 것으로 바꾸지 않는다(거기서 고른 것이 지워진다). 넣을 학기가 같으면 그 표의 예정도 달라졌으므로 보고 있는 표를 다시 받는다(고르던 것은 그대로)
+    // 기다리는 사이 다른 학기 표로 옮겼으면 앞 학기 표를 다시 받지 않는다(보던 표가 비었다가 또 받아짐). 넣을 학기가 같으면 그 표의 예정도 달라졌으므로 보고 있는 표를 다시 받는다(고르던 것은 그대로)
     if (N.key.endsWith(`:${next}`)) await load(app, N.key, next);
     if (said) toast(said, "bad", { away: true });
     else if (x.conflict) {
