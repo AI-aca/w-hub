@@ -257,7 +257,7 @@ test("작업공간 A 148 찾기로 거른 채 [합격한 학생 목록에 넣기
   await page.getByRole("searchbox").first().fill(A); await expect(list).not.toContainText(B);
   const h = await hold(page, "admExAutoFill", (b) => !b.dry); await page.getByRole("button", { name: "합격한 학생 목록에 넣기" }).click();
   const d = page.getByRole("dialog", { name: "합격한 학생 목록에 넣기" }); await shot(page, "weiz_148_거른채_물음"); await expect(d, "안 보이는 학생까지의 수").toContainText("2명"); await d.getByRole("button", { name: "등록", exact: true }).click(); await expect.poll(h.sent).toBe(1);
-  await go(page, "#/yonsei/home"); await late(page); h.free(); await late(page); await go(page, "#/weiz/record/cases"); await expect(list).toContainText(A); await expect(list).toContainText(B); await shot(page, "weiz_148_돌아온뒤");
+  await go(page, "#/yonsei/home"); await late(page); h.free(); await late(page); await go(page, "#/weiz/record/cases"); await expect(list).toContainText(A); await expect(page.getByRole("searchbox").first(), "찾던 이름이 그대로").toHaveValue(A); await page.getByRole("searchbox").first().fill(""); await expect(list).toContainText(B); await shot(page, "weiz_148_돌아온뒤");
   expect((await db`select count(*)::int as n from admission.exemplar_files where source = 'auto'`)[0].n).toBe(2);
 });
 test("작업공간 A 148 넣을 학생을 세는 사이 다른 메뉴로 옮김: 옮긴 화면에 물음이 뜨지 않고, 아무도 넣지 않음 · 돌아와 다시 누를 수 있음", async ({ page }) => {
@@ -267,9 +267,9 @@ test("작업공간 A 148 넣을 학생을 세는 사이 다른 메뉴로 옮김:
   await go(page, "#/weiz/record/cases"); await expect(put).toBeEnabled(); await put.click(); await expect(page.getByRole("dialog", { name: "합격한 학생 목록에 넣기" })).toContainText("2명");
 });
 test("작업공간 A 140 결과표에서 [다음 학생 ▶]을 잇달아 누름(앞 답이 늦음): 주소의 학생과 종이의 학생이 같음", async ({ page }) => {
-  await openAs(page, OWNER, "/#/weiz/record", 60_000); await late(page); const next = page.getByRole("link", { name: "다음 학생 ▶" }); await go(page, rep(A)); await expect(page.locator(".dg .dg-page").first()).toContainText(A); await expect(next).toBeVisible();
+  await openAs(page, OWNER, "/#/weiz/record", 60_000); await late(page); const next = page.getByRole("link", { name: "다음 학생 ▶" }), paper = page.locator("dialog.bv .dg .dg-page").first(); await go(page, `#/weiz/record?v=r.${S[`weiz ${A}`]}.${S[`${A} 진단`]}.teacher`); await expect(paper).toContainText(A); await expect(next).toBeVisible();
   const h = await hold(page, "admReport"); await next.click(); await expect.poll(h.sent).toBe(1); if (await next.count()) await next.click(); else await page.getByRole("link", { name: "◀ 앞 학생" }).click(); await late(page); h.free(); await late(page); await shot(page, "weiz_140_잇달아넘김");
-  const id = Number(new URL(page.url()).hash.split("/")[5]), n = [A, B, C].find((x) => S[`${x} 진단`] === id)!; expect(n).toBeTruthy(); await expect(page.locator(".dg .dg-page").first()).toContainText(n);
+  const id = Number(/v=r\.[^.]+\.(\d+)/.exec(decodeURIComponent(page.url()))?.[1]), n = [A, B, C].find((x) => S[`${x} 진단`] === id)!; expect(n).toBeTruthy(); await expect(paper).toContainText(n);
 });
 for (const ws of ["weiz"] as const) test(`${WS[ws].name} 151 지난 작업의 기간을 잇달아 바꿈(앞 답이 늦음): 나중에 고른 기간의 목록`, async ({ page }) => {
   await openAs(page, OWNER, `/#/${ws}/record/reclog`, 60_000); const row = (d: number) => ({ ok: true, more: false, rows: [{ at: "2026-12-01T00:00:00Z", what: "upload", label: `가상 ${d}일 것`, status: "done", error: "", student_id: null, name: null, name_no: null, file_name: "", center_id: null, stage: null, by_name: "" }] });
