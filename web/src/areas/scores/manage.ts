@@ -18,6 +18,7 @@ import { can } from "../../shell/app";
 import { calcOf, type ExamRow, loadList, M, nameIn, type Sheet, visible } from "./state";
 import { normCenter, type OddCell, readTool, type ToolExam, toolSheets } from "./tool";
 import { mockHref } from "./cond";
+import { outReady } from "./out_ready";
 import { yearText } from "./year_text";
 import "./report.css";
 
@@ -191,7 +192,8 @@ async function run(app: App): Promise<void> {
 
 async function exportExam(e: ExamRow): Promise<void> {
   try {
-    const s = M.sheet && M.sheet.exam.id === e.id ? M.sheet : await api<Sheet>("mockGet", { id: e.id });
+    const s = await outReady("내보내기", async () => (M.sheet?.exam.id === e.id ? M.sheet : await api<Sheet>("mockGet", { id: e.id })));
+    if (!s) return;
     const k = calcOf(s);
     const rows = s.takers.filter((t) => visible(t) && !(t.keep && !t.name)).map((t) => ({ name: nameIn(t), center: t.center, school: t.school, sid: t.student_id ?? "", m: t.m, s: t.s }));
     const it = (x: { no: string; area: string; max: number }) => ({ no: x.no, area: x.area, max: x.max });
