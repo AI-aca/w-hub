@@ -123,7 +123,7 @@ let menuUndo: (() => void) | null = null;
  *  name = 인쇄하는 동안의 문서 제목(인쇄 창 'PDF로 저장'의 파일 이름 — 없으면 모든 종이가 'W-HUB.pdf' 로 저장됐다, 출력물 둘러보기 12-17). 끝나면 되돌린다
  *  종이는 함수로 받아 로고 받기가 끝난 뒤에 그린다(brandSettled — 머리 로고가 글자 W 로 찍히지 않게, #181 검수 1) */
 export async function printPapers(t: () => TemplateResult, after?: (root: HTMLElement) => void, name?: string): Promise<void> {
-  if (printing) return;
+  if (printing) return toast("앞의 인쇄를 준비하는 중입니다. 끝난 뒤 다시 눌러 주세요.", "warn"); // 둘째 누름을 말없이 버리지 않게(할 일 150번)
   printing = true;
   menuUndo?.(); menuUndo = null;
   // 끝: afterprint. 그것이 오지 않는 브라우저(인쇄 창을 못 연 경우 등)를 위해 인쇄 창이 닫힌 뒤 처음 화면을 다시 만지면(커서·누름·글쇠)도 끝으로 본다 —
