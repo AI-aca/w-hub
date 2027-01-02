@@ -31,6 +31,7 @@ test.beforeAll(async () => {
       const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.student_id === id)!, t = S[`${ws} ${n} 등록`] = r.track_id, sch = k === 2 ? WS[ws].s2 : WS[ws].s1;
       await call(ws, "admProfileSave", { track_id: t, ver: r.ver, track_ver: r.track_ver, target_school: sch });
       await db`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${t}, ${sch}, '가상 문항', '가상 자소서 글', '학생')`;
+      await db`update admission.profiles set essay_status = '최종제출' where track_id = ${t}`; // 자소서로 만든 질문은 최종 제출 뒤에만 다시 만든다
     }
   }
   for (const y of [2028, 2029]) for (const [k, q] of [["전체", `가상 공통 ${y}`], [WS.yonsei.s1, `가상 학교 ${y}`]]) await db`insert into admission.common_interview_questions (workspace_id, school_year, school_name, question, sort_order) values ('yonsei', ${y}, ${k}, ${q}, 1)`;
@@ -109,7 +110,7 @@ for (const ws of BOTH) {
   test(`${W.name} 174 모의면접 칸에 학생을 넣는 답이 오기 전에 작업공간을 옮김: 돌아오면 이 작업공간의 일정`, async ({ page }) => {
     await days(); const to = other(ws), kind = ws === "weiz" ? "?kind=sci" : "";
     await openAs(page, OWNER, `/#/${ws}/interview/mock${kind}`, 60_000); const day = page.locator(".content .card[aria-label$=' 모의면접']"); await expect(day).toHaveCount(1);
-    const h = await hold(page, "admMockSlotSave"); await day.getByLabel(new RegExp(` 09:00 ${ws === "weiz" ? "가상면접관가" : "가상면접관나"} 학생$`)).selectOption({ label: A }).catch(async () => { await day.locator("select").first().selectOption(String(S[`${ws} ${A} 등록`])); }); await expect.poll(h.sent).toBe(1);
+    const h = await hold(page, "admMockSlotSave"); await day.getByLabel(new RegExp(` 09:00 ${ws === "weiz" ? "가상면접관가" : "가상면접관나"} 학생$`)).selectOption(S[`${ws} ${A}`] as string); await expect.poll(h.sent).toBe(1);
     await go(page, `#/${to}/home`); await late(page); h.free(); await late(page); await go(page, `#/${ws}/interview/mock${kind}`); await expect(day.first()).toBeVisible(); await late(page); await shot(page, `${ws}_174_돌아온뒤`);
     const t = await page.locator(".content").innerText(); expect(t, "이 작업공간의 면접관").toContain(ws === "weiz" ? "가상면접관가" : "가상면접관나"); expect(t, "옮겼던 작업공간의 면접관은 안 보임").not.toContain(ws === "weiz" ? "가상면접관나" : "가상면접관가");
     expect((await db`select d.workspace_id as w from admission.mock_interview_slots s join admission.mock_interview_days d on d.id = s.day_id`)[0]?.w).toBe(ws);
@@ -120,7 +121,7 @@ for (const ws of BOTH) {
     await openAs(page, OWNER, `/#/${ws}/interview/mock?${kind}y=2028`, 60_000); const day = page.locator(".content .card[aria-label$=' 모의면접']"); await expect(day).toHaveCount(1);
     const h = await hold(page, "admMockDayDelete"); await day.locator("[data-act=mock-day-edit]").click(); await page.locator("[data-act=mock-day-delete]").click(); await page.getByRole("dialog").getByRole("button", { name: /삭제/ }).last().click(); await expect.poll(h.sent).toBe(1);
     await go(page, `#/${ws}/interview/mock?${kind}y=2029`); await late(page); h.free(); await late(page); await shot(page, `${ws}_175_다른학년도`);
-    await expect(page.locator(".content")).toContainText(/2029학년도/); await expect(day, "2029 에는 날짜 하나").toHaveCount(1);
+    await expect(page.getByLabel("입시 학년도", { exact: true })).toHaveValue("2029"); await expect(day, "2029 에는 날짜 하나").toHaveCount(1);
     expect((await db`select school_year::int as y from admission.mock_interview_days where workspace_id = ${ws}`).map((x) => x.y)).toEqual([2029]);
   });
 
@@ -188,8 +189,9 @@ test("작업공간 B 180 공통면접질문 창에서 학년도를 잇달아 바
   await expect(d).toContainText("가상 공통 2028"); await expect(d).not.toContainText("가상 공통 2029");
 });
 test("작업공간 B 공통면접질문 설정에서 저장하는 사이 학년도를 바꿈: 고른 학년도의 질문", async ({ page }) => {
-  await openAs(page, OWNER, "/#/yonsei/interview/settings", 60_000); await page.getByRole("tab", { name: "공통면접질문" }).click(); const q = page.locator(".content textarea").first(); await expect(q).toHaveValue("가상 공통 2028"); await q.fill("가상 공통 2028 고침");
-  const h = await hold(page, "admCiqSave"); await page.locator(".content, .head").getByRole("button", { name: "저장", exact: true }).first().click(); await expect.poll(h.sent).toBe(1); const y = page.getByLabel("학년도", { exact: true }).last();
+  const id = (await call("yonsei", "studentSave", { name: "가상면접정", school_name: "가상중학교" })).id; await call("yonsei", "studentTrackSave", { student_id: id, school_year: 2029 }); // 고를 수 있는 학년도는 학생이 있는 해뿐
+  await openAs(page, OWNER, "/#/yonsei/interview/settings", 60_000); await page.getByRole("tab", { name: "공통면접질문" }).click(); const y = page.getByLabel("공통면접질문 학년도", { exact: true }); await y.selectOption("2028"); const q = page.locator(".content textarea").first(); await expect(q).toHaveValue("가상 공통 2028"); await q.fill("가상 공통 2028 고침");
+  const h = await hold(page, "admCiqSave"); await page.locator(".content, .head").getByRole("button", { name: "저장", exact: true }).first().click(); await page.getByRole("dialog", { name: "질문 삭제" }).getByRole("button", { name: "저장", exact: true }).click(); await expect.poll(h.sent).toBe(1);
   if (await y.isEnabled()) { await y.selectOption("2029"); const keep = page.getByRole("dialog").getByRole("button", { name: /열기|계속|확인/ }); if (await keep.count()) await keep.last().click(); } h.free(); await late(page); await shot(page, "yonsei_ciq_저장중_학년도");
   const now = await y.inputValue(); await expect(q).toHaveValue(now === "2029" ? "가상 공통 2029" : "가상 공통 2028 고침"); expect((await db`select question as q from admission.common_interview_questions where school_year = 2028 and school_name = '전체'`).map((x) => x.q)).toEqual(["가상 공통 2028 고침"]);
 });
