@@ -47,3 +47,17 @@ for (const [ws, W] of Object.entries(WS)) for (const [what, fake, say] of [
     await ed(p).getByRole("button", { name: "저장", exact: true }).click(); await expect(ed(p)).toHaveCount(0);
     expect(await texts(ws)).toEqual([what === "됨" ? NEW1 : fake === "other" ? "가상으로 먼저 고친 글" : ONE, NEW2]);
   });
+
+for (const [ws, W] of Object.entries(WS))
+  test(`${W} 문장을 고쳐 저장한 바로 뒤(목록이 새로 오기 전) 다시 [고치기]: 방금 저장한 글로 열리고, 분류만 바꿔 저장해도 그 글이 앞 글로 돌아가지 않음`, async ({ page: p }) => {
+    await openAs(p, OWNER, `/#/${ws}/record/exemplars`, 60_000);
+    const card = p.getByLabel("저장된 문장"); await card.getByLabel("분류", { exact: true }).selectOption(""); await expect(card.locator("tbody tr")).toHaveCount(2);
+    const at = await card.locator("tbody tr").evaluateAll((L, t) => L.findIndex((x) => x.textContent!.includes(t)), ONE), fix = card.locator("tbody tr").nth(at).getByRole("button", { name: "고치기" });
+    let free = () => {}, held = 0; const gate = new Promise<void>((ok) => { free = ok; });
+    await fix.click(); await expect(box(p)).toHaveValue(ONE); await box(p).fill(NEW1);
+    await p.route(API, async (r) => { const b = r.request().postDataJSON() as J | null; if (b?.action !== "admExList") return r.fallback(); held++; const res = await r.fetch(); await gate; return r.fulfill({ response: res }); });
+    await ed(p).getByRole("button", { name: "저장", exact: true }).click(); await expect(ed(p)).toHaveCount(0); await expect.poll(() => held).toBeGreaterThan(0); expect(await texts(ws)).toEqual([NEW1, TWO]);
+    await fix.click(); await shot(p, `${ws}_저장_바로뒤_다시_열기`); await expect.soft(box(p), "방금 저장한 글로 열림").toHaveValue(NEW1);
+    await ed(p).getByLabel("고칠 분류").selectOption("math_research"); await ed(p).getByRole("button", { name: "저장", exact: true }).click(); await expect(ed(p)).toHaveCount(0); free();
+    expect(await texts(ws), "방금 고친 글이 앞 글로 덮이지 않음").toEqual([NEW1, TWO]);
+  });
