@@ -48,8 +48,13 @@ export const svSet = (st: SaveSt, msg = "") => { SV.st = st; SV.msg = msg; };
 export const rejected = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 409);
 
 /** list = 학교 목록만 새로(문자 안내 칸에 쓰던 글은 그대로). 늦게 온 답은 버린다(settings.ts load 와 같음) */
-async function load(app: App, list = false): Promise<void> {
-  if (Q.ws !== app.ws) { Q.data = null; return; } // 저장을 기다리는 사이 작업공간을 바꿈: 지금 부르면 새 작업공간 것이 온다. 돌아오면 새로 부른다
+function load(app: App, list = false): Promise<void> {
+  if (Q.ws !== app.ws) { Q.data = null; return Promise.resolve(); } // 저장을 기다리는 사이 작업공간을 바꿈: 지금 부르면 새 작업공간 것이 온다. 돌아오면 새로 부른다
+  return coming = loadIn(app, list);
+}
+/** 지금 오는 중인 목록(Q.loading 이 켜져 있는 동안) */
+let coming: Promise<void> = Promise.resolve();
+async function loadIn(app: App, list: boolean): Promise<void> {
   const my = ++Q.seq;
   Q.loading = true;
   try {
@@ -73,7 +78,7 @@ export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
 function essayCard(app: App): TemplateResult {
   const all = Q.data!.schools, wide = admWide(app);
   const years = [...new Set(all.map((s) => s.school_year).filter((y): y is number => y != null))].sort((a, b) => b - a);
-  const list = all.filter((s) => Q.year === "all" || (Q.year === "base" ? s.school_year == null : String(s.school_year) === Q.year));
+  const shown = (L: School[]) => L.filter((s) => Q.year === "all" || (Q.year === "base" ? s.school_year == null : String(s.school_year) === Q.year)), list = shown(all);
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label=${`${K()}별 자소서 문항 및 글자 수`}><div class="ch"><h3>${K()}별 자소서 문항 및 글자 수</h3></div><div class="cb">
     <p class="note" style="margin:0 0 8px">적용 학년도가 비면 모든 학년도에 쓰는 기본 문항입니다.</p>
@@ -81,11 +86,11 @@ function essayCard(app: App): TemplateResult {
     <div class="tbox"><table class=${wide ? "t many" : "t"}><thead><tr><th>${K()}명</th><th>적용 학년도</th><th>띄어쓰기</th><th>문항</th><th>고친 때</th><th>고친 사람</th>${wide ? html`<th>고치기</th><th>삭제</th>` : nothing}</tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
         <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}</td><td>${s.by_name || "-"}</td>
-        ${wide ? html`<td><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button></td>
+        ${wide ? html`<td><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => fresh(app, () => { const now = Q.data!.schools.find((x) => x.id === s.id); if (now) openEdit(app, now); else toast("그사이 다른 분이 이 문항 설정을 삭제했습니다.", "bad"); })}>고치기</button></td>
           <td><button class="btn sm bad" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 삭제`} ?disabled=${Q.busy} @click=${() => remove(app, s)}>삭제</button></td>` : nothing}</tr>`)
         : html`<tr><td colspan=${wide ? 8 : 6} class="empty">문항을 정한 학교가 없습니다.</td></tr>`}</tbody></table></div>
     ${wide ? html`<div style="margin-top:8px"><button class="btn" ?disabled=${Q.busy} @click=${() => openEdit(app, null)}>+ ${K()} 추가</button>
-      <button class="btn" ?disabled=${Q.busy || !list.length} @click=${() => openAll(app, list, K(), { now: () => Q.data, load: () => load(app, true), set: svSet })}>여러 ${K()} 한 번에 고치기</button></div>` : wideNote("자소서 문항")}
+      <button class="btn" ?disabled=${Q.busy || !list.length} @click=${() => fresh(app, () => { const L = shown(Q.data!.schools); if (L.length) openAll(app, L, K(), { now: () => Q.data, load: () => load(app, true), set: svSet, saved }); })}>여러 ${K()} 한 번에 고치기</button></div>` : wideNote("자소서 문항")}
   </div></div>`;
 }
 /** 열린 고치기 창(하나) — 창 안의 줄 더하기·빼기는 창과 화면을 같이 다시 그린다 */
@@ -93,6 +98,12 @@ let dh: DialogHandle | null = null;
 /** 새로 추가하는 창의 다시 보내기 열쇠(창을 열 때마다 새로): 답을 잃고 학교 이름을 고쳐 다시 저장해도 학교가 둘이 되지 않게 */
 let keys = lostKeys(sendKeys());
 const rd = (app: App) => { dh?.redraw(); app.redraw(); };
+/** 저장한 바로 뒤에는 목록이 새로 오는 중이라 줄이 아직 앞 글이다: 다 받은 뒤에 연다(그사이 화면을 옮겼거나 못 받았거나 다른 창을 열었으면 열지 않음) */
+async function fresh(app: App, open: () => void): Promise<void> {
+  const at = location.hash, late = Q.loading;
+  while (Q.loading) await coming;
+  if (location.hash === at && Q.ws === app.ws && Q.data && !Q.err && !(late && document.querySelector("dialog[open]"))) open();
+}
 function openEdit(app: App, s: School | null): void {
   Q.msg = ""; Q.more = false; keys = lostKeys(sendKeys());
   Q.edit = s ? editOf(s) : { id: null, ver: 0, name: "", year: "", spaces: true, old: [], qs: [{ label: "", content: "", limit: "", details: [] }] };
@@ -112,8 +123,9 @@ function editor(app: App): TemplateResult {
   <div class="df"><div class="sp"></div><button class="btn" ?disabled=${Q.busy} @click=${() => dh?.cancel()}>닫기</button>
     <button class="btn pri" ?disabled=${Q.busy} @click=${() => save(app)}>자소서 문항 저장</button></div>`;
 }
-/** 내가 저장해 받은 판 번호: 목록이 새로 오기 전에 바로 [삭제]해도, 내가 고친 것을 '다른 분이 먼저 고쳤습니다'로 막지 않게. [고치기]에는 쓰지 않는다(그 줄의 글은 아직 앞 것이라 방금 고친 것을 덮음) */
+/** 내가 저장해 받은 판 번호: 목록이 새로 오기 전에 바로 [삭제]해도, 내가 고친 것을 '다른 분이 먼저 고쳤습니다'로 막지 않게. [고치기]에는 쓰지 않는다(그 줄의 글은 아직 앞 것이라 방금 고친 것을 덮음 — 새 목록을 기다려 엶) */
 const myVer = new Map<number, number>();
+const saved = (L: { id: number; ver: number }[]) => { for (const x of L) myVer.set(x.id, x.ver); };
 async function save(app: App): Promise<void> {
   const e = Q.edit;
   if (!e) return;
@@ -128,7 +140,7 @@ async function save(app: App): Promise<void> {
   try {
     const r = await api<{ id: number; ver: number }>("admEssaySchoolSave", e.id ? b : { ...b, ...k.of(b) });
     if (!e.id) k.done(b);
-    myVer.set(r.id, r.ver);
+    saved([r]);
     Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다.");
     // 저장하는 동안 더 쓴 글이 있으면 창을 닫지 않는다: 새 판 번호로 이어 저장
     if (Q.edit === e && more()) { Object.assign(e, { id: r.id, ver: r.ver, old: labels }); Q.more = true; svSet(""); rd(app); } else dh?.close(); // 바쁨을 끈 뒤 닫기
