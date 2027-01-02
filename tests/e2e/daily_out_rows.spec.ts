@@ -145,7 +145,7 @@ test("8 기준값: 치던 줄을 다른 분이 지움 → 쓴 글을 알리고 �
   const h = await holdAnswers(page, ["dailyBaselineSave"]);
   await type(memo(page, "2026-07-10"), "가상 저장"); await h.wait(1);
   await memo(page, "2026-07-20").click(); await page.keyboard.type("가상 쓰던 글");
-  await h.free(); await expect(memo(page, "2026-07-20")).toHaveCount(0, LOAD); await page.keyboard.type("이어서"); await page.keyboard.press("Tab"); await saved(page);
+  await h.free(); await expect(memo(page, "2026-07-20")).toHaveCount(0, LOAD); await page.keyboard.type("이어서"); await page.keyboard.press("Tab"); await expect(page.locator(".head .savest.ing")).toHaveCount(0, LOAD);
   await expect.soft(page.getByText("쓰던 줄이 지워져 이 글은 저장하지 않았습니다: ‘가상 쓰던 글’")).toBeVisible(LOAD);
   await expect.poll(memos, LOAD).toMatchObject({ "2026-07-10": "가상 저장", "2026-07-30": "가상 끝줄" });
 });

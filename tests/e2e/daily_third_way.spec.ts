@@ -7,7 +7,7 @@ import { resetDb } from "./fixtures";
 import { heard, holdAnswers, listen, quiet } from "./slow_kit";
 
 test.describe.configure({ mode: "default", timeout: 120_000 });
-const WS = "yonsei", S: J = {}, LOAD = { timeout: 30_000 }, OWNER = "owner@test.kr";
+const WS = "yonsei", S: J = { nth: 0 }, LOAD = { timeout: 30_000 }, OWNER = "owner@test.kr";
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shot = shooter("daily_third_way");
 let call: (a: string, b?: J) => Promise<J>;
@@ -38,13 +38,13 @@ const yes = (p: Page, name: string, btn: string) => p.getByRole("dialog", { name
 /** 내 다른 저장(n번째 줄 기록)의 답을 붙들어 두고 그사이 친다 → 놓으면 다른 분의 고침이 표에 실려 온다 */
 const carry = async (p: Page, n: number, typing: () => Promise<void>, change: () => Promise<unknown>) => {
   const h = await holdAnswers(p, ["dailyEntrySave"]);
-  await cell(p, n, "기록").fill("가상 내 기록"); await cell(p, n, "기록").press("Tab"); await h.wait(1);
+  await cell(p, n, "기록").fill(`가상 내 기록 ${++S.nth}`); await cell(p, n, "기록").press("Tab"); await h.wait(1); // 부를 때마다 다른 글(같은 글이면 보내지 않음)
   await typing(); await change(); await h.free(); await saved(p); await p.waitForTimeout(800);
 };
 
 test("1 금액을 치는 사이 다른 분이 그 줄을 진단으로 바꾼 것이 실려 옴 → 말없이 진단비로 넣지 않고 물음", async ({ page }) => {
   const D = "2026-03-03"; await put(D, "가상금액하나"); await enter(page, D);
-  await carry(page, 1, async () => { await cell(page, 1, "수강료").pressSequentially("7"); }, () => other(D, "가상금액하나", { type: "diag", course: null, amount: 100000 }));
+  await carry(page, 1, async () => { await cell(page, 1, "수강료").press("Control+A"); await page.keyboard.type("7"); }, () => other(D, "가상금액하나", { type: "diag", course: null, amount: 100000 }));
   await page.keyboard.type("7"); await page.keyboard.press("Tab");
   await expect.soft(box(page), "묻는 창").toBeVisible({ timeout: 8_000 }); await shot(page, "1_물음");
   if (await box(page).count()) { await expect.soft(box(page)).toContainText("진단"); await box(page).getByRole("button", { name: "그대로 두기" }).click(); }
@@ -90,7 +90,7 @@ test("4 치던 줄을 다른 분이 지운 것이 실려 옴 → 친 글을 알�
   const h = await holdAnswers(page, ["dailyEntrySave"]); await cell(page, 2, "기록").fill("가상 셋 기록"); await cell(page, 2, "기록").press("Tab"); await h.wait(1);
   await cost(page, 1, "내용").fill("가상 비용 길게 쓰던 글"); await call("dailyExpenseDelete", { id: x.id, ver: x.ver }); await h.free(); await saved(page); await page.waitForTimeout(800);
   await expect.soft(cost(page, 1, "내용")).toHaveValue("가상 비용 둘"); expect.soft((await heard(page)).join(" | "), "쓰던 비용 글을 알림").toContain("가상 비용 길게 쓰던 글");
-  expect.soft(((await day(D)).rows as J[]).map((r) => [r.student_name, r.memo])).toEqual([["가상남을하나", "가상 내 기록"], ["가상남을셋", "가상 셋 기록"]]);
+  expect.soft(((await day(D)).rows as J[]).map((r) => [r.student_name, r.memo])).toEqual([["가상남을하나", expect.stringMatching(/^가상 내 기록 \d+$/)], ["가상남을셋", "가상 셋 기록"]]);
 });
 
 test("5 윗줄을 다른 분이 빼거나 되살려 줄이 밀림 → 이어 친 글 · 누른 [삭제]가 제 줄에만", async ({ page }) => {
