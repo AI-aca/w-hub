@@ -32,6 +32,7 @@ import { grow } from "../../shared/ui/textbox";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
 import { pasteStudents } from "./bulkpaste";
+import { type Picked, pickedText, unput, unputNote } from "./bulkpick";
 import { unseenNew } from "./state";
 import { markLong } from "../../shared/ui/lenguard";
 
@@ -220,6 +221,7 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
           <span>같은 학생으로 보입니다: <b>${sameText(l.same)}</b>. 어떻게 할까요?</span>
           ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `이름이 같은 다른 학생으로 새로(이름 뒤 번호 ${l.next_no})`], ["skip", "빼기"]] as const).map(([v, t]) => html`
             <label style="display:flex;gap:4px;align-items:center"><input type="radio" name=${`same-${l.key}`} .checked=${live(l.choice === v)} @change=${() => { l.choice = v; redraw(); }}>${t}</label>`)}
+          ${unputNote(l) ? html`<span class="note" style="flex:1 1 100%" data-testid="same-unput">${unputNote(l)}</span>` : nothing}
         </div>` : nothing}
       </div>`)}
     </div>
@@ -296,7 +298,8 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
   const skipped = F.lines.filter((l) => l.choice === "skip").length, groups = bulkGroups(rows, (w) => F.lost.has(w.client_key) || redo.includes(w.key));
   const used = new Set(rows.flatMap((w) => [w.client_key, ...("was_keys" in w ? w.was_keys ?? [] : [])])), past = [...F.lost].filter((k) => !used.has(k)).slice(-500); // 고치거나 뺀 줄 · [새로 넣기]로 남겨 둔 앞 학생(서버는 한 번에 500개까지)
   let saved = 0, lastId = "", fixed = "", also = "", stop = "", at = 0;
-  const made: RegStudent[] = [];
+  const made: RegStudent[] = [], picked: Picked[] = []; // picked = '이미 있는 학생으로'(새로 만들지 않음 — 등록한 수와 따로 말한다)
+  const news = () => saved - picked.length, says = () => pickedText(picked, sci ? y : null);
   F.busy = true;
   for (const [i, g] of groups.entries()) {
     F.prog = groups.length > 1 ? `${at} / ${rows.length}명` : ""; app.redraw();
@@ -314,6 +317,7 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
           saved++; lastId = x.id ?? "";
           const w = g.find((rw) => rw.key === l.key)!;
           l.lk.done(pays.get(l));
+          if (x.result === "existing") picked.push({ name: w.name, lost: unput(l), sci: !!x.sci });
           if (x.fixed !== undefined) fixed = `앞서 보낸 등록이 이미 들어가 있어, 새로 만들지 않고 그 학생을 고쳤습니다${x.fixed === w.name ? "" : `(${x.fixed} → ${w.name})`}.`;
           made.push(x.result === "existing" && l.same ? { ...l.same, entry_year: null } : { id: lastId, name: w.name, name_no: l.choice === "new" ? l.next_no : 0, school_name: w.school_name, center_id: w.center_id, entry_year: w.entry_year });
           return false;
@@ -336,7 +340,7 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
       if (groups.length > 1 || F.part) {
         F.part = true;
         for (const l of F.lines) { if (keys.has(l.key)) l.msg = sure ? stop + dim : NO_ANSWER; else if (rest.some((w) => w.key === l.key)) l.msg ||= NOT_SENT; }
-        stop = `${saved ? `${saved}명을 등록했고, 그다음에서 멈췄습니다. ` : "등록하다가 멈췄습니다. "}${sure ? `${stop} ${dim ? "들어갔는지 모르는 줄" : "등록되지 않은 줄"}: ` : "서버의 답을 받지 못했습니다(인터넷 연결을 확인해 주세요). 들어갔는지 모르는 줄: "}${span(g)}${rest.length ? ` · 아직 보내지 않은 줄: ${span(rest)}` : ""}. [등록]을 다시 누르면 남은 줄만 이어서 등록합니다${sure ? "" : "(이미 들어간 학생은 두 번 넣지 않음)"}.`;
+        stop = `${news() ? `${news()}명을 등록했고, 그다음에서 멈췄습니다. ` : "등록하다가 멈췄습니다. "}${sure ? `${stop} ${dim ? "들어갔는지 모르는 줄" : "등록되지 않은 줄"}: ` : "서버의 답을 받지 못했습니다(인터넷 연결을 확인해 주세요). 들어갔는지 모르는 줄: "}${span(g)}${rest.length ? ` · 아직 보내지 않은 줄: ${span(rest)}` : ""}. [등록]을 다시 누르면 남은 줄만 이어서 등록합니다${sure ? "" : "(이미 들어간 학생은 두 번 넣지 않음)"}.`;
       }
       break;
     }
@@ -345,16 +349,16 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
   const hid = !F.via && parseRoute().menu === "students" ? unseenNew(app, made) : ""; // 학생 목록에서 연 창이면, 등록한 학생이 거른 조건에 가려질 때 그렇다고 알린다
   const left = F.lines.length, top = () => { if (F.alive && (F.part || groups.length > 1)) toast(F.note, "bad"); }; // 줄이 많으면 표 아래 글이 안 보인다 — 창 맨 위 오류 줄에도(표 아래 글이 보이면 그 줄은 숨음)
   if (stop) {
-    F.note = stop + also + hid; if (!F.alive) toast(`학생 등록: ${F.note}`, "bad", { away: true }); top();
+    F.note = stop + (picked.length ? ` ${says()}` : "") + also + hid; if (!F.alive) toast(`학생 등록: ${F.note}`, "bad", { away: true }); top();
     if (saved) done(saved, sci, false, made);
   } else if (!left) {
     // 한 명 등록 뒤에는 목록에 남고(보던 자리) 알림에 [학생 화면 열기](검수 8). 창이 이미 닫혔으면 알림만(창 쪽 자리를 쓰지 않음)
     const open = F.one && saved === 1 && lastId && can(app, "students", "viewer") && (!F.via || F.via === "admission") ? { label: "학생 화면 열기", run: () => { location.hash = href(ws, "students", lastId); } } : undefined;
-    toast(`${fixed || `${saved}명을 등록했습니다.`}${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}${also}${hid}`, "ok", { away: !F.alive, keep: skipped > 0 || !!fixed || !!also, ...(open ? { act: open } : {}) }); // 뺀 줄이 있으면 [닫기]까지 남김
+    toast(`${[fixed || news() || !picked.length ? `${fixed || `${news()}명을 등록했습니다.`}${sci ? ` (입시 ${y}학년도 등록까지)` : ""}` : "", says()].filter(Boolean).join(" ")}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}${also}${hid}`, "ok", { away: !F.alive, keep: skipped > 0 || !!fixed || !!also || picked.some((p) => p.lost.length > 0), ...(open ? { act: open } : {}) }); // 뺀 줄 · 넣지 않은 칸이 있으면 [닫기]까지 남김
     F.lines = fresh(F); F.part = false;
     done(saved, sci, true, made);
   } else {
-    F.note = F.one && F.lines[0]?.msg ? F.lines[0].msg : saved ? `${saved}명을 등록했습니다. 표에 남은 ${left}줄은 등록되지 않았습니다(줄 아래 사유 확인).` : `등록한 학생이 없습니다. 표에 남은 ${left}줄의 줄 아래 사유를 확인하세요.`;
+    F.note = F.one && F.lines[0]?.msg ? F.lines[0].msg : saved ? `${[news() ? `${news()}명을 등록했습니다.` : "", says()].filter(Boolean).join(" ")} 표에 남은 ${left}줄은 등록되지 않았습니다(줄 아래 사유 확인).` : `등록한 학생이 없습니다. 표에 남은 ${left}줄의 줄 아래 사유를 확인하세요.`;
     F.note += also + hid; top();
     if (!F.alive) toast(F.note, saved ? "" : "bad", { away: true });
     if (saved) done(saved, sci, false, made);

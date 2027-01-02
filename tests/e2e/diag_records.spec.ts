@@ -203,8 +203,15 @@ test("응시 기록: 연도·학년 거르기 · 여럿 골라 삭제 → 삭제
   await bt.getByTestId("diag-att-batch-row").filter({ hasText: "가상기록가" }).getByTestId("diag-att-one-restore").click();
   await expect(bt.getByTestId("diag-att-batch-left")).toHaveText("남은 1건 / 2건");
   expect((await live()).filter((id: number) => id === S.a1 || id === S.a2).length).toBe(1);
+  // 연도로 거른 채 누르면 거른 것과 상관없이 남은 기록이 모두 되살아난다고 묻고, 거르지 않았으면 그 말은 없음
+  const whole = "연도·학년으로 거른 것과 상관없이 묶음에 남은 기록이 모두 되살아납니다.";
+  await page.getByTestId("diag-att-year").selectOption({ index: 1 });
   await bt.getByTestId("diag-att-batch-restore").click();
-  await expect(dlg(page, "묶음 되살리기")).toBeVisible();
+  await expect(dlg(page, "묶음 되살리기")).toContainText(whole);
+  await dlg(page, "묶음 되살리기").getByRole("button", { name: "취소" }).click();
+  await page.getByTestId("diag-att-year").selectOption("");
+  await bt.getByTestId("diag-att-batch-restore").click();
+  await expect(dlg(page, "묶음 되살리기")).toBeVisible(); await expect(dlg(page, "묶음 되살리기")).not.toContainText(whole);
   await prPhoto(page, 965, "words-restore"); await prPhoto(page, 965, "words-restore-1280", 1280);
   await dlg(page, "묶음 되살리기").getByRole("button", { name: "되살리기" }).click();
   await expect(toast(page)).toContainText("1건 되살렸습니다.");

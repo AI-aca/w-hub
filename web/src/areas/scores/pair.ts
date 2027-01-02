@@ -4,12 +4,12 @@
 //   석차는 두 시험을 다 본 학생 전체 기준이고, 조건 줄의 센터 · 학년 · 과거 자료 보기는 보이는 줄만 거른다(종합성적과 같음). 반을 고르면 카드와 평균 줄도 그 반의 것. 보존용 기록(명부 학생 아님)은 잇지 못해 뺀다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { calc, type Calc, cutGap, f1, fmax, gapFmt, type PairCalc, type PairRow, pairCalc, pairStat, upDown } from "../../shared/core/mock_calc";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
 import { mySaves } from "../../shared/ui/cell_queue";
-import { errMsg } from "../../shared/ui/ui";
+import { errMsg, every, loopAlive } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
@@ -20,9 +20,9 @@ import { UI } from "./input_save";
 import { gradeAt, gradeTag, nameLink } from "./results";
 import { putXls } from "./xls_btn";
 import { type Sort, sortBy, sortTh } from "../../shared/ui/sort_rows";
-import { isPast, labelOf, M, maxText, nameIn, qOf, type Sheet, shown, toCalc } from "./state";
+import { isPast, labelOf, loadList, M, maxText, nameIn, qOf, type Sheet, shown, toCalc } from "./state";
 
-const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new WeakMap<Sheet, Calc>() };
+const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new WeakMap<Sheet, Calc>(), /** 지켜보는 견줄 시험(watch) */ at: 0, stop: null as null | (() => void) };
 // 이 보기를 떠나면 받은 것을 버린다: 견줄 시험의 점수를 고치고 돌아와도 고른 시험은 그대로라 다시 받지 않아, 앞 점수로 더한 합계가 화면과 엑셀에 남았다
 addEventListener("hashchange", () => { const r = parseRoute(); if (!(r.menu === "mock" && r.parts[1] === "total" && r.q.w === "sum")) { P.key = ""; P.loading = false; } });
 /** 고른 정렬(처음 차례 = 합계 석차) */
@@ -50,16 +50,38 @@ export function pairCond(app: App, s: Sheet): TemplateResult {
     ${o.length ? o.map((e) => html`<option value=${String(e.id)} .selected=${live(e.id === cur)}>${e.round}차 · ${e.title}</option>`) : html`<option>없음</option>`}</select>`;
 }
 
-async function load(app: App, key: string, year: number): Promise<void> {
+/** quiet: 보이는 표를 둔 채 새로 받는다(견줄 시험이 바뀜). 못 받으면 표를 그대로 두고 다음 확인 때 다시 */
+async function load(app: App, key: string, year: number, bid: number, quiet = false): Promise<void> {
   P.key = key; P.loading = true; P.err = "";
   try {
     await mySaves(() => UI.pend); // 방금 고친 점수가 저장된 뒤의 것으로
     if (P.key !== key) return;
     const r = await api<{ exams: Sheet[] }>("mockTrend", { school_year: year });
     if (P.key === key) P.sheets = r.exams;
-  } catch (e) { if (P.key === key) P.err = errMsg(e); }
-  if (P.key === key) P.loading = false;
+  } catch (e) { if (P.key === key && !quiet) P.err = errMsg(e); }
+  if (P.key !== key) { app.redraw(); return; }
+  P.loading = false;
+  const b = P.sheets.find((x) => x.exam.id === bid)?.exam, row = M.list?.find((x) => x.id === bid);
+  if (b && row) Object.assign(row, { title: b.title, round: b.round }); // [함께 볼 시험] 칸의 이름도 같은 판으로
+  if (!b && !P.err) { await loadList(app); return; } // 그사이 지워졌거나 학년도가 바뀐 시험: 목록을 새로 받아 다른 시험으로('불러오는 중'에 머물지 않게)
   app.redraw();
+}
+/** 견줄 시험을 다른 분이 고쳤는지 5초마다 본다(고른 시험은 state.ts watch). 보고만 있는 것이라 '함께 보는 중' 신호는 보내지 않는다 */
+function watch(app: App, bid: number, year: number): void {
+  P.stop?.(); P.at = bid;
+  P.stop = every(5000, async () => {
+    if (P.at !== bid || !P.key) return false; // 다른 시험을 견주거나 이 보기를 떠남
+    if (P.loading) return true;
+    const key = P.key, was = P.sheets.find((x) => x.exam.id === bid)?.exam;
+    let r: { ver: number; revs: Sheet["exam"]["revs"] };
+    try { r = await api<typeof r>("mockRev", { id: bid }); } catch (e) {
+      if (P.key === key && e instanceof ApiError && e.status === 404) { P.at = 0; await loadList(app); return false; }
+      return true;
+    }
+    if (P.key !== key || P.loading || (was && r.ver === was.ver && r.revs.math === was.revs.math && r.revs.sci === was.revs.sci)) return true;
+    await load(app, key, year, bid, true);
+    return true;
+  });
 }
 
 /** 앞 시험보다: 두 시험의 환산 만점이 다르면 셀 수 없어 '-'(합계 · 합계 석차는 점수를 그대로 더해 낸다 — 원장님 2026-12-30) */
@@ -72,11 +94,12 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
   const bid = partnerOf(s);
   if (!bid) return html`<div class="content"><div class="card"><div class="empty">같은 학년도에 시험이 하나뿐입니다. 두 시험 합산 · 비교는 같은 학년도의 두 시험을 봅니다.</div></div></div>`;
   // 고른 시험이 바뀌거나(다른 분 입력 포함) 견줄 시험이 바뀌면 다시 받는다
-  const key = `${s.exam.school_year}:${s.exam.id}:${s.exam.ver}:${s.exam.revs.math}:${s.exam.revs.sci}:${bid}`;
-  if (P.key !== key && !P.loading) { void load(app, key, s.exam.school_year); }
+  const key = `${s.exam.school_year}:${s.exam.id}:${s.exam.ver}:${s.exam.revs.math}:${s.exam.revs.sci}:${M.people ?? ""}:${bid}`; // M.people = 응시자 명부 번호: 이름을 고치면 표의 이름도 새로
+  if (P.key !== key && !P.loading) { void load(app, key, s.exam.school_year, bid); }
   if (P.err) return html`<div class="content">${failHere(P.err, () => { P.key = ""; P.err = ""; app.redraw(); })}</div>`;
   const two = [s.exam.id, bid].map((id) => P.sheets.find((x) => x.exam.id === id)).filter((x): x is Sheet => !!x).sort((x, y) => x.exam.round - y.exam.round);
   if (P.key !== key || two.length < 2) return html`<div class="loading">불러오는 중…</div>`;
+  if (P.at !== bid || !loopAlive(P.stop)) watch(app, bid, s.exam.school_year);
   // 환산 비율이 잘못된 시험이 끼면 환산 총점을 셀 수 없다: '두 시험을 모두 본 학생이 없습니다'로 잘못 보이거나 빈 엑셀이 나가지 않게
   const bad = two.filter((x) => convBad(x.exam));
   if (bad.length) return html`<div class="content"><div class="card"><div class="empty" data-testid="pair-bad">${bad.map((x) => html`<p>${x.exam.round}차 · ${x.exam.title}: ${convBad(x.exam)}</p>`)}</div></div></div>`;
