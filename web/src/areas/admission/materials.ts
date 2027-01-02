@@ -94,7 +94,7 @@ export function materialsMain(app: App): TemplateResult {
   const kinds = html`<div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
     html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; if (!M.busy) M.ups = M.ups.filter((u) => u.state === "fail"); reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div></div>`;
   const all = M.rows ?? [];
-  const years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
+  const years = [...new Set([...all.map((m) => matYearOf(m.file_name)), M.year].filter(Boolean))].sort().reverse(); // 고른 연도 · 학교는 새 목록에 없어도 고르기에 남긴다(칸이 비어 보이면 무엇으로 거른 표인지 알 수 없음)
   const th = sortTh(MS, app.redraw), list = sortRows(all.filter(inCond),
     [{ key: "n", label: "", value: (m) => m.file_name }, { key: "s", label: "", value: (m) => schoolOf(m) || null }, { key: "z", label: "", value: (m) => m.file_size }, { key: "at", label: "", value: (m) => m.created_at }, { key: "by", label: "", value: (m) => m.by_name || null }], MS);
   return html`${hd}<div class="content">
@@ -105,7 +105,7 @@ export function materialsMain(app: App): TemplateResult {
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
           <option value="">모든 연도</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" style="width:auto" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-          <option value="">전체 학교</option>${schoolOpts(M.school)}<option value="기타">기타</option></select>
+          <option value="">전체 학교</option>${schoolOpts(M.school)}${M.school && M.school !== "기타" && !schoolList().includes(M.school) ? html`<option value=${M.school} selected>${M.school}</option>` : nothing}<option value="기타">기타</option></select>
         <span class="note">${M.archived ? "숨긴 파일" : "파일"} ${list.length}개</span>
         <div class="sp" style="flex:1"></div>
         ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}

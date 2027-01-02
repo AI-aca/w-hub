@@ -102,3 +102,26 @@ test("작업공간 A 자소서 설정: 다른 분이 문자 글을 고친 뒤 �
   const h = p.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "admSciSettings"); await d.getByRole("button", { name: "자소서 문항 저장", exact: true }).click(); await h; await expect(d).toHaveCount(0);
   await go(p, "#/weiz/apply/settings"); await p.waitForTimeout(1000); await shot(p, "weiz_문자글_물음"); await expect(d).toHaveCount(0); await expect(p.locator("textarea[aria-label='학생에게 보낼 문자 글']")).toHaveValue("다른 분이 고친 가상 문자 글");
 });
+
+// ── 할 일 목록 143번: 보던 것이 새로 받은 자료에 없으면 다른 것으로 넘어가지 않고 그 자리에 머물며 알린다 ──
+test("작업공간 A 학생 화면: 보던 진단을 그사이 다른 분이 숨김: 다른 진단의 요약으로 넘어가지 않고 알림. 다시 고르면 보임", async ({ page: p }) => {
+  const id = (await db`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, model, created_by, status) select student_id, record_file_id, stage, 11, gate_status, scores_json, model, created_by, 'active' from admission.diagnoses where id = ${S.diag} returning id::int as id`)[0].id;
+  const at = `#/weiz/record/${S[`weiz ${A}`]}`, rows = p.getByLabel("진단 기록", { exact: true }).locator("tbody tr"), told = p.getByTestId("diag-gone"), sum = p.getByLabel("결과 요약", { exact: true });
+  await openAs(p, OWNER, `/${at}`, 60_000); await expect(rows).toHaveCount(2); await expect(sum).toBeVisible(); await expect(rows.first()).toHaveClass(/on/); await away(p, "weiz"); await call("weiz", "admDiagHide", { diagnosis_id: id, hidden: true });
+  await go(p, at); await expect(told).toContainText("삭제되었거나 숨겨졌습니다. 위 진단 기록에서 다시 골라 주세요."); await expect(rows).toHaveCount(1); await expect(sum).toHaveCount(0); await shot(p, "weiz_진단_숨겨짐");
+  await away(p, "weiz"); await go(p, at); await expect(told, "또 다녀와도 그대로").toBeVisible(); await rows.first().locator("[data-act=diag-summary]").click(); await expect(sum).toBeVisible(); await expect(told).toHaveCount(0);
+});
+
+const val = (p: Page, n: string) => p.locator(".content, .head").getByLabel(n, { exact: true }).locator("visible=true").first();
+for (const ws of BOTH) test(`${WS[ws].name} 거르는 칸: 고른 연도 · 학교 · 학년도가 새 목록에서 빠져도 고른 값이 그대로 보임(다른 것의 줄이 보이지 않음)`, async ({ page: p }) => {
+  const rare = ws === "weiz" ? "가상빠질영재학교" : "가상빠질외고", file = "2031 가상빠질 요강.pdf";
+  await db`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_path, file_size, created_by) values (${ws}, 'guide', ${rare}, ${file}, ${`guide/${crypto.randomUUID()}.pdf`}, 1000, ${OWNER})`;
+  await openAs(p, OWNER, `/#/${ws}/apply/materials`, 60_000); await expect(main(p)).toContainText(file); await val(p, "연도").selectOption("2031"); await val(p, "학교").selectOption(rare); await expect(main(p)).toContainText("파일 1개");
+  await away(p, ws); await db`delete from admission.materials where workspace_id = ${ws} and file_name = ${file}`; await go(p, `#/${ws}/apply/materials`); await expect(main(p)).toContainText("파일 0개"); await expect(val(p, "연도")).toHaveValue("2031"); await expect(val(p, "학교")).toHaveValue(rare); await shot(p, `${ws}_자료_고른값`);
+  const sc = async () => ((await call(ws, "admSciSettings")).schools as J[]).find((x) => x.school_name === rare); await call(ws, "admEssaySchoolSave", { school_name: rare, school_year: 2031, include_spaces: true, questions: [{ label: "가상 문항", content: "가상 내용", limit_chars: 800, details: [] }] });
+  const tab = p.getByRole("tab", { name: "2031학년도", exact: true }); await go(p, `#/${ws}/essay/settings`); await tab.click(); await expect(main(p)).toContainText(rare); await away(p, ws); const s = await sc(); await call(ws, "admEssaySchoolDelete", { id: s!.id, ver: s!.ver });
+  await go(p, `#/${ws}/essay/settings`); await expect(main(p)).toContainText("문항을 정한 학교가 없습니다."); await expect(tab).toHaveAttribute("aria-selected", "true"); await shot(p, `${ws}_문항_고른학년도`);
+  const aim = async (t: string) => { const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.student_id === S[`${ws} ${A}`])!; await call(ws, "admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: t }); };
+  await aim(rare); await go(p, `#/${ws}/essay?y=all`); const pick = p.getByLabel("지원학교", { exact: true }).locator("visible=true").first(); await pick.selectOption(rare); await expect(main(p).locator("tbody tr", { hasText: A })).toHaveCount(1); await away(p, ws); await aim(WS[ws].s1);
+  await go(p, `#/${ws}/essay?y=all&sc=${encodeURIComponent(rare)}`); await expect(main(p).locator("tbody tr", { hasText: A })).toHaveCount(0); await expect(pick).toHaveValue(rare); await shot(p, `${ws}_지원학교_고른값`);
+});
