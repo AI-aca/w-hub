@@ -10,10 +10,10 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { calc } from "../../lib/mock_calc.ts";
-import { type Exam, examOf, loadSheets, sheetsOut, toCalc } from "../../lib/mock_data.ts";
+import { type Exam, examOf, loadSheets, sheetsOut, stuSum, toCalc } from "../../lib/mock_data.ts";
 import { sameNamesOf } from "../../lib/same_name.ts";
 import { yearOf } from "./exams.ts";
-import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
+import { classTextCol, examClassSum, ready0060 } from "../../lib/class_sci.ts";
 
 const AREA = "scores_mock";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,8 +27,12 @@ export default [
       const seeKeep = ROLE_RANK[access!.role] >= ROLE_RANK.editor;
       const list = await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total, status, ver, updated_at, updated_by
                              from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active' and school_year = ${year} order by round, id`;
+      const people = await stuSum(tx, list.map((e) => e.id as number)); // 이름보다 먼저 읽는다(나중에 읽으면 그사이 고친 이름이 빠진 채 새 번호만 간다)
       // 시험들을 한꺼번에 읽는다(sheetsOut — 질의 수가 시험 수와 상관없음). 응답 순서·값은 차례로 읽을 때와 같다(시험으로 고정)
       const exams = await sheetsOut(tx, list as unknown as Exam[], seeKeep);
+      // 종합성적(반 칸)이 보고 있는 시험, 또는 성적 추이("year" = 이 학년도 시험 전부): 그 응시자들의 반을 줄인 값. 반보다 먼저 읽는다(나중에 읽으면 그사이 옮긴 반이 빠진 채 새 값만 간다)
+      const ids = list.map((e) => e.id as number), on = body.classes_of === "year" ? ids : ids.filter((id) => id === Number(body.classes_of));
+      const sum = on.length ? { classes: await examClassSum(tx, ws, on) } : {};
       const sids = [...new Set(exams.flatMap((x) => x.takers.map((t) => t.student_id).filter((v): v is string => !!v)))];
       const r60 = await ready0060(tx); // 과학 반이 다르면 '수학 W1 · 과학 W2'(0060)
       const students = sids.length ? await tx`
@@ -38,7 +42,7 @@ export default [
         from people.students s left join org.centers c on c.id = s.center_id
         where s.workspace_id = ${ws} and s.id = any(${sids}::uuid[]) order by s.name, s.name_no` : [];
       const tags = await sameNamesOf(tx, sids); // 이 학년도 시험들의 응시자를 한 명단으로
-      return { ok: true, school_year: year, exams: exams.map((x) => ({ exam: x.exam, items: x.items, cutoffs: x.cutoffs, takers: x.takers })), students: students.map((s) => ({ ...s, tag: tags[s.id as string] ?? "" })) };
+      return { ok: true, school_year: year, people, ...sum, exams: exams.map((x) => ({ exam: x.exam, items: x.items, cutoffs: x.cutoffs, takers: x.takers })), students: students.map((s) => ({ ...s, tag: tags[s.id as string] ?? "" })) };
     },
   }),
 

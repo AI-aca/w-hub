@@ -1,9 +1,11 @@
 // 실전특강 › 주간 기록의 자료 · 칸 저장(week.ts 가 그리고, week_more.ts 가 항목별 · 입력 현황 · 붙여넣기를 그림).
 //   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
 import { api, ApiError } from "../../shared/core/api";
+import { behind } from "../../shared/ui/behind";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
+import { seenPick, seePick } from "../../shared/ui/pick_seen";
 import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
@@ -65,7 +67,7 @@ export const itemScore = (i: Item): string => `${{ att: "출결", book: "교재"
 export const VIEWS = [["now", "한 주씩 쓰기"], ["item", "한 항목씩 쓰기"], ["fill", "안 쓴 곳 보기"]] as const;
 export type View = typeof VIEWS[number][0];
 
-export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
+export const W = { skey: "", sdirty: -1, /** 주차 목록을 받는 중인 수 */ sbusy: 0, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 /** 이름 옆 구별 글이 바뀜(enter.ts). 이름에 그 글을 붙여 둔 화면(반별 성적 · 학생 리포트)만 듣고 다시 받는다 — 무거운 셈(관리 대상)은 다시 시키지 않는다 */
@@ -92,10 +94,20 @@ export const statusKey = (term: number) => `${term}:${termDirty.n}`;
 /** keep = 보이는 표를 두고 새로 받음(같은 학기 — 칸을 넣은 뒤 입력 현황 수만 새로) */
 export async function loadStatus(app: App, term: number, keep = false): Promise<void> {
   const k = statusKey(term), got = freshStart(STAT);
-  W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n;
+  W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n; W.sbusy++;
   if (!keep) W.st = null;
   try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) { W.st = d; got(); } }
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
+  W.sbusy--;
+  app.redraw();
+}
+/** 다른 메뉴 · 다른 화면에 다녀옴: 보이던 주 고르는 칸을 둔 채 뒤에서 새로 받는다(그사이 다른 분이 처음 기록을 넣은 주의 '기록 있음' · 새 주차) */
+export async function refreshStatus(app: App): Promise<void> {
+  const k = W.skey, was = W.st, n = weeklyDirty.n, got = freshStart(STAT);
+  W.sbusy++;
+  const d = await behind(() => api<Status>("weekStatus", { term_id: S.termId }), () => W.skey === k && W.st === was);
+  W.sbusy--;
+  if (d) { W.st = d; W.sdirty = n; got(); }
   app.redraw();
 }
 /** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
@@ -202,7 +214,8 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   // 방금 저장이 끝났는데 표가 아직 옛것이면 저장한 값이 '고치기 전 값'(빈 출결에 '출석'을 넣고 곧바로 '지각'으로 바꿀 때 내 저장과 부딪히지 않게)
   const mine = q.t === "rec" ? fresh(key) : undefined;
   // 쓰기 시작할 때 칸에 보이던 글(쓰는 동안 표를 새로 받아 다른 분 값이 실려 왔어도 내가 보고 고친 값을 보낸다)
-  const seen = D.from(key);
+  //   고르기 칸은 펼칠 때 보던 값(펼쳐 둔 사이 실려 온 다른 분 값을 본 것으로 치지 않게 — 틀361)
+  const seen = seenPick(key)?.val ?? D.from(key);
   const was = seen !== undefined ? (q.t === "rec" ? recValue(q.f, seen) : { score: seen === "" ? null : Number(seen) }) : mine === undefined ? q.before : recValue(q.f, mine);
   const before = RQ.current(key)?.before ?? was;
   // 맡지 않은 반의 복습 칸이면 먼저 묻는다(항목 211). 묻는 동안 쓴 값은 칸에 남고, [취소]면 앞 값으로
@@ -254,6 +267,8 @@ const PICKED = new Map<string, string>();
 /** 보내는 중·보관 중인 값이 있으면 그 값, 저장이 끝났는데 지금 표가 그보다 앞선 것이면 저장한 값(A37), 없으면 서버 값(글자) — 서버 값이 빈 칸이면 이 창에서 고른 같은 뜻의 값 */
 export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? fresh(key) ?? (v == null || v === "" ? PICKED.get(key) ?? "" : String(v));
 export const held = (key: string) => RQ.has(key);
+/** 고르기 칸을 펼칠 때(@mousedown · @keydown) 보던 값을 적어 둔다(pick_seen.ts): 보내는 중·보관 중·방금 저장한 내 값이 있으면 그 값, 없으면 표의 값 */
+export const seeCell = (key: string, v: unknown) => (e: Event): void => seePick(e, key, RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? savedVal(key, v == null ? "" : String(v)), 0);
 /** 붙여넣기에서 막힌 칸(그사이 다른 분이 고침): 그 칸을 다시 저장하거나 다시 붙여넣거나 다른 표로 옮길 때까지 표시 */
 export const BLOCKED = new Set<string>();
 const blockTip = "그사이 다른 분이 고친 칸 — 붙여넣지 않았습니다";

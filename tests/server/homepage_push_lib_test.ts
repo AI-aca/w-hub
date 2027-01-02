@@ -30,7 +30,7 @@ const QS = [
 const PAPER = { id: 41, ver: 3, school_year: 2026, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "총평 첫 줄입니다.\n둘째 줄", memo: "내부 메모 비밀", author: "작성 교사 가명" };
 const codes = (k: string) => (k === "difficulty" ? ["최상", "상", "중", "하"] : []);
 const analysisIn = (over: Partial<typeof PAPER> = {}) => ({
-  ws: "ws_a", centerCode: "songdo" as const, paper: { ...PAPER, ...over }, school: { name: "가람중", level: "중" }, layout: "basic", questions: QS, codes,
+  ws: "ws_a", centerCode: "songdo" as const, paper: { ...PAPER, ...over }, school: { name: "가람중", level: "중" }, layout: "basic", questions: QS, codes, names: [] as string[],
 });
 
 Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 deduplicated", async () => {
@@ -75,7 +75,7 @@ Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내�
   assertEquals(cfg("on").detail, true);
   const off = await buildAnalysisPayload(analysisIn());
   assertEquals(JSON.stringify(off), OFF);
-  const on = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ ...QS[0], qtype: "일반/교과", content: "가상 세부 내용\n[메모] 내부 비고 A" }), q({ ...QS[1], qtype: "융합", content: "[메모] 내부 비고 B" }), q({ ...QS[2], qtype: "일반/교과" }), QS[3]], detail: { names: [] } });
+  const on = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ ...QS[0], qtype: "일반/교과", content: "가상 세부 내용\n[메모] 내부 비고 A" }), q({ ...QS[1], qtype: "융합", content: "[메모] 내부 비고 B" }), q({ ...QS[2], qtype: "일반/교과" }), QS[3]], detail: true });
   const { type_dist, questions, ...rest } = on.analysis;
   assertEquals(rest, off.analysis, "다른 칸은 그대로");
   assertEquals(type_dist, [{ label: "일반/교과", count: 2, ratio: 50 }, { label: "융합", count: 1, ratio: 25 }]);
@@ -86,7 +86,7 @@ Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내�
 });
 Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으면 보내지 않음(이름은 안내에 적지 않음)", async () => {
   for (const [c, w] of [["가상 글", "가상 글"], ["가상 글\n[메모] 메모", "가상 글"], ["[메모] 메모", ""], ["가상 글\n[메모] 첫 줄\n둘째 줄", "가상 글"], ["가상 글 [메모] 는 글 가운데의 말", "가상 글 [메모] 는 글 가운데의 말"], ["가상 글\n앞줄 [메모] 가운데\n  [메모] 진짜 메모", "가상 글\n앞줄 [메모] 가운데"], ["\n[메모] 앞이 빈 줄", ""], ["가상 글\n［ 메모 ］ 메모", "가상 글"], ["가상 글\n표시를 지운 메모", "가상 글\n표시를 지운 메모"]]) assertEquals(publicContent(c), w, c);
-  const send = (content: string, names: string[]) => buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "7", content })], detail: { names } });
+  const send = (content: string, names: string[]) => buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "7", content })], names, detail: true });
   for (const [t, name] of [["가람솔 학생이 틀린 문항", "가람솔"], ["가람 솔 이 틀림", "가람솔"], ["(가온)이 물어봄", "가온"]]) {
     const e = await failOfAsync(send(t, [name]));
     assertEquals([e.status, e.code, e.message.includes("문항 7"), e.message.includes(name)], [400, "student_name", true, false]);
@@ -114,9 +114,31 @@ Deno.test("비고 → 세부 내용: '[메모]' 줄로 붙임 · 두 번 붙지 
   }
   for (const n of ["3", "3점", " 4.5 점 ", "(3점)", "[4.5점]", "( 3 )"]) assertEquals([withNote("세부", n), withNote("", n), foldNote({ content: "세부", note: n })], ["세부", "", { content: "세부", note: "" }], n);
 });
+Deno.test("학생 이름: 나가는 칸 모두에서 봄 · 총평은 문항별 표를 꺼도 봄 · 어느 칸인지 알리고 이름은 적지 않음", async () => {
+  const send = (o: { q?: Partial<Question>; comment?: string; names?: string[]; detail?: boolean }) =>
+    buildAnalysisPayload({ ...analysisIn({ comment: o.comment ?? "" }), questions: [q({ no: "6" }), q({ no: "7", ...o.q })], names: o.names ?? ["가람솔"], detail: o.detail ?? true });
+  for (const [o, where] of [[{ q: { no: "가람솔" } }, "2번째 줄의 번호"], [{ q: { qtype: "가람솔 오답" } }, "문항 7의 유형"], [{ q: { unit: "[중2] 가람 솔 단원" } }, "문항 7의 단원"], [{ q: { form: "가람솔" } }, "문항 7의 형태"],
+    [{ q: { difficulty: "상(가람솔)" } }, "문항 7의 난이도"], [{ q: { content: "가람솔이 틀림" } }, "문항 7의 세부 내용"], [{ q: { qtype: "가람솔", content: "가람솔" } }, "문항 7의 유형, 문항 7의 세부 내용"], [{ comment: "첫 줄\n가람솔 학생" }, "총평 2번째 줄"]] as [Parameters<typeof send>[0], string][]) {
+    const e = await failOfAsync(send(o));
+    assertEquals([e.status, e.code, e.message.includes(`(${where})`), /가람\s?솔/.test(e.message)], [400, "student_name", true, false], `${where}: ${e.message}`);
+  }
+  // 꺼져 있을 때: 나가는 칸(총평 · 단원 · 형태)은 막고, 나가지 않는 칸(번호 · 유형 · 세부 내용)은 보지 않는다
+  for (const o of [{ comment: "가람솔 학생" }, { q: { unit: "가람솔" } }, { q: { form: "가람솔" } }]) assertEquals((await failOfAsync(send({ ...o, detail: false }))).code, "student_name");
+  await send({ q: { no: "가람솔", qtype: "가람솔", content: "가람솔" }, detail: false });
+  // '[메모]' 줄부터는 나가지 않으니 막지 않는다 · 같은 이름이 둘이라 뒤에 붙인 숫자는 떼고 본다
+  await send({ comment: "총평\n[메모] 가람솔 학생", q: { content: "글\n[메모] 가람솔" } });
+  for (const n of ["가람솔2", "가람솔(2)"]) assertEquals((await failOfAsync(send({ comment: "가람솔 학생", names: [n] }))).code, "student_name", n);
+  // 낱말 가운데에서 시작해 띄어쓰기를 건너는 글자는 이름이 아니다(긴 총평이 까닭 없이 막히지 않게) · 낱말 첫머리부터 띄어 쓴 이름은 막는다
+  await send({ comment: "앞가람 솔직한 문제", names: ["가람솔"] });
+  assertEquals((await failOfAsync(send({ comment: "가람 솔 학생" }))).code, "student_name");
+  // 선택 목록에 있는 값은 이름과 글자가 같아도 막지 않는다(고칠 길이 없으므로)
+  const list = { ...analysisIn({ comment: "" }), questions: [q({ no: "1", qtype: "가람솔" })], names: ["가람솔"], detail: true };
+  await buildAnalysisPayload({ ...list, codes: (k: string) => (k === "qtype" ? ["가람솔"] : []) });
+  assertEquals((await failOfAsync(buildAnalysisPayload(list))).code, "student_name");
+});
 Deno.test("유형 분포는 문항별 표에서 센 것과 같음(유형을 안 적은 문항은 뺌)", async () => {
   const qs = ["일반/교과", "융합", "", "일반/교과", "신경향", "융합", "일반/교과"].map((qtype, i) => q({ no: String(i + 1), qtype }));
-  const { type_dist, questions } = (await buildAnalysisPayload({ ...analysisIn(), questions: qs, detail: { names: [] } })).analysis;
+  const { type_dist, questions } = (await buildAnalysisPayload({ ...analysisIn(), questions: qs, detail: true })).analysis;
   const n: Record<string, number> = {};
   for (const x of questions!) if (x.type) n[x.type] = (n[x.type] ?? 0) + 1;
   assertEquals(Object.fromEntries(type_dist!.map((x) => [x.label, x.count])), n);
@@ -606,7 +628,7 @@ Deno.test("명단 ⑦ 미리 보기 줄·순서 = 보내는 줄·순서(검수 R
 });
 
 Deno.test("문항 번호: 받는 쪽 규칙과 같게 — 숫자 뒤 마침표는 떼고, 같은 번호 · 받지 않는 글자는 보내기 전에 어느 줄인지 알리고 막음", () => {
-  const send = (...nos: string[]) => detailOf(nos.map((no) => ({ no, difficulty: "", form: "", qtype: "", unit: "", content: "", note: "" }) as unknown as Parameters<typeof detailOf>[0][number]), []).questions.map((q) => q.no);
+  const send = (...nos: string[]) => detailOf(nos.map((no) => ({ no, difficulty: "", form: "", qtype: "", unit: "", content: "", note: "" }) as unknown as Parameters<typeof detailOf>[0][number])).questions.map((q) => q.no);
   const no = (code: string, line: string, ...nos: string[]) => { try { send(...nos); } catch (e) { const x = e as { code: string; message: string }; assertEquals(x.code, code, nos.join("|")); assert(x.message.includes(line), x.message); return; } throw new Error("막지 않음: " + nos.join("|")); };
   assertEquals(send("1", "2.", "13 .", "4번", "서술형  1", "서술형1", "5-(1)", "6·7", "서답형 가상 1-2가"), ["1", "2", "13", "4번", "서술형 1", "서술형1", "5-(1)", "6·7", "서답형 가상 1-2가"]);
   for (const [a, z] of [["1", "01"], ["13", "13 번"], ["13", "13."], ["서술형 1", "서술형  1"]]) no("question_no_twice", "1 · 3번째 줄", a, "가상 99", z);

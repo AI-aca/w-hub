@@ -7,7 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { EV } from "../../shared/core/class_words";
-import { go, href } from "../../shared/core/route";
+import { go, href, onlyHere } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { behind } from "../../shared/ui/behind";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -124,7 +124,8 @@ async function save(app: App, key: string, next: number): Promise<void> {
     done(!x.conflict);
     // 같은 배정을 다시 저장하면 거두는 알림(다시 읽기 전에 이어 둔다). 고친 학생 줄만 보내는 저장이라 대상 칸(of)은 적지 않음 — 다른 학생이 저장됐다고 걷히면 안 된다
     const said = x.conflict && left ? saidAs("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.") : "";
-    await load(app, key, next);
+    // 기다리는 사이 다른 학기 표로 옮겼으면 앞 학기 표를 다시 받지 않는다(보던 표가 비었다가 또 받아짐). 넣을 학기가 같으면 그 표의 예정도 달라졌으므로 보고 있는 표를 다시 받는다(고르던 것은 그대로)
+    if (N.key.endsWith(`:${next}`)) await load(app, N.key, next);
     if (said) toast(said, "bad", { away: true });
     else if (x.conflict) {
       // 다른 분이 먼저 저장함: 새로 받은 배정 위에 내가 고친 것은 그대로 두고, 둘이 같이 고친 학생을 알린다. 한 번 더 [저장]하면 내 것으로
@@ -132,7 +133,7 @@ async function save(app: App, key: string, next: number): Promise<void> {
       const both = (N.data?.rows ?? []).filter((r) => mine.has(r.student.id) && !samePlan(saved(r), mine.get(r.student.id)!) && (old.get(r.student.id)?.cls !== r.next_class || old.get(r.student.id)?.paused !== r.next_paused || old.get(r.student.id)?.sci !== (r.next_sci_class ?? null)));
       N.late = `다른 분이 먼저 저장해 다시 불러왔습니다. 고친 것은 아직 저장되지 않았습니다.${both.length ? ` 두 분이 같이 고친 학생: ${both.map((r) => `${nameOf(r)}(다른 분: ${r.next_class ? names(r.next_class, r.next_sci_class) : "미배정"})`).join(" · ")}.` : ""} 확인하고 [임시 저장]을 다시 눌러 주세요.`;
     } else toast(x.warnings?.length ? "저장했습니다. 정원을 넘은 반이 있습니다." : "저장했습니다.", "ok");
-  } catch (e) { LOST.lost(body, refused(e)); if (!refused(e)) for (const r of body.rows) SENT.add(r.student_id); toast(errMsg(e), "bad", { away: true }); }
+  } catch (e) { LOST.lost(body, refused(e)); if (!refused(e) && N.key === key) for (const r of body.rows) SENT.add(r.student_id); toast(errMsg(e), "bad", { away: true }); }
   done(false); N.busy = false; app.redraw();
 }
 
@@ -145,9 +146,11 @@ function unplannedBox(L: Unplanned[], what: TemplateResult, todo: string, id: Un
 
 /** [새 학기에 넣기] 창: 무엇이 바뀌는지 → [적용]. 시작일 전이면 [적용]을 잠그고 까닭을 적는다 */
 async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
-  const from = S.termId, now2 = splitOn(); // 누른 때의 학기: 미리 보기가 뜨기 전에 학기를 바꿔도 미리 본 것과 [적용]이 같은 학기다(틀296)
+  const from = S.termId, now2 = splitOn(); // 누른 때의 학기: 미리 본 것과 [적용]이 같은 학기다(틀296)
+  const here = onlyHere(); // 기다리는 사이 학기 · 화면을 옮겼으면 다른 표 위에 앞 학기의 창을 열지 않는다
   let p: Preview;
-  try { p = await api<Preview>("nextPreview", { term_id: from, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  try { p = await api<Preview>("nextPreview", { term_id: from, next_term_id: nt.id }); } catch (e) { if (here()) toast(errMsg(e), "bad"); return; }
+  if (!here()) return;
   // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
   const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));
   const show = (x: Preview) => { p = x; p.changes.sort(byName); p.unplanned?.sort(byName); };
@@ -196,19 +199,35 @@ export function rosterViews(app: App, cur: "now" | "home" | "next"): TemplateRes
     @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
 }
 
+/** 이 화면이 마지막으로 보인 다음 학기. bare = 주소에 번호가 없을 때 보인 것(직접 고른 뒤 뒤로 가면 고른 것이 아니라 이것으로 돌아간다), told = 그것이 없어졌다고 알렸는가(다시 고르면 잊는다) */
+const LAST = { cur: 0, id: 0, name: "", bare: 0, bareName: "", told: false };
+/** 보던 다음 학기의 번호: 주소에 적힌 것, 없으면 번호 없이 마지막에 보인 것. 그사이 더 가까운 학기가 생겨도 처음 학기를 다시 세어 옮겨 가지 않는다 */
+const seenTerm = (cur: Term, part?: string): number => Number(part) || (LAST.cur === cur.id ? LAST.bare : 0);
+/** 보던 다음 학기가 목록에서 빠졌으면 그 이름. 다른 학기의 표를 대신 열면 그 학기에 반을 정하게 된다 */
+function goneTerm(list: Term[], cur: Term, part?: string): string {
+  const id = seenTerm(cur, part);
+  return !id || id === cur.id || list.some((t) => t.id === id) ? "" : (LAST.id === id && LAST.name) || (LAST.bare === id && LAST.bareName) || `번호 ${id}`;
+}
+
 export function nextMain(app: App, part?: string): TemplateResult {
   if (!can(app, "scores_weekly", "viewer")) {
     return deniedMain({ kind: "perm", msg: "새 학기 반은 성적을 보며 정하는 화면이라 ‘성적·실전특강’ 열람 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 요청하세요.", go: { href: href(app.ws, "class", String(S.termId), "roster"), label: "‘학생·반편성’ 화면으로 가기" } });
   }
   const ts = S.meta?.terms ?? [], cur = ts.find((t) => t.id === S.termId)!;
   const { list, def } = nextTerms(ts, cur);
-  const nt = list.find((t) => t.id === Number(part)) ?? def;
+  const was = goneTerm(list, cur, part), nt = was ? undefined : list.find((t) => t.id === seenTerm(cur, part)) ?? def;
   const course = (id: number) => S.meta?.courses.find((c) => c.id === id)?.name ?? "";
   const lab = (t: Term) => (t.course_id === cur.course_id ? t.name : `${course(t.course_id)} · ${t.name}`);
   const lead = rosterViews(app, "next");
   const termSel = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="다음 학기" @change=${(e: Event) => go(app.ws, "class", String(cur.id), "roster", "next", (e.target as HTMLSelectElement).value)}>
     ${nt ? nothing : html`<option value="" .selected=${live(true)}>고르지 않음</option>`}${list.map((t) => html`<option value=${String(t.id)} .selected=${live(t.id === nt?.id)}>${lab(t)}</option>`)}</select>`, "다음 학기");
   const okTerm = !!nt && isLater(nt, cur), admin = can(app, "class", "admin");
+  if (was && !Number(part)) LAST.told = true;
+  if (was) return html`${head({ cond: classCond(app, { summary: "다음 학기 다시 고르기", lead, body: list.length ? termSel : undefined }), title: "학생·반편성" })}<div class="content"><div class="card"><div class="empty" role="status" data-testid="next-gone">보던 학기(${was})가 삭제되었거나 꺼졌습니다. 다시 골라 주세요.${list.length ? nothing : setupGo(app, "다음 학기")}</div></div></div>`;
+  if (!Number(part)) { LAST.bare = nt?.id ?? 0; LAST.bareName = nt ? lab(nt) : ""; }
+  else if (LAST.cur !== cur.id || LAST.told) LAST.bare = 0;
+  LAST.told = false;
+  LAST.id = nt?.id ?? 0; LAST.cur = cur.id; LAST.name = nt ? lab(nt) : "";
   if (!nt) {
     return html`${head({ cond: classCond(app, { summary: "다음 학기 없음", lead, body: list.length ? termSel : undefined }), title: "학생·반편성",
       primary: admin ? html`<button class="btn" disabled>새 학기에 넣기</button>` : undefined })}<div class="content">${nextWaitLine(app, "roster")}<div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;

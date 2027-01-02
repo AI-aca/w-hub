@@ -17,6 +17,7 @@ import { blankLast } from "../../shared/core/blank_last";
 import { josa } from "../../shared/core/josa";
 import { normGrade } from "../../shared/core/diag_calc";
 import { cell3, enterNo, newest } from "./bank/fresh";
+import { goneSay } from "./common";
 
 /** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
 const addClass = (app: App): string => can(app, "bank", "admin") ? "학급은 ‘학급 목록’ 탭에서 추가합니다." : "학급은 문제은행 관리 권한 선생님이 추가합니다.";
@@ -41,7 +42,7 @@ const maxLine = (d: Resp, grade: string) => {
 /** 틀린 평균 글(0 이상 수가 아님). 빈 칸은 맞음 */
 const badAvg = (v: string) => { const t = v.trim(); return t !== "" && !(/^\d+(\.\d+)?$/.test(t) && Number(t) <= 99999); };
 const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Map<string, Vals> | null, sort: "" as K | "class" | "", desc: true, order: [] as string[],
-  /** 사람이 넣은 Total 을 영역 합으로 다시 채운 줄(학급 → 넣었던 값·새 합) — 그 줄에 알림과 [되돌리기](저장 전이라 화면에서만) */ note: new Map<string, { old: string; sum: string }>(), at: 0 }, turn = newest();
+  /** 사람이 넣은 Total 을 영역 합으로 다시 채운 줄(학급 → 넣었던 값·새 합) — 그 줄에 알림과 [되돌리기](저장 전이라 화면에서만) */ note: new Map<string, { old: string; sum: string }>(), at: 0, /** 보던 학년이 새로 받은 목록에 없음(다른 분이 모두 뺌) */ gone: "" }, turn = newest();
 const SECS = COLS.filter(([k]) => k !== "total").map(([k]) => k);
 /** 영역을 고친 줄: Total = 영역 5개 합(원본 calcRowTotal, 빈 칸은 0). 영역이 모두 비면 Total 도 빈 칸(설정 없음) */
 const withTotal = (v: Vals): Vals => (SECS.every((k) => v[k].trim() === "") ? { ...v, total: "" } : { ...v, total: SECS.reduce((a, k) => a + (parseFloat(v[k]) || 0), 0).toFixed(1) });
@@ -66,8 +67,10 @@ async function load(app: App): Promise<void> {
     if (!on()) return;
     C.err = "";
     if (avgDirty()) { merge(r); app.redraw(); return; } // 받는 사이 고치기 시작했으면 친 값을 남긴다
-    C.data = r; C.edit = null; C.note.clear();
-    if (!C.data.grades.includes(C.grade)) C.grade = C.data.grades[0] ?? "";
+    const had = !!C.data?.grades.includes(C.grade) || (!!C.grade && C.gone === C.grade);
+    C.data = r; C.edit = null; C.note.clear(); C.gone = "";
+    // 보던 학년이 빠졌으면 첫 학년으로 넘어가지 않고 알린다 — 그대로 치면 다른 학년의 평균이 바뀐다(목록 143번)
+    if (!r.grades.includes(C.grade)) { if (had) C.gone = C.grade; else C.grade = r.grades[0] ?? ""; }
   } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
@@ -87,6 +90,7 @@ function merge(r: Resp): string[] {
     if (COLS.some(([k]) => v[k] !== t[k])) next.set(cls, v); else C.note.delete(cls);
   }
   C.data = r; C.edit = next.size ? next : null;
+  if (!r.grades.includes(C.grade)) { C.gone = C.grade; C.edit = null; C.note.clear(); } // 학년이 통째로 빠짐: 얹을 줄이 없다
   return lost;
 }
 const str = (v: number | null | undefined) => (v == null ? "" : String(v));
@@ -109,10 +113,10 @@ guardLeave({ dirty: avgDirty, leaves: (old, now) => old.split("?")[0] !== now.sp
   msg: "저장하지 않은 학급 평균이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResult; actions?: TemplateResult } {
-  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null, sort: "", desc: true, order: [], note: new Map() }); void load(app); } else if (C.at !== enterNo() && !sv.busy) void load(app);
+  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null, sort: "", desc: true, order: [], note: new Map(), gone: "" }); void load(app); } else if (C.at !== enterNo() && !sv.busy) void load(app);
   const d = C.data;
   if (!d) return { body: html`<div class="content">${C.err ? html`<div class="card"><div class="empty" role="alert">${C.err}</div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>` };
-  const rows = C.grade ? rowsOf(d, C.grade) : [];
+  const rows = C.grade ? rowsOf(d, C.grade) : [], gone = !!C.grade && C.gone === C.grade, grades = gone ? [...d.grades, C.grade] : d.grades;
   const put = (cls: string, k: K, v: string, cur: Vals) => {
     C.edit ??= new Map();
     if (k === "total") { C.edit.set(cls, { ...cur, total: v }); C.note.delete(cls); app.redraw(); return; }
@@ -170,10 +174,10 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
       <select class="sel fit" aria-label="학년" data-testid="diag-avg-grade" .value=${live(C.grade)} @change=${(e: Event) => {
         if (avgDirty()) { toast("고친 학급 평균을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
         C.grade = (e.target as HTMLSelectElement).value; C.sort = ""; app.redraw(); }}>
-        ${d.grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${d.grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>
+        ${grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>
       <button class="btn" ?disabled=${!rows.length} @click=${fillReal}>실제 평균 넣기</button>
       ${avgDirty() ? html`<span class="chip warn">저장 안 됨</span><button class="btn sm" @click=${() => { C.edit = null; C.note.clear(); app.redraw(); }}>고친 것 버리기</button>` : nothing}</div></div>
-    ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급 평균</h3><span class="note">Total 을 비우면 학급 추천에서 ‘설정 없음’으로 봅니다.</span></div>
+    ${gone ? html`<div class="card"><div class="empty" role="alert" data-testid="pick-gone">${goneSay("학년", C.grade)}</div></div>` : C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급 평균</h3><span class="note">Total 을 비우면 학급 추천에서 ‘설정 없음’으로 봅니다.</span></div>
       <div class="cb flush">${maxLine(d, C.grade)}<div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr>${th("class", "학급")}${COLS.map(([k, l]) => th(k, l))}</tr></thead>
       <tbody>${rows.length ? sorted(rows).map((r) => html`<tr><td class="l"><b>${r.cls}</b>${r.below ? html` <span class="chip">미달반</span>` : nothing}${r.listed ? nothing : html` <span class="chip warn">목록에 없음</span>`}</td>
         ${COLS.map(([k, l]) => html`<td>${real(r.cls, k)}<input class="diag-score" inputmode="decimal" aria-label=${`${r.cls} ${l}`} aria-invalid=${badAvg(r.v[k]) ? "true" : nothing} .value=${live(r.v[k])} @input=${(e: Event) => put(r.cls, k, (e.target as HTMLInputElement).value, r.v)}>${k === "total" ? tnote(r.cls, r.v) : nothing}</td>`)}</tr>`)

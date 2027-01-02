@@ -31,6 +31,9 @@ const wantCmp = (f: Field, v: unknown) => (f === "school_id" || f === "student_i
 /** 지금 값(now)이 이 화면이 앞서 보냈지만 답을 잃은 값(was) 가운데 하나인가 — 그러면 다른 분이 바꾼 것이 아니다(답만 끊긴 뒤 고친 표를 다시 붙임) */
 const mineWas = (f: Field, was: unknown, now: string): boolean => wasIn(was).some((w) => { try { return cmpVal(f, cleanValue(f, w)) === now; } catch { return false; } });
 
+/** 이 줄의 학생을 그사이 다른 분이 바꿨는가. kids = 화면이 보던 학생(내가 막 바꾼 학생도 함께 온다). 옛 화면은 보내지 않는다 → 전처럼 값만 견준다 */
+const kidMoved = (kids: unknown, r: NRow): boolean => Array.isArray(kids) && !kids.some((k) => String(k ?? "") === String(r.student_id ?? ""));
+
 export default [
   defineAction({
     // 새 줄: 학교·학년·학생(명부)이 다 있어야 만든다(원본 resultAdd). 같은 학생·학교·학년·상세 과목 줄이 있으면 만들지 않고 그 줄을 돌려준다(B-54 합치기).
@@ -80,6 +83,7 @@ export default [
 
   defineAction({
     // 칸 하나(원본 resultCell). from = 화면이 보고 있던 값. 그사이 다른 분이 바꿨으면 쓰지 않고 conflict + 지금 줄을 돌려준다(화면이 [내 값으로 바꾸기][그대로 두기]).
+    //   kids = 화면이 보던 그 줄의 학생: 점수는 그대로인데 학생만 바뀌었으면 값(from)으로는 알 수 없어, 바뀐 학생에게 말없이 들어갔다 → conflict + moved 로 묻는다.
     //   같은 칸 동시 저장: 응시 줄을 잠그고 읽으므로 하나만 통과(4-B 검수 C). 이미 그 값이면 그대로 성공(다시 보내기).
     name: "naesinCell", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
@@ -91,6 +95,7 @@ export default [
       const want = wantCmp(f, b.value), now = rowCmp(r, f);
       if (want === now) return { ok: true, row: r }; // 올린 것이 없으면 번호를 주지 않는다: 다른 분이 올린 번호를 화면이 제 것으로 따라가 그분의 값을 받지 않는다
       if (cmpVal(f, b.from == null ? null : (f === "score" && String(b.from).trim() === "" ? null : b.from)) !== now) return { ok: true, conflict: true, row: r, rev: e.rev, same: await tagsOf(tx, e.id) };
+      if (f !== "student_id" && kidMoved(b.kids, r)) return { ok: true, conflict: true, moved: true, row: r, rev: e.rev, same: await tagsOf(tx, e.id) };
       const out = await applyCell(tx, ws, e, access!, r, f, b.value, me.email);
       const rev = out.changed ? await bump(tx, e.id, me.email) : undefined;
       return { ok: true, row: out.row, rev, ...(f === "student_id" ? { same: await tagsOf(tx, e.id) } : {}) };
@@ -131,6 +136,7 @@ export default [
         const now = rowCmp(r, f);
         if (cmpVal(f, v) === now) continue;
         if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now && !mineWas(f, x.was, now)) { clash.push([r, ` ${FIELD_KO[f]}(지금 ${now || "빈칸"})`]); continue; }
+        if (kidMoved(x.kids, r)) { clash.push([r, " 줄(그사이 이 학생으로 바뀜)"]); continue; }
         todo.push({ r, f, before: f === "status" ? (r.status || "정상") : r[f], v });
       }
       const tags = bad.length || long.length || clash.length ? await tagsOf(tx, e.id) : {}; // 이름의 구별 글은 틀렸을 때만 만든다

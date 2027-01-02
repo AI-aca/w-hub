@@ -52,7 +52,7 @@ export const READ = [
   "classTerm", "classMeta", "classUsage", "classLog", "evalClass", "focusData", "rosterList", "rosterHistory", "rulesGet", "alertsTerm",
   "mockList", "mockGet", "mockStudents", "mockTrend", "mockScoresOf", "mockMaxList", "mockLog", "mockChanged",
   "naesinBoot", "naesinPick", "naesinStudents", "naesinExamList", "naesinExamGet", "naesinQuery", "naesinChanged", "naesinRev", "naesinLog",
-  "anaList", "anaCounts", "anaStats", "anaCodes", "anaScores", "anaGet", "anaSheet", "anaLog", "logList",
+  "anaList", "anaCounts", "anaStats", "anaCodes", "anaScores", "anaGet", "anaSheet", "anaLog", "anaPushPreview", "logList",
 ];
 
 /** 한 요청을 보낼지: "" = 보냄, 아니면 막는 까닭. own = 이 점검이 만든 번호들, cfg = { prefix, year, read }.

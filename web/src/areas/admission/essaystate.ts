@@ -85,10 +85,10 @@ const ofNow = (): boolean => items().some((i) => i.key === E.key && !i.old);
 export const curSchool = (): School<Conf> | undefined => activeSchool(schools(), items(), E.key, E.school);
 /** 학교 고르기: 그 학교 첫 문항으로 */
 export function pickSchool(name: string): void { E.school = name; E.key = items().find((i) => !i.old && i.school === name)?.key ?? ""; E.sel = null; E.hist = ""; }
-/** 목록에서 학생을 열 때 그 목록의 학교 탭으로: 이미 불러온 학생이면 바로 바꾸고, 아니면 불러올 때(load) 고른다 */
+/** 목록에서 학생을 열 때 그 목록의 학교 탭으로: 보던 학생이면 바로 바꾸고, 아니면 불러올 때(load) 고른다 */
 export function preferKind(tid: number, kind: "" | "gifted" | "sci"): void {
   E.pref = kind;
-  if (kind && E.tid === tid && E.data && !E.loadingTid) pickKind(kind);
+  if (kind && E.tid === tid && E.data) pickKind(kind); // 그 학생을 뒤에서 새로 읽는 중이어도 — 읽기가 끝나도 고른 학교는 그대로다(load). 전에는 그때 누르면 앞에 보던 학교로 열렸다
 }
 function pickKind(kind: "gifted" | "sci"): void {
   const s = schools().find((x) => x.kind === kind);
@@ -236,6 +236,9 @@ export async function save(app: App): Promise<boolean> {
     E.st = "saved";
     toast("저장했습니다.", "ok");
     await load(app, d.track_id, { texts: its.map((i) => i.key), fbs: Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) });
+    // 연 뒤에 지원학교 · 문항이 바뀌었으면 쓰던 글이 화면에서 사라진 것처럼 보인다 — 어디에 저장됐는지 알림
+    const went = here() ? [...its, ...fbs].filter((i) => !i.old && !items().some((x) => x.key === i.key && !x.old)) : [];
+    if (went.length) toast(`그사이 지원학교나 문항이 바뀌었습니다. 쓰던 글은 ${[...new Set(went.map((i) => `[${i.school}] ${i.label}`))].join(", ")} 문항에 저장했습니다. 문항 고르는 칸의 '앞 지원학교' 줄에서 볼 수 있습니다.`, "warn");
     return true;
   } catch (e) {
     if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장하지 못했습니다. ${errMsg(e)}`, "bad", { away: true }); return false; } // 지금 보는 학생의 저장 표시 · 글은 건드리지 않음
@@ -250,16 +253,17 @@ export async function save(app: App): Promise<boolean> {
 /** AI 도움받기·체크리스트 시작 → 진행 보기. 같은 글로 이미 받았으면 묻고 다시(redo) */
 export async function startAi(app: App, kind: AiKind, it: Item): Promise<void> {
   if (E.busy) return;
-  const body = { track_id: E.tid, kind, school: it.school, label: it.label, text: toSave(it) };
+  const tid = E.tid, who = label(E.data!.student), body = { track_id: tid, kind, school: it.school, label: it.label, text: toSave(it) };
   E.busy = "ai"; app.redraw();
   try {
     let r: { job_id: string };
     try { r = await api("admEssayAi", { ...body, req: crypto.randomUUID() }); } catch (e) {
       if ((e as { code?: string }).code !== "same_text") throw e;
+      if (!openIs(tid)) { toast(`${who} 학생은 같은 글로 이미 받은 결과가 있어 새로 받지 않았습니다.`, "warn", { away: true }); return; } // 옮긴 화면에 앞 학생의 물음을 띄우지 않음
       if (!(await ask("같은 글로 이미 받은 결과가 있습니다", `${errMsg(e)} 그래도 다시 받으시겠습니까?`, "다시 받기"))) return;
       r = await api("admEssayAi", { ...body, req: crypto.randomUUID(), redo: true });
     }
-    watch(app, kind, it.key, r.job_id);
+    if (openIs(tid)) watch(app, kind, it.key, r.job_id); // 그사이 다른 학생을 엶: 돌아오면 그 학생의 작업을 이어 본다(load 의 jobs)
   } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
 }
 function watch(app: App, kind: AiKind, key: string, id: string): void {
@@ -268,7 +272,7 @@ function watch(app: App, kind: AiKind, key: string, id: string): void {
   const stop = every(2000, async () => {
     if (E.tid !== tid) return false;
     const j = (await api<{ job: AiJob }>("admEssayAiJob", { track_id: tid, job_id: id })).job;
-    if (E.tid !== tid) return false; // 답을 기다리는 사이 다른 학생을 열었다: 그 학생의 글 · 작업 표시를 건드리지 않는다(다시 열면 새로 받는다)
+    if (!openIs(tid)) return false; // 묻는 사이 다른 학생을 엶: 앞 학생을 다시 불러 지금 학생의 칸을 지우지 않음
     if (E.jobs[jk]) E.jobs[jk].msg = j.message;
     if (["queued", "running"].includes(j.status)) { app.redraw(); return true; }
     delete E.jobs[jk];

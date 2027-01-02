@@ -2,6 +2,8 @@
 //   ① 중앙 막이: handler.ts 에 든 모든 동작(공개 동작 빼고)을 승인 안 된 계정 · 권한 단계가 모자란 계정 · 영역이 없는 계정 · 다른 작업공간 계정으로 부르면
 //      선언(who)대로 401/403 이 나고, 그동안 DB 가 한 글자도 바뀌지 않는다. 동작 목록은 handler.ts 의 가져오기 줄에서 읽으므로 새 동작이 생기면 저절로 들어간다.
 //   ② 다른 곳의 번호: 진단 응시 번호 자리에 다른 작업공간 · 다른 종류(모의고사 · 내신)의 응시 번호를, 실전특강 학생 자리에 다른 작업공간 학생을 넣으면 막힌다(원장 계정 — 영역 권한이 모두 있어 번호 확인만 남음).
+//   ③ 진단 · 문제은행 단계 표: ① 은 코드에 적힌 단계대로 막히는지만 보므로, 적힌 단계 자체가 낮아지면 모른다. 명령마다 있어야 할 단계를 여기 따로 적어 견준다
+//      (일일보고는 daily_access_test 의 표가 같은 일을 한다). 새 명령이 생기거나 단계를 바꾸면 이 표도 고쳐야 통과한다.
 // 이름 · 학교 · 문항은 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
@@ -181,6 +183,49 @@ Deno.test({ name: "② 실전특강: 학생 자리에 다른 작업공간 학생
   eq(Object.keys(after).filter((k) => after[k] !== before[k]), [], "다른 작업공간 학생으로 바뀐 표");
   // 대조: 같은 동작이 제 과정 학생에게는 된다
   await asReport(sql, I.term, [1], async () => { for (const [act, body] of tries) ok200(await A_(act, body(I.sa)), `${act} 제 학생`); });
+}});
+
+/** 진단 · 문제은행 명령(areas/diag · areas/bank)의 영역과 단계. 보기 = 열람 · 채점과 응시 = 입력 · 지시문과 문항 · 시험지 = 관리 */
+const LEVELS: [string[], string, string][] = [
+  [["scores_diag"], "viewer", "diagAttempts"],
+  [["scores_diag"], "editor", `diagAttemptSave diagAttemptDelete diagAttemptBatchRestore diagClassAvg diagClassAvgSave diagCommentSave diagCommentAi diagCommentHistory
+    diagGradeList diagGradeGet diagGradeSave diagGradeAi diagRegrade diagManualSave diagReport diagStats
+    diagSessions diagSessionIssue diagSessionRevoke diagSessionResume diagSessionClose`],
+  [["scores_diag"], "admin", "diagPrompts diagPromptGet diagPromptSave diagPromptRestore"],
+  [["bank", "scores_diag"], "viewer", "bankPapers bankMediaUrl diagClasses"],
+  [["bank"], "viewer", "bankQuestions"],
+  [["bank"], "admin", `bankQuestionSave bankQuestionDelete bankQuestionMove bankQuestionBulk bankQuestionAi bankBundleSave bankBundleDelete
+    bankPaperSave bankPaperCopy bankPaperDelete bankPaperRestore bankPaperClear bankMediaUploadUrl bankMediaAdd
+    bankConfigGet bankConfigSave bankTrash bankTrashRestore bankRecordsClear diagClassesSave`],
+];
+/** 로그인 없이 부르는 것: 학생 응시(입장 코드와 응시 표로 막는다 — diag_exam_test) */
+const OPEN = "diagEnter diagStart diagLoad diagSave diagAudioPlay diagSubmit";
+
+Deno.test({ name: "③ 진단 · 문제은행: 명령마다 영역과 단계가 표와 같음 · 한 단계 낮은 계정은 403 이고 DB 그대로", ...opts, fn: async () => {
+  const table = Object.fromEntries(LEVELS.flatMap(([area, need, names]) => names.split(/\s+/).map((x) => [x, `${[...area].sort().join("+")} ${need}`])));
+  const code = Object.fromEntries(A.filter((a) => /^(diag|bank)[A-Z]/.test(a.name)).map((a) => [a.name, typeof a.who === "string" ? a.who : `${[a.who.area].flat().sort().join("+")} ${a.who.need}`]));
+  for (const x of OPEN.split(/\s+/)) table[x] = "public";
+  const names = [...new Set([...Object.keys(table), ...Object.keys(code)])].sort();
+  eq(names.filter((x) => table[x] !== code[x]).map((x) => `${x}: 표 ${table[x] ?? "없음"} · 코드 ${code[x] ?? "없음"}`), [], "명령의 영역 · 단계가 표와 다름");
+  // 표대로 실제로 막히는지: 작업공간 B 의 모든 영역을 한 단계 낮게 가진 계정으로 부른다(열람만이면 되는 명령은 낮은 단계가 없어 ① 의 다른 작업공간으로만 봄)
+  for (const role of ["viewer", "editor"]) {
+    const em = `sweep-low-${role}@test.kr`;
+    await login(em);
+    ok200(await call({ action: "userSave", token: T.owner, email: em, name: `가상낮은${role}`, status: "approved", memberships: AREAS.yonsei.map((area) => ({ workspace_id: "yonsei", area, role, center_ids: null })) }), role);
+    T[`low_${role}`] = await login(em);
+  }
+  const before = await fingerprint(), bad: string[] = [];
+  let n = 0;
+  for (const [, need, list] of LEVELS) for (const name of list.split(/\s+/)) {
+    if (need === "viewer") continue;
+    const r = await call({ action: name, token: T[need === "admin" ? "low_editor" : "low_viewer"], ws: "yonsei" });
+    n++;
+    if (r.status !== 403 || r.json.code !== "forbidden") bad.push(`${name}(${need}): ${r.status} ${r.json.code ?? ""}`);
+  }
+  eq(bad, [], "한 단계 낮은 계정이 지나감");
+  const after = await fingerprint();
+  eq(Object.keys(after).filter((k) => after[k] !== before[k]), [], "막힌 요청 뒤 바뀐 표");
+  console.log(`  진단 · 문제은행 명령 ${Object.keys(code).length}개 · 한 단계 낮은 계정으로 막힘 ${n}개`);
 }});
 
 Deno.test({ name: "정리: 연결 닫기", ...opts, fn: async () => { await sql.end(); } });

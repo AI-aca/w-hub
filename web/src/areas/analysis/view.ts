@@ -8,9 +8,9 @@ import { href, onlyHere, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { naesinNeed } from "../../shell/denied";
+import { goneCenter, goneNote, naesinNeed } from "../../shell/denied";
 import { paperHref } from "./blank";
-import { A, activeSubjects, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
+import { A, activeSubjects, centerGone, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, reloadCodes, resetA, savePick, schoolOf, schoolsOf, shownSchools, subjectGone } from "./state";
 import "./leave"; // 저장되지 않은 글이 있으면 옮기기 전에 묻기
 import { askLeaveFor } from "../../shared/ui/dialog";
 import { clearPaperQueue, E, ensureStamp, openEditor, paperSave } from "./editor";
@@ -24,9 +24,10 @@ import { listMain, type OpenTo, statsMain, statsActions } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { failHere } from "../../shared/ui/net";
 import { qtip } from "../../shared/ui/qtip";
-import { aiCard } from "./ai_view";
+import { aiCard, draftLeft } from "./ai_view";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { openAiStart } from "./ai_start";
-import { AIS, findRun, inReview, loadReady, subjectOff } from "./ai_state";
+import { againReady, AIS, backToRun, findRun, inReview, loadReady, subjectOff } from "./ai_state";
 import { downloadHwpx, HX } from "./ai_hwpx";
 import "./analysis.css";
 
@@ -34,27 +35,35 @@ import "./analysis.css";
 export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "report", label: "문항 리포트" }, { key: "stats", label: "출제 통계" }, { key: "list", label: "기출 시험 목록" },
   { key: "settings", label: "내신 설정", admin: true }];
 
+const SEEN = newSeen();
+/** 다른 메뉴나 [내신 성적]에 다녀옴: 시험 목록 · 과목 · 학교 · 선택 목록 · AI 준비 상태를 뒤에서 새로 받는다(보이던 것은 두고 바꿈 — 새로 고칠 때까지 옛것이 남던 것) */
+function again(app: App, key: string): void {
+  if (A.list && A.listKey === key) void loadList(app, true);
+  if (A.marks && A.marksKey === key) void loadMarks(app, true, true);
+  void reloadCodes(app); void againReady(app);
+}
 /** want = 이 파일의 탭 키(shell/naesin.ts 가 주소에서 바꿔 넘김), cond = 조건 줄(shell/naesin.ts 가 그림), why = 고른 시험을 따라오지 않은 까닭 한 줄(문항 리포트) */
 export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult, why?: TemplateResult): View {
   if (A.ws !== app.ws) { if (A.ws) clearPaperQueue("작업공간을 바꿔"); resetA(app.ws); }
+  const back = cameBack(SEEN); // 다른 조건보다 먼저(그릴 때마다)
   const empty = (msg: string) => ({ main: html`${head({ title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
   // 시작 자료(naesinPick·anaCodes)를 받지 못함: 까닭 + [다시 시도](항목 117 누름 점검 내신 — 글만 보이고 다시 받을 길이 없었다)
   if (A.err && !A.boot) return { main: html`${head({ title: "기출 분석" })}<div class="content">${failHere(A.err, () => { A.err = ""; app.redraw(); })}</div>` };
   if (!A.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = A.boot;
   if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.");
-  if (!b.centers.some((c) => c.id === A.center)) A.center = b.centers[0].id;
+  if (centerGone()) return { main: html`${head({ title: PAPER_SCREENS.find((x) => x.key === want)?.label ?? "문항 입력", cond: cond(want) })}<div class="content">${goneCenter(A.cname)}</div>` };
   if (!A.year) A.year = pickYear(thisSchoolYear(), b.filled); // 올해 자료(성적 줄 · 문항 분석)가 있으면 올해, 없으면 가장 최근 해(1월 1일 빈 화면 막기 — shared/core/year_pick.ts)
-  const subs = activeSubjects();
-  if (!subs.some((s) => s.name === A.subject)) A.subject = subs[0]?.name ?? "";
+  const gone = subjectGone();
   if (A.school && !schoolOf()) A.school = 0;
   if (A.school && schoolOf()) A.level = schoolOf()!.level;
+  if (back) again(app, `${A.center}|${A.year}|${A.subject}`);
   if (A.subject && A.listKey !== `${A.center}|${A.year}|${A.subject}`) void loadList(app);
   if (A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadMarks(app);
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
   if (tab === "input") void loadReady(app); // 시험을 고르기 전에도 [시험지 사진·PDF 올려 분석]을 누를 수 있게(학교 · 시험은 그 창에서 고름)
-  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); void findRun(app); }
-  return { main: main(app, tab, cond(tab), why) };
+  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); if (back) void backToRun(app, () => draftLeft(true).length > 0); void findRun(app); }
+  return { main: main(app, tab, cond(tab), why, gone && tab !== "settings") };
 }
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
 
@@ -80,7 +89,7 @@ function paperPicks(app: App, tab: "input" | "report"): TemplateResult | typeof 
     ? html`<a class="lnk" href=${paperHref(app, "qlist")}>기출 시험 목록에서 모두 보기 (${rows.length}개)</a>` : nothing}</div>`;
 }
 
-function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult): TemplateResult {
+function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult, gone = false): TemplateResult {
   uploadGuard(); // 어느 화면을 그리든 먼저: 엑셀 창이 연 뒤 시험이 바뀌었으면 닫는다(입력 화면이 아닌 곳으로 옮겨도)
   const ed = can(app, "analysis", "editor"), adm = can(app, "analysis", "admin");
   const isPicked = picked();
@@ -113,10 +122,11 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
     save: tab === "settings" && adm ? settingsSave(app) : inputOk && ed && !inReview() ? html`${paperSave(app)}` : undefined,
     // 문항 입력의 주된 일 = [시험지 사진·PDF 올려 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
     // 문항 리포트는 단추가 넷 · 다섯이라 모두 보조 단추 줄에: 넓은 화면은 맨 뒤 셋, 휴대폰은 한 줄을 밀어서 보고 [보기·인쇄]가 맨 앞(frame.css) — 줄을 나누면 머리가 200px 를 넘음
-    primary: tab === "stats" && A.subject ? statsActions(app) : aiOn ? aiButton(app) : undefined,
-    actions: html`${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}${tab === "report" && isPicked ? reportPrimary(app) : nothing}`,
+    primary: gone ? undefined : tab === "stats" && A.subject ? statsActions(app) : aiOn ? aiButton(app) : undefined,
+    actions: gone ? undefined : html`${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}${tab === "report" && isPicked ? reportPrimary(app) : nothing}`,
   });
-  const body = (t: TemplateResult) => html`${hd}<div class="content ana">${why ?? nothing}${t}</div>`;
+  // 보던 과목이 꺼졌으면 보던 표를 두되 잠근다(치거나 저장하지 못하게)
+  const body = (t: TemplateResult) => html`${hd}<div class="content ana">${gone ? html`${goneNote(A.subject)}<div inert>${t}</div>` : html`${why ?? nothing}${t}`}</div>`;
   if (tab === "settings") return body(adm ? settingsMain(app)
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
   if (!A.subject || !schoolsOf().length) return body(guide(app)); // 학교가 하나라도 있으면(사용 안 함 포함) 목록 · 통계는 그대로 — 남은 시험지가 사라지지 않게

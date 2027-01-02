@@ -202,6 +202,13 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   await sql`delete from ai.prompts where key = 'ex_keep'`;
   await sql`delete from admission.exemplars`;
   eq((await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })).job_id)).result.added, 5);
+  // 다시 모으기(redo)여도 본 뒤에 다른 분이 새로 모았으면(seen_done 이 지금 것과 다름) 시작하지 않고 AI 도 부르지 않음. 두 목록이 같은 표시를 줌
+  const mark = async () => { const v = [ok200(await W(T.ad, "admExFiles", {})).files, ok200(await W(T.ad, "admExView", {})).files].map((x: J[]) => x.find((f) => f.id === F.a)!.done_job as string); eq(v[0], v[1]); return v[0]; };
+  const old = await mark(), n = async () => (await sql`select count(*)::int as n from core.jobs where kind = 'ex_extract'`)[0].n as number;
+  eq((await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true, seen_done: old })).job_id)).status, "done", "본 그대로면 시작"); ok(await mark() !== old, "새로 마치면 표시가 바뀜");
+  const had = await n(); AI.calls.length = 0;
+  for (const seen_done of [old, ""]) { const no = await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true, seen_done }); eq([no.status, no.json.code, no.json.error], [409, "already_extracted", "그사이 다른 분이 이미 문장을 모았습니다. 다시 시작하지 않았습니다."], seen_done ? "앞 표시" : "마친 적 없다고 봄"); }
+  eq([await n(), AI.calls.length], [had, 0]);
 }});
 
 Deno.test({ name: "진단지 합격자 근거 창: 한 분류에 사례가 많아도 최근 것만이 아니라 전체에서 무작위로 500개(응답 크기는 그대로)", ...opts, fn: async () => {
@@ -235,7 +242,10 @@ Deno.test({ name: "저장된 사례: 보기(분류·구분·검색·개수)·고
   // 진단지 합격자 근거 창(6-4 admExemplars, 열람 이상): 항목 4 = 동아리 이름
   eq(ok200(await W(T.vw, "admExemplars", { no: 4 })).items.sort(), ["가상 고친 동아리", "가상 과학 동아리"]);
   eq(ok200(await W(T.vw, "admExemplars", { no: 10 })).items, [S5], "항목 10 = 수학 세특");
-  ok200(await W(T.ad, "admExDelete", { id }));
+  // 다른 분이 방금 고친 문장(판 2)을 옛 판을 본 화면에서 삭제: 지우지 않음(목록 98번)
+  const dc = await W(T.ad, "admExDelete", { id, ver: 1 });
+  eq([dc.status, dc.json.code, (await sql`select count(*)::int as n from admission.exemplars where id = ${id}`)[0].n], [409, "conflict", 1]);
+  ok200(await W(T.ad, "admExDelete", { id, ver: 2 }));
   eq((await W(T.ad, "admExDelete", { id })).status, 404);
   eq(ok200(await W(T.vw, "admExemplars", { no: 4 })).items, ["가상 과학 동아리"]);
   const logs = await sql`select action, detail::text as d from core.audit_log where action in ('합격 사례 고치기', '합격 사례 삭제') order by id`;
@@ -260,6 +270,14 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   ok200(await W(T.ad, "admExFileSave", { file_id: F.b, person: "가상 둘째", school: "새가상중학교", outcome: "gifted_doc" }));
   ok200(await W(T.ad, "admExFileSave", { file_id: F.a, person: "[생기부] 가상합격", school: "가상중", outcome: "sci_final" }));
   eq([...new Set((await sql`select outcome from admission.exemplars where file_id = ${F.a}`).map((r) => r.outcome))], ["sci_final"], "구분을 바꾸면 사례도");
+  // 창을 연 뒤 다른 분이 구분을 바꿈(목록 98번): 이름만 고친 저장이 구분(과 문장들의 구분)을 되돌리지 않고 409
+  const fa = async () => ({ ...(await sql`select display_name as person, school_name as school, outcome from admission.exemplar_files where id = ${F.a}`)[0] }) as Record<string, string>;
+  const old = await fa();
+  await sql`update admission.exemplar_files set outcome = 'gifted_doc' where id = ${F.a}`;
+  const cl = await W(T.ad, "admExFileSave", { file_id: F.a, ...old, person: "가상 이름만", seen: old });
+  eq([cl.status, cl.json.code, await fa()], [409, "conflict", { ...old, outcome: "gifted_doc" }], "하나도 바뀌지 않음");
+  eq(ok200(await W(T.ad, "admExFileSave", { file_id: F.a, ...old, seen: await fa() })), { ok: true, ...old }, "새 값을 본 저장은 됨");
+  eq(ok200(await W(T.ad, "admExFileSave", { file_id: F.a, ...old, seen: { ...old, outcome: "gifted_doc" } })).ok, true, "답을 잃어 다시 보낸 저장은 거절하지 않음");
   const u = ok200(await W(T.ad, "admExFileUrl", { file_id: F.a }));
   eq([u.seconds, u.url.includes("download="), store.signs.at(-1)!.seconds, decodeURIComponent(u.url).includes("가상")], [600, false, 600, false], "보기 주소에는 이름 없음");
   // [내려받기]: 옛 생기부분석(7f88baf index.html 1100 · 1162)과 같은 받는 파일 이름. 이름 칸에 [생기부] 가 이미 있어도 한 번만 · 주소는 그대로 10분

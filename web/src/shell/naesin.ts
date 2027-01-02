@@ -65,6 +65,7 @@ function keepQ(paper: boolean): void {
   for (const k of ["c", ...Object.values(Q_KEY)]) out[k] = String(q[k] ?? "");
   if (!paper && N.autoYear) delete out.y;
   if (!paper && !N.userExam) delete out.e;
+  out.cn = paper ? A.cname : N.cname; // 센터 이름: 새로 고친 뒤 그 센터가 목록에서 빠졌을 때 알림에 쓴다
   if (handAt) out.hand = handAt; // 직접 고른 시험은 새로 고친 뒤에도 자료 있는 시험으로 옮기지 않게(seeExam)
   try { sessionStorage.setItem(KEEP(paper, paper ? A.ws : N.ws), JSON.stringify(out)); } catch { /* 저장 불가 브라우저 */ }
 }
@@ -85,13 +86,15 @@ function applyQ(url: Record<string, string>, paper: boolean, screen: string): vo
   for (const [k, v] of Object.entries(url)) if (!(Object.keys(Q_KEY) as Field[]).some((f) => hid.has(f) && Q_KEY[f] === k)) q[k] = v;
   if (!Object.keys(q).length) return;
   const h = new Set([...hid].filter((f) => !(Q_KEY[f] in kept))); // 숨긴 칸: 저장 값이 있으면 그것으로, 없으면 건드리지 않음(상태에 남은 값 그대로)
-  const num = (k: string) => Number(q[k] ?? "") || 0;
+  const num = (k: string) => Number(q[k] ?? "") || 0, nameC = [k0, keptQ(!paper)].find((k) => k.cn && k.c === url.c)?.cn ?? "";
   const [es, ep] = (q.e ?? "").split("-");
   const sem = Number(es) || 0, period = ep === "중간" || ep === "기말" ? ep : "";
   if (!paper) {
     if (num("c") && N.boot?.centers.some((c) => c.id === num("c"))) N.center = num("c");
+    else if (num("c") && url.c) { N.center = N.seenC = num("c"); N.cname = nameC; } // 주소가 가리킨 센터를 볼 수 없으면 첫 센터를 대신 열지 않는다
     if (num("y") && !h.has("year")) { N.year = num("y"); N.autoYear = false; }
     if (q.s) N.subject = q.s;
+    if (url.s) N.known = `${N.center}|${url.s}`; // 주소가 가리킨 과목이 꺼져 있으면 첫 과목을 대신 열지 않는다
     if (!h.has("level")) N.level = q.l === "중" || q.l === "고" ? q.l : "";
     if (!h.has("school")) N.school = num("sc");
     if (!h.has("grade")) N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
@@ -99,8 +102,10 @@ function applyQ(url: Record<string, string>, paper: boolean, screen: string): vo
   }
   else {
     if (num("c") && A.boot?.centers.some((c) => c.id === num("c"))) A.center = num("c");
+    else if (num("c") && url.c) { A.center = A.seenC = num("c"); A.cname = nameC; }
     if (num("y") && !h.has("year")) A.year = num("y");
     if (q.s) A.subject = q.s;
+    if (url.s) A.known = `${A.center}|${url.s}`;
     const sc = aSchools().find((s) => s.id === num("sc"));
     if (!h.has("school")) A.school = sc ? sc.id : 0;
     if (sc && !h.has("school")) A.level = sc.level; else if ((q.l === "중" || q.l === "고") && !h.has("level")) A.level = q.l;
@@ -226,13 +231,13 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const S = paper ? A : N;
   const boot = S.boot!;
   const both = (fn: (s: typeof N | typeof A) => void) => () => { fn(N); fn(A); };
-  const showCenter = boot.centers.length > 1 && app.ws !== "yonsei";
+  const showCenter = boot.centers.length > 1 && app.ws !== "yonsei", lost = !boot.centers.some((c) => c.id === S.center); // lost = 보던 센터가 목록에서 빠짐(centerGone)
   // 센터는 거름 줄이 아니라 화면 제목 옆(centerPick — 하나면 이름만, 여럿이면 눌러 바꿈). 작업공간 B 는 센터를 나누지 않아 두지 않음
   const center = app.ws === "yonsei" ? undefined : centerPick({ name: boot.centers.find((c) => c.id === S.center)?.name ?? "",
-    value: String(S.center), options: showCenter ? boot.centers.map((c) => [String(c.id), c.name]) : undefined,
+    value: lost ? "" : String(S.center), options: showCenter || lost ? [...(lost ? [["", "센터를 고르세요"] as [string, string]] : []), ...boot.centers.map((c): [string, string] => [String(c.id), c.name])] : undefined,
     onPick: (v) => pick(app, paper, both((s) => { s.center = Number(v); s.school = 0; if (s === A) { A.sem = 0; A.period = ""; } })) });
   // 기출 분석 › 내신 설정: 시험 고르기는 설정과 상관없어 센터만(설정이 센터마다 다른 것만 고르게)
-  if (paper && tab === "settings") {
+  if (lost || paper && tab === "settings") {
     return condBar(app, { summary: "", center });
   }
   const years = paper ? yearOptions() : [...new Set([...boot.years, thisSchoolYear() + 1, thisSchoolYear(), thisSchoolYear() - 1])].sort((x, y) => y - x);
@@ -324,7 +329,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const gradeOpt = ([v, l]: [string, string], cls: string) => html`<option class=${cls} value=${v} .selected=${live(v === String(S.grade))}>${l}</option>`;
   // 과목 · 학교가 없으면 칸만 빼고 안내는 본문 상자 한 곳(denied.ts naesinNeed) — 조건 줄에는 고르는 것만
   return condBar(app, { summary, lead, leadLast: true, first: noYear ? undefined : first, center, body: html`
-    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} .selected=${live(x.name === S.subject)}>${x.name}</option>`)}`), "과목", true) : nothing}
+    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.some((x) => x.name === S.subject) ? nothing : html`<option value="" .selected=${live(true)}>과목을 고르세요</option>`}${subs.map((x) => html`<option value=${x.name} .selected=${live(x.name === S.subject)}>${x.name}</option>`)}`), "과목", true) : nothing}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel, "학교", true) : nothing}
     ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${gradeHead.filter(([v]) => v === "0").map((g) => gradeOpt(g, ""))}${repGroups(grades.filter(([v]) => v !== "0"), ([v]) => reps!.some((p) => inSchool(p.school_id) && p.grade === Number(v)), "", gradeOpt)}`), "학년", true)}`}

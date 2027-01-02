@@ -47,3 +47,10 @@ test("성적 입력: 다른 칸에 점수를 치는 중에 이름이 바뀜 → 
   await expect(cell).toHaveValue("8"); await expect(cell).toBeFocused(); await expect(page.getByText("다른 분이 입력한 내용을 반영했습니다")).toHaveCount(0); await shot(page, "3_입력");
   await page.keyboard.press("Enter"); await expect.poll(async () => { const g = await call("mockGet", { id: S.e }); return (g.takers as J[]).find((t) => t.name === other)!.m; }, LOAD).toEqual([7, 8]);
 });
+
+test("성적 추이: 연 채로 새 이름으로 바뀌고, 고르지 않고 첫 학생을 보던 중이면 차례가 바뀌어도 그 학생 그대로 · 점수 안내는 뜨지 않음", async ({ page }) => {
+  const both = [await nameOf(A), await nameOf(B)].sort((a, b) => a.localeCompare(b, "ko")), k = both[0] === await nameOf(A) ? A : B; await openAs(page, OWNER, `/#/${WS}/mock/${S.e}/trend`, 45_000);
+  const pick = page.getByLabel("학생", { exact: true }), on = pick.locator("option:checked"); await expect(on).toContainText(both[0], LOAD); await expect(pick).toHaveValue(S[k]);
+  await rename(k, { name: "가상하늘추이" }); await expect(on).toContainText("가상하늘추이", LOAD); await expect(pick).toHaveValue(S[k]); await expect(pick.locator("option", { hasText: both[0] })).toHaveCount(0);
+  await expect(page.getByText("다른 분이 새로 입력한 점수가 있습니다")).toHaveCount(0); await shot(page, "4_추이");
+});

@@ -8,6 +8,7 @@ import { href, parseRoute, replaceHash } from "../../shared/core/route";
 import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
+import { settle } from "../../shell/settle";
 import { head, screenNav, sideFolded } from "../../shell/layout";
 import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
 import { areaOn, loadMeta, loadRoster, loadTerm, moves, reset, S, terms } from "./state";
@@ -110,7 +111,7 @@ export function classView(app: App): View {
   }
   if (!term) {
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
-    if (t) { replaceHash(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (t) { settle(app, href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
     // 과정·학기가 없을 때 [평가·경보 기준] 탭을 누르면 아무 일 없이 [과정·반]에 남지 않고, 그 탭에서 까닭과 할 일을 보인다(누름 점검 무반응)
     if (want === "rules" && can(app, "scores_weekly", "admin")) return { side: sideNav(app, "setup"), main: html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules" })}

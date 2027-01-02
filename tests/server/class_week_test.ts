@@ -412,6 +412,35 @@ Deno.test({ name: "정할 것이 남은 수업(총괄 결정 12-26): 주차 · �
   eq([(await at()).miss, (await todo()).week], [b0.miss + 2, 1], "같은 이름으로 다시 저장 → 이어짐");
 }});
 
+Deno.test({ name: "홈 할 일은 지금 학기 것만(원장님 12-29): 2차가 시작하면 1차에 밀린 줄 · 경보 · 관리 대상 · 정할 것이 모두 빠지고 2차 것만 셈 · 2차가 끝난 뒤에도 1차로 돌아가지 않음", ...opts, fn: async () => {
+  const KEYS = ["weekly_missing", "weekly_alerts", "weekly_focus", "class_todo"], real = Date.now;
+  /** 그때의 홈: 세 카드와 실전특강 할 일(답하지 않은 특이사항 · 요청은 학기를 가리지 않으므로 뺌 — 원장님 12-31) */
+  const at = async (when: string) => {
+    Date.now = () => Date.parse(`${when}:00+09:00`);
+    try {
+      const h = ok200(await W("owner", "homeData")), w = ok200(await W("owner", "homeWeekly"));
+      const cards = (h.cards as J[]).filter((c) => KEYS.includes(c.key)), todos = (h.todos as J[]).filter((x) => KEYS.includes(x.key));
+      eq((w.cards as J[]).filter((c) => KEYS.includes(c.key)).map((c) => [c.key, c.value]), cards.map((c) => [c.key, c.value]), "따로 받는 길(homeWeekly)도 같음");
+      const go = [...cards, ...todos.flatMap((x) => [{ go: x.more }, ...x.items])].map((x) => x.go.params.term_id as number);
+      return { miss: cards.find((c) => c.key === "weekly_missing")!.value as number, keys: todos.map((x) => x.key as string), terms: [...new Set(go)] };
+    } finally { Date.now = real; }
+  };
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.course, name: "2차", starts_on: "2027-01-01", ends_on: "2027-02-28" }));
+  const t2 = (ok200(await W("owner", "classMeta")).terms as J[]).find((t) => t.name === "2차")!.id as number;
+  try {
+    const a = await at("2026-12-31T23:59");
+    eq([a.miss > 0, a.keys.includes("weekly_missing"), a.keys.includes("class_todo"), a.terms], [true, true, true, [I.term]], "1차의 마지막 날: 1차에 밀린 것이 있음");
+    eq(await at("2027-01-01T00:00"), { miss: 0, keys: [], terms: [t2] }, "2차의 첫날: 1차에 밀린 것은 하나도 없음");
+    ok200(await W("owner", "sessionSave", { term_id: t2, on_date: "2027-01-09", start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: I.A, subject_id: I.geo }] }));
+    ok200(await W("owner", "sessionSave", { term_id: t2, on_date: "2027-01-16", start_t: "10:00", end_t: "12:00", week_label: "", cells: [{ class_id: I.A, subject_id: I.geo }] }));
+    const b = await at("2027-01-16T12:00");
+    eq([b.miss, b.keys.includes("weekly_missing"), b.keys.includes("class_todo"), b.terms], [1, true, true, [t2]], "2차의 것만");
+    eq((await at("2027-03-15T12:00")).terms, [t2], "2차가 끝난 뒤(다음 학기 없음)");
+  } finally {
+    await sql`delete from class.sessions where term_id = ${t2}`; await sql`delete from class.weeks where term_id = ${t2}`; await sql`delete from class.terms where id = ${t2}`;
+  }
+}});
+
 Deno.test({ name: "학기 도중 선생님이 바뀜(3주차부터 새 강사): 입력 현황은 주마다 그때 선생님 · 과목 하위 3명은 새 선생님만 · '내 담당' 계정 판정은 그대로", ...opts, fn: async () => {
   const s2 = String((await sql`insert into org.staff (workspace_id, name) values ('weiz', '가상새강사') returning id::text as id`)[0].id);
   await sql`update class.session_cells set staff_id = ${s2} where class_id = ${I.A} and subject_id = ${I.alg} and session_id in (select id from class.sessions where term_id = ${I.term} and on_date >= '2026-09-19')`;

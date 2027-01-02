@@ -14,20 +14,20 @@ export const classMove = (cls: (screen: string) => Go): GuideTask[] => [
   { id: "c-next", title: "새 학기 반 나누기", need: { area: "class", role: "admin" }, steps: [
     { text: "왼쪽 목록의 [학생·반편성]을 누르고 조건 줄 맨 앞의 [새 학기 반]을 누릅니다. 이번 학기 석차 차례로 학생이 나옵니다(성적 열람 권한이 있어야 보입니다).", go: cls("roster") },
     { text: "[다음 학기] 칸에서 학기를 확인합니다. 다음 학기가 아직 없으면 [실전특강 설정]에서 먼저 만듭니다.", go: cls("roster") },
-    { text: "[새 학기 반] 칸에서 반을 고르거나 학생 줄을 그 반 상자로 끌어 놓습니다. 쉬고 있을 학생은 [쉬면서 시작]에 체크합니다.", go: cls("roster") },
+    { text: "[새 학기 반] 칸(수학 반과 과학 반을 따로 두는 과정은 [수학 반]·[과학 반] 칸)에서 반을 고르거나 학생 줄을 그 반 상자로 끌어 놓습니다. 쉬고 있을 학생은 [쉬면서 시작]에 체크합니다.", go: cls("roster") },
     { text: "[임시 저장]을 누릅니다. 예정만 적어 두는 것이라 명단은 아직 바뀌지 않습니다.", go: cls("roster") },
     { text: "[새 학기에 넣기]를 누르고 바뀌는 학생을 확인한 뒤 [적용]을 누르면 다음 학기 명단에 들어갑니다. [적용]은 다음 학기 시작일부터 누를 수 있습니다.", go: cls("roster") },
   ] },
 ];
 export const classMake = (cls: (screen: string) => Go): GuideTask[] => [
-  { id: "c-make", title: "학생 리포트 만들기", need: { area: "scores_weekly", role: "admin" }, steps: [
+  { id: "c-make", title: "학생 리포트 만들기", need: { area: "scores_weekly", role: "editor" }, steps: [
     { text: "왼쪽 목록의 [학생 리포트]에서 [리포트 만들기]를 누르고 [리포트 이름]을 확인합니다.", go: cls("report") },
     { text: "수업 기록 범위를 [시작 주]와 [끝 주]로 고릅니다. 수업 기록이 없으면 [수업 기록 없이 모의고사만]을 고릅니다.", go: cls("report") },
     { text: "넣을 모의고사에 체크합니다. 고른 범위 안에 본 시험이 미리 체크되어 있습니다.", go: cls("report") },
     { text: "누구 것을 만들지 전체 · 반 · 학생 가운데 고릅니다. 반이나 학생만 골라도 반 평균과 석차는 늘 반 전체로 냅니다.", go: cls("report") },
     { text: "[만들기]를 누르면 그 리포트가 열립니다. 만들어도 학부모에게 나가는 것은 없습니다. 고칠 때는 목록의 [범위 고치기]를 누릅니다.", go: cls("report") },
   ] },
-  { id: "c-merge", title: "이미 만든 리포트와 겹칠 때", need: { area: "scores_weekly", role: "admin" }, steps: [
+  { id: "c-merge", title: "이미 만든 리포트와 겹칠 때", need: { area: "scores_weekly", role: "editor" }, steps: [
     { text: "이름과 범위가 같은 리포트에 이미 든 학생을 또 고르면, [만들기]를 누른 뒤 겹치는 리포트를 보이고 어떻게 할지 묻습니다. 합쳤을 때 반 평균 · 석차가 달라지거나 빠지는 학생이 있으면 몇 명인지도 적힙니다.", go: cls("report") },
     { text: "[합치기]를 누르면 리포트 하나로 모입니다. 이미 있던 학생의 모의고사는 이번에 고른 것으로 바뀝니다. 고쳐 둔 총평 · 실행 계획과 보낸 날 기록은 그대로 남고, 두 리포트에 따로 고쳐 둔 학생은 하나만 보입니다.", go: cls("report") },
     { text: "[N명만 따로 만들기]를 누르면 이미 있는 리포트는 그대로 두고, 겹치지 않는 학생만 새 리포트로 만듭니다.", go: cls("report") },

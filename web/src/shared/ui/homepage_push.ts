@@ -21,7 +21,9 @@ const sendLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | n
 /** 서버가 돌려주는 보내기 결과(받는 쪽 응답 중 화면에 쓰는 것만) */
 export interface PushOutcome { deduplicated?: boolean; review_url?: string | null }
 /** mark = 보낼 내용을 가르는 글(문항 · 총평). 답을 못 받은 뒤 고쳐 보내는지 보려고만 쓴다 */
-export interface AnalysisPushInfo { mark: string; center: string; school: string; grade: string; year: number; semester: string; exam: string; subject: string; questions: number; comment: string }
+export interface AnalysisPushInfo { mark: string; center: string; school: string; grade: string; year: number; semester: string; exam: string; subject: string; questions: number; comment: string; rows?: PushQuestion[] }
+/** 함께 나갈 문항별 표 한 줄(서버 anaPushPreview 가 조립한 그대로). 문항별 분석을 보내도록 켰을 때만 온다 */
+export interface PushQuestion { no: string; difficulty: string; form: string; type: string; unit: string; note?: string }
 
 const NOTE = "학생 개인정보와 비고는 포함되지 않습니다. 홈페이지 검토 대기로 등록됩니다.";
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : "보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
@@ -59,6 +61,24 @@ function doneView(r: PushOutcome, what: string, close: () => void) {
     <div class="df"><button class="btn pri" @click=${close}>닫기</button></div>`;
 }
 
+/** 함께 나갈 문항별 표: 사람이 읽고 보내게 줄을 다 보인다. 짧은 칸은 표 규칙대로 가운데, 긴 글(세부 내용)만 왼쪽에 줄바꿈 그대로.
+ *  휴대폰 폭에서는 여섯 칸이 들지 않아 세부 내용을 그 문항 아랫줄에 둔다 — 옆으로 밀어야 보이면 읽지 않고 보내게 된다 */
+const Q_COLS: [string, keyof PushQuestion, string][] = [["번호", "no", "white-space:nowrap"], ["난이도", "difficulty", "white-space:nowrap"], ["형태", "form", "white-space:nowrap"], ["유형", "type", "white-space:normal;overflow-wrap:anywhere;min-width:56px"], ["단원", "unit", "white-space:normal;overflow-wrap:anywhere;min-width:76px"]];
+/** 휴대폰 폭에서 덧붙이는 꼴: 글자가 넓은 글꼴인 기기(폭 360)에서도 옆으로 넘치지 않게 번호('서술형 10')는 띄어 쓴 곳에서 꺾고 유형 · 단원을 더 좁힌다 */
+const PHONE: Partial<Record<keyof PushQuestion, string>> = { no: ";white-space:normal;word-break:keep-all", type: ";min-width:44px", unit: ";min-width:56px" };
+/** 세부 내용의 줄바꿈은 칸이 아니라 안쪽에서 지킨다(긴 글 칸 data-wrap 은 좁은 폭에서 칸의 줄바꿈 꼴을 덮는다) */
+const noteText = (r: PushQuestion) => html`<div style="white-space:pre-line;overflow-wrap:anywhere">${r.note || "-"}</div>`;
+const phoneMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+let rowsRedraw: (() => void) | null = null;
+phoneMq?.addEventListener("change", () => rowsRedraw?.());
+function questionTable(rows: PushQuestion[]) {
+  const phone = !!phoneMq?.matches, pad = "padding:4px 8px"; // 옆 여백은 hd-t 가 지킨다(공용 표 맞춤이 칸에 쓴 옆 여백을 비운다)
+  return html`<p style="margin:12px 0 6px"><b>문항별 표 ${rows.length.toLocaleString()}문항이 함께 나갑니다.</b> 학생 이름이나 내부 글이 없는지 읽고 보내 주세요.</p>
+      <div role="region" aria-label="함께 나갈 문항별 표"><div class="tbox"><table class="t hd-t" style="width:100%"><thead><tr>${[...Q_COLS.map(([h]) => h), ...(phone ? [] : ["세부 내용"])].map((h) => html`<th style="${pad};white-space:nowrap">${h}</th>`)}</tr></thead>
+        <tbody>${rows.map((r) => html`<tr>${Q_COLS.map(([, k, st]) => html`<td style="${pad};${st}${phone ? `${PHONE[k] ?? ""};border-bottom:0` : ""}">${r[k] || "-"}</td>`)}${phone ? nothing : html`<td data-wrap style="${pad};min-width:200px">${noteText(r)}</td>`}</tr>
+          ${phone ? html`<tr><td data-wrap colspan=${Q_COLS.length} style="padding:0 8px 8px;height:auto"><span class="note">세부 내용</span>${noteText(r)}</td></tr>` : nothing}`)}</tbody></table></div></div>`;
+}
+
 /** 기출 분석 보내기 확인 창. send = 서버 호출(예: api("anaPushHomepage", …)) */
 export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promise<PushOutcome>): void {
   let busy = false, err = "", done: PushOutcome | null = null;
@@ -66,6 +86,7 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
   const d = openDialog("홈페이지로 보내기", (close, redraw) => done ? doneView(done, "분석", close) : html`<div class="db">
       ${table([["센터", info.center], ["학교", info.school], ["학년", info.grade], ["시험", `${info.year}학년도 ${info.semester} ${info.exam}`], ["과목", info.subject],
         ["문항 수", `${info.questions.toLocaleString()}문항`], ["총평", comment || "-"]])}
+      ${info.rows ? questionTable(info.rows) : nothing}
       <p class="note" style="margin:12px 0 0">${NOTE}</p>
       ${err ? html`<p role="alert" style="margin:8px 0 0;color:var(--bad)">${err}</p>` : nothing}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button>
@@ -77,8 +98,8 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
           if (done) toast(done.deduplicated ? "이미 보낸 분석입니다." : "홈페이지로 보냈습니다.", "ok");
         } catch (e) { err = tell(e); }
         busy = false; redraw();
-      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy), lock: () => busy });
-  void d;
+      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy), lock: () => busy, ...(info.rows ? { size: "l" as const, onClose: () => { rowsRedraw = null; } } : {}) });
+  rowsRedraw = info.rows ? d.redraw : null; // 폭이 바뀌면(휴대폰을 돌림) 표 꼴을 다시 고른다
 }
 
 // ---- 우수자 명단(exam_honors_list) ----

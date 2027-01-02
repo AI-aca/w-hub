@@ -9,13 +9,15 @@ import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { OUT_KO } from "./exwords";
 
 const url = async (id: number, download = false): Promise<string> => (await api<{ url: string }>("admExFileUrl", { file_id: id, ...(download ? { download } : {}) })).url;
-/** purge = 창 위 [완전히 삭제](없으면 단추도 없음) */
-export async function openOrig(f: { id: number; outcome: string; status: string }, purge: (() => void) | null): Promise<void> {
+/** purge = 창 위 [완전히 삭제](없으면 단추도 없음) · late = 그사이 다른 원본을 눌렀거나 화면을 옮겼는지(늦은 창을 띄우지 않음) */
+export async function openOrig(f: { id: number; outcome: string; status: string }, purge: (() => void) | null, late = (): boolean => false): Promise<void> {
   try {
     const u = await url(f.id);
+    if (late()) return;
     const h = openDialog(`합격한 학생 생기부 원본 — ${OUT_KO[f.outcome] ?? ""}`, () => html`<div class="db">${pdfView(u, "합격한 학생 생기부 원본")}</div>`,
       { size: "l", leave: null, tools: () => html`${purge ? html`<button class="btn sm bad" data-act="case-purge" @click=${() => { h.close(); purge(); }}>완전히 삭제</button>` : nothing}<button class="btn sm" data-act="case-down" @click=${() => void down(() => url(f.id, true))}>내려받기</button><a class="btn sm" href=${u} target="_blank" rel="noopener">새 창으로 열기</a>` });
   } catch (e) {
+    if (late()) return;
     // 삭제하다 멈춰 파일만 없어진 숨긴 줄: 이어서 삭제할 수 있게 창을 바로 연다
     if (purge && f.status !== "active" && e instanceof ApiError && e.code === "not_found") return purge();
     toast(errMsg(e), "bad");

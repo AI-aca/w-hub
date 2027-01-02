@@ -9,6 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { sameVer } from "../../lib/scope.ts";
+import { seenVals, seenVer } from "../../lib/seen.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
@@ -16,6 +17,7 @@ import { exAutoSync } from "../../lib/admission_exauto.ts";
 import { askCol } from "../../lib/admission_owner.ts";
 import { notPurging } from "../../lib/admission_purge.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
+import { doneJob, sameDone } from "../../lib/admission_aiseen.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET, isPurged } from "../../lib/admission_exemplar.ts";
 import { CAT_KO, EX_MAX, EX_MIN, exDisplayName, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
@@ -45,11 +47,11 @@ const PATH_RE = /^\d{10,16}_[0-9a-f]{12}\.pdf$/;
 type AddPrep = { path: string; outcome: string; person: string; school: string; again?: { file_id: number; job_id: string | null } };
 
 /** 파일 한 줄(관리만, 같은 작업공간) */
-async function fileOf(tx: Tx, ws: string, id: unknown) {
+async function fileOf(tx: Tx, ws: string, id: unknown, lock = false) {
   // 자동 사례(항목 169)는 글자를 복사하지 않으므로 가리키는 학생 생기부의 글자 수
   const [f] = await tx`select f.id::int as id, f.outcome, f.display_name, f.school_name, f.storage_bucket, f.storage_path, f.status, f.parse_status, f.source,
       coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars
-    from admission.exemplar_files f left join admission.record_files r on r.id = f.record_file_id where f.id = ${idIn(id, "파일")} and f.workspace_id = ${ws}`;
+    from admission.exemplar_files f left join admission.record_files r on r.id = f.record_file_id where f.id = ${idIn(id, "파일")} and f.workspace_id = ${ws} ${lock ? tx`for update of f` : tx``}`;
   if (!f) fail("없는 합격생 생기부 파일입니다.", 404, "not_found");
   return f;
 }
@@ -145,6 +147,7 @@ export default [
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
                        and d.target->>'exemplar_file_id' = f.id::text) as extracted,
+               ${doneJob(tx, ws)} as done_job,
                j.id as job_id, j.kind as job_kind
         from admission.exemplar_files f left join core.users u on u.email = f.created_by left join admission.record_files r on r.id = f.record_file_id
         left join (select distinct on (x.target->>'exemplar_file_id') x.target->>'exemplar_file_id' as fid, x.id::text as id, x.kind from core.jobs x
@@ -160,16 +163,18 @@ export default [
 
   defineAction({
     // 보관 이름(합격자 이름)·학교·합격 구분 고치기(원본 exemplarRename + 학교 직접 넣기). 합격 구분을 바꾸면 이 파일에서 뽑은 사례의 구분도 같이
+    //   seen = 창을 연 때의 이름 · 학교 · 구분(보낸 때만 견줌). 다르면 409 — 안 고친 칸이 그사이 다른 분이 바꾼 값을 되돌리지 않게(목록 98번)
     name: "admExFileSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격생 생기부 문장");
-      const f = await fileOf(tx, ws, b.file_id);
+      const f = await fileOf(tx, ws, b.file_id, true);
       const person = personIn(b.person, f.display_name), school = schoolIn(b.school, f.school_name), outcome = outcomeIn(b.outcome);
+      if (person !== f.display_name || school !== f.school_name || outcome !== f.outcome) seenVals({ person: f.display_name, school: f.school_name, outcome: f.outcome }, b.seen, "그사이 다른 분이 이 파일의 이름 · 학교 · 합격 구분을 바꿨습니다. 저장하지 않았습니다.");
       await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
       if (outcome !== f.outcome) await tx`update admission.exemplars set outcome = ${outcome}, updated_at = now() where file_id = ${f.id}`;
       await log(tx, me.email, "합격 사례 파일 고치기", { file_id: f.id, outcome }, ws, AREA);
-      return { ok: true };
+      return { ok: true, person, school, outcome };
     },
   }),
 
@@ -203,6 +208,7 @@ export default [
       if (f.chars < EX_DOC_MIN) fail("읽은 글이 너무 짧아(200자 미만) 문장을 모을 수 없습니다. 원본 PDF를 확인해 주세요.");
       // 이미 뽑은 파일 = 이 파일에서 저장된 사례가 있거나, 추출을 끝까지 마친 적이 있음(저장 0건 — 모두 겹쳤거나 뽑힌 것이 없음 — 이어도 AI 요금은 들었음, PR #54 검수 낮음).
       //   잠금은 newExJob 안 — 돌고 있는 작업이면 그 작업을 돌려준다
+      if (b.redo === true) await sameDone(tx, ws, f.id, b.seen_done);
       if (b.redo !== true && (await tx`select 1 from admission.exemplars where file_id = ${f.id}
             union all select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind = 'ex_extract' and status = 'done' and target->>'exemplar_file_id' = ${String(f.id)}
             limit 1`).length) {
@@ -307,13 +313,16 @@ export default [
 
   defineAction({
     // 사례 한 줄 삭제(원본 deleteExemplar 와 같이 아주 지움 — 화면에서 확인 뒤). 기록에는 번호·분류만
+    //   ver = 화면이 본 판(보낸 때만 견줌). 다른 분이 방금 고친 문장이면 지우지 않고 409
     name: "admExDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격생 생기부 문장");
       const id = idIn(b.id, "문장");
-      const [e] = await tx`delete from admission.exemplars where id = ${id} and workspace_id = ${ws} returning category`;
+      const [e] = await tx`select category, ver::int as ver from admission.exemplars where id = ${id} and workspace_id = ${ws} for update`;
       if (!e) fail("없는 문장입니다.", 404, "not_found");
+      seenVer(e.ver, b.ver, "그사이 다른 분이 이 문장을 고쳤습니다. 삭제하지 않았습니다. 새 문장을 확인한 뒤 다시 삭제하세요.");
+      await tx`delete from admission.exemplars where id = ${id}`;
       await log(tx, me.email, "합격 사례 삭제", { id, category: e.category }, ws, AREA);
       return { ok: true };
     },
@@ -336,6 +345,7 @@ export default [
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
                        and d.target->>'exemplar_file_id' = f.id::text) as extracted,
+               ${doneJob(tx, ws)} as done_job,
                -- 마지막 문장 모으기가 실패했으면 그 까닭(화면이 '문장 모으기 실패'와 [다시 하기]를 보임)
                (select case when d.status = 'failed' then coalesce(nullif(d.error, ''), '까닭을 알 수 없음') end from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract'
                        and d.target->>'exemplar_file_id' = f.id::text order by d.created_at desc limit 1) as failed,

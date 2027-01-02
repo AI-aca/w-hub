@@ -22,7 +22,7 @@ export const wasKey = (sid: string): string => `was:${sid}`;
 /** 리포트 화면의 창 상태(report.ts V) 가운데 여기서 쓰는 것 */
 interface View { open: string; was: boolean; wasPushed: boolean; after: string }
 /** 받은 것(화면을 다시 그려 창의 설정이 새로 만들어져도 그대로) */
-const GOT = { key: "", x: null as Kept | null };
+const GOT = { key: "", x: null as Kept | null, no: 0 };
 
 /** 보낸 때 것 열기(방문 기록 하나) */
 export const openWas = (V: View, app: App, sid: string) => () => { V.wasPushed = true; location.hash = withQ(location.hash.split("?")[0], { o: sid, was: "1" }); app.redraw(); };
@@ -44,8 +44,8 @@ export function wasSpec(V: View, app: App, k: number, draw: (r: Rep, cname: stri
   return {
     title: "보낸 때의 학생 리포트", ver: "", list: () => [{ key: wasKey(sid), label: now() ? dupName(now()!.paper.r) : "" }],
     load: async () => {
-      const got = await api<Kept>("reportSentPaper", { term_id: term, student_id: sid, k });
-      GOT.key = key; GOT.x = got;
+      const my = ++GOT.no, got = await api<Kept>("reportSentPaper", { term_id: term, student_id: sid, k });
+      if (my === GOT.no) { GOT.key = key; GOT.x = got; } // 잇달아 열면 앞 학생의 답이 늦게 와, 지금 창의 [인쇄] · [PDF로 저장]이 말없이 안 됐다
       return html`<p class="rp-was no-print" data-testid="rp-was"><b>${dlabel(got.sent_on)}에 보낸 때의 값입니다.</b>${got.sent_by ? ` 보낸 사람 ${got.sent_by}.` : ""} 지금 값과 다를 수 있고, 여기서는 고칠 수 없습니다.</p>${paper(got)}`;
     },
     print: async () => { const x = now(); if (x && await tags("인쇄")) await printJob(job(x)); },

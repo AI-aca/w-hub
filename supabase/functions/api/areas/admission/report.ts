@@ -13,6 +13,7 @@ import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
 import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
 import { inPool } from "../../lib/admission_exauto.ts";
+import { adviceSum } from "../../lib/admission_aiseen.ts";
 import { ownerAsk } from "../../lib/admission_owner.ts";
 import { withSame } from "../../lib/same_tag.ts";
 
@@ -29,7 +30,7 @@ export default [
       if (b.mode === "admin") fail("관리자용 진단 결과표는 없앴습니다. 화면을 새로 고친 뒤 선생님용을 보세요. 항목 점수·배점은 [점수 근거]에 있습니다.", 410, "gone"); // 원장님 12-29
       if (!MODES.includes(mode)) fail("진단 결과표 종류를 고르세요.");
       const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
-          d.scores_json, d.advice_json, d.extracted_json, d.report_md, f.storage_path is not null and f.status = 'active' as has_file
+          d.scores_json, d.advice_json, ${adviceSum(tx)} as advice_sum, d.extracted_json, d.report_md, f.storage_path is not null and f.status = 'active' as has_file
         from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n} and d.status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       onlyWeizAdm(ws); // 400점 진단지·조언 = 작업공간 A만(외고는 foreign.ts 160점 근거 카드)
@@ -41,7 +42,7 @@ export default [
       return {
         ok: true,
         student: { id: s.id, name: s.name, name_no: s.name_no, same_tag: (await withSame(tx, [{ id: s.id }], "id"))[0].same_tag, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
-        diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json, owner_ask: await ownerAsk(tx, d.record_file_id),
+        diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json, advice_sum: d.advice_sum, owner_ask: await ownerAsk(tx, d.record_file_id),
           // 성적이 빠진 학기(만점으로 셈한 학기)는 학부모용에도 알린다(원장님 12-28 — 옛 과학고 원본 보고서 머리의 누락 경고)
           no_terms: missingTermsOf(d.extracted_json, d.stage as Stage) },
         report: reportOf(d.scores_json, d.advice_json, mode, { overall: d.report_md, admin: ROLE_RANK[access!.role] >= ROLE_RANK.admin }),
@@ -66,6 +67,7 @@ export default [
 
   defineAction({
     // 조언 다시 만들기(원본 [조언 다시 만들기] → advise, D). 점수는 바뀌지 않는다. 작업 진행은 admJobGet 으로 본다
+    //   seen = 화면이 보고 있는 조언의 표시(admReport 의 advice_sum). 그사이 새로 만들어졌으면 시작하지 않는다 — 못 본 새 조언을 묻지 않고 바꾸거나 AI 요금을 한 번 더 쓰지 않게
     name: "admAdviceRedo", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const n = Number(b.diagnosis_id);
@@ -75,7 +77,7 @@ export default [
       onlyWeizAdm(ws);
       await admStudent(tx, ws, access!, d.student_id);
       if (d.engine !== "record") fail("옛 과학고 채점 결과는 조언을 다시 만들 수 없습니다.", 409, "engine");
-      return await newAdviceJob(tx, ws, me.email, { id: d.id, student_id: d.student_id, record_file_id: d.record_file_id, stage: d.stage as Stage });
+      return await newAdviceJob(tx, ws, me.email, { id: d.id, student_id: d.student_id, record_file_id: d.record_file_id, stage: d.stage as Stage }, b.seen);
     },
     after: (j) => { const { id, claim } = j as { id: string; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job_id: id }); },
   }),

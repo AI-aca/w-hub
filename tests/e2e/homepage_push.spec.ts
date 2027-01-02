@@ -317,6 +317,7 @@ test("관리 › 계정·권한에서 홈페이지 보내기를 켜고 끔: 켜�
   await set(false, "99_계정권한_끄기");
   await p2.reload();
   await expect(p2.locator("main .head").getByRole("button", { name: "홈페이지로 보내기" })).toBeDisabled();
+  await other.unrouteAll({ behavior: "ignoreErrors" }); // 가던 요청이 남은 채 닫으면 그 답을 못 받아 시험이 진다
   await other.close();
   await page.goto("/#/weiz/admin/areas");
   await expect(page.locator("main table").first()).toBeVisible();

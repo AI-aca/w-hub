@@ -399,6 +399,16 @@ Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관
   eq(await kept(), k0, "질문 · 답 그대로");
   eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
   eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: "가상" })).status, 400);
+  // 화면이 본 묶음(seen_at = 만든 때)이 아니면 지우기 · 다시 만들기 모두 409(목록 98번 — 다른 분이 방금 만든 질문을 모르고 지우거나 덮지 않게). 학생 화면 값 · 목록 값 둘 다 같은 묶음으로 봄
+  const at1 = (await get()).sets.find((x: J) => x.kind === "ps").created_at, at2 = ok200(await W(T.ad, "admIqList")).rows.find((x: J) => x.track_id === K.A).sets.ps.at;
+  for (const at of [at1, at2]) eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 0, seen_at: at })).json.code, "answers_grew", `같은 묶음: ${at}`);
+  const jobs = async () => (await sql`select count(*)::int as n from core.jobs where kind = 'iq_ps'`)[0].n, j0 = await jobs(), other = new Date(new Date(at1).getTime() - 1000).toISOString();
+  for (const [a, more] of [["admIqReset", { answers: 1 }], ["admIqAi", { redo: true }]] as [string, J][]) {
+    const x = await W(T.owner, a, { track_id: K.A, kind: "ps", ...more, seen_at: other });
+    eq([x.status, x.json.code], [409, "conflict"], `${a}: ${x.json.error}`);
+  }
+  eq([await kept(), await jobs()], [k0, j0], "질문 · 답 그대로, AI 작업도 안 만듦");
+  eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", seen_at: "가상" })).status, 400);
   eq((await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps", answers: 0 })).json.code, "has_answers", "관리는 전처럼 원장만");
   eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 1 })).deleted, { questions: 2, answers: 1 }, "빈칸 답은 세지 않음");
   // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0043 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)

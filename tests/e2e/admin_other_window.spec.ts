@@ -1,6 +1,6 @@
 // 관리 셋째 길 걷기: 창을 연 사이 다른 창(다른 원장)이 같은 계정 · 센터 · 학교 · 선생님을 고치거나 삭제하거나 새로 넣은 뒤 저장하면,
-//   옆 줄에 들어가지 않고 · 말없이 덮지 않고 · 알림이 뜨는지. 두 너비(1707 · 1280). 자료는 모두 가상. 서버에 든 값까지 본다.
-import { expect as baseExpect, type Page, test } from "@playwright/test";
+//   옆 줄에 들어가지 않고 · 말없이 덮지 않고 · 알림이 뜨는지. 작업공간 A 는 두 너비(1707 · 1280), B 는 1707(관리 화면은 함께 쓴다). 자료는 모두 가상. 서버에 든 값까지 본다.
+import { type APIRequestContext, expect as baseExpect, type Page, test } from "@playwright/test";
 import { call, type J, OWNER, ROLES, seedBase } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
@@ -8,17 +8,18 @@ const expect = baseExpect.configure({ timeout: 10_000 });
 test.describe.configure({ mode: "default", timeout: 90_000 });
 const S: J = {};
 type Api = (action: string, body?: J) => Promise<J>;
-test.beforeEach(async ({ request }) => {
+/** 가상 자료를 새로 넣는다. k = 걷는 작업공간(0 = A, 1 = B) */
+async function ready(request: APIRequestContext, k: number): Promise<void> {
   test.setTimeout(150_000);
   resetDb();
   const { owner, me } = await seedBase(request);
-  S.ws = (me.workspaces as J[])[0].id;
+  S.ws = (me.workspaces as J[])[k].id;
   S.c = ((action, body = {}) => call(request, owner, action, body, S.ws)) as Api;
   for (const u of (await S.c("userList")).users as J[]) { const r = ROLES.find((x) => x.email === u.email); if (r) await S.c("userSave", { ...u, name: r.name }); } // 준비 자료의 계정은 이름이 비어 있음
   for (const name of ["가상창갑", "가상창을"]) await S.c("staffSave", { name });
   for (const name of ["가상창학교", "가상옆학교"]) await S.c("schoolSave", { name, level: "고", active: true });
   await S.c("centerSave", { name: "가상창센터", active: true });
-});
+}
 async function open(page: Page, path: string, w: number): Promise<void> {
   await page.setViewportSize(w === 1707 ? { width: 1707, height: 897 } : { width: 1280, height: 800 });
   await prepare(page);
@@ -32,7 +33,8 @@ const user = async (email: string): Promise<J | undefined> => ((await S.c("userL
 const other = async (u: J, more: J) => S.c("userSave", { email: u.email, name: u.name, status: u.status, is_owner: u.is_owner, memberships: u.memberships, stamp: u.stamp, ...more });
 const org = async (k: "centers" | "schools" | "staff", name: string): Promise<J | undefined> => ((await S.c("orgList"))[k] as J[]).find((x) => x.name === name);
 
-for (const w of [1707, 1280]) test.describe(`너비 ${w}`, () => {
+for (const [k, w] of [[0, 1707], [0, 1280], [1, 1707]] as const) test.describe(`작업공간 ${k ? "B" : "A"} 너비 ${w}`, () => {
+  test.beforeEach(({ request }) => ready(request, k));
   test("계정 1: 창을 연 사이 다른 창이 권한을 바꾼 계정의 이름만 고치면, 권한을 되돌리지 않고 알린 뒤 지금 값으로 다시 연다", async ({ page }) => {
     await open(page, "users", w);
     const e = ROLES[0].email, d = page.locator("dialog[open]");

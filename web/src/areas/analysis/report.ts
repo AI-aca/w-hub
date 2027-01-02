@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, saveCount } from "../../shared/core/api";
 import { publicContent, type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
-import { openAnalysisPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../shared/ui/homepage_push";
+import { openAnalysisPushModal, PUSH_AREA, pushNo, type PushOutcome, type PushQuestion } from "../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
@@ -65,13 +65,16 @@ const pushWhy = (app: App): string => pushNo(can(app, PUSH_AREA, "admin"), A.pus
 const PUSH_SUBJECTS = ["수학", "과학"];
 async function push(app: App): Promise<void> {
   if (R.busy) return;
-  const at = keyArgs(); // 누른 때의 시험(기다린 뒤에 읽지 않는다)
+  const at = keyArgs(), key = R.key; // 누른 때의 시험(기다린 뒤에 읽지 않는다)
   R.busy = true; app.redraw();
-  const ok = await fresh(app, "보내기").finally(() => { R.busy = false; app.redraw(); });
-  if (!ok || !R.qs.length) return;
+  // 문항별 표도 보내도록 켰으면(서버 설정) 나갈 표를 받아 창에서 읽게 한다. 막힐 것이 있으면 여기서 까닭이 온다
+  const pre = await (async () => (await fresh(app, "보내기") && R.qs.length ? await api<{ detail: boolean; questions?: PushQuestion[]; seen?: string }>("anaPushPreview", at) : null))()
+    .catch((e) => { toast(errMsg(e), "bad"); return null; }).finally(() => { R.busy = false; app.redraw(); });
+  if (!pre || R.key !== key || keyStr() !== key) return; // 그사이 다른 시험으로 옮김
   const h = head();
   openAnalysisPushModal({ center: h.center, school: h.school, grade: `${A.grade}학년`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
-    questions: R.qs.length, comment: h.comment, mark: JSON.stringify([R.qs, h.comment]) }, () => api<PushOutcome>("anaPushHomepage", at));
+    questions: R.qs.length, comment: h.comment, mark: JSON.stringify([R.qs, h.comment]), ...(pre.detail ? { rows: pre.questions } : {}) },
+  () => api<PushOutcome>("anaPushHomepage", pre.detail ? { ...at, seen: pre.seen } : at));
 }
 
 /** 종이 한 벌(paper_export): [보기·인쇄] · [이미지로 저장] · [PDF로 저장]이 모두 이것을 쓴다 */
