@@ -57,12 +57,19 @@ export default [
 
   defineAction({
     // 단원 설명 저장(관리, 칸을 벗어나면 자동 저장): 빈 설명이면 지운다. 단원 이름은 선택 목록에 있는 것만
+    //   from = 화면이 고치기 전에 본 글. 그사이 다른 분이 바꿨으면 쓰지 않고 conflict 와 지금 글을 준다(바뀐 기록에는 글자 수만 남아 덮으면 되찾을 수 없다). from 이 없으면(새로 고치지 않은 화면) 전처럼 저장
     name: "anaUnitNoteSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       wideOnly(access!.center_ids, "단원 설명");
       const subject = str(b.subject, 20), level = levelIn(b.level), name = str(b.name, 60), note = textIn(b.note, 500, "단원 설명");
       const [u] = await tx`select 1 from exam_analysis.codes where workspace_id = ${ws} and kind = 'unit' and subject = ${subject} and level = ${level} and name = ${name}`;
       if (!u) fail("선택 목록에 없는 단원입니다. 목록을 다시 열어 주세요.", 404, "not_found");
+      if (typeof b.from === "string") {
+        await tx`select pg_advisory_xact_lock(hashtext(${`ana-unit-note|${ws}|${subject}|${level}|${name}`}))`; // 아직 없는 줄은 잠글 수 없어 이름으로 잠근다
+        const [cur] = await tx`select note from exam_analysis.unit_notes where workspace_id = ${ws} and subject = ${subject} and level = ${level} and name = ${name} for update`;
+        const now = (cur?.note as string | undefined) ?? "";
+        if (now !== b.from.trim() && now !== note) return { ok: true, conflict: true, name, note: now };
+      }
       if (note) {
         await tx`insert into exam_analysis.unit_notes (workspace_id, subject, level, name, note, updated_by) values (${ws}, ${subject}, ${level}, ${name}, ${note}, ${me.email})
           on conflict (workspace_id, subject, level, name) do update set note = excluded.note, updated_by = excluded.updated_by, updated_at = now()`;
