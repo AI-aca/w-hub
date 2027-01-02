@@ -126,7 +126,7 @@ export function schoolMain(app: App): TemplateResult {
   const few = t.labels.length < MIN_TREND;
   // 두 그래프는 나란히(공용 두 구역 6+6 — 그래프는 읽기 폭 760 에서 멈추므로 넓은 화면의 남는 폭을 둘째 그래프에, 1100 아래 한 줄) · 표는 상자 폭 그대로(항목 117)
   return wrap(html`${few ? html`<p class="note" data-testid="nr-few">${trendFew(t.labels.length)}</p>` : duo(
-    html`<div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : `점수가 많은 학교 ${t.avg.filter((s) => !s.center).length}곳 · 센터 전체`}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>`,
+    html`<div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : `기록이 많은 학교 ${t.avg.filter((s) => !s.center).length}곳 · 센터 전체`}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>`,
     html`<div class="card"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>`, "6+6")}
     <div class=${few ? "card" : "card nr-mt"}><div class="ch"><h3>시험별 표</h3><span class="note">${N.school ? schoolName() : "센터 전체"}</span></div>
       <div class="cb flush">${table(["시험", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율", "최고", "최저"], t.table, "", { keys: ["시험", "응시(명)", "평균"], redraw: () => app.redraw() })}</div></div>`);
