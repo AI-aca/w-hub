@@ -9,6 +9,7 @@ import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { SIGN } from "./urls";
 import { DEFAULT_SCORING, gateByStage, missingTermsOf, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score";
+import { mergeExtract } from "../../supabase/functions/api/lib/admission_termtag";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { HAND } from "../server/wadmission/stage_hand";
 import { calYear } from "./naesin_year";
@@ -20,7 +21,7 @@ const js = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
 const AI_CALLS = SIGN.replace(/\/sign$/, "/ai-calls");
 const SLOW = 60_000;
 /** 가짜 AI 가 내는 근거(같은 씨앗) */
-const FULL = makeExtract(rng(63), true);
+const FULL = mergeExtract([makeExtract(rng(63), true)]); // 진단이 저장하는 꼴(봉사활동 학년별 칸을 채움)
 const TERM: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지" };
 const STAGES: Stage[] = ["A", "B", "C", "ALL"];
 const WANT = Object.fromEntries(STAGES.map((s) => [s, scoreByStage(FULL, s, DEFAULT_SCORING).currentTotal])) as Record<Stage, number>;

@@ -150,7 +150,7 @@ Deno.test({ name: "되살린 채점(옛 과학고 원본): 환각 금지 규칙 
     if (k === "advice") return null;
     if (k === "REPORT") return nth ? say({ overallReport: "학업역량 영역에서는 가상 감점입니다. (+3점) [종합 총평] 가상 결론입니다." }) : new Response("{}", { status: 500 });
     if (k === "A2" && !nth) return say("{ 깨진 답");
-    return say(k === "A1" ? { ...got, itemTerms: { totalAwardsExtracted: ["1-1", "2-1", "2-2"] } } : k === "GATE" ? { allGrades: got.allGrades } : {});
+    return say(k === "A1" ? { ...got, itemTerms: { totalAwardsExtracted: ["1-1", "2-1", "2-2"] } } : k === "GATE" ? { allGrades: got.allGrades } : k === "A3" ? { volunteerHoursExtracted: [30, 30], volunteerHoursByYear: { 1: 30, 2: 30 } } : {});
   };
   const run = async (st: Stage) => { const j = await waitJob(ok200(await W("ad", "admDiagStart", { record_file_id: S[st], redo: true })).job_id); eq([j.status, j.message], ["done", "진단을 마쳤습니다."], JSON.stringify(j)); return j.result.diagnosis_id as number; };
   const id = await run("B");
@@ -179,7 +179,10 @@ Deno.test({ name: "되살린 채점(옛 과학고 원본): 환각 금지 규칙 
   ok(b.cards.every((c: J) => "score" in c && "max" in c && c.desc && c.range), "관리 = 점수 · 배점 · 채점 기준");
   ok(b.report.includes("영역별 총평") && b.missing.length === 1 && b.missing[0].startsWith("적힌 학기를 알 수 없는 기록"), JSON.stringify(b.missing));
   ok(!seen.find((x) => x.k === "A1")!.text.includes("쓰였습니다") && seen.find((x) => x.k === "A3")!.text.includes("attendanceByYear"), "학기 표시를 청함");
-  seen.length = 0; await run("ALL");
+  const vol = async (n: number) => { const [v] = await sql`select extracted_json->'volunteerHoursByYear' as y, scores_json->'items' as items from admission.diagnoses where id = ${n}`; return [v.y, (v.items as J[]).find((i) => i.no === 26)!.current]; };
+  ok(!rep.includes("volunteerHoursByYear") && seen.find((x) => x.k === "A3")!.text.includes("volunteerHoursByYear"), "봉사활동 시간을 학년별로 청함 · 총평에 보내는 것은 그대로");
+  eq(await vol(id), [{ 1: 30, 2: 30 }, 5], "2-1까지: 봉사활동은 1학년 것만");
+  seen.length = 0; eq(await vol(await run("ALL")), [{ 1: 30, 2: 30 }, 10], "3-1까지: 두 해가 같은 30시간이어도 해마다 더함"); ok(seen.find((x) => x.k === "A3")!.text.includes("volunteerHoursByYear"), "3-1까지에서도 청함");
   ok(!seen.find((x) => x.k === "A1")!.text.includes("itemTerms"), "3-1까지는 거를 것이 없어 표시를 청하지 않음");
   // 총평이 두 번 다 안 되어도 진단 · 조언은 남고 까닭을 알린다
   const before = HOOK; HOOK = (t, x) => (t.includes("<<REPORT>>") ? new Response("{}", { status: 500 }) : before!(t, x));
