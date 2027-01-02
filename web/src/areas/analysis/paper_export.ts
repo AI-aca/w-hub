@@ -5,6 +5,7 @@ import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
 import { noPicText } from "../../shared/core/nopic";
 import { download, pageImage, safeName } from "../../shared/core/pdf";
+import { onlyHere } from "../../shared/core/route";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { errMsg, every, toast } from "../../shared/ui/ui";
@@ -107,8 +108,9 @@ export interface PaperJob { title: string; info: string; base: string; sheets: (
 export function paperBtns(app: App, st: { busy: boolean }, job: (what: "보기" | "저장") => Promise<PaperJob | null>, why: string, whyId: string, off = !!why, pdf?: () => unknown): TemplateResult {
   const run = async (what: "보기" | "저장", f: (p: PaperJob, sheets: TemplateResult[]) => unknown) => {
     if (st.busy) return;
+    const here = onlyHere(); // 종이를 만드는 사이(새로 받기 · 글꼴 · 그림) 다른 화면으로 옮겼으면 그 위에 종이 창을 열지 않는다. 저장은 끝까지
     st.busy = true; app.redraw();
-    try { const p = await job(what); if (p) await f(p, await p.sheets()); } catch (e) { toast(errMsg(e), "bad"); } finally { st.busy = false; app.redraw(); }
+    try { const p = await job(what), sheets = await p?.sheets(); if (p && sheets && (what === "저장" || here())) await f(p, sheets); } catch (e) { toast(errMsg(e), "bad"); } finally { st.busy = false; app.redraw(); }
   };
   const btn = (label: string, go: () => unknown, cls = "btn") => html`<button class=${cls} ?disabled=${st.busy || off} title=${why || nothing} aria-describedby=${why ? whyId : nothing} @click=${() => void go()}>${label}</button>`;
   return html`${btn("보기·인쇄", () => run("보기", (p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}`, file: p.base, css: krFontCss })), "btn pri")}

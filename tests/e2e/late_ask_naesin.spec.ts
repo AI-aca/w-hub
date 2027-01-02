@@ -22,6 +22,8 @@ async function leave(page: Page, was = "시험"): Promise<void> {
 /** 답을 놓은 뒤 옮긴 화면에 아무 창도 뜨지 않는다 */
 const none = async (page: Page) => { await page.waitForTimeout(1200); await expect(page.locator("dialog[open]")).toHaveCount(0); };
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" })); // 남은 요청이 다음 시험의 실패로 잡히지 않게
+
 test.describe("내신 성적", () => {
   test.beforeAll(async () => { test.setTimeout(180_000); await setup(); });
   test.afterAll(() => S.rq?.dispose());

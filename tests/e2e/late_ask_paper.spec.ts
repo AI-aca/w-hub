@@ -6,6 +6,7 @@ import { type J, openAs } from "./daily_kit";
 import { homepageOn } from "./homepage_on";
 import { naesinYear as year } from "./naesin_year";
 import { call, expect, hash, held, hold, OWNER, S, setup, sql } from "./naesin_ways_kit";
+import { prPhoto } from "./pr_photo";
 import { API } from "./urls";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 
@@ -20,7 +21,7 @@ const qs = async (g: number, e: string, y = year): Promise<J[]> => (await call("
 const texts = async (g: number, e: string, y = year): Promise<string[]> => (await qs(g, e, y)).map((x) => x.content);
 const box = (page: Page, n: number) => page.getByRole("table", { name: "문항 입력 표" }).getByLabel(`${n}번째 줄 세부 내용`);
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true }), said = (page: Page) => page.locator("#toasts");
-const shut = (d: Locator, name: string) => d.getByRole("button", { name, exact: true }).click();
+const shut = (d: Locator, name: string) => d.getByRole("button", { name, exact: true }).last().click(); // [닫기]는 창 머리의 ✕ 도 같은 이름이라 아래 단추를
 /** 학생 메뉴로 옮긴다. 저장하는 창이 열려 있으면 '옮길까요?'에 [옮기기] */
 async function leave(page: Page): Promise<void> {
   await hash(page, "/#/weiz/students"); await page.waitForTimeout(400);
@@ -32,6 +33,7 @@ const none = async (page: Page) => { await page.waitForTimeout(1200); await expe
 /** "옮겨도 저장은 끝까지 됩니다"라고 알린 뒤 막힌 일: 시험 이름이 붙은 알림이 다른 화면으로 더 옮겨도 [닫기]까지 남고, 공용 알림 · 실패 띠가 같은 일을 또 알리지 않는다(총괄 01-02) */
 async function kept(page: Page, g: number, e: string, what: string | RegExp): Promise<void> {
   const t = said(page).locator(".toast").filter({ hasText: `${SCH} ${g}학년 ${e.replace("-", "학기 ")} 수학` }); await expect(t).toHaveCount(1); await expect(t).toContainText(what); await expect(t).toContainText("그 시험으로 돌아가");
+  if (g === 2) for (const w of [1707, 1280] as const) await prPhoto(page, 9016, `kept-${w}`, w);
   await page.waitForTimeout(3500); await hash(page, "/#/weiz/home"); await expect(page).toHaveURL(/#\/weiz\/home/); await page.waitForTimeout(500); await expect(t, "더 옮겨도 남음").toBeVisible();
   await expect(said(page)).not.toContainText("하려던 일은 하지 않았습니다"); await expect(page.locator(".net-band")).toHaveCount(0); await t.getByRole("button", { name: "알림 닫기" }).click(); await expect(t).toHaveCount(0);
 }
@@ -47,6 +49,12 @@ const pasteAt = (at: Locator, t: string) => at.evaluate((el, x) => { const d = n
 const DRAFT = { questions: [{ no: "1", form: "객관식", source: "", qtype: "", unit: "", difficulty: "중", variant: "", content: "가상 초안", note: "" }], comment: "", author: "" };
 /** 검수를 기다리는 분석 하나 */
 const run = (g: number, e: string, mode = "full") => sql(`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, mode, draft, draft_ver) values ('weiz', ${S.sch[SCH]}, ${year}, '수학', ${g}, ${e[0]}, '${e.slice(2)}', '{}'::jsonb, 'review', '${mode}', ${mode === "full" ? `'${JSON.stringify(DRAFT)}'::jsonb` : "null"}, 1)`);
+/** 그 분석에 읽은 원문 한 쪽(문항 하나) */
+function script(): void {
+  const id = "(select id from exam_analysis.ai_runs)", transcript = JSON.stringify({ questions: [{ number: "1", points: "4", blocks: [{ type: "text", text: "가상 원문" }] }] });
+  sql(`with f as (insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path) values (${id}, 1, 'png', 'ana', '가상/늦은물음.png') returning id)
+    insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, status, transcript) select ${id}, f.id, 1, 'f1p1', '가상/t.jpg', '가상/i.jpg', 'read', '${transcript}'::jsonb from f`);
+}
 
 test.beforeAll(async () => {
   test.setTimeout(180_000); await setup();
@@ -57,6 +65,7 @@ test.beforeAll(async () => {
   sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ${[["common", "가상 공통"], ["orient", "<<EX_ORIENT>>{}<<END>>"], ["read", "<<EX_READ>>{}<<END>>"], ["analyze_basic", "<<EX_ANALYZE>>"], ["summary", "<<EX_SUMMARY>>"]].map(([k, c]) => `('weiz', 'exam_analysis', '${k}', 1, '${c}', 'owner@test.kr')`).join(", ")}`);
 });
 test.beforeEach(() => sql("delete from exam_analysis.ai_runs"));
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" })); // 남은 요청이 다음 시험의 실패로 잡히지 않게
 test.afterAll(() => S.rq?.dispose());
 
 for (const [why, title, first, go] of [["다른 분이 먼저 고쳤다", "다른 분이 먼저 고쳤습니다", "처음 문항", "그래도 넣기"], ["적어 둔 메모가 없어진다", "적어 둔 메모가 없어집니다", "처음 문항\n[메모] 적어 둔 것", "메모 없이 저장"]] as const) test(`엑셀로 넣기 [적용]: ${why}는 답이 늦은 사이 옮겨도 시험 이름과 함께 묻고, [${go}]면 그 시험에 들어간다(고른 파일이 말없이 버려지지 않음)`, async ({ page }) => {
@@ -67,6 +76,7 @@ for (const [why, title, first, go] of [["다른 분이 먼저 고쳤다", "다�
   const ok = dlg(page, "엑셀로 넣기").getByRole("button", { name: "적용" }), ask = dlg(page, title); await expect(ok).toBeEnabled(); if (!memo) await put(1, "1-중간", now);
   const a = await hold(page, "anaUpload"); await ok.click(); await held(a); a.go(); await expect(ask, "같은 화면이면 물음").toBeVisible(); await shut(ask, "취소"); await expect(ask).toHaveCount(0);
   const b = await hold(page, "anaUpload"); await ok.click(); await held(b); await leave(page); b.go(); await expect(ask, "옮긴 화면에서도 물음").toContainText(`${SCH} 1학년 1학기 중간 수학`); expect(await texts(1, "1-중간")).toEqual(now);
+  for (const w of [1707, 1280] as const) await prPhoto(page, 9016, `excel-${memo ? "memo" : "other"}-${w}`, w);
   await shut(ask, go); await expect.poll(() => texts(1, "1-중간")).toEqual(["엑셀 문항"]); await expect(said(page)).not.toContainText(TOLD); await expect(page).toHaveURL(/#\/weiz\/students/);
 });
 
@@ -78,10 +88,15 @@ test("문항 리포트 [홈페이지로 보내기]: 나갈 표를 받는 사이 
   await hash(page, url("qreport", 1, "1-기말")); await expect(btn, "돌아오면 다시 누를 수 있음").toBeEnabled();
 });
 
+for (const [what, tab, action] of [["문항 리포트", "qreport", "anaGet"], ["출제 통계", "qstats", "anaStats"]] as const) test(`${what} [보기·인쇄]: 종이를 만드는 사이 옮기면 옮긴 화면 위에 종이 창이 열리지 않는다`, async ({ page }) => {
+  await put(1, "1-기말", ["종이에 나갈 문항"]); await openAs(page, OWNER, url(tab, 1, "1-기말"), 30_000); const btn = page.getByRole("button", { name: "보기·인쇄", exact: true }), d = page.locator("dialog.pv"); await expect(btn).toBeEnabled();
+  const a = await hold(page, action); await btn.click(); await held(a); a.go(); await expect(d, "같은 화면이면 열림").toBeVisible({ timeout: 20_000 }); await page.keyboard.press("Escape"); await expect(d).toHaveCount(0); await expect(btn).toBeEnabled();
+  const b = await hold(page, action); await btn.click(); await held(b); await leave(page); b.go(); await page.waitForTimeout(3000); await none(page);
+  await hash(page, url(tab, 1, "1-기말")); await expect(btn, "돌아오면 다시 누를 수 있음").toBeEnabled();
+});
+
 test("검수 중 [원문 보기·고치기]: 원문을 받는 사이 옮기면 원문 창이 뜨지 않는다", async ({ page }) => {
-  run(1, "2-중간"); const id = "(select id from exam_analysis.ai_runs)", transcript = JSON.stringify({ questions: [{ number: "1", points: "4", blocks: [{ type: "text", text: "가상 원문" }] }] });
-  sql(`with f as (insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path) values (${id}, 1, 'png', 'ana', '가상/늦은물음.png') returning id)
-    insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, status, transcript) select ${id}, f.id, 1, 'f1p1', '가상/t.jpg', '가상/i.jpg', 'read', '${transcript}'::jsonb from f`);
+  run(1, "2-중간"); script();
   await openAs(page, OWNER, url("qinput", 1, "2-중간"), 30_000); const btn = page.getByRole("button", { name: "원문 보기·고치기" }), d = dlg(page, "시험지 원문 보기·고치기"), full = (b: J) => b.with_text === true;
   const a = await hold(page, "anaAiGet", full); await btn.click(); await held(a); a.go(); await expect(d.getByLabel("1번 문항 1번째 글")).toHaveValue("가상 원문"); await page.keyboard.press("Escape"); await expect(d).toHaveCount(0);
   const b = await hold(page, "anaAiGet", full); await btn.click(); await held(b); await leave(page); b.go(); await none(page);
@@ -130,7 +145,7 @@ for (const [what, act, json] of [
   ["확정한 시험의 문항", "anaAiFigures", { run: true, old: true }],
   ["한글 변환 전용 분석", "anaAiHwpx", { run: true, total: 1, lost: { nolink: 1, bad: 0, changed: 0, same: 0, pdfno: 0 }, figs: [], docs: [], numbers: [{ row_id: 1, no: "1" }] }],
 ] as const) test(`[한글 내려받기](${what}): 알릴 것이 있는 파일을 만드는 사이 옮기면 묻는 창이 뜨지 않고 내려받지 않는다`, async ({ page }) => {
-  const hx = act === "anaAiHwpx", e = hx ? "1-중간" : "2-기말", g = hx ? 3 : 2; if (hx) run(g, e, "hwpx"); else await put(g, e, ["내려받을 문항"]);
+  const hx = act === "anaAiHwpx", e = hx ? "1-중간" : "2-기말", g = hx ? 3 : 2; if (hx) { run(g, e, "hwpx"); script(); } else await put(g, e, ["내려받을 문항"]);
   let files = 0; page.on("download", () => { files++; }); await openAs(page, OWNER, url("qinput", g, e), 30_000);
   const btn = (hx ? page.locator(".ai-card") : page).getByRole("button", { name: "한글 내려받기", exact: true }), d = dlg(page, "한글 파일 확인"); await expect(btn).toBeEnabled();
   const a = await grip(page, act, json); await btn.click(); await held(a); a.go(); await expect(d, "같은 화면이면 물음").toBeVisible({ timeout: 30_000 }); await shut(d, "돌아가기"); await expect(btn).toBeEnabled();
