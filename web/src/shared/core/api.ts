@@ -2,6 +2,7 @@
 import { currentWs } from "./ws";
 import { timeoutSignal } from "../ui/ui";
 import { begin, done, fail, isReadAction } from "../ui/net";
+import type { Left } from "../ui/net_lost";
 import { pressBack, pressSent } from "../ui/leave_wait";
 import type { MeResp } from "./types";
 const API_URL = import.meta.env.VITE_API_URL;
@@ -115,7 +116,7 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
   const net = begin(() => stop.abort(), action, false, key), at = performance.now();
   try {
     const r = await call<T>(action, body, stop);
-    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>), { id: key, at });
+    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>), { id: key, at, left: (r ?? {}) as Left });
     return r;
   } catch (e) {
     fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);
