@@ -52,7 +52,7 @@ export function infoCard(app: App, s: Student): TemplateResult {
 /** 늦게 실패한 저장의 [다시 열기]: 그 학생 화면을 열면 [정보 고치기] 창을 보낸 칸 그대로 다시 연다(쓴 글을 잃지 않게) */
 let reopenFor: { id: string; form: Partial<Student> } | null = null;
 
-/** 창이 고치는 학생(학생 화면에서 열면 S.detail 과 같은 것 — 저장한 값이 화면에도 바로 보임) */
+/** 창이 고치는 학생: 창을 연 때의 값과 판 번호를 따로 쥔다 — 저장 중에 닫고 다시 연 창이 늦게 온 답의 새 판 번호로 옛 칸을 보내지 않게(틀443). 저장한 값은 saveEdit 이 S.detail 에도 넣는다 */
 let cur: Detail | null = null;
 /** 창을 학생 화면 밖(입시 정보 창 등)에서 열었는가 — 늦게 실패한 저장의 [다시 열기]도 그 자리에서 */
 let alone = false;
@@ -91,7 +91,7 @@ studentEdit.open = (app, id, o) => editStudent(app, id, {}, o);
 /** [정보 고치기] 창. 열 때 그 학생의 지금 값으로 칸을 채운다 */
 function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, closed?: () => void): void {
   const id = d.student.id;
-  cur = d; alone = out;
+  cur = { ...d, student: { ...d.student } }; alone = out;
   Object.assign(S, { form: { ...d.student, ...start }, conflict: null, saveBusy: false });
   S.editing = id;
   const dirty = () => cur?.student.id === id && changed(S.form, cur.student).length > 0;
@@ -193,8 +193,8 @@ function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): T
     try {
       const fresh = await api<Detail>("studentGet", { id: base.id }); // 409 때 받아 둔 값이 아니라 지금 값(그사이 또 바뀌었을 수 있음 — L4). 바뀐 내역도 새로
       if (cur !== d) return;
-      if (S.detail === d) S.detail = fresh;
-      cur = fresh; S.form = { ...fresh.student }; S.conflict = null;
+      if (S.detail && S.detailId === base.id) S.detail = fresh; // 학생 화면에도 바로
+      cur = { ...fresh, student: { ...fresh.student } }; S.form = { ...fresh.student }; S.conflict = null;
       toast("최신 내용을 불러왔습니다.", "ok");
     } catch (e) { toast(`최신 내용을 불러오지 못했습니다: ${errMsg(e)}`, "bad"); }
     redraw(); app.redraw();
