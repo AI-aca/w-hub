@@ -21,6 +21,7 @@ import { classCols, classes, className, classText, dupName, metaDirty, S, staffN
 import { kidCol, schoolLead, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { condRow, classCond, dashPart, onPicked } from "./cond";
+import { copyLate } from "./copy_late";
 import { tagDirty, weeklyDirty } from "./week_state";
 import { outReady } from "./out_ready";
 import { type Alert, isOpen, stChip, stText } from "./alerts";
@@ -154,11 +155,8 @@ function summaryText(L: Row[], title: string, today: string): string {
 /** 누른 뒤 저장과 새로 받기가 끝난 줄로 복사한다(목록 95번 — 주간 기록을 고치고 바로 누르면 앞 목록이 복사되던 것) */
 async function copyFresh(rows: (d: { f: FResp; a: AResp }) => Row[], title: () => string): Promise<void> {
   const at = location.hash;
-  if (await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a) await copy(summaryText(rows(named(C.f, C.a)), title(), C.a.today));
-}
-async function copy(text: string): Promise<void> {
-  try { await navigator.clipboard.writeText(text); toast("처리할 것을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
-  catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
+  const ok = await copyLate(async () => await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a ? summaryText(rows(named(C.f, C.a)), title(), C.a.today) : null);
+  if (ok !== null) toast(ok ? "처리할 것을 복사했습니다. 메신저에 붙여넣으세요." : "복사하지 못했습니다. 브라우저 권한을 확인하세요.", ok ? "ok" : "bad");
 }
 /** '어떤 학생이 여기 나오나요?' — 조건마다 한 줄 */
 const ruleLines = (c: Cfg): string[] => [...FOCUS_RULE,

@@ -5,6 +5,7 @@ import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
+import { copyLate } from "./copy_late";
 import { classText } from "./state";
 
 type Kid = { student_id: string };
@@ -44,12 +45,16 @@ async function copyNow(get: () => Promise<Got>, okMsg: string): Promise<void> {
   if (copying) return;
   copying = true;
   const at = location.hash;
+  let done = { say: okMsg, kind: "ok" as "ok" | "warn" };
   try {
-    const g = await get();
-    if (location.hash !== at) return toast("기다리는 사이 다른 화면으로 옮겨 복사하지 않았습니다. 다시 눌러 주세요.", "bad", { away: true });
-    if ("why" in g) return toast(`${g.why} 복사하지 않았습니다.`, "bad");
-    try { await navigator.clipboard.writeText(g.text); } catch { return toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
-    toast(g.warn || g.say || okMsg, g.warn ? "warn" : "ok");
+    const ok = await copyLate(async () => {
+      const g = await get();
+      if (location.hash !== at) { toast("기다리는 사이 다른 화면으로 옮겨 복사하지 않았습니다. 다시 눌러 주세요.", "bad", { away: true }); return null; }
+      if ("why" in g) { toast(`${g.why} 복사하지 않았습니다.`, "bad"); return null; }
+      done = { say: g.warn || g.say || okMsg, kind: g.warn ? "warn" : "ok" };
+      return g.text;
+    });
+    if (ok !== null) toast(ok ? done.say : "복사하지 못했습니다. 브라우저 권한을 확인하세요.", ok ? done.kind : "bad");
   } catch (e) { toast(`새 값을 받지 못해 복사하지 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`, "bad"); } finally { copying = false; }
 }
 const copyBtn = (get: () => Promise<Got>, label: string, okMsg: string, name: string, off = false): TemplateResult =>
