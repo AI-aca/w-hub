@@ -3,6 +3,7 @@
 // 탭 묶음([모의고사]·[내신] studentScores · [실전특강] studentClass · 입시 넷 studentAdmission)은 그 탭을 열 때 부른다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
 import { api, ApiError, saveCount } from "../../shared/core/api";
 import { href, parseRoute, withQ } from "../../shared/core/route";
+import { namedAs } from "../../shared/core/same_name";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { stuSlot } from "../../shell/stuslot";
 import { onAccessChange } from "../../shell/permwatch";
@@ -221,6 +222,12 @@ export function retryTab(app: App, id: string, key: TabBundle): void {
   loadTab(app, id, key);
 }
 
+/** 방금 등록한 학생이 지금 걸어 둔 검색 · 센터에 가려지면 등록 알림 뒤에 붙이는 말(연도 · 구분은 view.ts regDone 이 명단을 맞추고 따로 알린다) */
+export const unseenNew = (app: App, L: { name: string; name_no: number; school_name: string; center_id: number | null }[]): string => {
+  const q = S.q.trim(), cen = centersOf(app).find((c) => String(c.id) === S.center)?.name ?? "고른 센터";
+  const out = L.map((r) => [S.center && String(r.center_id ?? "") !== S.center ? cen : "", q && !r.name.includes(q) && !r.school_name.includes(q) && !namedAs(q, r) ? `'${q}' 검색 결과` : ""].filter(Boolean)).filter((x) => x.length);
+  return out.length ? ` 지금은 ${[...new Set(out.flat())].join(" · ")}만 보고 있어 ${out.length < L.length ? `그중 ${out.length}명은 ` : ""}목록에 없습니다.` : "";
+};
 export const byCenter = (r: Row) => !S.center || String(r.center_id ?? "") === S.center;
 /** 고른 연도의 학생만, 구분은 그 연도의 구분으로 바꿔서(구분 건수·명단·표가 모두 같은 값을 씀) */
 export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year), paused: r.paused && nowYear(S.year) }));

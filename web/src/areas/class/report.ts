@@ -195,16 +195,18 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
 /** 고치기 옆 창의 쓰던 글: 다른 칸의 저장이 끝나 창을 다시 그려도 쓰는 중 · 보내는 중 · 못 보낸 글을 저장된 값으로 되돌리지 않는다(저장 걷기 12-23).
  *  dirty = 바꿈(change)으로 아직 보내지 않은 글이 있는가(닫을 때 물음) */
 function typing() {
-  const T = new Map<string, string>(), un = new Map<string, string>();
-  const forget = (key: string) => { T.delete(key); un.delete(key); };
+  const T = new Map<string, string>(), un = new Map<string, string>(), base = new Map<string, string>(); // base = 쓰기 시작할 때 저장되어 있던 글
+  const forget = (key: string) => { T.delete(key); un.delete(key); base.delete(key); };
   const shown = (key: string, saved: string) => liveRaw(key) ?? saved;
   return {
     forget, has: (key: string): boolean => T.has(key),
     /** empty = 못 보낸 값이 빈 글일 때 보일 글(총평은 비우면 자동 문안) */
     value: (key: string, saved: string, empty = ""): string => T.get(key) ?? (shown(key, saved) || empty),
-    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, shown(key, saved)); },
+    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, shown(key, saved)); if (!base.has(key)) base.set(key, saved); },
+    /** 쓰기 시작할 때 저장되어 있던 글: 치는 사이 새로 받은 다른 분의 글을 '고치기 전 값'으로 보내면 묻지 않고 덮는다 */
+    seen: (key: string, saved: string): string => base.get(key) ?? saved,
     blur: (key: string, saved: string) => () => { if (T.get(key) === shown(key, saved)) forget(key); },
-    sent: (key: string) => { un.delete(key); },
+    sent: (key: string) => { un.delete(key); base.delete(key); },
     done: (key: string, v: string) => { if (T.get(key) === v) T.delete(key); },
     dirty: (): boolean => [...un].some(([key, saved]) => T.get(key) !== saved),
   };
@@ -367,7 +369,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     ${[1, 2, 3].map((line) => html`<fieldset class="card" style="padding:var(--sp-3);margin-bottom:var(--sp-3)"><legend class="note">${`${line}줄`}</legend><div class="form">
       ${PLAN_F.map(([f, label]) => { const v = val(line, f), key = keyOf(line, f); return html`<label class="fld full"><span>${label}</span>
         <textarea ${grow()} aria-label=${`실행 계획 ${line} ${label}`} aria-invalid=${heldInv(key)} placeholder=${autoOf(line, f)} .value=${live(T.value(key, v))}
-          @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, v); }}></textarea>${keptNote(key)}</label>`; })}
+          @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { const was = T.seen(key, v); T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, was); }}></textarea>${keptNote(key)}</label>`; })}
     </div></fieldset>`)}`;
 }
 

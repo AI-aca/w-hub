@@ -150,7 +150,7 @@ async function copyFresh(rows: (d: { f: FResp; a: AResp }) => Row[], title: stri
   if (await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a) await copy(summaryText(rows({ f: C.f, a: C.a }), title, C.a.today));
 }
 async function copy(text: string): Promise<void> {
-  try { await navigator.clipboard.writeText(text); toast("요약을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
+  try { await navigator.clipboard.writeText(text); toast("처리할 것을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
   catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
 }
 /** '어떤 학생이 여기 나오나요?' — 조건마다 한 줄 */
@@ -186,7 +186,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;
   const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기를 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
-  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => void copyFresh((x) => mine(pickRows(allRows(x), p.by, p.pick)), title)}>요약 복사</button>` : undefined });
+  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => void copyFresh((x) => mine(pickRows(allRows(x), p.by, p.pick)), title)}>처리할 것 복사</button>` : undefined });
   if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.a.cfg;
@@ -283,6 +283,12 @@ export function careCount(app: App, cls: string): { n: number; open: number } | 
   return { n: L.length, open: L.filter(open).length };
 }
 
+/** 엑셀에 넣을 경보 건수: 받는 중이거나 앞것이면 새로 받은 뒤의 수(친 값이 든 것). 못 받았으면 null('확인 못 함') */
+export async function careFresh(app: App, cls: string): Promise<Map<string, number> | null> {
+  careData(app);
+  while (C.got !== C.seq) { await C.wait; careData(app); } // 받는 사이 또 바뀌었으면 careData 가 다시 받기 시작함
+  return C.err ? null : careAlerts(app, cls);
+}
 /** 학생마다 경보 건수(반별 성적 표의 '경보' 칸과 엑셀) — 표 위 한 줄(careCount)이 세는 줄 가운데 경보만. 자료를 받기 전이면 null */
 export function careAlerts(app: App, cls: string): Map<string, number> | null {
   const d = careData(app);

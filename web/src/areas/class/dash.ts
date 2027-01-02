@@ -40,7 +40,7 @@ import { oddBanner, ratioBanner } from "./ratio_bad";
 import { fullShort } from "../../shared/core/mock_full";
 import { EV } from "../../shared/core/class_words";
 import { mockMean } from "../../shared/core/mock_mean";
-import { careAlerts, careCount, careHref, evalTabs } from "./care";
+import { careAlerts, careCount, careFresh, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
 
@@ -81,7 +81,10 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
   const reload = () => { D.dirty = -1; app.redraw(); };
-  const xlsx = async () => { if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n) && D.data) exportDash(app, D.data, k.name, String(k.id)); };
+  const xlsx = async () => {
+    let al = null as Map<string, number> | null;
+    if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n, async () => { al = await careFresh(app, String(k.id)); }) && D.data) exportDash(D.data, k.name, al);
+  };
   const found = !!d && !!sPart && d.rows.some((r) => r.student_id === sPart);
   SH.sid = found ? sPart! : "";
   // 그린 뒤에(그리는 중에 주소·창을 바꾸지 않게): 반 칸이 바른 모양이 아니면 바꿔 적고, 자료를 받았는데 명단에 없는 학생이면 학생을 빼고 알림. 그다음 옆 창을 맞춤
@@ -203,9 +206,9 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
   });
 }
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 합격선과의 차이 세 칸으로 나눔. 1지망을 넣지 않은 학생은 '지망 없음' · 가장 가까운 학교 · 그 학교와의 차이 */
-function exportDash(app: App, d: EvResp, cname: string, cls: string): void {
+function exportDash(d: EvResp, cname: string, al: Map<string, number> | null): void {
   const gap = (m: number | null | undefined) => numFmt(m ?? null, `0.${"0".repeat(gapDigits(m ?? 0))}`);
-  const cols = colsOf(d).filter((c) => !["miss", "hope", "h1", "gap"].includes(c.k)), low = lowWords(d), al = careAlerts(app, cls);
+  const cols = colsOf(d).filter((c) => !["miss", "hope", "h1", "gap"].includes(c.k)), low = lowWords(d);
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "crank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
     ...(r.hope1 ? [r.hope1, r.h1?.pv ?? "", gap(r.h1?.m)] : ["지망 없음", schoolLabel(nearOf(r)?.gname ?? ""), gap(nearOf(r)?.m)]), low.get(r.student_id) ?? "", al ? numFmt(al.get(r.student_id) ?? 0, "0") : "확인 못 함"]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
@@ -275,11 +278,13 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     })}</tr>`)}</tbody></table></div></div>`}`;
 }
 
+/** 고르기 칸을 펼친 때의 학교: 펼쳐 둔 사이 새 명단이 와도 보고 고른 값을 앞 값으로 보낸다(지금 값을 보내면 다른 분이 방금 넣은 학교를 묻지 않고 덮음, 목록 98번) */
+const opened = { key: "", was: "" };
 /** 학교 고르기(영재학교 8곳). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
-  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f]; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
-  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")}
-    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
+  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f], hold = () => { Object.assign(opened, { key, was: r[f] ?? "" }); }; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
+  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")} @focus=${hold} @mousedown=${hold}
+    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = opened.key === key ? opened.was : r[f] ?? ""; opened.was = r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
 

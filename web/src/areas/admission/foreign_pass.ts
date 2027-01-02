@@ -14,12 +14,14 @@ import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
-import { askSwap, copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, savePass, untilNote } from "./scilist";
+import { askSwap, copyLink, copySms, copyRenewed, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, savePass } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
+import { targetAdd } from "./wide";
 import { classCell, targetCell } from "./foreign_list";
 import { refBlank } from "./work";
 import { refPick } from "../../shared/ui/ref_student";
 import { josa } from "../../shared/core/josa";
+import { copyTurn } from "../../shared/core/copyturn";
 import { passWord } from "../../shared/ui/adm_school";
 
 type Key = "result_1st" | "result_final";
@@ -54,7 +56,7 @@ export function foSciCols(app: App): Col<Row>[] {
     { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">미정</span>`) },
     ...(ed ? [
       refBlank({ key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html``
-        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) }),
+        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r, label(r)); }}>링크</button>`) }),
       refBlank({ key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html``
         : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자</button>`) }),
       { key: "m", label: "고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { stop(e); foEditDialog(app, r); }}>고치기</button>` },
@@ -95,6 +97,7 @@ export function foEditDialog(app: App, r: Row): void {
   openDialog("지원학교 · 담당", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => foEditDialog(app, x), f })}</div>
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools().map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}
+    <div class="note" data-testid="tgt-add">${targetAdd(app)}</div>
     ${f.target !== was() ? html`<div class="callout al-in" role="status">지원학교를 바꾸면 저장할 때 자소서 상태를 새 학교 기준으로 다시 계산합니다(최종 제출이 풀릴 수 있음).</div>` : nothing}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
       <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" data-max="40" .value=${f.teacher} @input=${(e: Event) => { f.teacher = (e.target as HTMLInputElement).value; }}></label>
@@ -115,8 +118,7 @@ export function foEditDialog(app: App, r: Row): void {
     }, redraw)}>${r.track_status === "active" ? "입시 끝내기(학생이 자소서를 못 열게 됨)" : "다시 관리"}</button>
     ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await ask("새 링크 만들기", "새 링크를 만들면 지금까지 보낸 링크는 바로 막힙니다. 새 링크는 복사되니 학생에게 다시 보내 주세요.", "새 링크 만들기")) return;
-      const l = await send(() => linkOf(r, { renew: true }));
-      await copy(l.url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다." + untilNote(l.until));
+      await copyRenewed(label(r), copyTurn(), await send(() => linkOf(r, { renew: true })));
     }, redraw)}>새 링크 만들기</button>`}` : nothing}
     <div class="sp"></div>
     <button class="btn" @click=${cancel}>닫기</button>
