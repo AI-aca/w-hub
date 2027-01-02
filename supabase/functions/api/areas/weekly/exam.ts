@@ -10,6 +10,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { sameVer, termOf, ymdDate, ymdRead } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
 import { pctOf } from "../../lib/weekly_report.ts";
+import { R9, rankAmong } from "../../lib/round1.ts";
 import { EV } from "../../lib/class_words.ts";
 import { mustTeach } from "../../lib/class_change.ts";
 import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard.ts";
@@ -61,7 +62,7 @@ function sheetOf(W: World, no: number, classId: number | null) {
       rank: ranked ? S.rank(o!.conv!) : null, top_pct: ranked ? pctOf(S.conv.vals, o!.conv!) : null,
     };
   }).filter((r) => classId == null || r.class_id === classId)
-    .sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1) || a.student.name.localeCompare(b.student.name, "ko"));
+    .sort((a, b) => R9(b.conv ?? -1) - R9(a.conv ?? -1) || a.student.name.localeCompare(b.student.name, "ko"));
   return { round_no: no, round_id: R.id, on_date: R.date, rank_basis: R.rank_basis, cnt: S.cnt, avg_conv: S.conv.avg, rows };
 }
 
@@ -227,7 +228,7 @@ export default [
           return { student: stu(sid), class_id: enrolled ? W.track.classOn(sid, day) : null, by, sum, sum_rank: null as number | null, paused: enrolled && W.track.pausedOn(sid, day), out: !W.course.has(sid) };
         });
         const sums = rows.filter((r) => r.sum != null).map((r) => r.sum!);
-        for (const r of rows) if (r.sum != null) r.sum_rank = 1 + sums.filter((v) => v > r.sum!).length;
+        for (const r of rows) if (r.sum != null) r.sum_rank = rankAmong(sums, r.sum);
         rows.sort((a, b) => (a.sum_rank ?? 1e9) - (b.sum_rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
         return { ok: true, on_date: day, rounds: rounds.map((x) => ({ no: x.round, on_date: x.date, name: x.name, basis: x.rank_basis, ...(x.bad ? { bad: x.bad } : {}) })), rows };
       }

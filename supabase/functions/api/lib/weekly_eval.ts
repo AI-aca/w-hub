@@ -246,7 +246,7 @@ export function evaluate(inp: Input) {
     r.final = r.math != null && r.sci != null ? r.math * fm + r.sci * fs : (r.math ?? r.sci);
     if (r.final == null) r.nrec = 0; // 넣은 값이 있는 과목이 없음(값을 모두 지운 줄만 있음) = 기록 없음
     const av = ordered.filter((x) => r.sub[x.id] != null);
-    r.weak = av.length ? av.reduce((p, q) => r.sub[p.id] <= r.sub[q.id] ? p : q).id : null;
+    r.weak = av.length ? av.reduce((p, q) => R9(r.sub[p.id]) <= R9(r.sub[q.id]) ? p : q).id : null;
     r.mockMath = mean(nums(r.trend.map((t) => t.math))); r.mockSci = mean(nums(r.trend.map((t) => t.sci)));
     r.mockRecent = mean(r.trend.slice(-3).map((t) => t.comp)); r.mockPart = r.trend.slice(-3).filter((t) => t.part).map((t) => t.round);
     return r;

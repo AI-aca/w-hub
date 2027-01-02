@@ -26,7 +26,7 @@ export function lowPick<T>(list: T[], of: (r: T) => number | null | undefined): 
   const rows = list.filter((r) => of(r) != null);
   if (!rows.length) return [];
   const avg = rows.reduce((s, r) => s + of(r)!, 0) / rows.length;
-  return rows.filter((r) => of(r)! < avg - EPS).sort((a, b) => of(a)! - of(b)!).slice(0, LOW_N);
+  return rows.filter((r) => of(r)! < avg - EPS).sort((a, b) => R9(of(a)!) - R9(of(b)!)).slice(0, LOW_N);
 }
 
 /** 화면 설명 글(관리 대상 '어떤 학생이 여기 나오나요?') */
