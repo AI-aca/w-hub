@@ -643,14 +643,14 @@ Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균을 새 이름으
   await save([{ id: a.id, name: "가상정" }]);
   const rows = [{ id: a.id, name: "가상무" }], q = await save(rows);
   eq(q.avg_ask.map((c: J) => [c.from, c.to, c.now.total, c.kept.total, c.now.listening]), [["가상정", "가상무", 8, 3, 8]]);
-  eq((await cls())!.rows.map((r: J) => r.name), ["가상정"], "묻는 동안은 저장하지 않음");
+  eq([q.need_ack, (await cls())!.rows.map((r: J) => r.name)], [true, ["가상정"]], "묻는 동안은 저장하지 않음 · 저장 안 됨 표시(need_ack)");
   // 묻는 사이 평균이 바뀌면 다시 묻는다
-  await put([["가상무", 4]]); const q2 = await save(rows, { avg_seen: q.avg_sig }); eq(q2.avg_ask[0].kept.total, 4);
-  await save(rows, { avg_seen: q2.avg_sig }); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상무"], { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 4 }]);
+  await put([["가상무", 4]]); const q2 = await save(rows, { avg_seen: q.avg_sig }); eq([q2.avg_ask[0].kept.total, q2.need_ack], [4, true]);
+  eq((await save(rows, { avg_seen: q2.avg_sig })).need_ack, undefined, "보고 저장됨"); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상무"], { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 4 }]);
   // 알림을 모르는 옛 화면(avg_seen 없음): 전처럼 저장되고 있던 평균은 덮어쓰지 않음
   await save([{ id: a.id, name: "가상정" }], {}); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상정"], { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 4 }]);
   // 새 이름의 평균이 지금과 같으면 묻지 않음
-  eq((await save([{ id: a.id, name: "가상갑" }])).avg_ask, undefined);
+  { const r = await save([{ id: a.id, name: "가상갑" }]); eq([r.avg_ask, r.need_ack], [undefined, undefined]); }
   eq((await rep())[1], "가상갑");
 }});
 
