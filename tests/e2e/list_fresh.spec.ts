@@ -115,12 +115,12 @@ for (const ws of ["weiz", "yonsei"]) test(`입시 네 목록: 다른 분이 바�
     await top(p, m); await expect(row(p, a), m).toHaveCount(1); await top(p, "학생"); await name(a, b);
     // 받는 동안: 앞 줄이 그대로, 그사이 자리를 옮기고 줄에 표시를 해 둠
     const h = await holdNext(p, "admList"); await top(p, m); await expect.poll(h.held, `${m}: 돌아오면 새로 받음`).toBe(true); await expect(row(p, a), `${m}: 받는 동안 보이던 줄`).toHaveCount(1); await expect(last).toHaveCount(1);
-    await last.evaluate((x) => { (x as HTMLElement).dataset.mark = "1"; }); const y = await spot(400); expect(y, "밀린 자리").toBeGreaterThan(0);
+    await last.evaluate((x) => { (x as HTMLElement).dataset.mark = "1"; }); await spot(400); await p.waitForTimeout(900); const y = await spot(); expect(y, "밀린 자리").toBeGreaterThan(0); // 멈추면 줄 머리에 맞춰 조금 옮겨 감(row_stop.ts) — 옮긴 뒤의 자리
     h.free(); await expect(row(p, b), `${m}: 다른 분이 바꾼 이름`).toHaveCount(1); await expect(row(p, a)).toHaveCount(0);
     expect(await spot(), `${m}: 보던 자리`).toBe(y); await expect(p.locator("tr[data-mark='1']"), `${m}: 그 줄은 새로 그리지 않음`).toContainText(KID(MANY - 1));
     // 찾던 글 · 열어 둔 창에 쓰던 글: 창이 열려 있는 동안은 뒤 목록이 그대로, 닫으면 바뀜
     await top(p, "학생"); await name(b, c); const g = await holdNext(p, "admList"); await top(p, m); await expect.poll(g.held).toBe(true); await find.fill("가상"); await expect(row(p, b)).toHaveCount(1);
-    await p.locator("main.main").getByRole("button", { name: "+ 학생 등록" }).click(); const d = p.locator("dialog[open]"), box = d.getByRole("textbox").first(); await box.fill("쓰던가상글"); g.free(); await p.waitForTimeout(1200);
+    await p.locator("main.main").getByRole("button", { name: "+ 학생 등록" }).click(); const d = p.locator("dialog[open]"), box = d.getByRole("textbox", { disabled: false }).first(); await box.fill("쓰던가상글"); // 센터가 하나면 센터 칸은 꺼져 있음 g.free(); await p.waitForTimeout(1200);
     await expect(box, `${m}: 창에 쓰던 글`).toHaveValue("쓰던가상글"); await expect(row(p, b), `${m}: 창이 열린 동안은 그대로`).toHaveCount(1);
     await p.keyboard.press("Escape"); const q = p.locator("dialog[open]").getByRole("button", { name: /^(버리고 닫기|닫기|확인)$/ }).last(); if (await q.isVisible().catch(() => false)) await q.click(); await expect(d).toHaveCount(0);
     await expect(row(p, c), `${m}: 닫은 뒤 바뀜`).toHaveCount(1); await expect(find, `${m}: 찾던 글`).toHaveValue("가상"); await find.fill("");

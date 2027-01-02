@@ -28,7 +28,7 @@ test.beforeAll(async () => {
   test.setTimeout(180_000); resetDb(); await db`update core.workspace_areas set ready = true where area in ('admission', 'students')`;
   const rq = S.rq = await rqNew.newContext(); tk = await token(rq, OWNER, "원장");
   for (const ws of BOTH) {
-    await school(ws, WS[ws].s1); await mat(ws, "2027 가상처음 요강.pdf"); await smsSave(ws, "가상 처음 문자 글"); for (const k of ["guard", "essay_help", "iq_ps"]) await prompt(ws, k, 1000);
+    await school(ws, WS[ws].s1); await mat(ws, "2027 가상처음 요강.pdf"); await smsSave(ws, "가상 처음 문자 글"); for (const k of ["common", "essay_help", "iq_ps"]) await prompt(ws, k, 1000);
     for (const n of [A, B]) {
       const id = S[`${ws} ${n}`] = (await call(ws, "studentSave", { name: n, school_name: "가상중학교" })).id; await call(ws, "studentTrackSave", { student_id: id, school_year: Y });
       const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.student_id === id)!; S[`${ws} ${n} 등록`] = r.track_id; await call(ws, "admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: WS[ws].s1 });
@@ -60,7 +60,7 @@ const CASES: Case[] = [
   { name: "합격생 생기부 문장", at: "record/exemplars", wss: A_ONLY, read: "admExList", seen: (p) => p.getByLabel("저장된 문장"), was: "가상 처음 문장", now: "가상 나중 문장",
     change: () => db`update admission.exemplars set content = '가상 나중 문장으로 별을 관찰함', ver = ver + 1 where content like '가상 처음%'` },
   { name: "생기부 설정의 목표 점수", at: "record/settings", wss: A_ONLY, read: "admSettings", seen: (p) => p.getByLabel("목표 점수", { exact: true }), was: /^(?!333$).+/, now: "333", value: true, change: () => goalSave(333) },
-  { name: "생기부 설정의 AI 지시문", at: "record/settings", wss: BOTH, read: "admSettings", seen: (p) => p.getByRole("table", { name: "AI 지시문 목록" }), was: "1000번째 글", now: "1001번째 글", change: (ws) => prompt(ws, "guard", 1001) },
+  { name: "생기부 설정의 AI 지시문", at: "record/settings", wss: BOTH, read: "admSettings", seen: (p) => p.getByRole("table", { name: "AI 지시문 목록" }), was: "1000번째 글", now: "1001번째 글", change: (ws) => prompt(ws, "common", 1001) },
   { name: "생기부 설정의 숨긴 학생", at: "record/settings", wss: BOTH, read: "admRecordListHidden", seen: (p) => p.getByLabel("숨긴 학생", { exact: true }), was: "숨긴 학생이 없습니다", now: B,
     change: async (ws) => { const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.student_id === S[`${ws} ${B}`])!; await call(ws, "admRecordListHide", { hidden: true, tracks: [{ track_id: r.track_id, ver: r.ver }] }); } },
   { name: "자소서 설정의 학교별 문항", at: "essay/settings", wss: BOTH, read: "admSciSettings", seen: main, was: /가상다녀(과학고|외고)/, now: "가상나중고", change: (ws) => school(ws, "가상나중고") },
@@ -99,6 +99,6 @@ for (const c of TYPED) test(`${WS[c.ws].name} ${c.name}: 돌아와 새 값이 �
 test("작업공간 A 자소서 설정: 다른 분이 문자 글을 고친 뒤 학교를 저장함: 쓰지도 않은 문자 글을 두고 '저장하지 않은 글이 있다'고 묻지 않음", async ({ page: p }) => {
   await openAs(p, OWNER, "/#/weiz/essay/settings", 60_000); await expect(main(p)).toContainText(WS.weiz.s1); await smsSave("weiz", "다른 분이 고친 가상 문자 글");
   await p.getByRole("button", { name: new RegExp(`^${WS.weiz.s1} .*고치기$`) }).first().click(); const d = p.getByRole("dialog"); await expect(d).toBeVisible();
-  const h = p.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "admSciSettings"); await d.getByRole("button", { name: "저장", exact: true }).click(); await h; await expect(d).toHaveCount(0);
+  const h = p.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "admSciSettings"); await d.getByRole("button", { name: "자소서 문항 저장", exact: true }).click(); await h; await expect(d).toHaveCount(0);
   await go(p, "#/weiz/apply/settings"); await p.waitForTimeout(1000); await shot(p, "weiz_문자글_물음"); await expect(d).toHaveCount(0); await expect(p.locator("textarea[aria-label='학생에게 보낼 문자 글']")).toHaveValue("다른 분이 고친 가상 문자 글");
 });
