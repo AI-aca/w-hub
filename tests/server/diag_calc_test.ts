@@ -201,6 +201,22 @@ Deno.test("문서 66 2-4 경우 ①~⑪: 정한 값 그대로 · 원본과 차�
   }
 });
 
+// 미달반 글(설정 › 학급 목록 · 사용 안내)과 셈이 같은지(목록 147번): 70% · 견줄 것이 없을 때. 글만 바뀌거나 셈만 바뀌면 진다
+Deno.test("미달반 추천: 학급 목록 글 · 사용 안내 글에 적힌 규칙 = 셈(70%보다 낮을 때 · 견줄 평균도 기록도 없으면 점수와 상관없이)", async () => {
+  const names = ["A반", "B반", "미달반"], rec = (t: number, avgs: W.ClassAvg[], records: W.DiagRecord[]) => W.recommendClass({ classes: cls(names), avgs, records }, t, "중2");
+  const avgs = [avg("중2", "A반", 90), avg("중2", "B반", 50)];
+  // 셈이 미달반으로 바뀌는 점수의 비율(%): 0.5점씩 내려가며 처음 미달반이 되는 곳 바로 위. 평균을 정한 길 · 기록의 평균 길
+  const edge = (a: W.ClassAvg[], r: W.DiagRecord[]) => { let t = 50; while (t > 0 && rec(t, a, r) !== "미달반") t -= 0.5; return ((t + 0.5) / 50) * 100; };
+  const recs: W.DiagRecord[] = [{ grade: "중2", class_name: "A반", total: 90 }, { grade: "중2", class_name: "B반", total: 50 }];
+  const other: W.DiagRecord[] = [{ grade: "중3", class_name: "A반", total: 90 }, { grade: "중2", class_name: "미달반", total: 20 }, { grade: "중2", class_name: "", total: 80 }]; // 견줄 수 없는 기록뿐
+  const calc = { pct: edge(avgs, []), none: [0, 40, 100].every((t) => rec(t, [], []) === "미달반" && rec(t, [], other) === "미달반") };
+  deepStrictEqual([calc, edge([], recs)], [{ pct: 70, none: true }, 70], "셈");
+  for (const f of ["areas/diag/settings_classes.ts", "shell/guide/content_diag.ts"]) {
+    const line = (await Deno.readTextFile(new URL(`../../web/src/${f}`, import.meta.url))).split("\n").find((t) => t.includes("가장 낮은 학급 평균의")) ?? "";
+    deepStrictEqual({ pct: Number(line.match(/가장 낮은 학급 평균의 (\d+)%보다 낮을 때 /)?.[1]), none: line.includes("견줄 학급 평균도 그 시험지의 응시 기록도 없으면 점수와 상관없이 미달반을 추천") }, calc, `${f} 의 글이 셈과 다름`);
+  }
+});
+
 // 총점이 두 학급 평균의 딱 한가운데(손셈으로 차가 같음)면 앞 학급(틀416). 설정 평균 · 기록 평균 두 길. 소수 한 자리 평균을 모두 짝지어 본다
 Deno.test("학급 추천: 총점이 두 평균의 딱 한가운데이면 늘 앞 학급(설정 평균 · 기록 평균)", () => {
   const two = cls(["A반", "B반"]), set = (a: number, b: number): W.ClassCtx => ({ classes: two, avgs: [avg("중2", "A반", a), avg("중2", "B반", b)], records: [] });

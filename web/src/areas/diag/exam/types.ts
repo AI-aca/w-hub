@@ -30,7 +30,7 @@ export interface ExamPaper {
 /** has_audio = 이 시험지에 듣기 소리가 있음(있으면 시작 전에 소리 확인) */
 /** resumed = 이어하기 코드로 들어옴(앞서 쓴 답이 있고 시간은 처음 시작한 때부터 흐름) */
 export interface Examinee { name: string; grade: string; paper_title: string; time_limit_min: number; has_audio: boolean; resumed?: boolean }
-/** 입장이 안 될 때: 틀림(wrong)은 남은 횟수(left), 막힘(locked)은 5번 틀려 막힘(코드 폐기 또는 이 자리 잠시 막힘), used 는 이미 시작·제출, expired 는 기한 지남 */
+/** 입장이 안 될 때: 틀림(wrong)은 남은 횟수(left), 막힘(locked)은 5번 틀려 막힘(코드 폐기 또는 이 자리 잠시 막힘) 또는 선생님이 못 쓰게 한 코드, used 는 이미 시작·제출, expired 는 기한 지남 */
 export type EnterFail = { ok: false; reason: "wrong" | "locked" | "used" | "expired" };
 /** 입장 결과(코드 + 이름 확인) */
 export type EnterResult = { ok: true; examinee: Examinee } | EnterFail;

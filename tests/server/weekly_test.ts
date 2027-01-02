@@ -18,6 +18,7 @@ const jwks = serveJwks(JWKS_PORT);
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 import type { RecChange } from "../../supabase/functions/api/lib/weekly_cell.ts";
 import type { Field } from "../../supabase/functions/api/lib/weekly_cell.ts";
+import { ALERT_WHEN } from "../../web/src/areas/class/rule_words.ts";
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 // 서버 모듈은 위 환경 값을 넣은 뒤에 읽어야 해서 여기서도 import() 로 부른다
 const { default: weeklyActions, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
@@ -218,6 +219,18 @@ Deno.test({ name: "과목 경보: 과제 C·D 2회 연속, 성적 입력 칸별,
   await W(tch, "followupSave", { term_id: I.term, student_id: I.가학생, subject_id: I.sub, staff_id: I.staff, on_date: "2026-09-01", kind: "학생 상담", body: "상담", alert_key: a.id });
   r = (await W(tch, "alertsTerm", { term_id: I.term })).json;
   eq(r.alerts.find((x: J) => x.id === a.id).st, "done", "경보에서 쓴 기록이면 조치 완료");
+}});
+
+Deno.test({ name: "과목 경보를 셈하는 때: 저장 동작을 거치지 않고 기록만 바뀌어도 다음에 열면 경보가 없어지고 다시 생김 — 사용 안내의 글과 같음(목록 147번)", ...opts, fn: async () => {
+  ok(ALERT_WHEN.includes("화면을 열 때마다") && !ALERT_WHEN.includes("저장할 때"), "글");
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+  const seen = async () => (await W(tch, "alertsTerm", { term_id: I.term })).json.alerts.filter((x: J) => x.student_id === I.가학생 && x.rs.some((y: J) => y.t === "hw")).map((x: J) => x.id);
+  const put = (hw: string) => sql`update class.records set hw = ${hw} where session_id = ${I.sess.id} and class_id = ${I.A} and student_id = ${I.가학생}`;
+  try {
+    const was = await seen(); eq(was.length, 1, "처음에는 경보 하나");
+    eq((await put("A")).count, 1); eq(await seen(), [], "기록이 바뀐 뒤 열면 없음");
+    await put("C"); eq(await seen(), was, "되돌린 뒤 열면 다시 있음");
+  } finally { await put("C"); await sql.end(); }
 }});
 
 Deno.test({ name: "과목 경보 읽기: 강사로 연결되지 않은 열람 계정도 모든 교사의 경보를 받음(교사별로 하나씩·전체 현황) — 조치 저장은 403(항목 117 누름 점검 #10)", ...opts, fn: async () => {
