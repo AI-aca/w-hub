@@ -183,7 +183,7 @@ interface Cand { id: string; name: string; name_no: number; tag?: string; center
 const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
-  const id = M.id; // 창을 연 때의 시험
+  const id = M.id, x = M.sheet?.exam; // 창을 연 때의 시험
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
   const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), names: new Map<string, string>(), err: "", ferr: "", busy: false, searched: false, more: false, prog: "" };
   /** 고른 학생 가운데 지금 목록에 없는 학생(앞서 찾아 고름)의 이름 */
@@ -234,7 +234,7 @@ function addDialog(app: App): void {
         st.busy = true; st.err = "";
         const r = await addTakers(ids, (student_ids) => saving(app, () => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids })), refused, (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
         if (r.sheet && M.id === id) layTakers(r.sheet);
-        if (!r.stop) { toast(addedText(r), "ok"); close(); await loadList(app); return; }
+        if (!r.stop) { const gone = M.id !== id; toast(`${gone && x ? `[${x.school_year}학년도 ${x.round}차] ` : ""}${addedText(r)}`, "ok", { away: gone }); close(); await loadList(app); return; }
         // 멈춤: 들어간 학생은 목록과 고른 것에서 빼고, 남은 학생은 고른 채로 둔다
         const done = new Set(r.done);
         for (const x of done) st.pick.delete(x);
