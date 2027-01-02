@@ -94,7 +94,7 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
   const bid = partnerOf(s);
   if (!bid) return html`<div class="content"><div class="card"><div class="empty">같은 학년도에 시험이 하나뿐입니다. 두 시험 합산 · 비교는 같은 학년도의 두 시험을 봅니다.</div></div></div>`;
   // 고른 시험이 바뀌거나(다른 분 입력 포함) 견줄 시험이 바뀌면 다시 받는다
-  const key = `${s.exam.school_year}:${s.exam.id}:${s.exam.ver}:${s.exam.revs.math}:${s.exam.revs.sci}:${bid}`;
+  const key = `${s.exam.school_year}:${s.exam.id}:${s.exam.ver}:${s.exam.revs.math}:${s.exam.revs.sci}:${M.people ?? ""}:${bid}`; // M.people = 응시자 명부 번호: 이름을 고치면 표의 이름도 새로
   if (P.key !== key && !P.loading) { void load(app, key, s.exam.school_year, bid); }
   if (P.err) return html`<div class="content">${failHere(P.err, () => { P.key = ""; P.err = ""; app.redraw(); })}</div>`;
   const two = [s.exam.id, bid].map((id) => P.sheets.find((x) => x.exam.id === id)).filter((x): x is Sheet => !!x).sort((x, y) => x.exam.round - y.exam.round);

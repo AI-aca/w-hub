@@ -2,7 +2,7 @@
 //   (5초 확인이 뒤에서 새 값을 받아 와, 그 값을 본 것으로 치고 보냈다.) 자료는 모두 가상.
 import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { apiCall, type J, openAs, token } from "./daily_kit";
+import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 
 const LOAD = { timeout: 30_000 }, S: J = {}, ME = "aa-me@test.kr", NAMES = ["가상가", "가상나", "가상다", "가상라"];
@@ -34,11 +34,13 @@ const exam = (rq: APIRequestContext, id = S.e): Promise<J> => call(rq, "mockGet"
 /** 다른 분(원장)이 넣는 점수 */
 const other = async (rq: APIRequestContext, n: string, value: number | null, before: number | null = null, id = S.e) => { const s = await exam(rq, id); await call(rq, "mockCell", { id, attempt_id: s.takers.find((x: J) => x.name === n).id, item_id: s.items.math[0].id, value, ...(before == null ? {} : { from: before }) }); };
 const ask = (p: Page) => p.locator("dialog[open]");
+/** 사진은 두 너비로(1707 · 1280) */
+const snap = shooter("mock_ask_again"), shot = async (p: Page, n: string): Promise<void> => { await snap(p, `${n}_1707`); await p.setViewportSize({ width: 1280, height: 720 }); await snap(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 /** 창에 지금 값(was)이 보이고, 창 뒤의 칸이 더 새 값(now)으로 바뀐 것을 본 다음 [내 값으로 바꾸기] → now 로 다시 묻고 서버 값은 그대로. 다시 누르면 내 값(mine) */
 async function again(p: Page, o: { c: Locator; was: string; now: string; mine: string; more: () => Promise<unknown>; get: () => Promise<unknown> }): Promise<void> {
   const d = ask(p), yes = d.getByRole("button", { name: /^내 값/ });
   await expect(d).toContainText(`다른 분이 넣은 값: ${o.was}`, LOAD); await o.more(); await expect(o.c).toHaveValue(o.now, LOAD); await expect(d).toContainText(`다른 분이 넣은 값: ${o.was}`);
-  await yes.click(); await expect.soft(d).toContainText(`다른 분이 넣은 값: ${o.now}`, { timeout: 10_000 }); expect(String(await o.get())).toBe(o.now);
+  await yes.click(); await expect.soft(d).toContainText(`다른 분이 넣은 값: ${o.now}`, { timeout: 10_000 }); expect(String(await o.get())).toBe(o.now); await shot(p, `${test.info().title.split(":")[0]}_다시물음`);
   await yes.click(); await expect(d).toHaveCount(0); await expect.poll(async () => String(await o.get()), LOAD).toBe(o.mine); await expect(o.c).toHaveValue(o.mine); await expect(p.locator(".savest")).toHaveText("저장됨", LOAD);
 }
 
