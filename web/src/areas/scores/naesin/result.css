@@ -43,3 +43,5 @@ main table.t.nr-band:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is
 .nr-line svg text{font-size:var(--fs-m)} /* 그래프 눈금 · 회차 글: 두 그래프를 나란히 두면 그림이 줄어 10px 글이 더 작아짐(항목 117) */
 /* 성적 입력 표(input.ts): 줄이 350개를 넘으면 점수 범위 칩과 칸이 섞인 층을 나누느라 한 글자에 0.7초 멈췄다(457줄). 칸마다 칠하는 범위를 가두면 0.03초. 그보다 작은 표는 오히려 조금 느려져 켜지 않는다 */
 table.g.nr-long td.inp input{contain:paint}
+/* 보던 과목이 꺼져 잠근 표(view.ts): 바깥 본문 상자가 여백과 밀기를 맡는다 */
+.nr-gone>.content{padding:0;overflow:visible}
