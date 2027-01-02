@@ -23,6 +23,7 @@ import { api } from "../../shared/core/api";
 import { mySaves } from "../../shared/ui/cell_queue";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -103,7 +104,7 @@ function pickClass(app: App, r: Enr, v: string): void {
   app.redraw(); // 고르기 칸을 지금 반으로 되돌려 둔다(창에서 옮기면 명단을 다시 읽어 바뀜)
   if (!busy) { openMoves(app, r, Number(v)); return; }
   const at = S.courseId; // 창은 열 때 서버의 지금 반을 읽으므로 가던 저장이 끝난 뒤에 연다. 그사이 다시 골랐거나 과정을 옮겼으면 열지 않는다
-  void mySaves(() => (sendingCell(k) ? 1 : 0)).then(() => { if (n === picks && at === S.courseId) openMoves(app, r, Number(v)); });
+  void mySaves(() => (sendingCell(k) ? 1 : 0)).then(() => { if (n === picks && at === S.courseId && !leftScreen("save")) openMoves(app, r, Number(v)); });
 }
 let picks = 0;
 /** 표의 과학 반 고르기(켜진 과정만). 빈 값 = 수학 반과 같음. 이 학기에 지난 수업이 있거나 이미 과학 반이 따로 있으면 옮긴 날을 묻는 창(과학 반이 골라진 채)을 거치고,
@@ -119,7 +120,7 @@ function pickSci(app: App, r: Enr, v: string): void {
     return;
   }
   app.redraw(); // 고르기 칸은 창에서 저장할 때까지 지금 값 그대로
-  const openIt = () => { if (n === picks && c === S.courseId) openMoves(app, r, v ? Number(v) : r.class_id ?? undefined, "sci"); };
+  const openIt = () => { if (n === picks && c === S.courseId && !leftScreen("save")) openMoves(app, r, v ? Number(v) : r.class_id ?? undefined, "sci"); };
   if (busy) void mySaves(() => (sendingCell(k) ? 1 : 0)).then(openIt); else openIt();
 }
 

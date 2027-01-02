@@ -10,7 +10,7 @@ import { EV } from "../../shared/core/class_words";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { guardLeave } from "../../shared/ui/dialog";
-import { saveWait } from "../../shared/ui/leave_wait";
+import { leftScreen, saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
@@ -138,6 +138,7 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
   const from = S.termId, now2 = splitOn(); // 누른 때의 학기: 미리 보기가 뜨기 전에 학기를 바꿔도 미리 본 것과 [적용]이 같은 학기다(틀296)
   let p: Preview;
   try { p = await api<Preview>("nextPreview", { term_id: from, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  if (leftScreen("save")) return;
   // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
   const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));
   const show = (x: Preview) => { p = x; p.changes.sort(byName); p.unplanned?.sort(byName); };
