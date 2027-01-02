@@ -97,7 +97,7 @@ test("작업공간 A 148 창을 연 사이 다른 분이 먼저 [합격한 학�
   await db`delete from admission.exemplar_files where source = 'auto'`; for (const n of [A, B]) { const t = (await db`select id::int as id from people.student_tracks where student_id = ${S[`weiz ${n}`]}`)[0].id; await db`insert into admission.profiles (track_id, result_1st, result_2nd, result_final) values (${t}, '합', '합', '합') on conflict (track_id) do update set result_final = '합'`; }
   try {
     await openAs(p, OWNER, "/#/weiz/record/cases", 60_000); await p.getByRole("button", { name: "합격한 학생 목록에 넣기" }).click(); const d = p.getByRole("dialog", { name: "합격한 학생 목록에 넣기" }); await expect(d).toContainText("2명"); const o = await apiCall(S.rq, "admExAutoFill", {}, tk, "weiz"); expect(o.added).toBe(2);
-    await d.getByRole("button", { name: "등록", exact: true }).click(); await expect(toasts(p)).not.toBeEmpty(); await late(p); await shot(p, "weiz_6_먼저넣음"); expect((await db`select count(*)::int as n from admission.exemplar_files where source = 'auto'`)[0].n).toBe(2); await expect(toasts(p), "내가 넣은 것처럼 2명이라고 하지 않음").not.toContainText(/2명[^.]*(등록|넣었)/); const t = p.getByRole("table", { name: "합격한 학생 목록" }); await expect(t).toContainText(A); await expect(t).toContainText(B);
+    await d.getByRole("button", { name: "등록", exact: true }).click(); await expect(toasts(p)).not.toBeEmpty(); await late(p); await shot(p, "weiz_6_먼저넣음"); expect((await db`select count(*)::int as n from admission.exemplar_files where source = 'auto'`)[0].n).toBe(2); await expect(toasts(p), "내가 넣은 것처럼 말하지 않음").toContainText("새로 등록한 학생이 없습니다. 그사이 다른 분이 먼저 등록했습니다."); await expect(toasts(p)).not.toContainText(/\d+명을/); const t = p.getByRole("table", { name: "합격한 학생 목록" }); await expect(t).toContainText(A); await expect(t).toContainText(B);
   } finally { await db`delete from admission.exemplar_files where source = 'auto'`; }
 });
 
@@ -135,7 +135,8 @@ test("작업공간 A 143 결과표를 연 사이 다른 분이 조언을 새로 
   try {
     await noKey(async () => {
       await db`update admission.diagnoses set advice_json = ${db.json({ ...(was.j as J), summary: "다른 분이 방금 만든 가상 총평" } as never)} where id = ${S[`${A} 진단`]}`; await job("weiz", "record_advice", "done", { student_id: S[`weiz ${A}`], stage: "A", diagnosis_id: S[`${A} 진단`] });
-      await b.click(); await p.getByRole("dialog").getByRole("button", { name: "다시 만들기" }).click(); await late(p); await late(p); await shot(p, "weiz_143_먼저만듦"); await expect(toasts(p), "새 작업을 바로 시작하려 하지 않음").not.toContainText("AI 키"); await expect(p.locator("body"), "다른 분이 먼저 만들었다고 알림").toContainText(/먼저|그사이/);
+      await b.click(); await p.getByRole("dialog").getByRole("button", { name: "다시 만들기" }).click(); await late(p); await late(p); await shot(p, "weiz_143_먼저만듦"); await expect(toasts(p), "새 작업을 바로 시작하려 하지 않음").not.toContainText("AI 키"); await expect(toasts(p), "다른 분이 먼저 만들었다고 알림").toContainText("다시 만들지 않고 새 조언을 불러왔습니다"); await expect(p.locator(".content"), "새 조언을 보여 줌").toContainText("다른 분이 방금 만든 가상 총평");
+      await b.click(); await p.getByRole("dialog").getByRole("button", { name: "다시 만들기" }).click(); await expect(toasts(p), "읽고 다시 누르면 전처럼 시작하려 함").toContainText("AI 키");
     });
   } finally { await db`update admission.diagnoses set advice_json = ${db.json(was.j as never)} where id = ${S[`${A} 진단`]}`; }
 });

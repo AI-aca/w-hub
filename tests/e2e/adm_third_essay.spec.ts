@@ -72,7 +72,7 @@ for (const ws of BOTH) {
   test(`${W.name} 다른 분이 메모를 달아 먼저 잠근 뒤 내가 메모를 달아 [못 고치게 하기]: 다른 분 메모가 남고, 내 메모는 들어가지 않았다고 알림`, async ({ page: p }) => {
     await openEssay(p, ws, A); await head(p).getByRole("button", { name: "학생이 못 고치게 하기" }).click(); const d = p.getByRole("dialog", { name: "학생이 못 고치게 하기" }); await call(ws, "admEssayLock", { track_id: tid(ws, A), lock: true, note: "다른 분 가상 메모" });
     await d.locator("textarea").fill("내가 쓴 가상 메모"); await d.getByRole("button", { name: "못 고치게 하기", exact: true }).click(); await late(p); await shot(p, `${ws}_2_잠금메모`);
-    const g = await db`select * from admission.profiles where track_id = ${tid(ws, A)}`; expect(JSON.stringify(g[0])).toContain("다른 분 가상 메모"); expect(JSON.stringify(g[0])).not.toContain("내가 쓴 가상 메모"); await expect(p.locator("#toasts, dialog[open]").first(), "내 메모가 들어가지 않았다는 말").toContainText("메모");
+    const g = await db`select * from admission.profiles where track_id = ${tid(ws, A)}`; expect(JSON.stringify(g[0])).toContain("다른 분 가상 메모"); expect(JSON.stringify(g[0])).not.toContain("내가 쓴 가상 메모"); await expect(d, "내 메모가 들어가지 않았다는 말").toContainText("여기 쓴 메모는 들어가지 않았습니다"); await expect(d.locator("textarea"), "쓴 메모는 창에 남음").toHaveValue("내가 쓴 가상 메모");
   });
 
   test(`${W.name} 같은 첨삭을 다른 분이 먼저 고침 → 내가 고쳐 저장: 덮지 않고 까닭 · 쓴 글은 창에 남음`, async ({ page: p }) => {
@@ -92,7 +92,7 @@ for (const ws of BOTH) {
     const set = async (s: string) => { const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.track_id === tid(ws, A))!; await call(ws, "admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: s }); };
     await openEssay(p, ws, A); await body(p).fill("앞 학교에 치던 가상 글"); await set(W.o);
     try { await save(p); await late(p); await shot(p, `${ws}_5_지원학교`); const r = await db`select school_name as s, content as c from admission.essays where track_id = ${tid(ws, A)} order by id`; expect(r.filter((x) => x.s === W.o), "바뀐 학교의 글").toHaveLength(0);
-      const seen = await p.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll("textarea")].map((t) => t.value)].join("\n")); expect(seen.includes("앞 학교에 치던 가상 글") || r.at(-1)!.c === "앞 학교에 치던 가상 글", "친 글이 화면이나 DB 에 있음").toBe(true); } finally { await set(W.s); }
+      const seen = await p.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll("textarea")].map((t) => t.value)].join("\n")); expect(seen.includes("앞 학교에 치던 가상 글") || r.at(-1)!.c === "앞 학교에 치던 가상 글", "친 글이 화면이나 DB 에 있음").toBe(true); await expect(toasts(p), "어디에 저장됐는지 알림").toContainText(`쓰던 글은 [${W.s}]`); } finally { await set(W.s); }
   });
 
   test(`${W.name} 문항 설정: 다른 학교 줄이 끼어든 뒤 그 아래 줄을 고침 · 같은 줄을 다른 분이 먼저 고침`, async ({ page: p }) => {

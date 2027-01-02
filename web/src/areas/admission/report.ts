@@ -117,7 +117,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
-      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id, a.advice_sum)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
+      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
       ${par ? html`<button class="btn pri" @click=${() => printIt(fname)}>인쇄</button>
         <button class="btn" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
     </div>
@@ -358,8 +358,9 @@ async function pdfBytes(): Promise<Uint8Array> {
 }
 
 /** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단 결과표를 새로 읽음 */
-async function redo(app: App, did: number, seen?: string): Promise<void> {
+async function redo(app: App, did: number): Promise<void> {
   if (R.busy) return;
+  const seen = R.data?.diagnosis.advice_sum; // 묻기 전에 보고 있던 조언
   if (!(await ask("조언 다시 만들기", "조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.", "다시 만들기"))) return;
   if (R.busy) return;
   const key = R.key;
