@@ -13,7 +13,7 @@ import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui"; import { saidAs } from "../../shared/ui/net_lost";
 import { marginBoxes } from "../../shared/ui/paper";
-import { failHere } from "../../shared/ui/net";
+import { failHandled, failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
@@ -386,6 +386,7 @@ async function redo(app: App, did: number): Promise<void> {
   } catch (e) {
     // 그사이 다른 분이 새로 만듦: 시작하지 않고 그 조언을 보인다. 읽어 보고 다시 누르면 전처럼 묻고 만든다
     if (e instanceof ApiError && e.code === "advice_changed" && R.key === key) {
+      failHandled("admAdviceRedo"); // 아래 알림이 까닭과 다음에 할 일을 말한다(위 띠로 또 알리지 않게)
       const say = saidAs("그사이 다른 분이 이 조언을 새로 만들어, 다시 만들지 않고 새 조언을 불러왔습니다. 읽어 본 뒤에도 다시 만들려면 한 번 더 누르세요.", { why: errMsg(e) }), [d, m] = key.split("/");
       await load(app, Number(d), m as Mode); toast(say, "bad");
     } else toast(errMsg(e), "bad");

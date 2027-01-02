@@ -135,7 +135,7 @@ test("작업공간 A 143 결과표를 연 사이 다른 분이 조언을 새로 
   try {
     await noKey(async () => {
       await db`update admission.diagnoses set advice_json = ${db.json({ ...(was.j as J), summary: "다른 분이 방금 만든 가상 총평" } as never)} where id = ${S[`${A} 진단`]}`; await job("weiz", "record_advice", "done", { student_id: S[`weiz ${A}`], stage: "A", diagnosis_id: S[`${A} 진단`] });
-      await b.click(); await p.getByRole("dialog").getByRole("button", { name: "다시 만들기" }).click(); await late(p); await late(p); await shot(p, "weiz_143_먼저만듦"); await expect(toasts(p), "새 작업을 바로 시작하려 하지 않음").not.toContainText("AI 키"); await expect(toasts(p), "다른 분이 먼저 만들었다고 알림").toContainText("다시 만들지 않고 새 조언을 불러왔습니다"); await expect(p.locator(".content"), "새 조언을 보여 줌").toContainText("다른 분이 방금 만든 가상 총평");
+      await b.click(); await p.getByRole("dialog").getByRole("button", { name: "다시 만들기" }).click(); await late(p); await late(p); await shot(p, "weiz_143_먼저만듦"); await expect(toasts(p), "새 작업을 바로 시작하려 하지 않음").not.toContainText("AI 키"); await expect(toasts(p), "다른 분이 먼저 만들었다고 알림").toContainText("다시 만들지 않고 새 조언을 불러왔습니다"); await expect(p.getByText("그사이 다른 분이 이 조언을 새로 만들"), "같은 까닭은 한 번만").toHaveCount(1); await expect(p.locator(".content"), "새 조언을 보여 줌").toContainText("다른 분이 방금 만든 가상 총평");
       await b.click(); await p.getByRole("dialog").getByRole("button", { name: "다시 만들기" }).click(); await expect(toasts(p), "읽고 다시 누르면 전처럼 시작하려 함").toContainText("AI 키");
     });
   } finally { await db`update admission.diagnoses set advice_json = ${db.json(was.j as never)} where id = ${S[`${A} 진단`]}`; }
