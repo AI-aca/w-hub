@@ -45,6 +45,7 @@ test("2 온라인 진단 시험지 고르는 칸: 다녀온 사이 만든 시험
   const pick = page.getByTestId("diag-paper-pick"), list = () => pick.locator("option").allInnerTexts(), name = page.getByTestId("diag-man-name"); await open(page, `${B}/diag/manual?p=${S.p.pid}`); await expect(pick).toHaveValue(String(S.p.pid), LOAD); expect.soft((await list()).join("|")).not.toContain("가상 새시험지");
   const h = await holdAnswers(page, ["bankPapers"]); await trip(page, () => diagPaper(request, S.owner, "가상 새시험지", 30)); await h.wait(1); await name.fill("가상쓰던이"); await h.free(); await expect.poll(async () => (await list()).join("|"), { message: "다른 분이 만든 시험지", ...LOAD }).toContain("가상 새시험지");
   await expect.soft(pick, "고른 시험지").toHaveValue(String(S.p.pid)); await expect.soft(name, "치던 이름").toHaveValue("가상쓰던이"); await shot(page, "2_시험지_고르는_칸");
+  await name.fill(""); // 쓰던 것이 있으면 나갈 때 묻는다(전부터 그런 동작)
   await trip(page, async () => { const p = ((await call("bankPapers")).rows as J[]).find((x) => x.id === S.p.pid)!; await call("bankPaperDelete", { id: p.id, ver: p.ver }); }); await page.waitForTimeout(2000); await expect.soft(pick, "지운 시험지라도 고른 것이 풀리지 않음").toHaveValue(String(S.p.pid));
 });
 
