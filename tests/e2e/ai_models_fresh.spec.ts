@@ -70,6 +70,13 @@ test("다른 메뉴에 다녀오면 그사이 다른 원장이 바꾼 모델이 
   await a.box.fill("fake-fast, fake-lite");
   await page.waitForTimeout(800);
   await expect(a.box).toHaveValue("fake-fast, fake-lite");
+  // 쓰던 글이 있는 채 나가려다 머무르면 그대로(새로 받지 않음)
+  await go(page, "users");
+  const ask = page.locator("dialog[open]").last();
+  await expect(ask).toContainText("저장하지 않은 AI 모델이 있습니다");
+  await ask.getByRole("button", { name: "머무르기", exact: true }).click();
+  await page.waitForTimeout(800);
+  await expect(a.box).toHaveValue("fake-fast, fake-lite");
   await a.save.click();
   await expect(page.locator("#toasts")).toContainText("AI 모델을 저장했습니다(1개 기능)");
   await p2.context().close();
