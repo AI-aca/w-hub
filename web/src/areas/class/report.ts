@@ -15,7 +15,7 @@ import { errMsg, nw, openSheet, toast } from "../../shared/ui/ui";
 import { kstDay } from "../../shared/core/kst";
 import { failHere } from "../../shared/ui/net";
 import { backToRow, closeViewer, openViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
-import { type PaperJob, type PaperMeta, paperSheet, printJob, printPapers } from "../../shared/ui/paper";
+import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { savePapers } from "../../shared/ui/paper_pdf";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
@@ -30,25 +30,28 @@ import { classCond, condRow, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
-import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
+import { oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repClass, repName, type Resp } from "./report_paper";
-import { rangeText, reportListMain, type RSet, setAt, setsErr, setsOf } from "./report_make";
+import { ALL, type Draw, type Now, printAll, printReps, repJob } from "./report_out";
+import { rangeText, reportListMain, setAt, setsErr, setsOf } from "./report_make";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { E, extraAgain, extraLate, extraOk, extraReady, extraWhy, linesOf, loadExtra, madeSheets, PLAN_F, type PlanF, planOf } from "./report_extra";
+import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, PLAN_F, type PlanF, planOf } from "./report_extra";
 import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
 
-const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
+const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 
 const SEEN = newSeen();
-async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
+const load = (app: App, key: string, classId: number, k: KP): Promise<void> => R.wait = read(app, key, classId, k);
+async function read(app: App, key: string, classId: number, k: KP): Promise<void> {
   const same = R.key === key, my = ++R.seq; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
-  R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = "";
+  R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = ""; R.again = () => load(app, key, classId, k);
   try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (my === R.seq) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s), plain: s.name })), sent_gone: d.sent_gone?.map((s) => ({ ...s, name: dupName(s) })) }; }
   catch (e) { if (my === R.seq) R.err = errMsg(e); }
+  if (my === R.seq) R.got = my;
   app.redraw(); OPEN?.fresh();
 }
 /** 열린 [고치기] 옆 창의 총평: 앞 창(닫은 창)의 저장이 늦게 끝나도 지금 열린 창이 쥔 리포트를 고친다. fresh = 리포트를 새로 받으면 쓰는 중이 아닌 총평만 새 값으로 */
@@ -68,14 +71,11 @@ function rowsOf(d: Resp): Resp["students"] {
 const repsIn = (d: Resp): Rep[] => rowsOf(d).flatMap((s) => d.reports.find((r) => r.student_id === s.student_id) ?? []);
 const reportHref = (app: App, cid: number, k: KP, o = "") => withQ(href(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k)), { o });
 
-/** 고른 학생 리포트 종이(한 학생 3쪽)들. [인쇄]와 [PDF로 저장]이 같은 종이 · 같은 이름을 쓴다. 적어 둔 실행 계획을 받지 못했으면 내보내지 않는다 */
-const repJob = async (app: App, d: Resp, cname: string, reps: Rep[], what: "인쇄" | "저장"): Promise<(PaperJob & { name: string }) | null> => {
-  const term = S.termId; if (hasK(d) && !(await extraReady(app, d.k))) { toast(extraWhy(term, what), "bad"); return null; }
-  if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }], what))) return null;
-  return { t: madeSheets(reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))),
-    name: `[학습 성취 분석 리포트] ${reps.length === 1 ? `${dupName(reps[0])}(${repClass(reps[0], cname)})` : `${cname} ${reps.length}명`}` };
-};
-const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise<void> => { const j = await repJob(app, d, cname, reps, "인쇄"); if (j) await printJob(j); };
+/** 학생 하나의 종이(11월 진단 · 모의고사만의 리포트는 두 쪽) */
+const draw: Draw = (app, r, cname, d) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d);
+/** 내보낼 때 쓸 지금 반의 리포트(report_out.ts) */
+const nowOf = (app: App, cname: string): Now => { const key = R.key; return { kept: R, stale: () => R.dirty !== weeklyDirty.n, here: () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "report", cname, draw }; };
+const idsOf = (reps: Rep[]): string[] => reps.map((r) => r.student_id);
 
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   if (!kPart) return reportListMain(app);
@@ -104,26 +104,11 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   if (d) syncViewer(app, d, c.name);
   return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: condRow(html`${clsSelect(cls, c.id, (id) => to(id, kq))}${more}`) }), title: "학생 리포트", save: saveView(app, "report"), chips: d?.set ? html`<span class="hfacts">${`${repName(d.set.name)} · ${rangeText(d.set)}`}</span>` : d?.nov ? html`<span class="hfacts">${`새학기 전 ${d.title ?? ""} ${EV}`}</span>` : undefined,
     primary: d?.reports.length ? html`<button class="btn pri" ?disabled=${!picked.length} title="체크한 학생 리포트를 한 번에 인쇄(학생마다 새 쪽, 인쇄 창에서 PDF로 저장도 됨)"
-      @click=${() => d && printReps(app, d, c.name, picked)}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
-    actions: html`${classLogButton(app, "report", reload, { extra: c.name })}${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, repsIn(d))}>반 전체 인쇄${` (${d.reports.length}명)`}</button>` : nothing}${made && made.classes.length > 1 ? html`<button class="btn" ?disabled=${ALL.busy} @click=${() => void printAll(app, made)}>${ALL.busy ? "모으는 중…" : `리포트 전체 인쇄 (${made.n}명)`}</button>` : nothing}` })}
+      @click=${() => printReps(app, nowOf(app, c.name), idsOf(picked))}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
+    actions: html`${classLogButton(app, "report", reload, { extra: c.name })}${d?.reports.length ? html`<button class="btn" @click=${() => printReps(app, nowOf(app, c.name), idsOf(repsIn(d)))}>반 전체 인쇄${` (${d.reports.length}명)`}</button>` : nothing}${made && made.classes.length > 1 ? html`<button class="btn" ?disabled=${ALL.busy} @click=${() => void printAll(app, made, draw)}>${ALL.busy ? "모으는 중…" : `리포트 전체 인쇄 (${made.n}명)`}</button>` : nothing}` })}
   <div class="content">${R.err ? failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); }) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, c.id, kq)}</div>`;
 }
 
-/** 이 리포트의 모든 반을 한 번에 인쇄(반 차례대로, 학생마다 새 쪽) */
-const ALL = { busy: false };
-async function printAll(app: App, s: RSet): Promise<void> {
-  if (ALL.busy) return;
-  ALL.busy = true; app.redraw();
-  try {
-    const ds: [Resp, string][] = [];
-    for (const c of s.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), c.name]);
-    if (!(await extraReady(app, s.no, s.term_id))) { toast(extraWhy(s.term_id, "인쇄"), "bad"); return; }
-    const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
-    if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }  const none = ds.reduce((a, [d]) => a + d.students.length, 0) - n; if (none) toast(`리포트가 없는 학생 ${none}명은 빼고 ${n}명을 인쇄합니다.`);
-    if (!(await askRatio(ds.map(([d]) => ({ reports: d.reports, bad: d.bad_rounds }))))) return;
-    await printPapers(madeSheets(ds.map(([d, cn]) => d.reports.map((r) => (d.nov ? novSheet(app, r, cn, d, planOf(r)) : sheet(app, r, cn, d))))), undefined, `[학습 성취 분석 리포트] ${s.name} ${n}명`);
-  } catch (e) { toast(errMsg(e), "bad"); } finally { ALL.busy = false; app.redraw(); }
-}
 /** 고를 수 있는 반: 만든 리포트면 그 리포트를 받는 학생이 있는 반만 */
 const clsOf = (app: App, k: KP) => { const s = typeof k === "number" ? setAt(app, k) : undefined, all = classes(); return s?.classes.length ? all.filter((c) => s.classes.some((x) => x.id === c.id)) : all; };
 
@@ -148,8 +133,8 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
     title: "학생 리포트", ver: verOf(d),
     list: () => rowsOf(d).filter((s) => repOf(s.student_id)).map((s) => ({ key: s.student_id, label: s.name })),
     load: (sid) => { const r = repOf(sid); if (!r) throw new Error(`${EV} 성적이 없어 리포트가 없습니다.`); return html`${d.sent_changed?.includes(sid) ? wasBand(openWas(V, app, sid)) : nothing}${d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d)}`; },
-    print: (sid) => { const r = repOf(sid); return r ? printReps(app, d, cname, [r]) : undefined; },
-    pdf: async (sid) => { const r = repOf(sid), j = r ? await repJob(app, d, cname, [r], "저장") : null; if (j) await savePapers(j); },
+    print: (sid) => { const r = repOf(sid); return r ? printReps(app, nowOf(app, cname), [sid]) : undefined; },
+    pdf: async (sid) => { const r = repOf(sid), j = r ? await repJob(app, nowOf(app, cname), [sid], "저장") : null; if (j) await savePapers(j); },
     editName: WRITE,
     // 총평·계획 쓰기 = 총평 옆 창(리포트에서 사람이 쓰는 칸은 총평뿐 — 점수는 성적 입력에서). 연 기록을 되돌린 뒤에 연다(옆 창은 주소가 바뀌면 닫힘)
     edit: ed ? (sid) => {
@@ -210,16 +195,18 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
 /** 고치기 옆 창의 쓰던 글: 다른 칸의 저장이 끝나 창을 다시 그려도 쓰는 중 · 보내는 중 · 못 보낸 글을 저장된 값으로 되돌리지 않는다(저장 걷기 12-23).
  *  dirty = 바꿈(change)으로 아직 보내지 않은 글이 있는가(닫을 때 물음) */
 function typing() {
-  const T = new Map<string, string>(), un = new Map<string, string>();
-  const forget = (key: string) => { T.delete(key); un.delete(key); };
+  const T = new Map<string, string>(), un = new Map<string, string>(), base = new Map<string, string>(); // base = 쓰기 시작할 때 저장되어 있던 글
+  const forget = (key: string) => { T.delete(key); un.delete(key); base.delete(key); };
   const shown = (key: string, saved: string) => liveRaw(key) ?? saved;
   return {
     forget, has: (key: string): boolean => T.has(key),
     /** empty = 못 보낸 값이 빈 글일 때 보일 글(총평은 비우면 자동 문안) */
     value: (key: string, saved: string, empty = ""): string => T.get(key) ?? (shown(key, saved) || empty),
-    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, shown(key, saved)); },
+    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, shown(key, saved)); if (!base.has(key)) base.set(key, saved); },
+    /** 쓰기 시작할 때 저장되어 있던 글: 치는 사이 새로 받은 다른 분의 글을 '고치기 전 값'으로 보내면 묻지 않고 덮는다 */
+    seen: (key: string, saved: string): string => base.get(key) ?? saved,
     blur: (key: string, saved: string) => () => { if (T.get(key) === shown(key, saved)) forget(key); },
-    sent: (key: string) => { un.delete(key); },
+    sent: (key: string) => { un.delete(key); base.delete(key); },
     done: (key: string, v: string) => { if (T.get(key) === v) T.delete(key); },
     dirty: (): boolean => [...un].some(([key, saved]) => T.get(key) !== saved),
   };
@@ -382,7 +369,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     ${[1, 2, 3].map((line) => html`<fieldset class="card" style="padding:var(--sp-3);margin-bottom:var(--sp-3)"><legend class="note">${`${line}줄`}</legend><div class="form">
       ${PLAN_F.map(([f, label]) => { const v = val(line, f), key = keyOf(line, f); return html`<label class="fld full"><span>${label}</span>
         <textarea ${grow()} aria-label=${`실행 계획 ${line} ${label}`} aria-invalid=${heldInv(key)} placeholder=${autoOf(line, f)} .value=${live(T.value(key, v))}
-          @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, v); }}></textarea>${keptNote(key)}</label>`; })}
+          @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { const was = T.seen(key, v); T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, was); }}></textarea>${keptNote(key)}</label>`; })}
     </div></fieldset>`)}`;
 }
 
