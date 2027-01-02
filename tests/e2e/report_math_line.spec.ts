@@ -2,7 +2,9 @@
 //   총점은 넘고 수학만 모자란 학생이 반 명단 · 학생 상세 · 리포트 종이(학기 리포트 · 모의고사만 리포트)에서 모두 '근접'이고 까닭(수학의 차이)이 보이는지,
 //   전에 보낸 종이(v 1)는 그때 글 그대로인지. 셈은 서버 시험(weekly_admit · weekly_report)이 본다. 자료는 모두 가상.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { seedReport } from "./report_seed";
@@ -51,6 +53,18 @@ test("반 명단과 학생 상세: 수학만 모자라면 근접 · 차이 옆�
     await expect(d).not.toContainText("80%"); await both(page, `2_학생상세_${hope ? "1지망" : "지망없음"}`, () => adm.scrollIntoViewIfNeeded());
     await page.keyboard.press("Escape"); await expect(d).toBeHidden();
   }
+  // 엑셀에도 까닭이 남음: 판단 · 총점 차이 · 수학 차이(수학만 모자란 학생만)
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
+  const xl = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows as unknown[][], at = (xl[0] as string[]).indexOf("수학 차이(수학만 모자랄 때)"), nm = (xl[0] as string[]).indexOf("이름");
+  for (const [n, , , hope, pv, gap, short] of KIDS) {
+    const r = xl.find((x) => x[nm] === n)!, n1 = (x: unknown) => (x == null || x === "" ? "" : Number(String(x).replace("−", "-").replace("+", "")).toFixed(1)); // 엑셀 칸은 반올림하지 않은 값을 담고 한 자리로 보인다
+    expect([r[at - 2], n1(r[at - 1]), n1(r[at])], `엑셀 ${n}`).toEqual([hope ? pv : "경기과학고", n1(gap), n1(short)]);
+  }
+  // 휴대폰 카드: 1지망이 없는 학생의 가까운 학교에도 수학 차이
+  await page.setViewportSize({ width: 390, height: 844 }); await page.reload();
+  const kid = (n: string) => page.getByRole("list", { name: "반별 성적" }).getByRole("listitem").filter({ hasText: n });
+  await expect(kid(KIDS[2][0])).toContainText("지망 없음 · 경기과학고 (+6.0 · 수학 −6.0)", LOAD); await expect(kid(KIDS[1][0])).toContainText("· 수학 −6.0"); await expect(kid(KIDS[0][0])).not.toContainText("수학 −");
+  await kid(KIDS[2][0]).scrollIntoViewIfNeeded(); await shot(page, "6_휴대폰카드_390");
 });
 
 for (const [what, key] of [["학기 리포트", "k1"], ["모의고사만 리포트", "k2"]] as const) test(`${what}: 종이의 판단 · 총평 · 풀이 글이 같은 뜻이고 한 쪽을 넘치지 않음`, async ({ page }) => {

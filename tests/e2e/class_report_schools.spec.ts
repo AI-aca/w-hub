@@ -13,8 +13,8 @@ test.beforeAll(resetDb);
 const S: J = {}, shot = shooter("class_report_schools");
 const SJ = SCHOOL_NAMES[6].slice(0, 2);
 const kid = (i: number) => `가상지망${"가나다라마바사아"[i]}`;
-/** 회마다의 커트라인 줄: 1 · 2회 = 첫 짜임, 3회 = 둘째 짜임(환산 수학 + 과학) */
-const line = (name: string, sum: number) => ({ name, math: sum - 50, sci: 50 });
+/** 회마다의 커트라인 줄: 1 · 2회 = 첫 짜임, 3회 = 둘째 짜임(환산 수학 + 과학). 과학을 학생의 과학 환산(56)과 같게 두어 총점이 넘으면 수학도 넘음 — 여기서는 총점의 차이만 봄 */
+const line = (name: string, sum: number) => ({ name, math: sum - 56, sci: 56 });
 const A = [line("서울, 경기, KSA", 150), line("인천, 대구, 대전", 130), line(`광주, ${SJ}`, 120)], B = [line("서울, 경기, KSA", 150), line(`인천, 대구, 대전, ${SJ}`, 130), line("광주", 110)];
 /** 안전선 평균(세 회) — 학교 차례 */
 const WANT = ["150.0", "150.0", "150.0", "130.0", "130.0", "130.0", "123.3", "116.7"];

@@ -182,6 +182,9 @@ Deno.test({ name: "안전 = 환산 총점과 수학 환산을 함께 넘을 때(
   eq(b.chartNote.includes("수학 환산은 안전선 70.0점보다 10.0점 모자랍니다."), true, b.chartNote);
   const f = (await W(viewer, "focusData", { term_id: I.term })).json.classes.find((c: J) => c.id === I.A).focus.find((x: J) => x.student_id === I["나학생"]);
   eq([f.hope1, f.h1pv], ["서울과학고", "근접"], "집중관리도 같은 판단");
+  // 평가 결과의 '합격선을 넘은 학생' 수: 총점 차이가 0 이어도 수학이 모자란 나학생은 세지 않고, 수학까지 넘으면 셈
+  const passed = async () => (await W(viewer, "evalResult", { term_id: I.term, view: "class", class_id: I.A })).json.cards.hope_ok;
+  const cnt = await passed(); await line(60, 30); eq(await passed(), cnt + 1, "수학까지 넘으면 한 명 더"); await line(70, 20); eq(await passed(), cnt);
   // 총점이 모자란 학교 · 다른 학생은 한 글자도 안 달라짐
   eq(a.adm.slice(1), safe.ev.adm.slice(1));
   // 1지망이 없는 학생: 학교마다의 판단과 우리 판단이 같은 기준, 1지망 칸만 빔

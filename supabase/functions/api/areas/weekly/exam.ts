@@ -199,7 +199,7 @@ export default [
         return {
           ok: true, on_date: d.on, subjects: d.subjects,
           cards: { n: d.rows.length, final_avg: d.st.final, mock_avg: comps.length ? comps.reduce((a, b) => a + b, 0) / comps.length : null,
-            paused: d.rows.filter((r) => r.paused).length, hope_ok: d.rows.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length },
+            paused: d.rows.filter((r) => r.paused).length, hope_ok: d.rows.filter((r) => r.h1?.pv === "안전").length },
           rows, avg: { sub: d.st.sub, final: d.st.final },
           side: { focus: focusTop(d.list).map((r) => ({ student_id: r.student_id, reason: r.weak != null ? d.subjects.find((s) => s.id === r.weak)?.name ?? "" : "" })), alerts_open: alerts.length, trend },
         };

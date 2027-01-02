@@ -28,7 +28,7 @@ import { classes, className, dupName, S, today } from "./state";
 import { kidCol, kidView, nameCol, schoolTd } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { gapDigits, lineGap } from "../../shared/core/round1";
-import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, mathGap, MOCK_OFF, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
+import { ACT_WORD, type Adm, anyMock, type EvResp, type EvRow, f1, fullIn, mathGap, MOCK_OFF, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
@@ -213,15 +213,16 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
     return blankLast(x, y, D.desc); // 빈 값(모의고사를 안 봄 · 1지망 없음 · 학교 없음)은 어느 쪽이든 아래
   });
 }
-/** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 합격선과의 차이 세 칸으로 나눔. 1지망을 넣지 않은 학생은 '지망 없음' · 가장 가까운 학교 · 그 학교와의 차이 */
+/** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 합격선과의 차이 · 수학 차이(총점은 넘고 수학만 모자랄 때만) 네 칸으로 나눔. 1지망을 넣지 않은 학생은 '지망 없음' · 가장 가까운 학교 · 그 학교와의 차이 */
 function exportDash(d: EvResp, cname: string, al: Map<string, number> | null): void {
   const gap = (m: number | null | undefined) => numFmt(m ?? null, `0.${"0".repeat(gapDigits(m ?? 0))}`);
+  const gaps = (a: Pick<Adm, "m" | "math"> | null | undefined) => [gap(a?.m), gap(a?.math?.m)];
   const cols = colsOf(d).filter((c) => !["miss", "hope", "h1", "gap"].includes(c.k)), low = lowWords(d);
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "crank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
-    ...(r.hope1 ? [r.hope1, r.h1?.pv ?? "", gap(r.h1?.m)] : ["지망 없음", schoolLabel(nearOf(r)?.gname ?? ""), gap(nearOf(r)?.m)]), low.get(r.student_id) ?? "", al ? numFmt(al.get(r.student_id) ?? 0, "0") : "확인 못 함"]);
+    ...(r.hope1 ? [r.hope1, r.h1?.pv ?? "", ...gaps(r.h1)] : ["지망 없음", schoolLabel(nearOf(r)?.gname ?? ""), ...gaps(nearOf(r))]), low.get(r.student_id) ?? "", al ? numFmt(al.get(r.student_id) ?? 0, "0") : "확인 못 함"]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
   downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${today().replace(/-/g, "")}.xlsx`,
-    [{ name: cname.slice(0, 30) || "반별 성적", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "관리 대상", "경보 건수"], ...rows] }]);
+    [{ name: cname.slice(0, 30) || "반별 성적", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "수학 차이(수학만 모자랄 때)", "관리 대상", "경보 건수"], ...rows] }]);
   toast(`${d.class_st ? "모든 반" : "이 반"} 평가 명단을 엑셀로 내려받습니다.`, "ok");
 }
 
