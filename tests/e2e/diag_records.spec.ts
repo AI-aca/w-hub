@@ -353,6 +353,7 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   for (const n of ["가상A반고침", "가상A반"]) {
     await first.fill(n);
     await saved(page, "diagClassesSave", async () => { await page.getByTestId("diag-classes-save").click(); await okIfAsked(page, "학급 목록 바꾸기", "저장"); await okIfAsked(page, "응시의 배정 반", "그대로 두기"); });
+    await expect(page.locator(".chip.warn", { hasText: "저장 안 됨" }), "되물음에 답한 저장까지 끝남").toHaveCount(0);
     await expect(page.getByTestId("diag-classes-save")).toBeDisabled();
     await page.reload();
     await expect(first).toHaveValue(n);
