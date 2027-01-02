@@ -54,7 +54,7 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
   /** 고치는 중인 휴회(줄 번호 → 칸) */
   let ed: { id: number; start: string; end: string; note: string } | null = null;
   /** 고친 것 견주기: 연 때(휴회는 저장한 뒤)의 칸 · 고치기를 누른 때의 휴회 */
-  const mv0 = JSON.stringify(mv);
+  let mv0 = JSON.stringify(mv);
   let np0 = JSON.stringify(np), ed0 = "";
   const dirty = () => JSON.stringify(mv) !== mv0 || which !== (o.which ?? "both") || JSON.stringify(np) !== np0 || (ed !== null && JSON.stringify(ed) !== ed0);
   let redrawRef = () => {};
@@ -62,8 +62,14 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
   /** 둘을 따로 옮길 수 있는가: 켜진 과정이고 수학 반이 있을 때만(반이 없던 학생의 첫 반은 전과 같음) */
   const two = (l: List) => l.split_sci === true && l.class_id != null;
   const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(삭제한 반)");
+  /** 옮길(넣을) 반 칸에 나오는 반 */
+  const optsOf = (l: List) => two(l) ? moveTo(l.classes, which, l) : l.classes.filter((c) => c.active && c.id !== l.class_id);
   const load = async () => {
-    try { L = await api<List>("classHistory", { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
+    const first = !L;
+    try {
+      L = await api<List>("classHistory", { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id }); err = "";
+      if (mv.to && !optsOf(L).some((c) => String(c.id) === mv.to)) { mv.to = ""; if (first) mv0 = JSON.stringify(mv); } // 그사이 다른 분이 그 반으로 옮김: 칸이 비면 보낼 반도 비운다(빈 칸인데 앞에 고른 반이 나가던 것)
+    } catch (e) { err = errMsg(e); }
     redrawRef();
   };
   /** 저장 하나: 충돌이면 새로 읽고 알림, 성공이면 새로 읽고 바깥도 */
@@ -109,7 +115,7 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
   const LG = longCells("classmove", { move: ["메모는", 300], edit: ["메모는", 300], pause: ["메모는", 300] });
   const moveTab = (l: List): TemplateResult => {
     const first = l.class_id == null;
-    const opts = two(l) ? moveTo(l.classes, which, l) : l.classes.filter((c) => c.active && c.id !== l.class_id);
+    const opts = optsOf(l);
     const what = (m: Move) => (m.track === SCI ? "과학 반 " : "");
     if (first && l.join) return html`<div class="form" data-testid="move-form">
       <label class="fld full"><span>넣을 반</span><select aria-label="넣을 반" .value=${live(mv.to)} @change=${(e: Event) => { mv.to = (e.target as HTMLSelectElement).value; redrawRef(); }}>

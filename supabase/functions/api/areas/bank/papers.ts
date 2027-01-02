@@ -3,6 +3,7 @@
 // 시험지 하나 = 진단 시험(assess.assessments kind 'diag') 하나 — 응시 기록은 그 시험에 쌓인다(8-B). 지우기는 표시만(되살리기 가능, 원본 '백업' 폴더).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { notStarted } from "../../lib/diag_exam.ts";
 import { askTaking } from "../../lib/diag_taking.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { type Resend, resendOf, sameAsSent } from "../../lib/resend.ts";
@@ -35,8 +36,9 @@ async function paperList(tx: Tx, ws: string, withDeleted: boolean) {
       coalesce(u.name, '') as updated_by_name,
       (select count(*)::int from bank.questions q where q.paper_id = p.id) as q_count,
       (select coalesce(sum(q.score), 0)::float8 from bank.questions q where q.paper_id = p.id) as score_sum,
-      (select count(*)::int from bank.bundles b where b.paper_id = p.id) as bundle_count
+      (select count(*)::int from bank.bundles b where b.paper_id = p.id) as bundle_count, coalesce(w.n, 0) as code_wait
     from bank.papers p left join core.users u on u.email = p.updated_by
+      left join (select paper_id, count(*)::int as n from assess.diag_sessions where workspace_id = ${ws} and ${notStarted(tx)} group by paper_id) w on w.paper_id = p.id
     where p.workspace_id = ${ws} and (${withDeleted} or p.deleted_at is null) order by p.deleted_at nulls first, p.sort, p.id`;
 }
 const dupName = async (tx: Tx, ws: string, name: string, except = 0) =>
@@ -210,6 +212,11 @@ export default [
       const [n] = await tx`select (select count(*)::int from bank.questions where paper_id = ${p.id}) as q, (select count(*)::int from bank.bundles where paper_id = ${p.id}) as b`;
       if ((body.q_count != null && numIn(body.q_count, "문항 수", 0) !== n.q) || (body.bundle_count != null && numIn(body.bundle_count, "묶음 수", 0) !== n.b)) {
         return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
+      }
+      // 확인 창에 보인 뒤 코드를 새로 받은 학생이 있으면 지우지 않고 새 수로 다시 묻게 한다(보낸 때만. 시작했거나 기한이 지나 줄어든 것은 그대로 지움)
+      if (body.code_wait != null) {
+        const [w] = await tx`select count(*)::int as n from assess.diag_sessions where paper_id = ${p.id} and ${notStarted(tx)}`;
+        if (w.n > numIn(body.code_wait, "코드를 받은 학생 수", 0)) return { ok: true, conflict: true, why: "codes", rows: await paperList(tx, ws, false) };
       }
       const asked = await askTaking(tx, p.id, body.taking, ["clear"]);
       if (asked) return { ok: true, ...asked };

@@ -74,7 +74,8 @@ function progress(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult 
 export async function cancelRun(app: App): Promise<void> {
   if (AIS.acting || AIS.confirming) return;
   if (!(await ask("분석 취소", "이 AI 분석을 취소할까요? 올린 시험지는 남지만 분석은 다시 처음부터 해야 합니다.", "분석 취소", "돌아가기"))) return;
-  if (await act(app, "anaAiCancel", {}, "분석을 취소했습니다.")) resetAi();
+  const id = AIS.runId;
+  if (await act(app, "anaAiCancel", {}, "분석을 취소했습니다.") && AIS.runId === id) resetAi(); // 그사이 옮긴 시험의 카드를 지우지 않는다
   app.redraw();
 }
 

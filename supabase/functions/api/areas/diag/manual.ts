@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
-import { fail } from "../../lib/util.ts";
+import { fail, numIn } from "../../lib/util.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade, SECTIONS } from "../../lib/diag_calc.ts";
 import { resum, syncItems } from "../../lib/diag_grade.ts";
@@ -42,6 +42,34 @@ async function sameScores(tx: Tx, attemptId: number, v: Vals): Promise<boolean> 
   return !rows.length && b?.mode === "sections" && SECTIONS.every((k) => same(v.sections[k], Number(b.sections?.[k]?.s ?? 0)));
 }
 
+/** 보낸 점수의 총점(넣기 전에 셈). 점수 꼴과 만점 확인은 writeScores 와 같음 */
+async function totalOf(tx: Tx, paperId: number, v: Vals): Promise<number> {
+  if (v.mode === "items") {
+    const qs = await tx`select id::int as id, no, score::float8 as max from bank.questions where paper_id = ${paperId} order by no, id`;
+    return qs.reduce((a, q) => a + (scoreIn(v.items[String(q.id)], q.max as number, `${q.no}번 점수`) ?? 0), 0);
+  }
+  const mx = new Map((await tx`select section, sum(score)::float8 as m from bank.questions where paper_id = ${paperId} group by section`).map((r) => [r.section as string, r.m as number]));
+  return SECTIONS.reduce((a, k) => a + (scoreIn(v.sections[k], mx.get(k) ?? 0, `${k} 점수`) ?? 0), 0);
+}
+/** 이 시험지에 이름 · 응시일 · 총점이 모두 같은 살아 있는 기록: 마지막에 넣은 것과 건수(없으면 null). 이름이 같은 다른 학생이 같은 점수일 수 있어 막지 않고 묻는다 */
+async function sameRecord(tx: Tx, p: { id: number; assessment_id: number }, v: Vals): Promise<{ grade: string; class_name: string; at: string; n: number } | null> {
+  const [r] = await tx`select coalesce(grade_at, '') as grade, class_name, coalesce(submitted_at, created_at) as at, count(*) over ()::int as n from assess.attempts
+    where assessment_id = ${p.assessment_id} and deleted_at is null and taker_name = ${v.taker_name} and test_date is not distinct from ${v.test_date}::date
+      and total_score = ${await totalOf(tx, p.id, v)} order by 3 desc, id desc limit 1`;
+  return r ? { grade: r.grade as string, class_name: r.class_name as string, at: (r.at as Date).toISOString(), n: r.n as number } : null;
+}
+
+/** 화면이 점수를 칠 때 보던 문항(문항별 { 문항 번호: 배점 } · 영역별 { 영역: 만점 })이 지금 시험지와 다른가.
+ *  다르면 보지 못한 문항이 말없이 0점이 되거나 뺀 문항에 친 점수가 말없이 버려진다. 보내지 않는 옛 화면 · 문항을 볼 권한이 없는 화면은 견주지 않는다 */
+async function paperMoved(tx: Tx, paperId: number, v: Vals, seen: unknown): Promise<boolean> {
+  if (seen == null) return false;
+  if (typeof seen !== "object" || Array.isArray(seen)) fail("보던 문항 칸이 올바르지 않습니다.");
+  const now = v.mode === "items" ? await tx`select id::text as k, score::float8 as m from bank.questions where paper_id = ${paperId}`
+    : await tx`select section as k, sum(score)::float8 as m from bank.questions where paper_id = ${paperId} group by section having sum(score) > 0`;
+  const had = new Map(Object.entries(seen as Record<string, unknown>).filter(([, m]) => v.mode === "items" || Number(m) > 0).map(([k, m]) => [k, Number(m)]));
+  return now.length !== had.size || now.some((q) => had.get(q.k as string) !== q.m);
+}
+
 /** 점수 쓰기(문항별: 문항 줄마다 · 영역별: 합계 칸) */
 async function writeScores(tx: Tx, attemptId: number, paper: { id: number; assessment_id: number }, v: Vals, by: string): Promise<void> {
   if (v.mode === "items") {
@@ -70,6 +98,10 @@ async function writeScores(tx: Tx, attemptId: number, paper: { id: number; asses
            ver = ver + 1, updated_at = now() where id = ${attemptId}`;
 }
 
+/** 그사이 문항이 바뀜: 넣지 않고, 화면이 새 문항을 불러와 점수를 다시 보게 한다 */
+const itemsMoved = () => {
+  return { ok: true, need_ack: true, ask_items: true };
+};
 /** 이미 넣은 기록 고치기: 점수를 고치지 않았으면 점수는 두고 판만 올린다 */
 async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessment_id: number }, v: Vals, by: string): Promise<void> {
   if (await sameScores(tx, attemptId, v)) await tx`update assess.attempts set ver = ver + 1 where id = ${attemptId}`;
@@ -78,7 +110,8 @@ async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessmen
 
 export default [
   /** 아래 need_ack = 저장하지 않고 되물음(화면 api.ts notSaved 가 저장 안 됨으로 셈 — 앞서 안 된 저장의 붉은 알림을 거두지 않게). 응시 기록 고치기 · 학급 목록 저장의 물음도 같음
-   *  새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values, link? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
+   *  seen = 점수를 칠 때 보던 문항의 배점(또는 영역 만점): 그사이 문항이 바뀌었으면 { ask_items }(새로 넣기 · 점수를 고치는 고치기)
+   *  새로 만들기 { client_key, was_keys?, same_student?, dup_ok?, seen?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · { ask_dup }(dup_ok: false 를 보냈고 이름 · 응시일 · 총점이 같은 기록이 이미 있음 — 그래도 넣으면 같은 열쇠로 dup_ok: true. 보내지 않는 옛 화면은 물음을 모르므로 묻지 않음) · 고치기 { id, ver, paper_id?(화면에 고른 시험지 — 그 기록의 시험지가 아니면 막음), values, link?, seen? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
   defineAction({
     name: "diagManualSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -93,6 +126,9 @@ export default [
         else if ((await tx`select deleted_at from bank.papers where id = ${p.id}`)[0].deleted_at) fail("삭제한 시험지에는 점수를 새로 넣을 수 없습니다."); // 입장 코드 발급과 같은 규칙. 이미 넣은 기록 고치기는 됨
         // 이름은 같은데 학년 · 학급이 다르면 이름이 같은 다른 학생일 수 있다 — 고치지 않고 화면이 묻게 한다(같은 학생이면 same_student 로 다시 보냄)
         if (old && body.same_student !== true && ((old.grade_at ?? "") !== v.grade || old.class_name !== v.class_name)) return { ok: true, need_ack: true, ask_same: true, had: { grade: old.grade_at ?? "", class_name: old.class_name, total: old.total } };
+        if (!(old && await sameScores(tx, Number(rs.had), v)) && await paperMoved(tx, p.id, v, body.seen)) return itemsMoved();
+        const ask_dup = !old && body.dup_ok === false ? await sameRecord(tx, p, v) : null;
+        if (ask_dup) return { ok: true, need_ack: true, ask_dup };
         const [a] = old ? await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
           updated_by = ${me.email}, updated_at = now() where id = ${Number(rs.had)} returning id::int as id` : await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
           values (${p.assessment_id}, ${v.taker_name}, ${v.grade || null}, ${v.class_name}, 'submitted', 'manual', ${v.test_date}::date, now(), 'confirmed', ${me.email}, ${me.email})
@@ -105,9 +141,12 @@ export default [
       }
       await lockForRename(tx, ws, body.link);
       const a = await attemptOf(tx, ws, body.id, true);
+      // 화면에 고른 시험지(paper_id)와 다른 시험지의 기록이면 막는다 — 시험지를 바꾼 화면에서 앞 학생의 기록을 고치지 않게. 보내지 않는 옛 화면은 전처럼
+      if (body.paper_id != null && numIn(body.paper_id, "시험지") !== a.paper_id) fail("고르신 시험지의 기록이 아니어서 저장하지 않았습니다. 그 기록의 시험지를 고르고 [고치기]를 다시 눌러 주세요.", 409, "other_paper");
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, id: a.id };
       if (a.status !== "submitted" || !a.paper_id) fail("제출한 응시만 고칠 수 있습니다.", 409, "not_submitted");
       if (a.source !== "manual") fail("[점수 직접 넣기]로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
+      if (!(await sameScores(tx, a.id, v)) && await paperMoved(tx, a.paper_id as number, v, body.seen)) return itemsMoved();
       const ask_link = await renameLink(tx, { ws, id: a.id, was: a.taker_name, now: v.taker_name, link: body.link, by: me.email });
       if (ask_link) return { ok: true, need_ack: true, ask_link, id: a.id };
       const p = await paperAssessment(tx, ws, a.paper_id);

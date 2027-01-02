@@ -2,11 +2,11 @@
 //   담당·지원학교는 학생 목록(admList)이 이미 주므로 여기서는 연락처만 등록 줄 번호로 준다. 연락처를 고치는 곳은 [학생] 하나(같은 정보를 두 곳에 두지 않음).
 //   권한: 입력 이상(옛 사이트 교사·관리자) · 맡은 센터만. 열람에게는 보내지 않는다. 목록 조건(끝낸 학생도 보기)은 admList 와 같다.
 import { defineAction } from "../../lib/registry.ts";
-import { admWs, AREA, centerIds, trackOfWs } from "../../lib/admission_scope.ts";
+import { admWs, AREA, centerIds, CONTACT_NEED, trackOfWs } from "../../lib/admission_scope.ts";
 
 export default [
   defineAction({
-    name: "admContacts", who: { area: AREA, need: "editor" },
+    name: "admContacts", who: { area: AREA, need: CONTACT_NEED },
     run: async ({ tx, ws, body: b, access }) => {
       admWs(ws);
       const ids = centerIds(access!), withDone = b.include_done === true;

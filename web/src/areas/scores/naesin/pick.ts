@@ -13,10 +13,13 @@ import { examId, examName, keyOf, N } from "./state";
 
 export interface Cand { id: string; name: string; name_no: number; /** 같은 이름 구별 글 */ tag: string; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
 /** 고른 학생. school_name 은 명부의 학교(새로 만든 학생은 없음 — 줄의 학교로 만든다) */
-export interface Picked { id: string; label: string; name: string; tag?: string; entry_year: number | null; school_name?: string }
+export interface Picked { id: string; label: string; name: string; tag?: string; entry_year: number | null; school_name?: string; /** 고르기 시작할 때 그 줄에 있던 학생 */ was?: string }
 const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, wait: false, got: "", go: null as null | (() => void), x: 0, y: 0, up: false, h: 300 };
 /** 쓰고 고르지 않은 채 떠난 이름 칸(칸 → 쓴 글). 글을 지우지 않고 남겨 "목록에서 골라 주세요"를 보인다(찾기 시험 A06 — 전엔 말없이 지워짐) */
 const LEFT = new Map<string, string>();
+/** 이름 칸 → 쓰기 시작할 때 그 줄에 있던 학생(번호). 쓰고 떠난 글이 남아 있으면 그 글을 쓰기 시작한 때의 것 */
+const WAS = new Map<string, string>();
+const began = (o: { k: string; id?: string }): void => { if (o.id !== undefined && !LEFT.has(o.k)) WAS.set(o.k, o.id); };
 /** 그 이름 칸에 쓰고 고르지 않은 글. typing = 지금 쓰는 중인 글도 */
 export const leftName = (k: string, typing = true): string => (PK.target === k ? (typing ? PK.q.trim() : "") : LEFT.get(k) ?? "");
 /** 붙여넣은 이름을 그 칸에 적는다. 학생은 고르지 않는다 — 커서가 그 칸에 있으면 목록을 열고, 아니면 "목록에서 골라 주세요"로 남긴다 */
@@ -56,10 +59,10 @@ async function search(app: App, school: number, find?: string): Promise<void> {
 }
 
 /** 이름 칸 하나. k = 칸 이름(줄마다 다름), now = 지금 보이는 이름 글자, find = 그대로 두고 찾을 때의 글(학교까지 — 이름이 같은 학생이 여럿이어도 지금 학생 한 명), school = 그 줄의 학교(같은 학교 먼저), onPick = 고른 학생 */
-export function nameCell(app: App, o: { k: string; now: string; find?: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPaste?: (e: ClipboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
+export function nameCell(app: App, o: { k: string; /** 지금 그 줄의 학생 번호(저장된 줄만) */ id?: string; now: string; find?: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPaste?: (e: ClipboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
   const open = PK.target === o.k;
   const left = LEFT.get(o.k);
-  const pick = (c: Cand) => { PK.target = ""; LEFT.delete(o.k); o.onPick({ id: c.id, label: lab(c), name: c.name, tag: c.tag, entry_year: c.entry_year, school_name: c.school_name }); };
+  const pick = (c: Cand) => { PK.target = ""; LEFT.delete(o.k); o.onPick({ was: WAS.get(o.k), id: c.id, label: lab(c), name: c.name, tag: c.tag, entry_year: c.entry_year, school_name: c.school_name }); };
   const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
   const seek = PK.wait && !PK.rows.length; // 답이 오기 전: '없습니다'와 '새 학생으로 만들기'를 보이지 않는다(명부에 있는 학생을 또 만들게 됨)
   const key = (e: KeyboardEvent) => {
@@ -72,8 +75,8 @@ export function nameCell(app: App, o: { k: string; now: string; find?: string; s
   return html`<div>
     <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} data-gr=${o.r ?? nothing} data-gc=${o.c ?? nothing} .value=${open ? PK.q : left ?? o.now}
       aria-invalid=${!open && left !== undefined ? "true" : "false"}
-      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; PK.wait = !!PK.q; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school, PK.q === o.now ? o.find : undefined); }}
-      @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
+      @focus=${(e: Event) => { at(e.target as HTMLElement); began(o); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; PK.wait = !!PK.q; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school, PK.q === o.now ? o.find : undefined); }}
+      @input=${(e: Event) => { at(e.target as HTMLElement); if (PK.target !== o.k) began(o); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
       @blur=${() => { if (PK.target === o.k) { const q = PK.q.trim(); if (q && q !== o.now) LEFT.set(o.k, q); else LEFT.delete(o.k); PK.target = ""; app.redraw(); } }} @keydown=${key} @paste=${o.onPaste ?? null}>
     ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;${PK.up ? "bottom" : "top"}:${PK.y}px;z-index:50;min-width:280px;max-height:${PK.h}px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
       ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
@@ -91,8 +94,8 @@ export function nameCell(app: App, o: { k: string; now: string; find?: string; s
 const KEYS = sendKeys();
 /** 새 학생 만들기 창: 이름(끝 숫자는 동명이인 번호)·학교·학년은 그 줄 값. 같은 이름이 있으면 서버가 빈 번호를 권한다.
  *  답만 잃은 뒤 이름을 고쳐 다시 만들면 앞서 만든 학생을 고친다(shared/core/resend.ts) — 잘못 적은 이름의 학생이 명부에 남지 않게 */
-function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Picked) => void }): void {
-  const f = { name: PK.q.trim(), err: "", busy: false }, keys = lostKeys(KEYS), at = keyOf(), exam = examName(); // 창을 연 때의 시험
+function newStudent(app: App, o: { k: string; school: number; grade: string; onPick: (p: Picked) => void }): void {
+  const f = { name: PK.q.trim(), err: "", busy: false }, keys = lostKeys(KEYS), at = keyOf(), exam = examName(), was = WAS.get(o.k); // 창을 연 때의 시험 · 학생
   PK.target = ""; app.redraw();
   const sc = N.boot?.schools.find((s) => s.id === o.school);
   openDialog("명부에 새 학생 만들기", (close, redraw) => html`<div class="db">
@@ -111,7 +114,7 @@ function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Pi
           keys.done(p); close();
           // 만드는 사이 다른 시험으로 옮겼으면 고르지 않는다: 고르면 그 줄이 지금 연 시험에 점수와 함께 들어간다
           if (keyOf() !== at) { toast(`[${exam}] ${lab(r.student)} 학생을 명부에 만들었습니다. 시험을 옮겨서 줄에는 넣지 않았으니, 그 시험을 열어 이름 칸에서 골라 주세요.`, "bad", { keep: true }); return; }
-          o.onPick({ id: r.student.id, label: lab(r.student), name: r.student.name, tag: r.student.tag, entry_year: null });
+          o.onPick({ was, id: r.student.id, label: lab(r.student), name: r.student.name, tag: r.student.tag, entry_year: null });
         } catch (e) { keys.lost(p, refused(e)); f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
       }}>만들고 고르기</button></div>`, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

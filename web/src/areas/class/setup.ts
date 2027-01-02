@@ -17,6 +17,7 @@ import { head } from "../../shell/layout";
 import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { guideTextsCard, letterTextsCard } from "./syllabus";
+import { linksCard } from "./links";
 import { inhOption } from "./homeroom";
 import { innerTabs } from "./inner";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
@@ -130,12 +131,12 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
 
 /** sent = 서버 응답을 받은 때(성공·실패 모두). 창의 '저장 중'(바쁨)을 여기서 끈다 — 이어서 주소를 바꾸면(새 과정·지운 학기) 저장 중 물음이 뜨지 않게 */
 async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void, /** 저장이 안 됐을 때(더하기의 답을 잃은 열쇠를 기억) */ lost?: (e: unknown) => void): Promise<boolean> {
-  const here = onlyHere(); // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
+  const here = onlyHere(), n = metaDirty.n; // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
   try {
     const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
     const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }), body.remove === true);
     sent?.();
-    setMeta(r);
+    if (metaDirty.n === n) setMeta(r); else await loadMeta(app); // 답을 기다리는 사이 다른 것을 저장했다 — 이 답에는 그것이 없을 수 있다
     // 지금 보던 학기를 지웠으면 '찾을 수 없음' 화면이 아니라 같은 과정의 기본 학기 설정으로(학기가 하나도 안 남으면 그 과정의 설정 c<과정 id>, #183 검수 1).
     // 과정을 새로 만들었으면 그 과정이 골라진 채 설정으로 — [+ 학기 추가]가 새 과정에 붙는다(검수 2)
     const made = body.kind === "course" && !body.id ? r.courses.find((c) => !before.has(c.id)) : undefined;
@@ -218,8 +219,8 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${kind === "course" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.split_sci === true)}
       @change=${(e: Event) => { f.split_sci = (e.target as HTMLInputElement).checked; st.why = ""; redraw(); }}>수학 반과 과학 반을 따로 둔다</label>
       <p class="note full" data-testid="set-split">${st.why ? html`<span class="bad" role="alert">${st.why}</span>` : "켜면 학생·반편성에 ‘과학 반’ 칸이 생깁니다. 과학 반을 정하지 않은 학생은 수학 반과 같은 반으로 봅니다."}</p>` : nothing}
-    ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
-      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>` : nothing}
+    ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; redraw(); }}>
+      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${f.category === "기타" ? html`<p class="note full" data-testid="etc-note">구분이 ‘기타’인 과목은 과목 점수만 보이고 총점에는 들어가지 않습니다.</p>` : nothing}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; f.home_inh = false; }}>
       ${f.home_inh ? inhOption(f.homeroom_staff_id as string | null) : nothing}<option value="" .selected=${live(!f.home_inh && !f.homeroom_staff_id)}>미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(!f.home_inh && s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
@@ -301,7 +302,13 @@ async function moveNow(app: App, id: number, d: -1 | 1): Promise<void> {
   [ids[i], ids[j]] = [ids[j], ids[i]];
   const keys = ORDER.get(course_id) ?? lostKeys(sendKeys()), b = { course_id, ids, from };
   ORDER.set(course_id, keys);
-  try { const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true); keys.done(b); setMeta(r); app.redraw(); }
+  const n = metaDirty.n;
+  try {
+    const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true);
+    keys.done(b);
+    if (metaDirty.n !== n) { await loadMeta(app); return; } // 답을 기다리는 사이 다른 칸을 저장했다 — 이 답에는 그것이 없을 수 있다
+    setMeta(r); app.redraw();
+  }
   catch (e) { keys.lost(b, refused(e)); toast(errMsg(e), "bad"); if (isCode(e, "conflict")) await loadMeta(app); }
 }
 /** 앞 누름의 답을 받은 뒤 그 순서에서 이어 옮긴다(잇달아 누른 것끼리 '그사이 바뀌었다'고 막지 않게). 같은 단추를 겹쳐 누른 것은 전처럼 하나 */
@@ -348,6 +355,7 @@ export function setupMain(app: App): TemplateResult {
         ${m.staff.length && !app.me.user.is_owner ? html`<div class="note">선생님 추가 · 고치기는 원장님이 관리 › 센터·학교·선생님에서 합니다.</div>` : nothing}</div></div>
     ${letterTextsCard(app)}
     ${guideTextsCard(app)}
+    ${linksCard(app)}
     </div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
   </div>`;

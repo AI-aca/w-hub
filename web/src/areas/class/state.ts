@@ -20,7 +20,7 @@ export interface Slot { id: number; weekday: number; start_t: string; end_t: str
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string }
-export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[] }
+export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[]; /** 왼쪽 '바로가기' 주소(links.ts). 옛 서버면 없음 */ links?: { chat: string; files: string } }
 export interface TermHome { term_id: number; class_id: number; staff_id: string | null }
 /** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */
 export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
@@ -70,14 +70,17 @@ export function reset(ws: string): void {
 }
 
 export async function loadMeta(app: App): Promise<void> {
+  const n = metaDirty.n;
   try {
-    setMeta(await api<Meta>("classMeta"));
+    const m = await api<Meta>("classMeta");
+    if (metaDirty.n !== n) return await loadMeta(app); // 받는 사이 저장한 것이 이 답에는 없을 수 있다 — 덮지 않고 다시 받는다
+    setMeta(m);
     S.metaErr = "";
   } catch (e) { S.metaErr = errMsg(e); }
   app.redraw();
 }
 export function setMeta(m: Meta): void {
-  S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, homerooms: m.homerooms ?? [], staff: m.staff };
+  S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, homerooms: m.homerooms ?? [], staff: m.staff, links: m.links };
   metaDirty.n++;
 }
 /** 설정(반 담임·이름·강사 등)이 바뀐 횟수 — 설정에서 받은 값을 들고 있는 다른 화면 자료(관리 대상의 담임 등)가 다시 받게 한다 */
@@ -86,8 +89,10 @@ export const metaDirty = { n: 0 };
 // 응답 뒤 지금 학기와 견준다: 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(지금 학기 시간표를 덮지 않음 · 지금 학기 불러오는 표시도 지우지 않음, 검수 Lq7 낮음 2)
 export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
+  const n = termDirty.n, p = planEdit.n;
   try {
     const d = await api<TermData>("classTerm", { term_id: termId });
+    if (S.termId === termId && S.term && (termDirty.n !== n || planEdit.n !== p)) return await loadTerm(app, termId); // 받는 사이 저장한 칸이 이 답에는 없을 수 있다 — 덮지 않고 다시 받는다
     if (S.termId === termId) { setTerm(d); S.term!.next_wait = d.next_wait; S.term!.own_else = d.own_else; S.termErr = ""; }
   } catch (e) { if (S.termId === termId) S.termErr = errMsg(e); }
   if (S.termLoading === termId) S.termLoading = 0;
@@ -102,6 +107,8 @@ export function setTerm(d: TermData): void {
 /** 학기 자료(시간표 회차 · 칸 · 진도 주차)가 바뀐 횟수 — 그 자료로 만든 다른 화면 자료(주간 기록의 주 · 반 · 과목 목록)가 다시 받게 한다.
  *  진도에서 주차를 만든 뒤 주간 기록으로 가면 새로 고침 전까지 '주차가 없습니다'로 남던 것(걷기 시험 12-21) */
 export const termDirty = { n: 0 };
+/** 진도 글을 저장한 횟수(loadTerm 이 늦은 답으로 덮지 않게). 진도 글은 다른 화면 자료를 만들지 않아 termDirty 와 따로 센다 */
+export const planEdit = { n: 0 };
 
 /** 이름 뒤 구별 글: '(학교)' · '(1)' · '(2)', 없으면 빈 글. 서버(lib/same_name.ts)가 만든 글만 쓴다 — 저장된 동명 번호를 바로 붙이지 않는다 */
 export const dupTag = (id: string): string => S.same[id] ?? "";
@@ -144,11 +151,12 @@ export async function termCall(app: App, action: string, body: Record<string, un
   /** 실패를 창이 스스로 보이면 true(알림을 띄우지 않음 — rowbase.ts 의 409 상자) */
   told?: (e: unknown) => boolean): Promise<boolean> {
   // 응답 전에 학기가 바뀌면(뒤로 가기 등) 늦게 온 앞 학기 자료로 새 학기 화면을 덮지 않는다(loadTerm 과 같은 비교, #183 검수 7)
-  const t = S.termId;
+  //   기다리는 사이 다른 저장이 학기 자료를 바꿨으면(저장하는 중에 창을 닫고 다음 일을 함) 이 답에는 그것이 없을 수 있다 — 덮지 않고 새로 받는다
+  const t = S.termId, n = termDirty.n, p = planEdit.n;
   try {
     const r = await wrap(() => api<TermData & Record<string, unknown>>(action, { term_id: t, ...body }));
     sent?.();
-    if (S.termId === t) setTerm(r);
+    if (S.termId === t) { if (termDirty.n === n && planEdit.n === p) setTerm(r); else void loadTerm(app, t); }
     const msg = typeof okMsg === "function" ? okMsg(r) : okMsg;
     if (msg) toast(msg, "ok");
     app.redraw();

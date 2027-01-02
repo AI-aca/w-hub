@@ -155,6 +155,12 @@ Deno.test({ name: "naesinSubjectMove: ↑·↓ 맞바꾸고 10·20·30 으로 �
   eq([names(again.subjects), again.changed], [["수학", "영어", "과학"], false], "같은 요청 다시 보내기: 한 번만 옮김");
   eq(code(await W("na", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "up", over: (await sub("수학")).id })), [409, "order_changed"], "보던 옆 과목이 이제 옆이 아님");
   // 권한·범위
+  { // [사용]이 화면에 있던 옛 순서를 함께 보내도 그사이 바뀐 순서를 되돌리지 않는다(틀347)
+    const [{ center_id }] = await sql`select center_id::int as center_id from exam_analysis.subjects where id = ${me}`;
+    const now = async () => (await sql`select id::int as id, sort, active from exam_analysis.subjects where center_id = ${center_id} order by id`).map((r) => [r.id, r.sort, r.active]), was = await now();
+    ok200(await W("na", "naesinSubjectSave", { center_id, id: me, sort: 999, active: true }));
+    eq(await now(), was, "켜기에 실려 온 순서는 쓰지 않는다");
+  }
   eq(code(await W("nv", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "up" })), [403, "forbidden"], "열람은 못 함");
   eq(code(await W("ae", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "up" })), [403, "forbidden"], "입력도 못 함");
   const cl = (ok200(await W("owner", "naesinBoot", {}))).subjects.find((s: J) => s.center_id === C["청라"]);

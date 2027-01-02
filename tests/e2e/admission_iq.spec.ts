@@ -359,6 +359,48 @@ test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — �
   await expect(row(page, "가상질갑").locator('[data-act="iq-make"]')).toBeVisible() // 관리: 질문이 없으면 [질문 만들기](만든 뒤에는 [다시 만들기], 총괄 msg_224bb1dc4d1b);
 });
 
+// 옛 과학고 사이트 목록의 [생성](2027SCI script.js 919~931 · 4441~4470): 까닭이 있으면 알리고 멈춤 → 확인 → 만듦 → 목록이 새로 보임. AI 는 부르지 않고 admIqAi 만 가짜로 받아 작업 줄을 넣는다
+test("목록 [질문 만들기](관리): 만들 수 없으면 까닭만 · 확인 창 → 취소하면 안 감 · 만들면 목록에 '만드는 중' → 끝나면 알림과 [다시 만들기]", async ({ page }) => {
+  const sent: J[] = [];
+  await page.route(API, async (r) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action !== "admIqAi") return r.fallback();
+    sent.push(b);
+    const [j] = await db`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
+      values ('weiz', 'admission', 'iq_ps', ${db.json({ track_id: String(S.tA), req: String(b.req) })}, 'running', 1, '자소서 예상질문 만드는 중…', ${db.json({ run: "e2e" })}, 'iq-ad@test.kr', now(), now()) returning id::text as id`;
+    return r.fulfill({ json: { ok: true, job_id: j.id, again: false, running: false } });
+  });
+  try {
+    await open(page, "iq-ad@test.kr", "/#/weiz/interview/ps?kind=sci");
+    const url = page.url(), mk = (n: string) => row(page, n).locator('[data-act="iq-make"]'), d = dlg(page, "자소서 예상질문 만들기");
+    // 최종 제출 전(가상질을): 확인 창 없이 까닭만
+    await mk("가상질을").click();
+    await expect(page.locator("#toasts")).toContainText("자소서가 최종 제출 전입니다");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await mk("가상질갑").click();
+    await expect(d).toContainText("가상질갑 학생 · 자소서 내용으로 AI 예상질문을 만듭니다(AI 요금이 듭니다).");
+    await clean(page, "목록 질문 만들기 확인 창");
+    await shot(page, "06b_목록_질문만들기_확인창", false);
+    await d.getByRole("button", { name: "취소" }).click();
+    expect(sent, "취소 · 까닭이 있는 줄은 서버에 보내지 않음").toEqual([]);
+    await mk("가상질갑").click();
+    await d.getByRole("button", { name: "만들기" }).click();
+    await expect(row(page, "가상질갑")).toContainText("만드는 중");
+    expect(page.url(), "목록을 떠나지 않음").toBe(url);
+    expect(sent.map((b) => [b.track_id, b.kind, b.redo, "basis" in b])).toEqual([[S.tA, "ps", false, false]]);
+    await shot(page, "06c_목록_만드는중");
+    await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'iq-ad@test.kr')`;
+    await db`update core.jobs set status = 'done', message = '끝', result = ${db.json({ count: 3 })}, finished_at = now() where kind = 'iq_ps' and target->>'track_id' = ${String(S.tA)}`;
+    await expect(page.locator("#toasts")).toContainText("가상질갑 · 자소서 예상질문 3개를 만들었습니다", { timeout: 10_000 });
+    await expect(row(page, "가상질갑").locator('[data-act="iq-redo"]')).toBeVisible();
+    await expect(row(page, "가상질갑").locator('[data-act="iq-count"]')).toHaveText("3개");
+    await shot(page, "06d_목록_만든뒤");
+  } finally {
+    await db`delete from admission.interviews where track_id = ${S.tA} and kind = 'ps'`;
+    await db`delete from core.jobs where kind = 'iq_ps' and target->>'track_id' = ${String(S.tA)}`;
+  }
+});
+
 test("인쇄: [인쇄] = 공용 종이 틀(로고 · 작업공간 · 만든 날 · 누구 것) · 질문·꼬리 질문 | 학생 답 표 · 파일 이름(학교가 비면 \"학교 미입력\")", async ({ page }) => {
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
@@ -511,6 +553,33 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(p2.locator("#toasts"), "원문이 그대로인데 '학생이 글을 고침 · 자리 확인'으로 잘못 알리지 않음").not.toContainText("학생이 글을 고침 · 자리 확인");
   await clean(p2, "6-14 첨삭(열람)");
   await p2.close();
+});
+
+// 옛 과학고 사이트 점수 근거 창 머리의 '연락처:'(2027SCI script.js 3763) — [연락처] 표를 볼 수 있는 권한에만
+test("점수 근거 머리의 학생 연락처: 관리는 창 · 학생 화면 두 곳에서 보임 · 인쇄에는 없음 · 열람에게는 없음", async ({ page, browser }) => {
+  await db`update people.students set student_phone = '010-0000-7777' where id = ${S.A}`;
+  const p2 = await browser.newPage();
+  try {
+    await open(page, "iq-ad@test.kr", `/#/weiz/record/${S.A}/basis`);
+    const tel = page.locator('[data-act="basis-tel"]:visible');
+    await expect(tel).toHaveText("연락처: 010-0000-7777");
+    await shot(page, "08b_점수근거_연락처_학생화면");
+    const [dg] = await db`select id from admission.diagnoses where student_id = ${S.A} and status = 'active' order by created_at desc limit 1`;
+    await page.goto(`/#/weiz/record/${S.A}?v=b.${S.A}.${dg.id}`);
+    const big = page.getByRole("dialog", { name: "점수 근거" });
+    await expect(big.locator('[data-act="basis-tel"]')).toHaveText("연락처: 010-0000-7777");
+    for (const w of [1707, 1280, 390]) {
+      await page.setViewportSize({ width: w, height: w === 390 ? 844 : 897 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+      await shot(page, `08b_점수근거_연락처_${w}`, false);
+    }
+    await page.emulateMedia({ media: "print" });
+    await expect(big.locator('[data-act="basis-tel"]'), "인쇄한 종이에는 연락처 없음").toBeHidden();
+    await page.emulateMedia({ media: null });
+    await open(p2, "iq-vw@test.kr", `/#/weiz/record/${S.A}/basis`);
+    await expect(p2.locator(".bs-card")).toHaveCount(30);
+    await expect(p2.getByText("연락처:")).toHaveCount(0);
+  } finally { await p2.close(); await db`update people.students set student_phone = '' where id = ${S.A}`; }
 });
 
 test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 점수 없는 카드 · 요약(빠진 학기 칩) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {

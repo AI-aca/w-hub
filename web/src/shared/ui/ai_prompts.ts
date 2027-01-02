@@ -67,7 +67,7 @@ async function save(kit: AiPromptKit, restore: boolean): Promise<void> {
     await kit.after();
   } catch (e) {
     if (here()) D.err = errMsg(e);
-    else toast(saved ? errMsg(e) : `[${name}] 지시문을 저장하지 못했습니다(${errMsg(e)}). 다시 열어 저장해 주세요.`, "bad", { keep: !saved });
+    else toast(saved ? errMsg(e) : `[${name}] 지시문을 저장하지 못했습니다. ${errMsg(e)}${(e as { status?: number }).status === 409 ? "" : " 다시 열어 저장해 주세요."}`, "bad", { keep: !saved });
   } finally { if (here() || !dlg) D.busy = false; dlg?.redraw(); }
 }
 

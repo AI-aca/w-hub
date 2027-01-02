@@ -78,7 +78,7 @@ async function preview(app: App): Promise<void> {
 const addedText = (app: App): string => accessOf(app, "analysis")?.center_ids ? `선택 목록에 없는 값 ${IM.added.length}개(문항에만 들어가고 목록에는 더하지 않음)` : `선택 목록에 새로 더해지는 값 ${IM.added.length}개`;
 
 async function runImport(app: App): Promise<void> {
-  const all = IM.plan?.groups ?? [], c = IM.center;
+  const all = IM.plan?.groups ?? [], c = IM.center, ws = app.ws; // 여러 번에 나눠 보내는 사이 작업공간을 옮겨도 끝까지 처음 작업공간에
   if (!all.length || IM.busy || c !== A.center) return;
   const skip = IM.plan?.whys.length ?? 0, add = IM.added.length ? `${addedText(app)}: ${IM.added.slice(0, 10).join(", ")}${IM.added.length > 10 ? ` 외 ${IM.added.length - 10}개` : ""}\n` : "";
   if (!(await confirmP("가져오기 실행", `${add}${skip ? `읽지 못한 ${skip}행은 넣지 않습니다. ` : ""}${josa(centerName(), "으로")} 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
@@ -89,7 +89,7 @@ async function runImport(app: App): Promise<void> {
       const list: ImportGroup[] = all.filter((g) => g.subject === subject);
       for (let i = 0; i < list.length; i += 30) {
         const part = list.slice(i, i + 30);
-        const r = await withMemoAsk((memo_ok) => api<{ exams: number; questions: number; blocked?: { at: number; by: string }[] }>("anaImport", { center_id: c, subject, memo_ok,
+        const r = await withMemoAsk((memo_ok) => api<{ exams: number; questions: number; blocked?: { at: number; by: string }[] }>("anaImport", { ws, center_id: c, subject, memo_ok,
           groups: part.map((g) => { const p = IM.seen.get(keyOf(g.subject, g.year, g.school, g.grade, g.semester, g.term)); return { ...g, base: p?.ver ?? 0, base_id: p?.id ?? 0 }; }) }));
         if (!r) throw new Error("적어 둔 메모를 남기려고 그만두었습니다.");
         for (const b of r.blocked ?? []) IM.blocked.push(`${nameOf(part[b.at])}${b.by ? ` (${b.by})` : ""}`);
