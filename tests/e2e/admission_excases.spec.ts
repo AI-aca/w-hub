@@ -165,6 +165,13 @@ test("합격 사례 [원본 보기]: 학생 생기부를 창 안에 그림(브�
   await expect(doc.getByRole("img")).toHaveCount(2);
   await expect(doc.getByRole("img", { name: "1쪽 / 2쪽" })).toHaveAttribute("data-drawn", "1");
   await expect(dlg.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
+  // [내려받기]: 누를 때 이름 붙인 주소를 따로 받아 그 주소로 받는다(받는 이름은 서버가 정함 — admission_exemplar_test)
+  await page.route(`${WEB}/__fake_pdf/case.pdf?download=1`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(1), headers: { "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent("[생기부] 가상합격가 가상중 과학고 최종 합격.pdf") } }));
+  await page.route(API, async (r: Route) => { const b = r.request().postDataJSON() as J; return b.action === "admExFileUrl" && b.download === true ? r.fulfill({ json: { ok: true, url: `${url}?download=1`, seconds: 600 } }) : r.fallback(); });
+  const got = page.waitForEvent("download");
+  await dlg.getByRole("button", { name: "내려받기" }).click();
+  expect((await got).suggestedFilename().normalize("NFC")).toMatch(/생기부. 가상합격가 가상중 과학고 최종 합격\.pdf$/);
+  await expect(dlg, "창은 그대로").toBeVisible();
   await widths(page, "합격한 학생 생기부 원본", "02_합격사례_원본");
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
