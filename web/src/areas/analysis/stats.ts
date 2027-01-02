@@ -10,6 +10,7 @@ import { type App, wsName } from "../../shell/app";
 import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf, statsLevel } from "./state";
 import { blankBox, blankLine } from "./blank";
 import { restT, statsKpis, statsPanels, statsPaper } from "./paper_view";
+import { notFresh, outReady } from "./out_ready";
 import { paperBtns, paperSet } from "./paper_export";
 import { cameBack, newSeen } from "../../shell/fresh";
 
@@ -28,16 +29,29 @@ function ensure(app: App): StatsArgs {
   return ST.f;
 }
 /** again = 읽기 시작한 뒤에 끝난 저장이 있어 한 번 더 읽음(문항 입력의 저장이 끝나기 전에 열면 옛 수가 그대로 남았다 — 틀69). 보이던 것은 두고 바꾼다 */
-async function load(app: App, again = false): Promise<void> {
+let last: Promise<string> = Promise.resolve("");
+const load = (app: App, again = false): Promise<string> => (last = read(app, again));
+/** 돌려줌 = 받지 못한 까닭(빈 글 = 받음). 뒤에 시작한 읽기가 있으면 그것의 답 */
+async function read(app: App, again: boolean): Promise<string> {
   const my = ++ST.seq, f = ST.f!;
   ST.at = saveCount();
   if (!again) { ST.r = null; ST.err = ""; }
   try {
     const r = await api<StatsResult>("anaStats", { center_id: A.center, subject: A.subject, school_year: f.year, level: f.level, school_id: f.school_id ?? "",
       grade: f.grade ?? "", semester: f.semester ?? "", term: f.term ?? "" });
-    if (my === ST.seq) ST.r = r;
-  } catch (e) { if (my === ST.seq && !again) ST.err = errMsg(e); }
-  app.redraw();
+    if (my !== ST.seq) return last;
+    ST.r = r;
+  } catch (e) { if (my !== ST.seq) return last; if (!again) ST.err = errMsg(e); app.redraw(); return errMsg(e); }
+  app.redraw(); return "";
+}
+/** 내보내기 바로 앞: 내 저장이 끝난 뒤의 수로 새로 센다(틀320). null = 그만둠 · 못 받음 · 그사이 조건을 바꿈 */
+async function fresh(app: App, what: "보기" | "저장"): Promise<ReturnType<typeof paper> | null> {
+  const key = ST.key;
+  if (!await outReady(what, true) || ST.key !== key) return null;
+  const why = await load(app, true);
+  if (ST.key !== key || !ST.r) return null;
+  if (why) { notFresh(what, why); return null; }
+  return paper(app);
 }
 
 const school = (f: StatsArgs): string => (f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "");
@@ -53,7 +67,7 @@ const WHY_ID = "ana-stats-why", none = (): boolean => !!ST.r && !ST.r.total;
 /** 출제 통계 머리 단추([보기·인쇄] · [이미지로 저장] — 문항 리포트와 같은 부품) */
 export function statsActions(app: App): TemplateResult {
   ensure(app);
-  return html`<span class="pbtns">${paperBtns(app, ST, () => paper(app), none() ? "기록이 없어 만들 것이 없습니다" : "", WHY_ID, !ST.r?.total)}</span>`;
+  return html`<span class="pbtns">${paperBtns(app, ST, (what) => fresh(app, what), none() ? "기록이 없어 만들 것이 없습니다" : "", WHY_ID, !ST.r?.total)}</span>`;
 }
 
 export function statsMain(app: App): TemplateResult {
