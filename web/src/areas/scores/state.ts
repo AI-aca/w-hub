@@ -218,13 +218,19 @@ export async function scoredNow(id: number): Promise<Scored> {
   return { n: s.takers.reduce((a, t) => a + [...t.m, ...t.s].filter((v) => v != null).length, 0), sig: JSON.stringify(s.exam.revs) };
 }
 export const DEL_MOVED = "그사이 다른 분이 이 시험을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요."; // 서버(mockDelete)와 같은 글
-/** 시험 [삭제]를 묻기 전: 방금 고친 것이 저장될 때까지 기다린 뒤 지금 점수를 센다. 그사이 다른 화면으로 갔거나 [삭제]를 또 눌렀으면 null(확인 창이 엉뚱한 화면에 · 두 번 뜨지 않게) */
+/** 누르고 기다리는 사이 다른 시험을 골라 하려던 일을 그만둘 때의 알림: 누른 때 불러 두고(옮긴 뒤에는 앞 시험의 이름을 모를 수 있음) 그만둘 때 부른다. id = 하려던 시험, did = 하지 않은 일('…하지 않았습니다')
+ *  전에는 말없이 그만두어, 표를 붙여넣은 분은 들어간 줄 알았다(할 일 174번). 글은 존칭·오타 검사(analysis/spell.ts)와 같은 꼴이고 [닫기]까지 남는다 */
+export function leftExam(did: string, id = M.id): () => void {
+  const was = M.id, e = M.sheet?.exam.id === id ? M.sheet.exam : M.list?.find((x) => x.id === id);
+  return () => toast(`${e ? `[${e.school_year}학년도 ${e.round}차] ` : ""}${M.id !== was ? "다른 시험을 고르셔서" : "화면을 옮기셔서"} ${did}.`, "warn", { away: true, keep: true });
+}
+/** 시험 [삭제]를 묻기 전: 방금 고친 것이 저장될 때까지 기다린 뒤 지금 점수를 센다. 그사이 다른 화면으로 갔거나(알린다) [삭제]를 또 눌렀으면 null(확인 창이 엉뚱한 화면에 · 두 번 뜨지 않게) */
 let asking = false;
 export async function savedFirst(id: number): Promise<Scored | null> {
-  const at = location.hash;
+  const at = location.hash, left = leftExam("시험을 삭제하지 않았습니다", id);
   if (asking) return null;
   asking = true;
-  try { await mySaves(() => (busy() ? 1 : 0)); const r = await scoredNow(id); return location.hash === at ? r : null; } finally { asking = false; }
+  try { await mySaves(() => (busy() ? 1 : 0)); const r = await scoredNow(id); if (location.hash === at) return r; left(); return null; } finally { asking = false; }
 }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴) 새로 받고 다시 켠다 */
