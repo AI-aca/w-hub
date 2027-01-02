@@ -35,7 +35,7 @@ import { otherOk } from "./own_ask";
 import { letterFresh, noKid, type Out as OutTo, type Part, PART_KO, PARTS } from "./letter_fresh";
 import { letterOn, sendKids } from "./letter_kids";
 import { wipForget, wipKept } from "./syllabus_keep";
-import { afterSaves, notNew, planBack } from "./plan_fresh";
+import { afterSaves, DAY, notNew, planBack } from "./plan_fresh";
 import { weeklyDirty } from "./week_state";
 import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
 import "./letter.css";
@@ -82,7 +82,7 @@ const seoulDay = (at: string): string => { const d = new Date(at); return Number
 
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
 /** 쓰기 시작할 때 칸에 보이던 글('고치기 전 값'으로 보냄): 치는 사이 새로 받은 다른 분의 글을 내가 본 글인 것처럼 보내면 묻지 않고 덮는다. 보내지 못해 보관 중인 칸은 그 칸의 앞 값을 그대로 쓴다 */
-const seenAt = (key: string): string | undefined => (heldRaw(key) === undefined ? D.from(key) : undefined);
+const seenAt = (key: string): string | undefined => (heldRaw(key) === undefined ? D.from(key) ?? DAY.get(key) : undefined);
 function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string, at: At) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string; /** 보내기 전에 물을 것(맡지 않은 반 — own_ask.ts) */ gate?: true | Promise<boolean> }): void {
   const at = hereAt(), before = seenAt(o.key) ?? o.before; // 묻는 창(gate)을 기다리기 전에
   D.sending(o.key);
@@ -313,7 +313,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
       if (!r.conflict && f === "sent_on") { put(sid, { sent_by: r.sent_by ?? "" }); if (o.kind === "report") weeklyDirty.n++; } // 보낸 때의 종이가 새로 담김 · 비워짐
       return r;
     },
-    set: (x) => put(sid, f === "sent_on" ? { sent_on: x || null } : { [f]: x }),
+    set: (x) => { const key = `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`; if (DAY.has(key)) DAY.set(key, x); put(sid, f === "sent_on" ? { sent_on: x || null } : { [f]: x }); },
   });
   /** 안내 문구 저장. v null = 자동 문구로 되돌리기. from 도 null 이면 '자동이던 줄' — 그사이 다른 분이 고쳤으면 서버가 알려 묻는다 */
   const saveGuide = (sid: string, name: string, v: string | null, before: string | null, auto: string) => {
@@ -339,7 +339,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
         return html`<tr><td class="l">${kidCol(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td>${schoolTd(r.student_id)}${cc.map((c, i) => html`<td>${r.out && !i ? html`<span class="chip warn" data-out>이 학기에서 빠짐</span>` : c.text(r) || "-"}</td>`)}${nc.map((c) => { const e = nowOf(r); return html`<td ?data-now-class=${moved(r, c)}>${e ? c.text(e) || "미배정" : "-"}</td>`; })}${tel ? phoneCell(app, r) : nothing}
           <td class=${sendingCell(kd) ? "c saving" : "c"}>${r.none && !on ? "리포트 없음" : !ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
-            @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
+            @focus=${() => void DAY.set(kd, on)} @blur=${() => void DAY.delete(kd)} @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
           <td>${s?.sent_by || "-"}</td>
           <td data-wrap=${ed || note ? "" : "mid"} class=${sendingCell(kn) ? "l saving" : ed || note ? "l" : "c"}>${!ed ? note || "-" : html`<input class=${rep ? "sel snd-memo" : "sel"} style=${rep ? nothing : "width:100%;max-width:none;min-width:200px"} aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}>${keptNote(kn)}`}</td>

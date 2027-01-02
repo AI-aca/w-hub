@@ -24,3 +24,6 @@ export async function afterSaves<T>(read: () => Promise<T>, shown: boolean): Pro
   }
 }
 export const notNew = (e: unknown): void => toast(`계획서 · 안내장 글을 새로 받지 못했습니다(${errMsg(e)}). 보이는 글은 그대로 둡니다.`, "bad");
+
+/** 발송 기록의 보낸 날: 칸 열쇠 → 날짜 칸에 들어갈 때 보이던 날짜(달력을 펼친 사이 다른 분의 날짜를 받아 올 수 있다). 들어가 있는 동안 내가 저장하면 그 날짜로 바꾸고, 나가면 지운다 */
+export const DAY = new Map<string, string>();

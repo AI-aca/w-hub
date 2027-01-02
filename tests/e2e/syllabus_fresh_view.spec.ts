@@ -77,3 +77,14 @@ test("새로 받지 못하면 보이던 글을 두고, 새 글이 아닐 수 있
   const was = await plan("물리", "goal"); await open(page, "syllabus"); await expect(box(page, "물리", "goal")).toHaveValue(was); await hold(page, true); await away(page);
   await expect(page.getByText(/새로 받지 못했습니다/)).toBeVisible(); await expect(box(page, "물리", "goal")).toHaveValue(was);
 });
+
+test("발송 기록의 보낸 날: 칸에 들어가 있는 사이 다른 분이 적은 날짜가 와도 덮지 않고 묻는다 · 내가 이어서 고치는 것은 묻지 않는다", async ({ page }) => {
+  const id = S.stu[`${KID}/가상중`], [a, b, c, d] = [-5, -4, -3, -2].map(day), on = async () => ((await list()).sends as J[]).find((x) => x.student_id === id && x.k === 0)?.sent_on ?? "";
+  const put = async (v: string) => expect((await call("sendSave", { term_id: S.term, student_id: id, kind: "letter", k: 0, field: "sent_on", value: v, from: await on() })).conflict ?? false).toBe(false);
+  await put(a); await open(page, "letter/sends/0"); const t = page.getByLabel(`${KID} 보낸 날`); await expect(t).toHaveValue(a);
+  await put(b); const h = await hold(page); await away(page); await held(h); await expect(t, "기다리는 사이 보이던 날짜").toHaveValue(a);
+  await t.focus(); h.go(); await expect(t).toHaveValue(b); await t.fill(c);
+  const ask = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" }); await expect(ask).toBeVisible(); expect(await on()).toBe(b);
+  await ask.getByRole("button", { name: /내 값/ }).click(); await expect.poll(on).toBe(c); await idle(page);
+  await t.focus(); await t.fill(d); await expect.poll(on).toBe(d); await idle(page); await t.fill(a); await expect.poll(on).toBe(a); await expect(page.getByRole("dialog")).toHaveCount(0);
+});
