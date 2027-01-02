@@ -22,7 +22,7 @@ const unfold = async (c: Locator): Promise<void> => { await c.focus(); await c.d
 
 for (const [what, field, seen, theirs, mine, left] of [["학년", "grade_at", "중1", "중3", "2", "3"], ["상태", "status", "정상", "휴회", "미응시", "휴회"]] as const) {
   test(`${what} 칸을 펼쳐 둔 사이 다른 분이 바꾸면, 고른 값으로 덮기 전에 묻는다`, async ({ page }) => {
-    const w = await walk({ [E]: { 가하나: 71, 가두리: 82 } }); await open(page, w); const c = cellOf(page, "가두리", what);
+    const w = await walk({ [E]: { 가두리: 82 } }); await open(page, w); const c = cellOf(page, "가두리", what); // 줄 하나: 학년이 바뀌어 줄이 옮겨 가면 펼친 목록이 닫히고 새 값이 보인다
     await unfold(c); await edit(w, "가두리", field, theirs, seen); await expect(c).toHaveValue(left); await c.selectOption(mine);
     await expect(clash(page)).toContainText(theirs); expect((await rowOf(w, "가두리"))[field], "묻는 동안은 그대로").toBe(theirs);
     await clash(page).getByRole("button", { name: /그대로 두기/ }).click(); await expect(c).toHaveValue(left); await idle(page); expect((await rowOf(w, "가두리"))[field]).toBe(theirs);
@@ -51,6 +51,8 @@ test("상태 칸을 펼쳐 둔 사이 다른 분이 그 줄의 이름을 다른 
   await cellOf(page, "가세나", "상태").selectOption("미응시"); await expect(kid(page)).toContainText("가두리"); await expect(kid(page)).toContainText("고른 값(미응시)"); expect((await rowOf(w, "가세나")).status).toBe("정상");
   await kid(page).getByRole("button", { name: "넣지 않기" }).click(); await expect(cellOf(page, "가세나", "상태")).toHaveValue("정상"); await idle(page); expect((await rowOf(w, "가세나")).status).toBe("정상");
   await unfold(cellOf(page, "가세나", "상태")); await cellOf(page, "가세나", "상태").selectOption("미응시"); await expect.poll(async () => (await rowOf(w, "가세나")).status, "다시 펼쳐 고르면 묻지 않음").toBe("미응시"); await expect(kid(page)).toHaveCount(0);
+  await unfold(cellOf(page, "가세나", "상태")); await edit(w, "가세나", "student_id", S.kids.가두리.id, S.kids.가세나.id); await expect(cellOf(page, "가두리")).toBeVisible(); await cellOf(page, "가두리", "상태").selectOption("휴회");
+  await kid(page).getByRole("button", { name: "넣기", exact: true }).click(); await expect.poll(async () => (await rowOf(w, "가두리")).status, "[넣기]면 바뀐 학생에게").toBe("휴회"); await idle(page); await expect(cellOf(page, "가두리", "상태")).toHaveValue("휴회");
 });
 
 test("이름을 고르는 사이 다른 분이 그 줄의 학생을 바꾸면, 고른 학생으로 덮기 전에 묻는다", async ({ page }) => {

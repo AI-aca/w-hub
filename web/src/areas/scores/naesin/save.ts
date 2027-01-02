@@ -117,7 +117,13 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string, was
   const r = N.sheet?.rows.find((x) => x.id === aid);
   if (!r) return;
   const key = cellKey(aid, f), v = clean(f, raw), kid = kidWas(key, r), at = examId();
-  if (kid && v !== shown(r, f)) { letGo(key); const sel = f === "school_id" || f === "grade_at" || f === "status"; if (await askKid(kid, nameOf(r), FIELD_KO[f], f === "school_id" ? schoolName(v) : v, sel) && examId() === at) return saveCell(app, aid, f, raw); D.drop(key); app.redraw(); return; }
+  if (kid && v !== shown(r, f)) {
+    const sel = f === "school_id" || f === "grade_at" || f === "status"; letGo(key);
+    if (sel) { D.sending(key); app.redraw(); } // 묻는 동안 고른 값을 붙잡아 그린다: 넣지 않으면 칸이 저장된 값으로 돌아가게(lazy_opts 는 그린 값이 바뀔 때만 칸을 맞춘다)
+    const yes = await askKid(kid, nameOf(r), FIELD_KO[f], f === "school_id" ? schoolName(v) : v, sel) && examId() === at;
+    if (yes) { if (sel) D.drop(key, "\0"); return saveCell(app, aid, f, raw); } // "\0" = 붙잡음만 풀고 고른 값은 둔다
+    D.drop(key); app.redraw(); return;
+  }
   const bad = f === "score" ? BAD.get(key) : undefined, kept = NK.take(key);
   if (bad) BAD.delete(key);
   letGo(key);
