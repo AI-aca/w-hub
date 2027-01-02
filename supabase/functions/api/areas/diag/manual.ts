@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
-import { fail } from "../../lib/util.ts";
+import { fail, numIn } from "../../lib/util.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade, SECTIONS } from "../../lib/diag_calc.ts";
 import { resum, syncItems } from "../../lib/diag_grade.ts";
@@ -111,7 +111,7 @@ async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessmen
 export default [
   /** 아래 need_ack = 저장하지 않고 되물음(화면 api.ts notSaved 가 저장 안 됨으로 셈 — 앞서 안 된 저장의 붉은 알림을 거두지 않게). 응시 기록 고치기 · 학급 목록 저장의 물음도 같음
    *  seen = 점수를 칠 때 보던 문항의 배점(또는 영역 만점): 그사이 문항이 바뀌었으면 { ask_items }(새로 넣기 · 점수를 고치는 고치기)
-   *  새로 만들기 { client_key, was_keys?, same_student?, dup_ok?, seen?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · { ask_dup }(dup_ok: false 를 보냈고 이름 · 응시일 · 총점이 같은 기록이 이미 있음 — 그래도 넣으면 같은 열쇠로 dup_ok: true. 보내지 않는 옛 화면은 물음을 모르므로 묻지 않음) · 고치기 { id, ver, values, link?, seen? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
+   *  새로 만들기 { client_key, was_keys?, same_student?, dup_ok?, seen?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · { ask_dup }(dup_ok: false 를 보냈고 이름 · 응시일 · 총점이 같은 기록이 이미 있음 — 그래도 넣으면 같은 열쇠로 dup_ok: true. 보내지 않는 옛 화면은 물음을 모르므로 묻지 않음) · 고치기 { id, ver, paper_id?(화면에 고른 시험지 — 그 기록의 시험지가 아니면 막음), values, link?, seen? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
   defineAction({
     name: "diagManualSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -141,6 +141,8 @@ export default [
       }
       await lockForRename(tx, ws, body.link);
       const a = await attemptOf(tx, ws, body.id, true);
+      // 화면에 고른 시험지(paper_id)와 다른 시험지의 기록이면 막는다 — 시험지를 바꾼 화면에서 앞 학생의 기록을 고치지 않게. 보내지 않는 옛 화면은 전처럼
+      if (body.paper_id != null && numIn(body.paper_id, "시험지") !== a.paper_id) fail("고르신 시험지의 기록이 아니어서 저장하지 않았습니다. 그 기록의 시험지를 고르고 [고치기]를 다시 눌러 주세요.", 409, "other_paper");
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, id: a.id };
       if (a.status !== "submitted" || !a.paper_id) fail("제출한 응시만 고칠 수 있습니다.", 409, "not_submitted");
       if (a.source !== "manual") fail("[점수 직접 넣기]로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
