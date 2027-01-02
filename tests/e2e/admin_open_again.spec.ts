@@ -44,7 +44,7 @@ for (const [k, w] of [[0, 1707], [0, 1280], [1, 1707]] as const) test.describe(`
     await h.ready;
     await btn.click();
     await page.waitForTimeout(400);
-    await prPhoto(page, 0, `계정_여는중_${w}`, w);
+    await prPhoto(page, 0, `계정_여는중_${k ? "B" : "A"}_${w}`, w);
     await h.late();
     await expect(name, "방금 저장한 이름").toHaveValue("가상첫이름");
     await name.fill("가상둘째이름"); await save();
