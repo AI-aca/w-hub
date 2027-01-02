@@ -88,9 +88,9 @@ test("작업공간 A 일괄 진단: 다른 분이 먼저 진단한 학생을 모
   const sent: J[] = []; await openAs(p, OWNER, "/#/weiz/record/bulk", 60_000); const r = p.locator("tr").filter({ hasText: C }).first(); await expect(r).toBeVisible();
   const n = (await db`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, status) select ${S[`weiz ${C}`]}, ${S[`weiz ${C} 파일`]}, 'B', total, gate_status, scores_json, advice_json, model, created_by, 'active' from admission.diagnoses where id = ${S[`${A} 진단`]} returning id::int as id`)[0].id;
   // AI 는 부르지 않게 서버의 답까지만 본다(이미 진단한 파일이면 서버가 막음). 막지 않으면 작업이 생긴다
-  await db`delete from core.settings where key = 'gemini_key'`; await p.route(API, async (x) => { const b = x.request().postDataJSON() as J | null; if (b?.action === "admDiagStart") sent.push(b); return x.fallback(); });
-  try { await r.getByRole("checkbox").check(); await p.getByRole("button", { name: /진단/ }).filter({ hasText: /1명|시작|진단하기/ }).first().click(); const q = p.getByRole("dialog"); if (await q.isVisible().catch(() => false)) await q.getByRole("button").last().click(); await expect.poll(() => sent.length).toBeGreaterThan(0); await late(p); await shot(p, "weiz_5_일괄_먼저진단"); expect(sent.every((b) => b.redo !== true), "다시 진단으로 보내지 않음").toBe(true); expect((await db`select count(*)::int as n from core.jobs where area = 'admission' and kind like '%diag%'`)[0].n).toBe(0); await expect(r).toContainText(/이미|진단/); }
-  finally { await db`delete from admission.diagnoses where id = ${n}`; await db`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb)`; }
+  await p.route(API, async (x) => { const b = x.request().postDataJSON() as J | null; if (b?.action === "admDiagStart") { await db`delete from core.settings where key = 'gemini_key'`; sent.push(b); } return x.fallback(); });
+  try { await r.getByRole("checkbox").check(); const go1 = p.getByRole("button", { name: "고른 1명 진단", exact: true }); await expect(go1).toBeEnabled(); await go1.click(); await p.getByRole("dialog", { name: "일괄 진단" }).getByRole("button", { name: "확인", exact: true }).click(); await expect.poll(() => sent.length).toBeGreaterThan(0); await late(p); await shot(p, "weiz_5_일괄_먼저진단"); expect(sent.every((b) => b.redo !== true), "다시 진단으로 보내지 않음").toBe(true); expect((await db`select count(*)::int as n from core.jobs where area = 'admission' and kind like '%diag%'`)[0].n).toBe(0); await expect(r).toContainText("이미 진단됨"); }
+  finally { await db`delete from admission.diagnoses where id = ${n}`; await db`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb) on conflict (key) do update set value = excluded.value`; }
 });
 
 test("작업공간 A 148 창을 연 사이 다른 분이 먼저 [합격한 학생 목록에 넣기]를 함 → 나도 [등록]: 같은 학생이 두 번 들어가지 않고, 들어간 수를 바르게 알림", async ({ page: p }) => {
@@ -111,7 +111,7 @@ async function noKey(run: () => Promise<void>): Promise<void> {
 const report = `#/weiz/record/`, repOf = (n: string) => `${report}${S[`weiz ${n}`]}/report/${S[`${n} 진단`]}/teacher`;
 
 for (const ws of BOTH) for (const first of ["읽는 중", "다 읽음"] as const) test(`${WS[ws].name} 138 파일 관리 창을 연 사이 다른 분이 먼저 PDF 를 ${first} → 나도 [PDF 다시 읽기]: 두 번 읽지 않고 까닭을 알림`, async ({ page: p }) => {
-  const id = S[`${ws} ${A}`], f = S[`${ws} ${A} 파일`]; const [was] = await db`select parsed_text as t from admission.record_files where id = ${f}`; await db`update admission.record_files set parsed_text = '', parsed_at = null where id = ${f}`;
+  const id = S[`${ws} ${A}`], f = S[`${ws} ${A} 파일`]; const [was] = await db`select parsed_text as t from admission.record_files where id = ${f}`; await db`update admission.record_files set parsed_text = null, parsed_at = null where id = ${f}`;
   const again = async () => { await p.getByRole("button", { name: `${A} 생기부.pdf 파일 관리` }).click(); return p.getByRole("dialog", { name: "파일 관리" }); };
   try {
     await openAs(p, OWNER, `/${rec(ws, A)}`, 60_000); const d = await again(); await expect(d.getByRole("button", { name: "PDF 다시 읽기" })).toBeEnabled();
@@ -146,11 +146,11 @@ for (const first of ["모으는 중", "다 모음", "실패로 보이던 것을 
   const f = await caseFile(), t = { exemplar_file_id: f }, bad = first.startsWith("실패");
   try {
     if (bad) await job("weiz", "ex_extract", "failed", t, "가상 까닭");
-    await openAs(p, OWNER, "/#/weiz/record/cases", 60_000); const row = p.locator("tr").filter({ hasText: "가상문장모음" }), go1 = row.getByRole("button", { name: bad ? /다시 하기$/ : "문장 모으기 시작" }); await expect(go1).toBeEnabled();
+    await openAs(p, OWNER, "/#/weiz/record/cases", 60_000); const chip = (k: string) => p.locator(`.qchips [data-chip="${k}"]`).first(); if (!bad) await chip("ex").click(); const row = p.locator("tr").filter({ hasText: "가상문장모음" }), go1 = row.getByRole("button", { name: bad ? /다시 하기$/ : "문장 모으기 시작" }); await expect(go1).toBeEnabled();
     await noKey(async () => {
       await job("weiz", "ex_extract", first === "모으는 중" ? "running" : "done", t); if (first !== "모으는 중") await db`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content, created_by) values ('weiz', ${f}, 'sci_research', 'text', 'sci_final', '다른 분이 먼저 모은 가상 문장', ${OWNER})`;
-      const n = await jobs("ex_extract"); await go1.click(); await p.getByRole("dialog", { name: "문장 모으기 시작" }).getByRole("button", { name: "문장 모으기 시작" }).click(); await expect(toasts(p)).not.toBeEmpty(); await late(p); await shot(p, `weiz_149_${first.replaceAll(" ", "")}`);
-      expect(await jobs("ex_extract"), "작업이 늘지 않음").toBe(n); await expect(toasts(p), "새 작업을 바로 시작하려 하지 않음").not.toContainText("AI 키"); await expect(toasts(p), "먼저 한 것을 알림").toContainText(first === "모으는 중" ? /이미|진행 중/ : "이미 문장을 모았습니다"); if (first === "모으는 중") await expect(row).toContainText("문장 모으는 중");
+      const n = await jobs("ex_extract"); await go1.click(); await p.getByRole("dialog", { name: "문장 모으기 시작" }).getByRole("button", { name: "문장 모으기 시작" }).click(); await expect(toasts(p)).not.toBeEmpty(); await late(p); if (!bad) await chip("all").click(); await expect(row, "그 줄도 새로 받음").toContainText(first === "모으는 중" ? "문장 모으는 중" : "문장 1개"); await shot(p, `weiz_149_${first.replaceAll(" ", "")}`);
+      expect(await jobs("ex_extract"), "작업이 늘지 않음").toBe(n); await expect(toasts(p), "새 작업을 바로 시작하려 하지 않음").not.toContainText("AI 키"); await expect(toasts(p), "먼저 한 것을 알림").toContainText(first === "모으는 중" ? /이미|진행 중/ : "이미 문장을 모았습니다"); 
     });
   } finally { await db`delete from admission.exemplars where file_id = ${f}`; await db`delete from admission.exemplar_files where id = ${f}`; }
 });
