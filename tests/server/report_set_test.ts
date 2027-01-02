@@ -10,6 +10,7 @@ import { fill0052 } from "./fill_0052.ts";
 import { race, watch } from "./race.ts";
 import { testPort } from "../local/ports.mjs";
 import { mergeDay } from "../../supabase/functions/api/lib/report_merge.ts";
+import { type Copy, copyChanged } from "../../supabase/functions/api/lib/report_copy.ts";
 import { goneText } from "../../supabase/functions/api/lib/report_gone.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8103);
@@ -715,6 +716,12 @@ Deno.test({ name: "보낸 때의 종이: 보낸 날을 적는 순간 담김 · �
   eq((await sql`select count(*)::int as n from class.sends where student_id = ${kid(14)} and paper is not null`)[0].n, 0);
   await sql`update class.sends set sent_on = '2026-10-05' where term_id = ${Y.t2} and student_id = ${kid(14)} and kind = 'report' and k = ${no}`;
   await ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: kid(14), field: "hw", value: "D" })); eq(await marks(), [[kid(13)], undefined], "담긴 것이 없는 14 는 표시 없음 · 13 은 같은 반 학생의 과제로 종이의 반 평균이 달라짐");
+}});
+
+Deno.test({ name: "보낸 때의 종이와 석차 기준: 기준 칸이 생기기 전에 보낸 종이는 값이 같으면 표시 없음 · 그 뒤에 보낸 것은 기준이 바뀌면(종이의 풀이 글이 달라짐) 표시", fn: () => {
+  const paper = (basis?: string, v = 150): Copy => ({ v: 1, class_id: 1, cls: "가상 가반", course: "가상 과정", term: "가상 학기", d: { k: 1, nov: false, set: null, periods: [] }, r: { summary: { text: "가상" }, plan: [], mock: [{ round: 1, date: "2026-03-07", rows: [], conv: { v, max: 200, avg: 140, pct: 50 }, miss: null, ...(basis ? { basis } : {}) }] } });
+  eq([copyChanged(paper(), paper("course")), copyChanged(paper(), paper("all")), copyChanged(paper(), paper("course", 151))], [false, false, true], "칸이 없던 종이는 값으로만");
+  eq([copyChanged(paper("course"), paper("course")), copyChanged(paper("course"), paper("all"))], [false, true], "칸이 있는 종이는 기준까지");
 }});
 
 /** 이름 · 범위가 같은 리포트 둘(학생 13 것 · 14 것)을 만들고 14 에게 보낸 날을 적은 뒤 하나로 합친다. 보낸 기록은 남는 번호로 옮겨 가고, 담긴 종이에는 옛 번호가 남는다 */
