@@ -40,7 +40,7 @@ test("반 명단과 학생 상세: 수학만 모자라면 근접 · 차이 옆�
   const row = (n: string) => page.locator("table.ev tbody tr", { hasText: n }), card = page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" });
   for (const [n, , , hope, pv, gap, short] of KIDS) {
     if (hope) await expect(row(n).locator(".chip", { hasText: /^(안전|근접|소신|도전)$/ }), n).toHaveText(pv, LOAD);
-    await expect(row(n)).toContainText(gap); await expect(row(n).getByTestId("math-gap")).toHaveText(short ? [`· 수학 ${short}`] : []);
+    await expect(row(n)).toContainText(gap); await expect(row(n).getByTestId("math-gap")).toHaveText(short ? [`수학 ${short}`] : []);
   }
   await expect(card.locator(".v")).toHaveText("1명"); await expect(card).toContainText("10점 안쪽으로 모자란 학생 2명(총점은 넘고 수학만 모자란 학생 포함)");
   await both(page, "1_반명단");

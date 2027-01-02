@@ -276,7 +276,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
       if (c.k === "cls") return html`<td style="white-space:nowrap">${v}</td>`;
       if (c.k === "rank" || c.k === "crank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
-      if (c.k === "gap") return html`<td class="num">${v == null ? dash1 : html`${lineGap(v as number)}${mathGap(r.hope1 ? r.h1 : nearOf(r))}`}</td>`;
+      if (c.k === "gap") return html`<td class="num">${v == null ? dash1 : html`${lineGap(v as number)}${mathGap(r.hope1 ? r.h1 : nearOf(r), "")}`}</td>`;
       if (c.k === "hope") return html`<td>${r.hope1 ? wbSchool(schoolLabel(r.hope1)) : html`<span class="note">지망 없음</span>`}</td>`;
       if (c.k === "h1") return html`<td>${h1(r)}</td>`; // 이름은 한 줄로 두고 학교 이름 칸이 좁을 때만 띄어쓰기에서 꺾인다(글꼴이 넓은 컴퓨터의 1280 에서도 표가 상자 안에)
       if (c.k === "mock") return html`<td class="num">${f1(v as number | null)}</td>`;

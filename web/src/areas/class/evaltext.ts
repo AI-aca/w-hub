@@ -96,7 +96,7 @@ export const schoolLabel = (n: string) => (n === "한국과학영재학교" ? n 
 
 export { f1, sg };
 /** 차이 칸 · 차이 글 뒤에 붙는 수학의 차이: 총점은 넘었는데 수학만 모자라 '안전'이 아닌 때만 */
-export const mathGap = (a: Pick<Adm, "math"> | null | undefined): TemplateResult | typeof nothing => a?.math ? html` <span class="note nw" data-testid="math-gap">· 수학 ${lineGap(a.math.m)}</span>` : nothing;
+export const mathGap = (a: Pick<Adm, "math"> | null | undefined, /** 줄이 꺾이는 좁은 칸은 가운뎃점 없이 */ dot = "· "): TemplateResult | typeof nothing => a?.math ? html` <span class="note nw" data-testid="math-gap">${dot}수학 ${lineGap(a.math.m)}</span>` : nothing;
 
 /** 1지망을 넣지 않은 학생의 한 줄 글(휴대폰 카드 — 표는 세 칸으로 나눔, 원장님 12-31): 지망 없음 · 가장 가까운 학교 (안전선과의 차이). 견줄 모의고사나 안전선이 없으면 '지망 없음'만 */
 export const noHope = (r: EvRow): string => { const n = nearOf(r); return n ? `지망 없음 · ${schoolLabel(n.gname)} (${lineGap(n.m)})` : "지망 없음"; };
