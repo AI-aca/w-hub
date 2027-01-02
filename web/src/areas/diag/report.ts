@@ -85,7 +85,7 @@ export function reportMain(app: App): TemplateResult {
   C.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬·거름 그대로)
   return withHead(hd, html`<div class="content diag">${C.more ? html`<p class="note" role="status" data-testid="diag-report-more">이 시험지의 기록이 5,000건을 넘어 최근 5,000건 안에서만 보입니다. 이전 · 다음 학생 넘기기도 그 안에서 됩니다.</p>` : nothing}<div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
     { redraw: app.redraw, narrow: ["name", "go"], empty: all.length ? `고른 조건에 맞는 응시가 없습니다.${C.recent ? " ‘최근 1개월만’을 끄면 지난 응시도 보입니다." : ""}` : "아직 제출한 응시가 없습니다." })}</div></div>
-    <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지를 본 전체 학생 기준입니다.</p></div>`);
+    <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지의 채점이 끝난 학생 모두가 기준입니다(백분위는 0점을 빼고 셈).</p></div>`);
 }
 
 /** 인쇄하려고 방금 받은 성적표: 창의 종이를 다시 그릴 때 또 받지 않고 이것으로 */

@@ -1827,7 +1827,7 @@ export const TASKS: Task[] = [
       await expect(p.locator(".main table")).toContainText("가상 진단 B", LOAD);
     },
     "dg-paper-3": async (p) => {
-      const pick = p.locator("aside.side").getByLabel(ui("dg-paper-3", 0), { exact: true });
+      const pick = p.locator("aside.side").getByLabel("시험지 고르기", { exact: true });
       await chooseLabel(p, pick, "가상 진단 B");
       await expect(p).toHaveURL(/[?&]p=\d+/);
     },
@@ -1866,8 +1866,8 @@ export const TASKS: Task[] = [
       await point(p, tab);
     },
     "dg-cls-2": async (p) => {
-      await type(p, p.getByLabel(ui("dg-cls-2", 0), { exact: true }), "중2");
-      await click(p, p.getByRole("button", { name: ui("dg-cls-2", 1), exact: true }));
+      await type(p, p.getByLabel("새 학년 이름", { exact: true }), "중2");
+      await click(p, p.getByRole("button", { name: ui("dg-cls-2", 0), exact: true }));
       await expect(p.getByRole("heading", { name: "중2 학급" })).toBeVisible(LOAD);
     },
     "dg-cls-3": async (p) => {

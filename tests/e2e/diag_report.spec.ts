@@ -156,13 +156,13 @@ test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모�
   await expect(list.locator("tbody tr")).toHaveCount(2);
   await expect(list).not.toContainText("가상학생삼");
   let v = await openReport(page, "가상학생이");
-  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지의 채점이 끝난 학생 3명 기준(백분위는 0점을 빼고 셈)");
   await page.keyboard.press("Escape");
   await page.getByTestId("diag-report-recent").uncheck();
   await expect(list.locator("tbody tr")).toHaveCount(3);
   v = await openReport(page, "가상학생이");
   const pct = await v.locator(".dr-kpi .dr-pct b").innerText();
-  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지의 채점이 끝난 학생 3명 기준(백분위는 0점을 빼고 셈)");
   await page.keyboard.press("Escape");
   await expect(v).toHaveCount(0);
   await page.getByRole("combobox", { name: "응시 연도" }).selectOption(thisYear);
@@ -171,7 +171,7 @@ test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모�
   await expect(page.getByTestId("diag-report-list")).not.toContainText("가상학생삼");
   v = await openReport(page, "가상학생이");
   await expect(v.locator(".dr-kpi .dr-pct b")).toHaveText(pct);
-  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지의 채점이 끝난 학생 3명 기준(백분위는 0점을 빼고 셈)");
   await page.keyboard.press("Escape");
   await page.getByRole("combobox", { name: "응시 연도" }).selectOption("2025");
   await expect(page.getByTestId("diag-report-list").locator("tbody tr")).toHaveCount(1);

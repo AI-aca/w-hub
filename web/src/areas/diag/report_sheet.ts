@@ -166,7 +166,7 @@ export function sheet(app: App, r: Rep): TemplateResult {
   const { chart, radar, tab1, snug } = layout(r, !!bn, big), tab = html`<div class="dr-k dr-tabs"><h4>영역별 점수</h4>${sectionTable(r)}</div>`;
   const duo = html`<div class="dr-duo">${few ? nothing : html`<div class="dr-k dr-pic dr-ch-bal"><h4>영역별 균형도 <small>정답률 %</small></h4>${balance(r, radar)}</div>`}
           ${hasDiffs(r) ? html`<div class="dr-k dr-dfs"><h4>난이도별</h4>${diffs(r)}</div>` : nothing}</div>`;
-  const base = html`<p class="dr-note" data-testid="diag-report-pop">백분위·전체 평균은 이 시험지를 본 전체 학생 ${r.overall.population}명 기준${r.recommend && !same(r.recommend) ? ` · 추천 학급: ${r.recommend}` : ""}${cmp}</p>`;
+  const base = html`<p class="dr-note" data-testid="diag-report-pop">백분위·전체 평균은 이 시험지의 채점이 끝난 학생 ${r.overall.population}명 기준(백분위는 0점을 빼고 셈)${r.recommend && !same(r.recommend) ? ` · 추천 학급: ${r.recommend}` : ""}${cmp}</p>`;
   const body = html`${a.grade_status !== "confirmed" ? html`<p class="dr-warn">채점 확정 전(${GRADE_KO[a.grade_status] ?? a.grade_status}) 점수입니다.</p>` : nothing}
     <div class=${`dr${big ? " dr-few" : ""}${snug ? " dr-snug" : ""}`}><div class="dr-grid">
       <div class="dr-side"><div class="dr-kpi">${ring(r, 164)}${classLine(a.class_name)}<div class="dr-big dr-pct"><span>전체 백분위</span> <b>${pctText(t.pct)}</b> <span>${r.overall.label}</span></div></div>
