@@ -26,9 +26,13 @@ const KID = new Map<string, { id: string | null; name: string }>();
 export function kidTyped(key: string, r: Row, name: string): void { if (!KID.has(key)) KID.set(key, { id: r.student_id, name }); }
 /** 고르기 칸을 펼침(@mousedown · @keydown). 마우스로 펼치면 그때 보이는 학생으로 다시 적는다 */
 export function kidOpened(e: Event, key: string, r: Row, name: string): void { if (!(e instanceof KeyboardEvent)) KID.delete(key); kidTyped(key, r, name); }
-export const kidLeft = (key?: string): void => { if (key === undefined) KID.clear(); else KID.delete(key); };
+export const kidLeft = (key?: string): void => { if (key === undefined) { KID.clear(); OWN.clear(); } else KID.delete(key); };
 /** 치는 사이 그 줄이 다른 학생의 것이 됐으면 처음 이름(아니면 ""). 그때만 지운다: 잠깐 멈춰 저장된 뒤에도 칸을 떠날 때까지는 이어 치는 글의 학생을 안다 */
 export function kidWas(key: string, r: Row): string { const k = KID.get(key); if (!k || k.id === r.student_id) return ""; KID.delete(key); return k.name; }
+/** 칸을 보낼 때 함께 보내는 '화면이 보던 학생': 받기 전(5초마다 확인)에 다른 분이 바꿨으면 서버가 넣지 않고 알려 준다. own = 내가 이 줄에서 바꿔 저장했거나 답을 기다리는 학생 — 내 고침에는 묻지 않는다 */
+const OWN = new Map<string, { was: string | null; now: string }>();
+export const kidSaved = (key: string, was: string | number | null, now: string | null): void => { OWN.set(key, { was: was === null ? null : String(was), now: now ?? "" }); };
+export function kidsOf(key: string, seen: string | null, wait?: string): (string | null)[] { const o = OWN.get(key); return [seen, ...(o && o.was === seen ? [o.now] : []), ...(wait === undefined ? [] : [wait])]; }
 /** 겹침 창에서 [내 값으로 바꾸기]를 고른 뒤 보낸다(r = 창에 보인 줄): 창이 떠 있는 사이 줄의 학생이 바뀌었으면 묻는다 */
 export async function asSeen(key: string, r: Row, name: string, send: () => Promise<void>): Promise<void> { kidTyped(key, r, name); const p = send(); kidLeft(key); await p; }
 /** 바뀐 학생에게 넣을지 묻는다. 닫으면 넣지 않는다. picked = 고르기 칸 */

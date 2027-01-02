@@ -15,12 +15,10 @@ import { refused, saveState } from "../../../shared/ui/save_state";
 import { askCell } from "../../../shared/ui/conflict";
 import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui"; import { saidAs } from "../../../shared/ui/net_lost";
 import { type App, can } from "../../../shell/app";
-import { askOther, fillRow } from "./new_ask"; import { asSeen, askKid, kidLeft, kidTyped, kidWas } from "./hold_cell";
-import { leftName } from "./pick";
-import { goBad, tellHidden } from "./hidden";
+import { askOther, fillRow } from "./new_ask"; import { asSeen, askKid, kidLeft, kidSaved, kidsOf, kidTyped, kidWas } from "./hold_cell";
+import { leftName } from "./pick"; import { goBad, tellHidden } from "./hidden";
 import { cellAt, rowSel, stayed, stayVal, unstay, whole } from "./stay";
-import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving, schoolName } from "./state";
-import { josa } from "../../../shared/core/josa";
+import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving, schoolName } from "./state"; import { josa } from "../../../shared/core/josa";
 
 export const D = drafts();
 /** 서버가 받지 않은 글(비고 · 담당자 · 상세 과목 · 성취도 · 등급 — 한도를 넘음). 틀린 점수는 아래 BAD */
@@ -54,15 +52,16 @@ export function shown(r: Row, f: Field): string {
 }
 const before = (r: Row, f: Field): string | number | null => (f === "score" ? r.score : f === "school_id" ? r.school_id : f === "student_id" ? r.student_id : shown(r, f));
 // ---- 칸 저장(보관·다시 보내기) ----
-interface Q extends Held { app: App; aid: number; field: Field; before: string | number | null }
-interface CellRes { row: Row; rev: number; same?: Same; conflict?: boolean; deleted?: boolean }
+interface Q extends Held { app: App; aid: number; field: Field; before: string | number | null; /** 보낸 때 그 줄의 학생 */ kid: string | null; kidName: string }
+interface CellRes { row: Row; rev: number; same?: Same; conflict?: boolean; deleted?: boolean; /** 줄의 학생이 바뀜 */ moved?: boolean }
 /** 그사이 다른 분이 바꾼 칸: 저장되지 않았으므로 '저장됨'이 아니라 실패로 끝내고(검수 R-3) 충돌 창을 띄운다 */
-class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
+class Conflict extends ApiError { constructor(public res: CellRes) { super(`그사이 다른 분이 ${res.moved ? "이 줄의 학생을" : "이 칸을"} 바꿔 저장하지 않았습니다.`, "cell_conflict", 409); } }
 const RQ = cellQueue<Q>({
   what: "내신 성적",
   put: async (q) => {
-    const r = await saving(q.app, () => api<CellRes>("naesinCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, field: q.field, value: q.raw, from: q.before }));
+    const kk = `${q.exam}:${q.aid}:student_id`, r: CellRes = await saving(q.app, () => api<CellRes>("naesinCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, field: q.field, value: q.raw, from: q.before, kids: kidsOf(kk, q.kid, RQ.current(kk)?.raw) }));
     if (r.conflict) throw new Conflict(r);
+    if (q.field === "student_id") kidSaved(kk, q.before, r.row.student_id);
     D.saved(q.key, q.raw);
     if (examId() === q.exam) { putRow(r.row); putSame(r.same); myRev(r.rev); stayed(q.key, q.aid, q.field, before(r.row, q.field)); }
     return before(r.row, q.field);
@@ -134,7 +133,7 @@ function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string
 }
 function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }, bad?: { raw: string; base: string }, kept?: KeptText, was?: string | number | null): Q {
   const key = `${exam}:${r.id}:${f}`;
-  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? (was !== undefined ? (f === "student_id" ? was || null : was) : kept ? kept.before as string | number | null : fromOf(r, f, key, bad)), ...st, exam, fails: 0 };
+  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? (was !== undefined ? (f === "student_id" ? was || null : was) : kept ? kept.before as string | number | null : fromOf(r, f, key, bad)), ...st, exam, fails: 0, kid: r.student_id, kidName: nameOf(r) };
 }
 async function sendCell(q: Q): Promise<void> {
   const { key, app } = q;
@@ -184,6 +183,7 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
   q.raw = clean(q.field, cellAt(q.aid, q.field)?.value ?? q.raw); // 머문 칸에서 답을 기다리는 사이 더 친 글까지 내 값으로 묻는다
   letGo(q.key); unstay(q.key); putRow(r.row); putSame(r.same); q.app.redraw();
   const mine = q.field === "school_id" ? schoolName(q.raw) : q.field === "student_id" ? "내가 고른 학생" : q.raw;
+  if (r.moved) { if (await askKid(q.kidName, nameOf(r.row, r.same), FIELD_KO[q.field], mine, q.field !== "score" && !TEXT_F.includes(q.field))) await saveCell(q.app, q.aid, q.field, q.raw, q.before); q.app.redraw(); return; }
   const a = await askCell({ who: r.row.by_name || r.row.updated_by, what: `${label(r.row)} ${FIELD_KO[q.field]}`, theirs: theirs(r.row, q.field), mine });
   q.app.redraw(); // 머리의 저장 표시
   if (a) await asSeen(q.field === "student_id" ? "" : q.key, r.row, nameOf(r.row, r.same), () => saveCell(q.app, q.aid, q.field, q.raw, before(r.row, q.field)));
@@ -360,13 +360,13 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
     if (keyOf() !== at) return; // 기다리는 사이 다른 시험으로 옮김
     rows = rows.map((r) => N.sheet?.rows.find((x) => x.id === r.id) ?? r);
   }
-  const cells: { attempt_id: number; field: Field; value: string; from: string | number | null }[] = [];
+  const cells: { attempt_id: number; field: Field; value: string; from: string | number | null; kids: (string | null)[] }[] = [];
   let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {
     const r = rows[r0 + i], f = cols[c0 + j];
     if (!r || !f) { skipped++; return; }
     if (v.trim() === "" && shown(r, f) !== "") { kept++; return; }
-    cells.push({ attempt_id: r.id, field: f, value: v.trim(), from: before(r, f) });
+    cells.push({ attempt_id: r.id, field: f, value: v.trim(), from: before(r, f), kids: [r.student_id] });
   }));
   if (!cells.length) { if (kept) toast(keptMsg(kept)); return; }
   if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
