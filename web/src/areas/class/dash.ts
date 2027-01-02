@@ -43,6 +43,7 @@ import { mockMean } from "../../shared/core/mock_mean";
 import { careAlerts, careCount, careFresh, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
+import { SCORE_WAY, SW_NONE, swRule } from "./rule_words";
 
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
 const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
@@ -328,9 +329,10 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
     <h4>지원 가능 영재학교</h4>${anyMock(d.rounds, now) ? admTable(d, r) : html`<p class="note">${NO_MOCK}</p>`}
     <p class="note" style="margin:4px 0 12px">합격선은 합격률이 80% 이상인 점수입니다. 합격선에 못 미쳐도 합격할 수 있습니다. 안전: 합격선 이상 · 근접: ${pvSpan(r.adm).near} 안쪽으로 모자람 · 소신: ${pvSpan(r.adm).far} 안쪽으로 모자람 · 도전: 그 아래. 학생 점수는 합격선이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 합격선은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘합격선 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
     <div class="two">
-      <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 높은 항목이 아직 없습니다</li>`}</ul></div>
-      <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 낮은 항목이 없습니다</li>`}</ul></div>
+      <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">${SW_NONE.good}</li>`}</ul></div>
+      <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">${SW_NONE.bad}</li>`}</ul></div>
     </div>
+    ${sw.good.length && sw.bad.length ? nothing : html`<p class="note" style="margin:4px 0 12px" data-testid="sw-rule">${swRule(EV)}</p>`}
     <div class="two">
       <div><h4>${EV} 점수 변화(${fullShort([...Object.keys(st.round).map(Number), ...r.trend.map((t) => t.round)], fullIn(d.rounds), "점")})${partTag(r.trend.filter((t) => t.part).map((t) => t.round), r.trend)}</h4>${trendChart(r, st, { cut: cutPts, cutName: "합격선", full: fullIn(d.rounds) })}</div>
       <div><h4>과목 점수</h4>${subjectBars(r, st, d.subjects)}</div>
@@ -348,7 +350,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td class="l"><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">0</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
     <p class="note" style="margin:4px 0 0">노트 미흡으로 적힌 횟수입니다. 기록을 쓰지 않은 주도 0으로 보입니다.</p>
-    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다. 테스트를 한 번도 안 본 과목은 테스트를 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트${off ? "" : ` · ${EV}`}는 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
+    <p class="note" style="margin-top:10px">${SCORE_WAY} 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다. 테스트를 한 번도 안 본 과목은 테스트를 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트${off ? "" : ` · ${EV}`}는 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
     ${mockFromScores(app, r.student_id, r.name)}`;
 }
 

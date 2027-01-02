@@ -5,6 +5,7 @@
 import { html } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { calc, FIXED, lines, type Topic } from "../../shell/guide/topics";
+import { REP_RULES } from "./rule_words";
 
 const WHERE = "실전특강 설정 › 평가·경보 기준", REP = "2회(연속 횟수)";
 
@@ -39,9 +40,7 @@ export const classGuideText = (ws: string): Topic[] => [
     ${calc("경보 조건", [
       [html`${EV} 위치 하락`, html`${EV} 반 평균 대비 위치가 직전 ${EV}보다 정한 점수 이상 내려감(100점 환산, 시험 난이도 영향 제외)`, "15점", WHERE],
       ["반 평균보다 낮음", html`${EV} 반 평균보다 정한 점수 이상 낮음(100점 환산, 시험 난이도 영향 제외)`, "20점", WHERE],
-      ["테스트", "정한 횟수 연속 하락", REP, WHERE],
-      ["과제", "C·D 정한 횟수 연속", REP, WHERE],
-      ["노트", "미흡 정한 횟수 연속", REP, WHERE],
+      ...REP_RULES.map((x): [string, string, string, string] => [...x, WHERE]),
       ["결석·지각", "최근 3회 중 정한 횟수(‘연속 횟수’) 이상", REP, WHERE],
       ["기한 지남", "수업일부터 정한 날 수 안에 조치 기록이 없으면 ‘조치 전 · 2일 지남’처럼 바뀝니다.", "7일(조치 기한)", WHERE],
     ])}
