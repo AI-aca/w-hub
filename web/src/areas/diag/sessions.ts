@@ -94,12 +94,27 @@ export function sessionsMain(app: App): TemplateResult {
   </div>`);
 }
 
-async function revoke(app: App, r: Row): Promise<void> {
-  const msg = r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 코드를 못 쓰게 하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 못 쓰게 할까요?` : `${r.taker_name} 학생의 입장 코드를 못 쓰게 할까요?`;
-  if (!(await ask("코드 못 쓰게 하기", msg, "못 쓰게 하기"))) return;
+/** 학생에게 준 이어하기 코드가 아직 쓰이지 않음 */
+const waitingCode = (r: Row) => r.status === "open" && !!r.attempt_id && !quitted(r);
+/** 묻고 보낸다. 목록을 받은 뒤 그사이 바뀌었으면(학생이 시작함 · 다른 분이 코드를 줌) 서버가 아무것도 하지 않고 되묻는다 — 지금 상태를 알리고 다시 묻는다. 그만두면 null */
+async function sure<T extends object>(app: App, r0: Row, act: string, title: string, words: (r: Row) => string, ok: string): Promise<(List & T) | null> {
+  for (let r = r0, again = false;;) {
+    const msg = words(r), now = stText(r);
+    if (!(await ask(title, again ? html`<div data-testid="diag-sess-now"><p><b>그사이 바뀌었습니다. 지금은 ‘${now}’입니다.</b> 아직 아무것도 하지 않았습니다.</p><p>${msg}</p></div>` : msg, ok))) return null;
+    const x = await b.run(app.redraw, () => api<List & T & { ask_now?: boolean }>(act, { id: r.id, ver: r.ver, want: C.want }));
+    if (!x) return null;
+    took(app, r.paper_id, x);
+    if (!x.ask_now) return x;
+    const row = x.rows.find((i) => i.id === r.id);
+    if (!row) { toast("그사이 바뀌었습니다. 목록을 다시 보고 눌러 주세요.", "bad"); return null; }
+    r = row; again = true;
+  }
+}
+
+async function revoke(app: App, r0: Row): Promise<void> {
+  const words = (r: Row) => r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 코드를 못 쓰게 하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 못 쓰게 할까요?` : `${r.taker_name} 학생의 입장 코드를 못 쓰게 할까요?`;
   try {
-    const x = await b.run(app.redraw, () => api<List>("diagSessionRevoke", { id: r.id, want: C.want }));
-    if (x) { took(app, r.paper_id, x); toast("코드를 못 쓰게 했습니다.", "ok"); }
+    if (await sure(app, r0, "diagSessionRevoke", "코드 못 쓰게 하기", words, "못 쓰게 하기")) toast("코드를 못 쓰게 했습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
@@ -112,11 +127,11 @@ async function closeAttempt(app: App, r: Row): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
-async function resume(app: App, r: Row): Promise<void> {
-  if (!(await ask("이어하기 코드", `${r.taker_name} 학생에게 새 코드를 줍니다. 지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답과 남은 시간은 그대로 이어지고, 듣기는 처음부터 다시 들을 수 있습니다.`, "새 코드 받기"))) return;
+async function resume(app: App, r0: Row): Promise<void> {
+  const words = (r: Row) => `${r.taker_name} 학생에게 새 코드를 줍니다. ${waitingCode(r) ? "앞서 준 이어하기 코드는 못 쓰게 됩니다. " : ""}지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답과 남은 시간은 그대로 이어지고, 듣기는 처음부터 다시 들을 수 있습니다.`;
   try {
-    const x = await b.run(app.redraw, () => api<List & { code: string; expires_at: string }>("diagSessionResume", { id: r.id, want: C.want }));
-    if (x) { took(app, r.paper_id, x); showCode(r.taker_name, x.code, x.expires_at, true); }
+    const x = await sure<{ code: string; expires_at: string }>(app, r0, "diagSessionResume", "이어하기 코드", words, "새 코드 받기");
+    if (x) showCode(r0.taker_name, x.code, x.expires_at, true);
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
