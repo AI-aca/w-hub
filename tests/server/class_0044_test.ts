@@ -207,6 +207,26 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq(ok200(await W("ne", "sendSave", { ...s, field: "sent_on", value: "", from: "2026-09-10" })).sent_by, "", "보낸 날을 비우면 보낸 사람도 비움");
 }});
 
+Deno.test({ name: "바로가기 주소: 처음은 빈 글 · 수업 관리만 고침 · https 만 · from 충돌 · 비우기 · 작업공간마다 따로 · 기록에 주소를 남기지 않음", ...opts, fn: async () => {
+  const of = async (u = "nv") => ok200(await W(u, "classMeta")).links, A = "https://chat.example.test/room/a1", B = "https://files.example.test/b?x=1#y";
+  eq(await of(), { chat: "", files: "" });
+  for (const u of ["nv", "ne"]) eq((await W(u, "classLinkSave", { link: "chat", value: A, from: "" })).status, 403, u);
+  eq((await W("na", "classLinkSave", { link: "site", value: A, from: "" })).status, 400, "없는 칸");
+  for (const v of ["http://chat.example.test", "javascript:alert(1)", "chat.example.test", "https://", "https://a b.test", "https://me:pw@chat.example.test/", "https://x.test/" + "a".repeat(500)])
+    eq((await W("na", "classLinkSave", { link: "chat", value: v, from: "" })).status, 400, v.slice(0, 40));
+  eq(await of(), { chat: "", files: "" }, "거절된 값은 안 들어감");
+  eq(ok200(await W("na", "classLinkSave", { link: "chat", value: ` ${A} `, from: "" })).value, A, "앞뒤 빈칸은 뗌");
+  ok200(await W("na", "classLinkSave", { link: "files", value: B, from: "" }));
+  eq(await of(), { chat: A, files: B }, "열람 계정에게도 보임 · 한 칸이 다른 칸을 지우지 않음");
+  eq(ok200(await W("owner", "classLinkSave", { link: "chat", value: "https://chat.example.test/room/a2", from: "" })), { ok: true, value: A, conflict: true }, "앞 값이 다르면 덮지 않음");
+  eq(ok200(await W("na", "classLinkSave", { link: "chat", value: A, from: "" })), { ok: true, value: A }, "답을 잃고 다시 보낸 같은 값은 충돌이 아님");
+  const other = ok200(await call({ action: "classLinkSave", token: T.owner, ws: "weiz", link: "chat", value: "", from: A }));
+  eq(other.value, ""); eq(await of(), { chat: "", files: B }, "비우기");
+  eq((await sql`select count(*)::int as n from core.settings where key like 'class_links:%' and key <> 'class_links:weiz'`)[0].n, 0, "다른 작업공간에는 줄이 없음");
+  const logs = JSON.stringify(await sql`select * from core.audit_log where action = '실전특강 바로가기 주소 저장'`);
+  ok(logs.includes('"files"')); eq(logs.includes("example.test"), false, "기록에 주소가 없음");
+}});
+
 Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저장 · from 충돌 · 줄 1~3 · 넷 다 비면 줄 지움 · 성적 영역 권한", ...opts, fn: async () => {
   for (const [u, role] of [["ne", "editor"], ["nv", "viewer"]]) {
     ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, name: `가상${u}`, status: "approved",
@@ -444,6 +464,9 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
   await race(["letterTextSave"], cellRace("letterTextSave", () => sql`delete from class.letter_texts where course_id = ${I.c} and part = 'rules'`,
     (v) => ({ course_id: I.c, part: "rules", value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.letter_texts where course_id = ${I.c} and part = 'rules'`)[0].n));
+  await race(["classLinkSave"], cellRace("classLinkSave", () => sql`delete from core.settings where key = 'class_links:weiz'`,
+    (v) => ({ link: "chat", value: `https://chat.example.test/${encodeURIComponent(v)}`, from: "" }),
+    async () => (await sql`select count(*)::int as n from core.settings where key = 'class_links:weiz'`)[0].n));
   await race(["guideTextSave"], cellRace("guideTextSave", () => sql`delete from class.guide_texts where course_id = ${I.c}`,
     (v) => ({ course_id: I.c, term_id: I.t, value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.guide_texts where course_id = ${I.c}`)[0].n));

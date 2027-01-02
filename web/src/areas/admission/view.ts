@@ -30,7 +30,7 @@ import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exCasesMain, exemplarsMain, recLogMain } from "./excases"; // 생기부 › 합격 사례 묶음 세 화면(excases.ts 가 함께 내보냄 — view.ts 400줄)
 import { materialsMain } from "./materials";
-import { autoSciKind, giftedOnly, kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
+import { autoSciKind, giftedOnly, kindForOne, kindSeg, passSave, schoolOf, sciCols, STAY } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs"; import { chipsInSide, midChips, sideChips } from "./chipside"; // 생기부 진단의 빠른 거름 = 왼쪽 목록 안(요구 22)
@@ -363,7 +363,9 @@ function listMain(app: App, only = ""): TemplateResult {
   //   [연락처·담당]은 학생 → 연락처 둘 → [입시 정보] 차례(그 표를 여는 까닭이 연락처)
   const narrow = info ? ["n", "pp", "sp", "m"] : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es ? ["n", "st", "todo", "go"] : iq ? ["n", "q", "qn", "an", "qa", "rec", "recn", "reca", "ps", "psn", "psa"] : ["n", "up", "r", "v", "p"];
   const chips = chipsOf(list);
-  const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
+  const rows = sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, hit = new Set(byChip(rows, chips, L.chip)), at = JSON.stringify([app.ws, L.view, L.kind, qOf()]);
+  if (STAY.at !== at) { STAY.at = at; STAY.ids.clear(); } // 조건을 바꿈
+  const shown = rows.filter((r) => hit.has(r) || STAY.ids.has(r.track_id)); // 방금 결과를 고른 줄은 조건에서 벗어나도 그 자리에(틀313)
   const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;
   const qc = chips.length && !chipsInSide() ? qchips(list, chips, L.chip, setChip(app)) : nothing; // 거름은 한 줄 한 곳 — 알약도 조건 줄 안. 건수가 알약 '전체'에 있으면 제목 옆엔 안 적음(같은 수 한 곳)
   return html`${head({ title: only, chips: chips.length ? undefined : html`<span class="hcount">${shown.length}명</span>`, cond: cond(app, qc, chips.find((c) => c.key === L.chip)?.label ?? ""), primary: regBtn(app, "btn pri"), tabs: sliceTabs(listHref(app), qOf()), tab: SL.kind, // 작업공간 A 면접 [영재학교 | 과학고]
@@ -384,5 +386,6 @@ function listMain(app: App, only = ""): TemplateResult {
         ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowKey: sci ? (r) => r.track_id : undefined, dense: cols.some((c) => c.key === "ck" || c.key === "of"), rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!newRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 입시 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>
+      ${shown.length > hit.size ? html`<div class="note" role="status" data-testid="adm-stay" style="margin-top:8px">방금 결과를 고른 학생 ${shown.length - hit.size}명은 지금 고른 조건과 달라도, 조건을 바꿀 때까지 표에 그대로 둡니다.</div>` : nothing}
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }
