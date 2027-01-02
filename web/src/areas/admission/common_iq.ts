@@ -54,7 +54,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
     <p class="note" style="margin:0">'모든 학교 질문'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능) · 학생 화면에는 보이지 않습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" ?disabled=${busy} .value=${live(C.year)} @change=${async (e: Event) => {
-        const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; clearMsg(); void load(app); }}>
+        const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; C.dirty = false; clearMsg(); void load(app); }}>
         ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
       <select class="sel" style="width:auto" aria-label="공통면접질문 학교" ?disabled=${busy} .value=${live(C.school)} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); clearMsg(); app.redraw(); }}>

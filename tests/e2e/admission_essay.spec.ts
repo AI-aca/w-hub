@@ -384,6 +384,7 @@ test("중간 폭(768·900px): 편집창 두 칸 · 옆으로 밀리지 않음 ·
   await open(page, "es-ad@test.kr", edUrl());
   for (const w of [768, 900]) {
     await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.locator(".ps-grid.three"), `${w}: 좁힌 폭으로 다시 그려짐`).toHaveCount(0); // 1200 부터는 세 칸 — 두 칸으로 바뀌기 전에 재면 앞 폭의 자리와 섞인다
     await expect(page.locator(".ps-main")).toBeVisible();
     const [a, b] = [await page.locator(".ps-main").boundingBox(), await page.locator(".ps-side").boundingBox()];
     expect(b!.x, `${w}: 오른쪽 칸이 옆에`).toBeGreaterThanOrEqual(a!.x + a!.width - 1);
