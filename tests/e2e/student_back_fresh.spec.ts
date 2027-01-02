@@ -30,8 +30,8 @@ test("학생 목록: 다른 분이 등록 · 고친 것이 돌아오면 보임. 
 });
 
 test("학생 한 명: 다른 메뉴에 다녀오면 보이던 정보를 둔 채 새로 받음. 그사이 명단에서 뺀 것도 보임", async ({ page: p }) => {
-  await openAs(p, OWNER, one(A), 45_000); await expect(main(p)).toContainText("처음 메모", LOAD); await top(p, "모의고사"); await edit(A, { memo: "다른 분 메모" }); await call("studentArchive", { id: S[A], archived: true }); const h = await holdAnswers(p, ["studentGet"]);
-  await p.goBack(); await h.wait(1); await expect(main(p), "받는 동안 비지 않음").toContainText("처음 메모"); await h.free(); await expect(main(p)).toContainText("다른 분 메모", LOAD); await expect(main(p)).toContainText("명단에서 뺌"); await shot(p, "2_한명");
+  await openAs(p, OWNER, one(A), 45_000); await expect(main(p)).toContainText("처음 메모", LOAD); await top(p, "모의고사"); await edit(A, { memo: "다른 분 메모" }); await edit(B, { name: "가상새이름두리" }); await call("studentArchive", { id: S[A], archived: true }); const h = await holdAnswers(p, ["studentGet"]);
+  await p.goBack(); await h.wait(1); await expect(main(p), "받는 동안 비지 않음").toContainText("처음 메모"); await h.free(); await expect(main(p)).toContainText("다른 분 메모", LOAD); await expect(main(p)).toContainText("명단에서 뺌"); await expect(p.locator("body"), "왼쪽 명단의 이름도").toContainText("가상새이름두리", LOAD); await shot(p, "2_한명");
 });
 
 test("학생 한 명 [모의고사] 탭: 다녀온 사이 다른 분이 고친 점수가 보임. 받는 동안 앞 점수가 그대로 보임", async ({ page: p }) => {
