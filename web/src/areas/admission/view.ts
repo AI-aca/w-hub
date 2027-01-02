@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn, staleList, TERM_UP } from "./state";
+import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, SHOWN, shownIn, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportMain } from "./report"; import { lastLink, reportBig } from "./listreport";
@@ -366,6 +366,7 @@ function listMain(app: App, only = ""): TemplateResult {
   const rows = sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, hit = new Set(byChip(rows, chips, L.chip)), at = JSON.stringify([app.ws, L.view, L.kind, qOf()]);
   if (STAY.at !== at) { STAY.at = at; STAY.ids.clear(); } // 조건을 바꿈
   const shown = rows.filter((r) => hit.has(r) || STAY.ids.has(r.track_id)); // 방금 결과를 고른 줄은 조건에서 벗어나도 그 자리에(틀313)
+  SHOWN.ids = () => { const l = filtered(); return [...byChip(l, chipsOf(l), L.chip).map((r) => r.track_id), ...STAY.ids]; }; // 저장한 줄이 빠졌는지(틀316) — 자리에 남은 줄(틀313)은 빠진 것이 아님
   const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;
   const qc = chips.length && !chipsInSide() ? qchips(list, chips, L.chip, setChip(app)) : nothing; // 거름은 한 줄 한 곳 — 알약도 조건 줄 안. 건수가 알약 '전체'에 있으면 제목 옆엔 안 적음(같은 수 한 곳)
   return html`${head({ title: only, chips: chips.length ? undefined : html`<span class="hcount">${shown.length}명</span>`, cond: cond(app, qc, chips.find((c) => c.key === L.chip)?.label ?? ""), primary: regBtn(app, "btn pri"), tabs: sliceTabs(listHref(app), qOf()), tab: SL.kind, // 작업공간 A 면접 [영재학교 | 과학고]

@@ -138,6 +138,14 @@ Deno.test({ name: "③ 링크 하나 = 그 학생의 관리 중 등록 줄(가�
   eq((await sql`select track_id::int as t from admission.profiles where student_memo = '가상 학생 메모'`).map((x) => x.t), [K.A9]);
   const g = ok200(await W(T.ad, "admEssayGet", { track_id: K.A9 }));
   eq(g.profile.student_memo, "가상 학생 메모", "선생님 화면에서 읽힘");
+  // 두 기기에서 연 학생: 쓰기 시작할 때의 메모(seen)가 지금과 다르면 덮지 않는다 · 같은 글을 다시 보내면 그대로 · 본 값을 안 보내는 옛 화면은 전처럼
+  const memoNow = async () => (await sql`select student_memo as m from admission.profiles where track_id = ${K.A9}`)[0].m;
+  ok200(await P("stuMemoSave", L.A, { memo: "가상 휴대폰 메모", seen: "가상 학생 메모" }));
+  const late = await P("stuMemoSave", L.A, { memo: "가상 컴퓨터 메모", seen: "가상 학생 메모" });
+  eq([late.status, late.json.code, await memoNow()], [409, "conflict", "가상 휴대폰 메모"]);
+  eq(ok200(await P("stuMemoSave", L.A, { memo: "가상 휴대폰 메모", seen: "가상 학생 메모" })).changed, false, "답을 못 받아 똑같이 다시 보냄");
+  ok200(await P("stuMemoSave", L.A, { memo: "가상 컴퓨터 메모", seen: "가상 휴대폰 메모" })); eq(await memoNow(), "가상 컴퓨터 메모");
+  ok200(await P("stuMemoSave", L.A, { memo: "가상 학생 메모" })); eq(await memoNow(), "가상 학생 메모");
 }});
 
 Deno.test({ name: "④ 학생에게 보내지 않는 칸: 선생님 메모·이름·이메일·AI 도움받기·합불·진단·연락처·참고용·다른 학생·링크 값", ...opts, fn: async () => {

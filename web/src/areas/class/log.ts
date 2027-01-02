@@ -171,6 +171,8 @@ export const keptNote = (key: string): TemplateResult | typeof nothing => {
 /** 이 열쇠로 시작하는 칸에 남긴 글이 있는가(창을 닫을 때 묻기) · 버리기(물음에서 버림) */
 export const keptIn = (...at: string[]): boolean => [...KEPT.keys()].some((k) => at.some((a) => k.startsWith(a)));
 export const dropKept = (...at: string[]): void => { for (const k of [...KEPT.keys()]) if (at.some((a) => k.startsWith(a))) KEPT.delete(k); };
+/** 저장되지 않고 남은 칸 수(보내지 못해 보관 중 + 거절돼 글이 남은 칸, 모든 반) — 종이 · 파일로 내보내기 전에 묻는다(out_ready.ts) */
+export const leftCells = (): number => Q.size + [...KEPT.keys()].filter((k) => !Q.has(k)).length;
 /** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
 

@@ -306,6 +306,15 @@ Deno.test({ name: "입학요강·지난 입학시험: 올리기(비공개 저장
   }
   ok200(await W(T.ad, "admMatSave", { id: a.id, file_name: "가".repeat(196), school: "나".repeat(60) }));
   eq((await sql`select file_name, school_name from admission.materials where id = ${a.id}`)[0], { file_name: "가".repeat(196) + ".pdf", school_name: "나".repeat(60) }, "한도까지는 그대로");
+  // 창을 연 뒤 다른 분이 학교를 바꿈(목록 98번): 이름만 고친 저장이 학교를 되돌리지 않고 409. 본 값이 맞으면 저장 · 본 값을 안 보내는 옛 화면은 전처럼
+  const seen = { file_name: "가".repeat(196) + ".pdf", school: "나".repeat(60) };
+  await sql`update admission.materials set school_name = '가상바뀐고' where id = ${a.id}`;
+  const cl = await W(T.ad, "admMatSave", { id: a.id, file_name: "가상 이름만 고침", school: seen.school, seen });
+  eq([cl.status, cl.json.code], [409, "conflict"]);
+  eq((await sql`select file_name, school_name from admission.materials where id = ${a.id}`)[0], { file_name: seen.file_name, school_name: "가상바뀐고" }, "하나도 바뀌지 않음");
+  eq(ok200(await W(T.ad, "admMatSave", { id: a.id, file_name: "가상 이름만 고침", school: "가상바뀐고", seen: { ...seen, school: "가상바뀐고" } })), { ok: true, file_name: "가상 이름만 고침.pdf", school: "가상바뀐고" }, "새 값을 보고 다시 저장");
+  eq(ok200(await W(T.ad, "admMatSave", { id: a.id, file_name: "가상 이름만 고침.pdf", school: "가상바뀐고", seen })).unchanged, true, "답을 잃어 다시 보낸 저장은 거절하지 않음");
+  eq((await W(T.ad, "admMatSave", { id: a.id, file_name: "가상", school: "", seen: "가상" })).status, 400);
   ok200(await W(T.ad, "admMatArchive", { id: a.id, archived: true }));
   eq(ok200(await W(T.vw, "admMatList", { kind: "guide" })).rows, []);
   eq(ok200(await W(T.ad, "admMatList", { kind: "guide", archived: true })).rows.map((r: J) => r.id), [a.id]);
@@ -314,7 +323,7 @@ Deno.test({ name: "입학요강·지난 입학시험: 올리기(비공개 저장
   ok200(await W(T.ad, "admMatArchive", { id: a.id, archived: false }));
   eq([(await sql`select count(*)::int as n from admission.materials`)[0].n, store.files.has(`materials/${u.path}`)], [1, true], "아무것도 지우지 않음");
   const logs = await sql`select detail::text as d from core.audit_log where action like '입시 자료%'`;
-  eq([logs.length, logs.some((x) => /가상|입학요강/.test(x.d))], [5, false], "기록에 파일 이름 없음(번호만)");
+  eq([logs.length, logs.some((x) => /가상|입학요강/.test(x.d))], [6, false], "기록에 파일 이름 없음(번호만)");
 }});
 
 Deno.test({ name: "설정: 학교별 자소서 문항(학교 하나씩·세부 항목·덮어쓰기 막음·같은 학교×학년도 막음·항목명 겹침 막음·지우기) · 목록의 지원학교 고르기에 쓰임", ...opts, fn: async () => {

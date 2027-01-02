@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy } from "./ailock";
 import { OUT_KO } from "./exwords";
-import { label } from "./state";
+import { label, stayed } from "./state";
 import { fillNarrow } from "./narrowfill";
 import { purgeCase } from "./purge";
 import { openOrig } from "./exorig";
@@ -41,6 +41,7 @@ let away = false;
 addEventListener("hashchange", () => { if (parseRoute().parts.at(-1) !== "cases") away = true; });
 
 async function load(app: App): Promise<void> {
+  if (C.ws !== app.ws) { C.data = null; return; } // 답(진행 확인 · 저장)을 기다리는 사이 작업공간을 옮김: 돌아오면 새로 받는다(틀299)
   const my = ++C.seq;
   C.loading = true; away = false;
   try {
@@ -61,6 +62,7 @@ function watch(app: App): void {
     if (app.ws !== ws || app.route.parts.at(-1) !== "cases" || !open.length) { tick = null; return false; }
     let left = 0;
     for (const f of open) {
+      if (app.ws !== ws) { tick = null; return false; } // 묻는 사이 작업공간을 옮김: 남은 것을 옮긴 작업공간으로 묻지 않음
       try {
         const j = (await api<{ job: { status: string } }>("admExJobGet", { job_id: f.job_id })).job;
         if (j.status === "queued" || j.status === "running") left++;
@@ -86,9 +88,11 @@ function stateOf(f: CFile): string {
   return "문장 모으기 전";
 }
 
+let oNo = 0; // [원본]을 누른 차례
 async function openOriginal(app: App, f: CFile): Promise<void> {
+  const my = ++oNo, here = stayed(), late = () => my !== oNo || !here(); // 그사이 다른 원본을 눌렀거나 화면을 옮김: 늦은 창을 그 위에 띄우지 않음
   // 원본 창의 [완전히 삭제](센터 제한 없는 관리만). 자동 사례는 학생 생기부 파일을 같이 쓰므로 학생 화면에서 삭제한다
-  await openOrig(f, C.data?.wide && !f.shared ? () => purgeCase(f, [who(f), f.school_name, OUT_KO[f.outcome]].filter(Boolean).join(" · "), () => load(app)) : null);
+  await openOrig(f, C.data?.wide && !f.shared ? () => purgeCase(f, [who(f), f.school_name, OUT_KO[f.outcome]].filter(Boolean).join(" · "), () => load(app)) : null, late);
 }
 async function extract(app: App, f: CFile): Promise<void> {
   if (C.busy || !await ask("문장 모으기 시작", "이 학생 생기부에서 예시 문장·활동 이름을 AI 로 찾아 바로 저장합니다(AI 요금이 듭니다). 이미 있는 문장과 겹치는 문장은 저장하지 않습니다. 시작할까요?", "문장 모으기 시작")) return;
@@ -99,10 +103,12 @@ async function extract(app: App, f: CFile): Promise<void> {
 }
 async function fill(app: App): Promise<void> {
   if (C.busy) return;
+  const here = stayed();
   C.busy = -1; app.redraw();
   try {
     const d = await api<{ can: number; missing: number }>("admExAutoFill", { dry: true });
     C.busy = 0; app.redraw();
+    if (!here()) return; // 세는 사이 화면을 옮김: 옮긴 화면에 묻지 않음(아직 넣은 것이 없다)
     if (!d.can) { toast(d.missing ? `등록할 학생이 없습니다. 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : "등록할 학생이 없습니다.", "ok"); return; }
     if (!await ask("합격한 학생 목록에 넣기", `최종 합격인데 이 목록에 없는 학생 ${d.can}명을 합격한 학생 목록에 등록합니다.${d.missing ? ` 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : ""} 문장 모으기(AI)는 하지 않습니다 — 목록의 [문장 모으기 시작]으로 하나씩 합니다.`, "등록")) return;
     C.busy = -1; app.redraw();

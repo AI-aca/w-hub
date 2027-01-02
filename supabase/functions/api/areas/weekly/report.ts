@@ -19,7 +19,6 @@ import reportSets from "./report_set.ts";
 import reportTrash from "./report_trash.ts";
 import reportSent, { type Paged, reportOf, sentMarks } from "./report_sent.ts";
 import { mustReport, reportClass, setOf } from "../../lib/report_range.ts";
-import { kstToday } from "../../lib/week_score.ts";
 import { cutOf, examWorld } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
@@ -195,8 +194,9 @@ export default [
       const W = await examWorld(tx, t);
       const cut = await cutOf(tx, t.id);
       const follows = await followsOf(tx, t.id);
+      // 조치를 쓴 학생의 이름: 그만둔 날 없이 뺀 학생도 들게 명단이 아니라 명부에서 읽는다(전에는 이름 대신 학생 번호가 나갔다)
+      const told = new Map((await tx`select id::text as id, name from people.students where id = any(${[...new Set(follows.map((f) => String(f.student_id)))]}::uuid[])`).map((x) => [x.id as string, x.name as string]));
       const subj = new Map(W.subjects.map((s) => [s.id, s.name]));
-      const who = new Map(W.enr.map((e) => [e.student_id as string, e]));
       const cname = new Map(W.classes.map((k) => [k.id as number, k.name as string]));
       const stu = await tx`select e.student_id, s.name, s.name_no, ${classTextCol(tx, await ready0060(tx))} as class_name, o.name as center, s.school_name, s.entry_year, e.hope1, e.hope2, e.note, e.status
                            from class.enrollments e join class.courses c on c.id = e.course_id join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
@@ -206,7 +206,7 @@ export default [
                                from class.review_scores v join people.students st on st.id = v.student_id
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;
       const five = W.rules.act_mode !== "count"; // 발표를 0~5점으로 넣는 학기
-      const today = kstToday(), num = (v: unknown) => v == null ? "" : Number(v);
+      const num = (v: unknown) => v == null ? "" : Number(v);
       const tags = await sameNames(tx, t.course_id); // 같은 이름의 구별 글은 화면 표와 같게
       const schools = await schoolNames(tx, t.course_id), schOf = (sid: unknown) => schools[String(sid)] ?? ""; // 학교는 따로 칸 — 이름에는 센터 · 번호만
       const nm = (sid: unknown, name: unknown) => tagged({ [String(sid)]: tagRest(tags[String(sid)] ?? "", schOf(sid)) }, sid, name);
@@ -230,7 +230,7 @@ export default [
           ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", nm(v.student_id, v.student), schOf(v.student_id), num(v.score), v.score == null ? "안 봄" : leftOut({ score: Number(v.score), state: v.state as string }) ? "평균에서 뺌" : "응시"])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", "학교", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "조치 기록", rows: [["날짜", "반", "학생", "학교", "과목", "유형", "선생님", "내용"],
-          ...follows.map((f) => [f.on_date, W.sciIds.has(f.subject_id as number) ? cname.get(W.track.sciOn(f.student_id as string, today)!) ?? "" : who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? nm(f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), schOf(f.student_id), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
+          ...follows.map((f) => [f.on_date, cname.get(f.class_id as number) ?? "" /* 조치를 쓸 때의 반(성적기록 시트와 같게 — 지금 반이 아님) */, nm(f.student_id, told.get(String(f.student_id))), schOf(f.student_id), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
         { name: "커트라인", rows: [["회차", ...SCHOOL_NAMES], ...W.rounds.map((x) => [`${x.round}회`, ...SCHOOL_NAMES.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
         { name: `${EV} 만점`, rows: [["회차", "날짜", ...W.partSubjects.map((s) => s.name)], ...W.rounds.map((x) => [`${x.round}회`, x.date, ...W.partSubjects.map((s) => W.max(x.round)[s.id] ?? "")])] },
       ];
