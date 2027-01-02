@@ -8,6 +8,7 @@ import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
 import { naesinNeed } from "../../../shell/denied";
+import { cameBack, newSeen } from "../../../shell/fresh";
 import { head } from "../../../shell/layout";
 import { failHere } from "../../../shared/ui/net";
 import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
@@ -22,10 +23,13 @@ export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: 
   { key: "honor", label: "우수자 명단" }];
 
 let openedLogHash = "";
+const SEEN = newSeen();
 
 /** tab = 주소의 화면 키, cond = 조건 줄, why = 고른 시험을 따라오지 않은 까닭 한 줄(우수자 명단) — shell/naesin.ts 가 정해 넘김 */
 export function naesinView(app: App, tab: string, cond: () => TemplateResult, why?: TemplateResult): View {
   if (N.ws !== app.ws) { if (N.ws) clearQueue("작업공간을 바꿔"); resetN(app.ws); resetResults(); }
+  // 다른 메뉴에 다녀오면 과목 · 학교 목록과 기록 점을 뒤에서 새로 받는다(보이던 것은 두고 바꿈 — 다른 분이 더한 과목 · 학교가 새로 고칠 때까지 없던 것)
+  if (cameBack(SEEN)) N.marksKey = "";
   // 읽기 실패(처음 받기·목록·시험 한 장·첫 화면 기록 점): 까닭 + [다시 시도](그 자리만 다시 받음, #161 — 전에는 글만 있고 다시 시도가 없었다)
   if (N.err) return { main: html`${head({ title: "내신" })}<div class="content">${failHere(N.err, () => { N.err = ""; N.listKey = ""; N.sheetKey = ""; N.marksKey = ""; app.redraw(); })}</div>` };
   if (!N.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }

@@ -1,10 +1,10 @@
 // 로그인 · 로그아웃 · 옛 주소: 답이 오기 전에 다음 일을 한다(한 번 더 누름 · 다른 계정으로 · 이어 치기 · 다른 메뉴로).
 //   엉뚱한 계정으로 들어가지 않는지 · 친 값이 말없이 사라지지 않는지 · 옮긴 화면에서 끌려가지 않는지를 본다. 가상 로그인과 지어낸 자료만 쓴다.
-import { type Page, type Route, test } from "@playwright/test";
+import { type APIResponse, type Page, type Route, test } from "@playwright/test";
 import { type J, openAs, token } from "./daily_kit";
 import { prepare } from "./fixtures";
 import { call, cellOf, expect, hash, held, hold, OWNER, S, setup, sql, walk } from "./naesin_ways_kit";
-import { API } from "./urls";
+import { API, SIGN } from "./urls";
 
 test.describe.configure({ timeout: 90_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -31,7 +31,9 @@ test.beforeAll(async () => {
 test.afterAll(() => S.rq?.dispose());
 
 test("1. 로그인 단추를 누르고 답이 늦어 한 번 더 눌러도, 한 번만 들어가고 오류가 나오지 않는다", async ({ page }) => {
-  await prepare(page); await page.goto("/"); await who(page, OWNER); let n = 0; page.on("request", (r) => { if (r.url() === API && (r.postDataJSON() as J | null)?.action === "login") n++; });
+  // 가짜 로그인 값에는 초가 들어 있다 — 두 번 누르는 사이 초가 바뀌면 값이 달라져 다른 요청이 되므로, 처음 받은 값을 두 번 쓴다
+  let got: Promise<APIResponse> | undefined; const same = async (r: Route) => r.fulfill({ response: await (got ??= r.fetch()) });
+  await prepare(page); await page.route((u) => u.href.startsWith(SIGN), same); await page.goto("/"); await who(page, OWNER); let n = 0; page.on("request", (r) => { if (r.url() === API && (r.postDataJSON() as J | null)?.action === "login") n++; });
   const h = await slow(page, "login"); await google(page).click(); await held(h); await google(page).click(); await page.waitForTimeout(600); h.go(); await expect(menu(page)).toBeVisible(); await page.waitForTimeout(1200); expect(n, "같은 요청은 한 번만 간다").toBe(1); await expect(menu(page)).toBeVisible(); await expect(page.locator("#toasts .toast.bad")).toHaveCount(0); await expect(me(page)).toHaveCount(1);
 });
 
