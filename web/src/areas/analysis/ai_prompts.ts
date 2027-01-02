@@ -7,6 +7,7 @@ import { aiPromptTable, type AiPromptKit } from "../../shared/ui/ai_prompts";
 import { card } from "../../shared/ui/card";
 import { errMsg } from "../../shared/ui/ui";
 import { accessOf, type App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { AIS, loadReady } from "./ai_state";
 
 interface Ver { version: number; at: string; by: string; note: string; chars: number }
@@ -15,16 +16,20 @@ const P = { ws: "", list: null as Prompt[] | null, err: "" };
 /** 지시문 이름의 동그라미 숫자(서버 이름 ① ~ ⑨)는 '1.' 꼴로 보인다 — 입시 쪽과 같게(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 const nameOf = (label: string): string => label.replace(/[①-⑨]/g, (c) => `${c.charCodeAt(0) - 0x245f}.`);
 
-const fetchList = async (): Promise<void> => { P.list = (await api<{ prompts: Prompt[] }>("anaAiPrompts", {})).prompts; P.err = ""; };
+/** 나중에 시작한 받기의 답이 이긴다(다른 메뉴에 다녀와 받는 답이 저장 뒤 받은 표를 옛 판으로 되돌리지 않게) */
+let asked = 0, shown = 0;
+const fetchList = async (): Promise<void> => { const my = ++asked, r = await api<{ prompts: Prompt[] }>("anaAiPrompts", {}); if (my > shown) { shown = my; P.list = r.prompts; P.err = ""; } };
 async function load(app: App): Promise<void> {
   try { await fetchList(); } catch (e) { P.err = errMsg(e); }
   app.redraw();
 }
 export const stalePrompts = (): void => { P.ws = ""; };
 
-/** 내신 설정 카드 */
+const SEEN = newSeen();
+/** 내신 설정 카드. 다른 메뉴에 다녀오면 보이던 표를 두고 새로 받는다 */
 export function promptsCard(app: App): TemplateResult {
-  if (P.ws !== app.ws) { P.ws = app.ws; P.list = null; void load(app); }
+  const back = cameBack(SEEN);
+  if (P.ws !== app.ws) { P.ws = app.ws; P.list = null; void load(app); } else if (back) void load(app);
   void loadReady(app);
   const wide = !accessOf(app, "analysis")?.center_ids;
   const ready = AIS.ready;

@@ -10,7 +10,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { naesinNeed } from "../../shell/denied";
 import { paperHref } from "./blank";
-import { A, activeSubjects, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
+import { A, activeSubjects, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, reloadCodes, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
 import "./leave"; // 저장되지 않은 글이 있으면 옮기기 전에 묻기
 import { askLeaveFor } from "../../shared/ui/dialog";
 import { clearPaperQueue, E, ensureStamp, openEditor, paperSave } from "./editor";
@@ -24,9 +24,10 @@ import { listMain, type OpenTo, statsMain, statsActions } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { failHere } from "../../shared/ui/net";
 import { qtip } from "../../shared/ui/qtip";
-import { aiCard } from "./ai_view";
+import { aiCard, draftLeft } from "./ai_view";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { openAiStart } from "./ai_start";
-import { AIS, findRun, inReview, loadReady, subjectOff } from "./ai_state";
+import { againReady, AIS, backToRun, findRun, inReview, loadReady, subjectOff } from "./ai_state";
 import { downloadHwpx, HX } from "./ai_hwpx";
 import "./analysis.css";
 
@@ -34,9 +35,17 @@ import "./analysis.css";
 export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "report", label: "문항 리포트" }, { key: "stats", label: "출제 통계" }, { key: "list", label: "기출 시험 목록" },
   { key: "settings", label: "내신 설정", admin: true }];
 
+const SEEN = newSeen();
+/** 다른 메뉴나 [내신 성적]에 다녀옴: 시험 목록 · 과목 · 학교 · 선택 목록 · AI 준비 상태를 뒤에서 새로 받는다(보이던 것은 두고 바꿈 — 새로 고칠 때까지 옛것이 남던 것) */
+function again(app: App, key: string): void {
+  if (A.list && A.listKey === key) void loadList(app, true);
+  if (A.marks && A.marksKey === key) void loadMarks(app, true, true);
+  void reloadCodes(app); void againReady(app);
+}
 /** want = 이 파일의 탭 키(shell/naesin.ts 가 주소에서 바꿔 넘김), cond = 조건 줄(shell/naesin.ts 가 그림), why = 고른 시험을 따라오지 않은 까닭 한 줄(문항 리포트) */
 export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult, why?: TemplateResult): View {
   if (A.ws !== app.ws) { if (A.ws) clearPaperQueue("작업공간을 바꿔"); resetA(app.ws); }
+  const back = cameBack(SEEN); // 다른 조건보다 먼저(그릴 때마다)
   const empty = (msg: string) => ({ main: html`${head({ title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
   // 시작 자료(naesinPick·anaCodes)를 받지 못함: 까닭 + [다시 시도](항목 117 누름 점검 내신 — 글만 보이고 다시 받을 길이 없었다)
   if (A.err && !A.boot) return { main: html`${head({ title: "기출 분석" })}<div class="content">${failHere(A.err, () => { A.err = ""; app.redraw(); })}</div>` };
@@ -49,11 +58,12 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (!subs.some((s) => s.name === A.subject)) A.subject = subs[0]?.name ?? "";
   if (A.school && !schoolOf()) A.school = 0;
   if (A.school && schoolOf()) A.level = schoolOf()!.level;
+  if (back) again(app, `${A.center}|${A.year}|${A.subject}`);
   if (A.subject && A.listKey !== `${A.center}|${A.year}|${A.subject}`) void loadList(app);
   if (A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadMarks(app);
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
   if (tab === "input") void loadReady(app); // 시험을 고르기 전에도 [시험지 사진·PDF 올려 분석]을 누를 수 있게(학교 · 시험은 그 창에서 고름)
-  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); void findRun(app); }
+  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); if (back) void backToRun(app, () => draftLeft(true).length > 0); void findRun(app); }
   return { main: main(app, tab, cond(tab), why) };
 }
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
