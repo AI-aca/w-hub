@@ -30,7 +30,7 @@ import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } 
 import { gapDigits, lineGap } from "../../shared/core/round1";
 import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, MOCK_OFF, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
-import { weeklyDirty } from "./week_state";
+import { tagDirty, weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { outReady } from "./out_ready";
@@ -43,9 +43,11 @@ import { mockMean } from "../../shared/core/mock_mean";
 import { careAlerts, careCount, careFresh, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
+import { SCORE_HEAD, SCORE_WAY, SW_NONE, swRule } from "./rule_words";
+import { clsSelect, lostClass, lostNote, seeClass } from "./kept_pick";
 
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
-const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
+const D = { key: "", dirty: -1, tag: 0, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 
 /** 학생 상세 옆 창: h = 열린 창 · sid = 주소의 학생 · last = 마지막으로 보인 학생(닫은 뒤 커서) · order = 지금 표 차례 · ctx = 그릴 때 쓸 것(화면을 그릴 때마다 새로)
  *  from = 누른 것(줄·칩 — 누름으로 커서가 옮겨지지 않는 브라우저가 있어 직접 기억) · pushed = 이 화면에서 줄·칩을 눌러 기록 칸을 하나 쌓았음(다음에 열리는 창이 받음) · byClick = 지금 창이 그렇게 열렸음 · stepped = 연 뒤 다른 학생으로 넘김 */
@@ -60,7 +62,7 @@ async function read(app: App, key: string, classId: number | "all"): Promise<voi
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
   const same = D.key === key;
   const my = ++D.seq;
-  D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = ""; D.again = () => load(app, key, classId);
+  D.key = key; D.dirty = weeklyDirty.n; D.tag = tagDirty.n; if (!same) D.data = null; D.err = ""; D.again = () => load(app, key, classId);
   try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId, ...onBody() }); if (D.seq !== my) return; D.data = { ...d, rows: d.rows.map((r) => ({ ...r, name: dupName(r) })) }; }
   catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
   D.got = my;
@@ -72,10 +74,16 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const one = cls.find((c) => c.id === Number(cPart)) ?? cls.find((c) => c.id === EVC.cls) ?? cls[0];
   if (!one) return html`${head({ cond: classCond(app), title: "평가 기록 대시보드" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.all = cPart === "all" || (cPart === undefined && EVC.all);
-  if (!EVC.all) EVC.cls = one.id;
+  // 보던 반이 꺼졌거나 삭제됨: 말없이 첫 반으로 넘어가지 않고 알린다(할 일 목록 143번)
+  const want = Number(cPart ?? EVC.cls), lost = EVC.all || cls.some((c) => c.id === want) ? null : lostClass(want);
+  if (lost) {
+    SH.sid = ""; queueMicrotask(sheetSync);
+    return html`${head({ cond: classCond(app, { summary: lost.name, lead: evalTabs(app, "dash"), body: condRow(clsSelect([{ id: 0, name: "전체" }, ...cls], lost, (id) => go(app.ws, "class", String(S.termId), "dash", String(id || "all")), "반")) }), title: "평가 기록 대시보드" })}<div class="content">${lostNote(lost, "off")}</div>`;
+  }
+  if (!EVC.all) { EVC.cls = one.id; seeClass(one); }
   const k: { id: number | "all"; name: string } = EVC.all ? { id: "all", name: "전체" } : one;
   const key = `${S.termId}:${k.id}:${evalOn()}`;
-  if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
+  if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n || D.tag !== tagDirty.n) void load(app, key, k.id);
   const to = (c: number | "all", s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const base = href(app.ws, "class", String(S.termId), "dash", String(k.id));
   const d = D.key === key ? D.data : null;
@@ -259,7 +267,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   ${anyMock(d.rounds, today()) ? nothing : html`<div class="callout" role="status" data-testid="no-term-mock" style="margin-bottom:var(--sp-3)">${NO_MOCK}</div>`}
   ${ratioBanner(d.rounds.filter((x) => x.bad && x.has).map((x) => ({ name: `${x.round}회`, bad: x.bad! })))}${oddBanner(d.rounds.filter((x) => x.full && x.has).map((x) => ({ name: `${x.round}회`, full: x.full! })))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
-  ${phone() ? cards(rows, fset, al, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b style="white-space:nowrap">반별 성적</b><span class="note">과목 점수는 100점 만점 · 출결 · 과제 · 모의고사 합산 · 머리글을 누르면 정렬 · 1지망이 없으면 1지망 판단 칸에 가장 가까운 학교${all ? " · 전체 석차 = 이 표의 학생 모두 가운데 · 반 석차 = 그 반 안에서" : ""}</span></div>
+  ${phone() ? cards(rows, fset, al, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b style="white-space:nowrap">반별 성적</b><span class="note">${SCORE_HEAD} · 머리글을 누르면 정렬 · 1지망이 없으면 1지망 판단 칸에 가장 가까운 학교${all ? " · 전체 석차 = 이 표의 학생 모두 가운데 · 반 석차 = 그 반 안에서" : ""}</span></div>
     <div class="tbox"><table class="t ev dense"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${wbHead(c.l)}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">성적 자세히</th><th class="c" title="총점이 반에서 아래 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th><th class="c" title="관리 대상 화면에 있는 이 학생의 경보 건수">경보</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
@@ -328,9 +336,10 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
     <h4>지원 가능 영재학교</h4>${anyMock(d.rounds, now) ? admTable(d, r) : html`<p class="note">${NO_MOCK}</p>`}
     <p class="note" style="margin:4px 0 12px">합격선은 합격률이 80% 이상인 점수입니다. 합격선에 못 미쳐도 합격할 수 있습니다. 안전: 합격선 이상 · 근접: ${pvSpan(r.adm).near} 안쪽으로 모자람 · 소신: ${pvSpan(r.adm).far} 안쪽으로 모자람 · 도전: 그 아래. 학생 점수는 합격선이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 합격선은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘합격선 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
     <div class="two">
-      <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 높은 항목이 아직 없습니다</li>`}</ul></div>
-      <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 낮은 항목이 없습니다</li>`}</ul></div>
+      <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">${SW_NONE.good}</li>`}</ul></div>
+      <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">${SW_NONE.bad}</li>`}</ul></div>
     </div>
+    ${sw.good.length && sw.bad.length ? nothing : html`<p class="note" style="margin:4px 0 12px" data-testid="sw-rule">${swRule(EV)}</p>`}
     <div class="two">
       <div><h4>${EV} 점수 변화(${fullShort([...Object.keys(st.round).map(Number), ...r.trend.map((t) => t.round)], fullIn(d.rounds), "점")})${partTag(r.trend.filter((t) => t.part).map((t) => t.round), r.trend)}</h4>${trendChart(r, st, { cut: cutPts, cutName: "합격선", full: fullIn(d.rounds) })}</div>
       <div><h4>과목 점수</h4>${subjectBars(r, st, d.subjects)}</div>
@@ -348,7 +357,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td class="l"><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">0</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
     <p class="note" style="margin:4px 0 0">노트 미흡으로 적힌 횟수입니다. 기록을 쓰지 않은 주도 0으로 보입니다.</p>
-    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다. 테스트를 한 번도 안 본 과목은 테스트를 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트${off ? "" : ` · ${EV}`}는 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
+    <p class="note" style="margin-top:10px">${SCORE_WAY} 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다. 테스트를 한 번도 안 본 과목은 테스트를 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트${off ? "" : ` · ${EV}`}는 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
     ${mockFromScores(app, r.student_id, r.name)}`;
 }
 

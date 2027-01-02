@@ -100,8 +100,6 @@ export const L = {
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",
-  /** 보던 진단이 그사이 숨겨지거나 삭제됨(다른 분): 첫 진단으로 넘기지 않고 결과 요약 자리에 알린다(할 일 목록 143번) */
-  gone: null as { id: number; at: string } | null,
   job: null as Job | null, jobStop: null as (() => void) | null,
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
@@ -139,6 +137,8 @@ export async function reloadAfter(app: App, trackId: number, was: boolean): Prom
   if (was && here() && d && !SHOWN.ids().includes(trackId)) toast(GONE, "ok", { away: true });
 }
 
+/** 결과 요약에서 보던 진단이 진단 기록에서 빠졌는지 */
+export const diagGone = (): boolean => !!D.diag && !!D.data && !D.data.diagnoses.some((d) => d.id === D.diag);
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·점수 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
 const SEEN = newSeen();
 export function openStudent(app: App, id: string): void {
@@ -162,13 +162,10 @@ export async function loadStudent(app: App, id: string, again = false): Promise<
     if (D.id !== id || d.student.id !== id) return;
     if (!stillHere(id)) { D.id = ""; return; } // 주소가 다른 학생으로 옮겨 감: 버리고, 다시 이 학생을 열면 새로 받게
     if (my < usedNo) return;
-    const was = D.data?.diagnoses.find((x) => x.id === D.diag);
     usedNo = my; D.data = d; D.err = "";
-    const first = D.data.diagnoses[0]?.id ?? 0;
-    if (D.data.diagnoses.some((d) => d.id === D.diag)) D.gone = null;
-    else if (again && was) { D.gone = { id: was.id, at: was.created_at }; D.diagData = null; }
-    else if (!again || D.gone?.id !== D.diag) { D.diag = first; D.diagData = null; }
-    if (D.diag && D.gone?.id !== D.diag && (again || D.diagData?.id !== D.diag)) void loadDiag(app, D.diag, again); // 돌아오면 결과 요약도 새로(그사이 다른 분이 만든 조언 · 총평)
+    // 보던 진단이 새 목록에 없으면(다른 분이 숨김) 맨 앞 진단으로 넘어가지 않고 그 자리에서 알린다(summary.ts, 할 일 목록 143번). 내가 숨긴 것은 숨길 때 비워 두어(hiddencard.ts) 맨 앞 것을 연다
+    if (!D.diag) { D.diag = D.data.diagnoses[0]?.id ?? 0; D.diagData = null; }
+    if (D.diag && !diagGone() && (again || D.diagData?.id !== D.diag)) void loadDiag(app, D.diag, again); // 돌아오면 결과 요약도 새로(그사이 다른 분이 만든 조언 · 총평)
   } catch (e) { if (D.id !== id || my < usedNo) return; if (!stillHere(id)) { D.id = ""; return; } if (!again || !D.data) D.err = errMsg(e); }
   app.redraw();
 }

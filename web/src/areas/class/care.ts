@@ -21,11 +21,13 @@ import { classCols, classes, className, classText, dupName, metaDirty, S, staffN
 import { kidCol, schoolLead, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { condRow, classCond, dashPart, onPicked } from "./cond";
-import { weeklyDirty } from "./week_state";
+import { copyLate } from "./copy_late";
+import { tagDirty, weeklyDirty } from "./week_state";
 import { outReady } from "./out_ready";
 import { type Alert, isOpen, stChip, stText } from "./alerts";
 import { EV } from "../../shared/core/class_words";
 import { SEL_FIT } from "./syllabus";
+import { alertLines } from "./rule_words";
 
 interface Item { student_id: string; name: string; sci_class_id?: number | null; score: number; avg: number | null; weak?: number | null; weakScore?: number | null; cause?: string; hope1?: string; h1pv?: string | null; h1part?: number[] | null }
 interface Win { k: number; upto: number; from: string; to: string; label: string }
@@ -48,7 +50,7 @@ const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
 
 // 설정이 바뀌면(metaDirty — 반 담임 등) 다시 받는다: 왼쪽 [평가 기록 대시보드] 숫자가 어느 화면에서나 이 자료를 미리 받아 두므로, 담임을 바꾼 뒤 조치 기록 창의 작성 교사가 옛 담임(빈 값)으로 남던 것
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}:${metaDirty.n}`;
-const C = { key: "", dirty: "", at: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0, busy: "", got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
+const C = { key: "", dirty: "", at: "", tag: 0, f: null as FResp | null, a: null as AResp | null, err: "", seq: 0, busy: "", got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 /** 이 학기의 자료 둘(집중관리 · 경보)을 같이 받는다.
  *  같은 자료(key)를 받는 중이면 새로 보내지 않는다 — 주간 기록 칸을 빨리 넣으면 저장마다 weeklyDirty 가 바뀌어 무거운 두 요청이 겹겹이 쌓였다
  *  (실전특강 걷기 12-22: 칸 15개에 요청 30개 넘게 · 하나에 16초). 받는 동안 바뀐 것은 끝난 뒤 다시 그릴 때 C.dirty 가 달라 한 번만 다시 받는다. */
@@ -59,19 +61,25 @@ async function read(app: App, key: string): Promise<void> {
   try {
     const [f, a] = await Promise.all([api<FResp>("focusData", { term_id: S.termId }), api<AResp>("alertsTerm", { term_id: S.termId })]);
     if (C.seq !== my) return;
-    const nm = <T extends { student_id: string; name: string }>(L: T[]): T[] => L.map((r) => ({ ...r, name: dupName(r) })); // 받은 응답은 고치지 않고 복사(api.ts)
-    C.f = { ...f, classes: f.classes.map((c) => ({ ...c, focus: nm(c.focus), subjects: c.subjects.map((s) => ({ ...s, items: nm(s.items) })) })) };
-    C.a = { ...a, alerts: nm(a.alerts) };
+    C.f = f; C.a = a; N.by = null;
   } catch (e) { if (C.seq === my) C.err = errMsg(e); } finally { if (C.seq === my) { C.busy = ""; C.got = my; } }
   app.redraw();
   fuRefocus(); // 조치 기록 저장 뒤 다시 그린 표에서 커서를 저장한 줄 단추로
+}
+/** 이름 옆 구별 글은 쓸 때 붙인다: 그 글만 바뀐 때(S.same 이 갈림) 무거운 셈을 다시 시키지 않고 이름만 다시 붙이게 */
+const N = { by: null as typeof S.same | null, out: null as { f: FResp; a: AResp } | null };
+function named(f: FResp, a: AResp): { f: FResp; a: AResp } {
+  if (N.out && N.by === S.same) return N.out;
+  const nm = <T extends { student_id: string; name: string }>(L: T[]): T[] => L.map((r) => ({ ...r, name: dupName(r) })); // 받은 응답은 고치지 않고 복사(api.ts)
+  N.by = S.same;
+  return N.out = { f: { ...f, classes: f.classes.map((c) => ({ ...c, focus: nm(c.focus), subjects: c.subjects.map((s) => ({ ...s, items: nm(s.items) })) })) }, a: { ...a, alerts: nm(a.alerts) } };
 }
 /** 반 명단 · 관리 대상이 같이 쓰는 자료(반 명단 위 한 줄 '관리 대상 n건'도 같은 수) */
 export function careData(app: App): { f: FResp; a: AResp } | null {
   const key = String(S.termId);
   if (C.key !== key) { C.f = null; C.a = null; }
   if (C.key !== key || C.dirty !== ver()) void load(app, key);
-  return C.f && C.a ? { f: C.f, a: C.a } : null;
+  return C.f && C.a ? named(C.f, C.a) : null;
 }
 
 /** 모든 줄(거르기 전) */
@@ -148,18 +156,13 @@ function summaryText(L: Row[], title: string, today: string): string {
 /** 누른 뒤 저장과 새로 받기가 끝난 줄로 복사한다(목록 95번 — 주간 기록을 고치고 바로 누르면 앞 목록이 복사되던 것) */
 async function copyFresh(rows: (d: { f: FResp; a: AResp }) => Row[], title: () => string): Promise<void> {
   const at = location.hash;
-  if (await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a) await copy(summaryText(rows({ f: C.f, a: C.a }), title(), C.a.today));
-}
-async function copy(text: string): Promise<void> {
-  try { await navigator.clipboard.writeText(text); toast("처리할 것을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
-  catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
+  const ok = await copyLate(async () => await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a ? summaryText(rows(named(C.f, C.a)), title(), C.a.today) : null);
+  if (ok !== null) toast(ok ? "처리할 것을 복사했습니다. 메신저에 붙여넣으세요." : "복사하지 못했습니다. 브라우저 권한을 확인하세요.", ok ? "ok" : "bad");
 }
 /** '어떤 학생이 여기 나오나요?' — 조건마다 한 줄 */
 const ruleLines = (c: Cfg): string[] => [...FOCUS_RULE,
   "점수는 [반별 성적]과 같은 점수(학기 처음부터 오늘까지의 기록)로 보고, 조치도 학기 처음부터 오늘까지 쓴 것을 셉니다.",
-  `경보: ${EV} 점수가 반 평균과 견주어 지난번보다 ${c.drop}점 넘게 내려간 학생`, `경보: ${EV} 점수가 반 평균보다 ${c.gap}점 넘게 낮은 학생`,
-  `경보: 테스트 점수가 ${c.rep}번 이어서 내려갔거나, 과제 C · D 나 노트 미흡이 ${c.rep}번 이어진 학생`, `경보: 최근 수업 3번 가운데 ${c.rep}번 결석하거나 지각한 학생`,
-  `경보가 뜨면 ${c.days}일 안에 조치 기록을 씁니다.`];
+  ...alertLines(EV, c)];
 /** 아직 셀 것이 없는 카드(단위만 남기지 않음) */
 const NONE = html`<small>아직 없음</small>`;
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
@@ -169,7 +172,8 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   // 이 화면으로 들어오거나 고르기를 바꿀 때마다(주소가 바뀔 때) 한 번 다시 받는다 — 왼쪽 [평가 기록 대시보드] 숫자가 다른 화면에서 미리 받아 둔 자료가
   //   그사이 다른 분이 넣은 성적·기록(경보)을 모른 채 남지 않게. 받는 동안은 받아 둔 표를 그대로 보인다
   //   다른 메뉴에 갔다가 같은 주소로 돌아와도 새로(전에는 주소가 같으면 앞 표가 남았다)
-  if ([cameBack(SEEN), C.at !== location.hash].some(Boolean)) { C.at = location.hash; C.dirty = ""; }
+  // 이름 옆 구별 글이 바뀌었으면 학생 이름도 바뀌었을 수 있어 이 화면에서만 다시 받는다(tagDirty)
+  if ([cameBack(SEEN), C.at !== location.hash, C.tag !== tagDirty.n].some(Boolean)) { C.at = location.hash; C.tag = tagDirty.n; C.dirty = ""; }
   const d = careData(app);
   const p = readPick(d, parts);
   const to = (q: Partial<typeof p>) => { const n = { ...p, ...q }; location.hash = careHref(app, n.by, n.pick, n.f, n.s); };

@@ -1,6 +1,7 @@
 // 실전특강 › 주간 기록의 자료 · 칸 저장(week.ts 가 그리고, week_more.ts 가 항목별 · 입력 현황 · 붙여넣기를 그림).
 //   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
 import { api, ApiError } from "../../shared/core/api";
+import { behind } from "../../shared/ui/behind";
 import { josa } from "../../shared/core/josa";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
@@ -68,9 +69,11 @@ export const itemScore = (i: Item): string => `${{ att: "출결", book: "교재"
 export const VIEWS = [["now", "한 주씩 쓰기"], ["item", "한 항목씩 쓰기"], ["fill", "안 쓴 곳 보기"]] as const;
 export type View = typeof VIEWS[number][0];
 
-export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", /** 붙여넣기 창에서 마지막에 고른 항목(다음에 열 때 그대로). 붙여넣은 글과 알림은 창마다 따로 — pasteDialog */ pf: "hw" as Field };
+export const W = { skey: "", sdirty: -1, /** 주차 목록을 받는 중인 수 */ sbusy: 0, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", /** 붙여넣기 창에서 마지막에 고른 항목(다음에 열 때 그대로). 붙여넣은 글과 알림은 창마다 따로 — pasteDialog */ pf: "hw" as Field };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
+/** 이름 옆 구별 글이 바뀜(enter.ts). 이름에 그 글을 붙여 둔 화면(반별 성적 · 학생 리포트)만 듣고 다시 받는다 — 무거운 셈(관리 대상)은 다시 시키지 않는다 */
+export const tagDirty = { n: 0 };
 /** 평가·경보 기준이 바뀜: 받아 둔 주간 기록 표는 옛 셈 방식의 칸(발표 횟수 ↔ 0~5점) · 환산 글이라 버리고, 다음에 열 때 다시 받는다 */
 export const rulesChanged = (): void => { weeklyDirty.n++; W.key = ""; W.sheet = null; W.gkey = ""; W.grid = null; };
 /** 저장이 끝난 칸의 값(항목 117 A37). 저장이 끝나면 보내는 줄(RQ)에서 빠지는데, 새 표가 오기 전까지는 옛 표 값('-')이 보였다.
@@ -93,10 +96,20 @@ export const statusKey = (term: number) => `${term}:${termDirty.n}`;
 /** keep = 보이는 표를 두고 새로 받음(같은 학기 — 칸을 넣은 뒤 입력 현황 수만 새로) */
 export async function loadStatus(app: App, term: number, keep = false): Promise<void> {
   const k = statusKey(term), got = freshStart(STAT);
-  W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n;
+  W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n; W.sbusy++;
   if (!keep) W.st = null;
   try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) { W.st = d; got(); } }
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
+  W.sbusy--;
+  app.redraw();
+}
+/** 다른 메뉴 · 다른 화면에 다녀옴: 보이던 주 고르는 칸을 둔 채 뒤에서 새로 받는다(그사이 다른 분이 처음 기록을 넣은 주의 '기록 있음' · 새 주차) */
+export async function refreshStatus(app: App): Promise<void> {
+  const k = W.skey, was = W.st, n = weeklyDirty.n, got = freshStart(STAT);
+  W.sbusy++;
+  const d = await behind(() => api<Status>("weekStatus", { term_id: S.termId }), () => W.skey === k && W.st === was);
+  W.sbusy--;
+  if (d) { W.st = d; W.sdirty = n; got(); }
   app.redraw();
 }
 /** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
@@ -107,11 +120,12 @@ export async function loadSheet(app: App, cls: number, sub: number, wk: number, 
   const k = sheetKey(cls, sub, wk, sid), at = LOCAL.seq, got = freshStart(SHEET);
   W.key = k; W.err = ""; W.ksid = sid;
   if (!keep) { W.sheet = null; BLOCKED.clear(); }
+  RF.n++;
   try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) { W.sheet = d; loadedAt(at); got(); } }
   catch (e) {
     if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
     if (W.sheet) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.err = errMsg(e);
-  }
+  } finally { got1(app); }
   app.redraw();
 }
 export const gridKey = (cls: number, sub: number, item: Item) => `${S.termId}:${cls}:${sub}:${item}`;
@@ -119,23 +133,28 @@ export async function loadGrid(app: App, cls: number, sub: number, item: Item, k
   const k = gridKey(cls, sub, item), at = LOCAL.seq, got = freshStart(GRID);
   W.gkey = k; W.gerr = "";
   if (!keep) W.grid = null;
+  RF.n++;
   try { const d = await api<Grid>("weekItemGrid", { term_id: S.termId, class_id: cls, subject_id: sub, item }); if (W.gkey === k) { W.grid = d; loadedAt(at); got(); } }
   catch (e) {
     if (W.gkey !== k || (e instanceof ApiError && e.status === 401)) return;
     if (W.grid) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.gerr = errMsg(e);
-  }
+  } finally { got1(app); }
   app.redraw();
 }
-/** 저장 뒤 지금 표를 새로 받는다. 받는 중이면 새로 보내지 않고 끝난 뒤 한 번만 더(칸을 빨리 넣어도 표 요청이 쌓이지 않게 — 걷기 12-22) */
-const RF = { busy: false, again: false };
+/** 저장 뒤 지금 표를 새로 받는다. 받는 중이면 새로 보내지 않고 끝난 뒤 한 번만 더(칸을 빨리 넣어도 표 요청이 쌓이지 않게 — 걷기 12-22).
+ *  n = 표(주차별 · 항목별)를 받는 중인 수. 화면을 처음 열거나 돌아와서 받는 것도 센다 — 그 답에는 방금 저장한 것이 없을 수 있는데, 표가 아직 비어 있다고 건너뛰어 옛 점수가 남던 것(할 일 156번) */
+const RF = { n: 0, again: false };
 export function refresh(app: App): void {
-  if (RF.busy) { RF.again = true; return; }
+  if (RF.n) { RF.again = true; return; }
   const r = app.route.parts;
   const cls = Number(r[3]) || 0, sub = Number(r[4]) || 0;
-  const p = r[2] === "item" && W.grid ? loadGrid(app, cls, sub, W.grid.item, true) : r[2] === "now" && W.sheet ? loadSheet(app, cls, sub, W.sheet.week.id, true) : null;
-  if (!p) return;
-  RF.busy = true;
-  void p.finally(() => { RF.busy = false; if (RF.again) { RF.again = false; refresh(app); } });
+  if (r[2] === "item" && W.grid) void loadGrid(app, cls, sub, W.grid.item, true);
+  else if (r[2] === "now" && W.sheet) void loadSheet(app, cls, sub, W.sheet.week.id, true);
+}
+/** 표 하나를 다 받음(실패 포함): 받는 사이 끝난 저장이 있으면 지금 표를 한 번 더 */
+function got1(app: App): void {
+  RF.n--;
+  if (!RF.n && RF.again) { RF.again = false; refresh(app); }
 }
 
 // ---- 칸 저장(보관 · 다시 보내기 — 옛 성적 입력 weekly.ts 와 같은 장치) ----
