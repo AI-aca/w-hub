@@ -3,7 +3,21 @@
 .ps-top{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .ps-top .sp,.ps-row .sp,.ps-ph .sp,.ev-bar .sp{flex:1}
 .ps-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-3);align-items:start}
+.ps-grid.three{grid-template-columns:minmax(0,3fr) minmax(0,4fr) minmax(0,3fr)}
 @media (max-width:767px){.ps-grid{grid-template-columns:minmax(0,1fr)}}
+/* 세 칸의 왼쪽(빠진 것 점검): 오른쪽 칸처럼 창 높이 안에 붙어 있고 상자 안 글만 굴러간다 */
+.ps-chk.fit{position:sticky;top:var(--sp-3);min-height:0}
+.ps-chk.fit>.card{display:flex;flex-direction:column;max-height:var(--fit-h)}
+.ps-chk.fit>.card>.ch{flex:none}
+.ps-chk.fit>.card>.cb{flex:1 1 auto;min-height:0;overflow:auto}
+.ps-chk.fit .ps-ai{max-height:none;overflow:visible}
+/* 세 칸의 가운데(쓰는 칸): 양옆과 같은 높이. 문항 하나면 글 칸이 남은 높이를 채우고 그 안에서 굴러가며, 작은 문항이 여럿이면 글 칸들이 남은 높이를 나눠 갖고 넘치면 상자 안에서 굴러간다 */
+.three>.ps-main.fit{position:sticky;top:var(--sp-3);height:var(--fit-h);box-sizing:border-box}
+.three>.ps-main.fit>.cb{height:100%;box-sizing:border-box;overflow:auto;display:flex;flex-direction:column}
+.three>.ps-main.fit>.cb>*{flex:none}
+.three>.ps-main.fit>.cb>.an-wrap{flex:1 0 auto;display:flex;flex-direction:column}
+.three>.ps-main.fit>.cb>.an-wrap>.ps-body{flex:1 1 0;height:auto !important;overflow-y:auto !important}
+.three>.ps-main.fit .ps-part .ps-body{min-height:max(calc(var(--fs-m) * 1.7 * 4),calc((var(--fit-h) - 190px) / var(--n) - 44px))}
 .ps-side{display:flex;flex-direction:column;gap:var(--sp-3)}
 .ps-side .ch h3{min-width:0;word-break:keep-all}
 .ps-memo0>.ch{border-bottom:0}
@@ -24,7 +38,7 @@
 .ps-side.fit>.card:last-child>.cb>.seg:first-child{position:sticky;top:var(--sp-2);z-index:2;margin-top:var(--sp-4);outline:var(--sp-2) solid var(--panel)} /* 바깥 띠 = 둥근 모서리 틈으로 글이 비치지 않게 */
 .ps-side.fit>.card:last-child>.cb>.seg:first-child::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:var(--sp-4);background:var(--panel)} /* 탭 줄 위로 굴러간 글을 가림 */
 /* 굴러가는 글 칸의 아래 끝(탭 줄 아래도): 반만 걸친 글 줄을 바탕색으로 흐린다(면접 첨삭 메모 · 고른 질문도 같이 — 질문 목록에 있던 것). 끝까지 내리면 마지막 글 아래 빈 자리라 글을 가리지 않는다 */
-.ps-side.fit>.card>.cb:not(:has(>.ps-fb))::after,.iq-grid.fit>.card>.cb::after{content:"";display:block;flex:none;position:sticky;z-index:1;bottom:calc(var(--sp-4)*-1);height:var(--sp-6);margin:calc(var(--sp-2)*-1) 0 calc(var(--sp-4)*-1);background:linear-gradient(transparent,var(--panel) 75%);pointer-events:none}
+.ps-side.fit>.card>.cb:not(:has(>.ps-fb))::after,.ps-chk.fit>.card>.cb::after,.three>.ps-main.fit>.cb:has(>.ps-part)::after,.iq-grid.fit>.card>.cb::after{content:"";display:block;flex:none;position:sticky;z-index:1;bottom:calc(var(--sp-4)*-1);height:var(--sp-6);margin:calc(var(--sp-2)*-1) 0 calc(var(--sp-4)*-1);background:linear-gradient(transparent,var(--panel) 75%);pointer-events:none}
 .ps-side.fit>.card:last-child>.cb>.seg:first-child::after{content:"";position:absolute;left:0;right:0;top:100%;height:var(--sp-3);background:linear-gradient(var(--panel),transparent);pointer-events:none}
 .ps-side.fit :is(.ps-ai,.ps-prev){max-height:none;overflow:visible}
 /* 피드백 칸: 상자에 남은 높이를 채우고 칸 안에서만 굴림(글 칸 공용 높이 맞춤 — textbox.ts 의 칸 높이 · 굴림 — 을 이 상자에서만 덮음. 상자와 칸이 같이 굴러가지 않게) */

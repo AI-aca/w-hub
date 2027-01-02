@@ -25,6 +25,7 @@ import { kidCol, schoolText } from "./kid_name";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
 import { SEL_FIT } from "./syllabus";
+import { unseen } from "./unseen";
 /** 답글 시각(서버 UTC 시각 글) → 한국 "YYYY-MM-DD HH:MM". 글을 앞 16자로 자르면 시각이 9시간 일렀다(한국 08:30 → 23:30, 날짜는 전날) */
 const replyAt = (at: unknown): string => { const d = new Date(String(at ?? "")); return Number.isNaN(d.getTime()) ? "" : `${kstDay(d)} ${kstHm(d)}`; };
 
@@ -39,6 +40,10 @@ interface Inc { id: number; on_date: string; kind: string; level: string; class_
   by: string; mine: boolean; checked_at: string | null; checked_name: string; ver: number }
 interface Req { id: number; on_date: string; kind: string; title: string; body: string; status: string; by: string; mine: boolean; ver: number; replies: number; last_reply: string | null }
 interface Resp { admin: boolean; incidents: Inc[]; requests: Req[] }
+
+/** 쓴 글이 지금 걸어 둔 조건에 가려 표에 없으면 저장 알림 뒤에 그렇다고 적는다(없으면 안 들어간 줄 알고 또 쓴다) */
+const incHid = (f: { level: string; class_id: number }): string => unseen([N.inc.lv === "urgent" && f.level !== "urgent" ? LEVEL_KO.urgent : "", N.inc.cls && f.class_id !== N.inc.cls ? className(N.inc.cls) : ""]);
+const reqHid = (): string => unseen([N.req.st === "review" || N.req.st === "done" ? STATUS_KO[N.req.st] : ""]);
 
 /** 받은 목록(과정마다) · 거르기 */
 const N = { course: 0, data: null as Resp | null, err: "", loading: 0,
@@ -191,7 +196,7 @@ function editIncident(app: App, i: Inc | null): void {
           } catch (e) { err = e; if (!i) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
-        if (ok) { close(); toast(i ? "고쳤습니다." : "특이사항을 올렸습니다.", "ok"); await reload(app); }
+        if (ok) { close(); toast(`${i ? "고쳤습니다." : "특이사항을 올렸습니다."}${incHid(f)}`, "ok"); await reload(app); }
       }}>${i ? "저장" : "특이사항 쓰기"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
   // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
@@ -256,7 +261,7 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
           catch (e) { err = e; if (!q) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
-        if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }
+        if (ok) { close(); toast(q ? "고쳤습니다." : `등록했습니다.${reqHid()}`, "ok"); await reload(app); after?.(); }
       }}>${q ? "저장" : "요청 쓰기"}</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
