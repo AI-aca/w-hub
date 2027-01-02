@@ -66,7 +66,7 @@ async function across(p: Page, l: string, f: string, w: number, v: { first: stri
 async function asked(p: Page, f: string, w: number, v: { theirs: string; mine: string }, pic: string): Promise<void> {
   await expect(box(p), "덮지 않고 묻는다").toBeVisible(LOAD);
   await expect(box(p)).toContainText(`다른 분이 넣은 값: ${v.theirs}`); await expect(box(p)).toContainText(`내가 넣은 값: ${v.mine}`);
-  await shot(p, pic);
+  await shot(p, pic); if (pic.startsWith("1_")) { await p.setViewportSize({ width: 1280, height: 720 }); await shot(p, `${pic}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); }
   expect(await val(w, A[1], f), "고르기 전에는 다른 분 값 그대로").toBe(v.theirs);
 }
 

@@ -49,6 +49,7 @@ test("1 구분: 펼쳐 둔 사이 다른 분이 퇴원으로 바꿈 → 재등�
   const D = "2026-03-03"; await put(D, "가상구분하나"); await put(D, "가상구분둘"); await enter(page, D);
   await across(page, cell(page, 2, "구분"), () => other(D, "가상구분둘", { type: "quit" }), "quit", "re");
   await expect(box(page), "덮지 않고 묻는다").toBeVisible(LOAD); await expect(box(page)).toContainText("퇴원"); await expect(box(page)).toContainText("재등록"); await shot(page, "1_구분");
+  await page.setViewportSize({ width: 1280, height: 720 }); await shot(page, "1_구분_1280"); await page.setViewportSize({ width: 1707, height: 897 });
   expect((await row(D, "가상구분둘")).type, "고르기 전에는 다른 분 값 그대로").toBe("quit");
   await keep(page); await expect(cell(page, 2, "구분")).toHaveValue("quit", LOAD);
   expect((await row(D, "가상구분둘")).type).toBe("quit");
@@ -72,12 +73,13 @@ test("3 학년: 다른 분이 3학년으로 바꿈 → 1학년을 고르면 묻�
 
 test("4 비용 구분: 다른 분이 바꿈 → 고르면 묻는다", async ({ page }) => {
   const D = "2026-03-06"; await put(D, "가상비용하나");
-  const way = (await day(D)).settings.expense_methods as string[]; expect(way.length).toBeGreaterThan(2);
+  const methods = async (l: string[]) => { const s = (await call("dailySettingsGet")).settings; await call("dailySettingsSave", { ver: s.ver, expense_methods: l }); return s.expense_methods as string[]; };
+  const way = ["가상 법인카드", "가상 계좌이체", "가상 현금"], was = await methods(way); // 처음에는 구분이 하나뿐
   await call("dailyExpenseSave", { day: D, values: { method: way[0], amount: 5000, note: "가상 비품" } }); await enter(page, D);
   const change = async () => { const x = ((await day(D)).expenses as J[])[0]; await call("dailyExpenseSave", { id: x.id, ver: x.ver, values: { method: way[1] } }); };
   await across(page, cost(page, 1, "구분"), change, way[1], way[2]);
   await expect(box(page)).toBeVisible(LOAD); await expect(box(page)).toContainText(way[1]); await expect(box(page)).toContainText(way[2]); await shot(page, "4_비용"); await keep(page);
-  await page.waitForTimeout(1000); expect(((await day(D)).expenses as J[])[0].method).toBe(way[1]);
+  await page.waitForTimeout(1000); expect(((await day(D)).expenses as J[])[0].method).toBe(way[1]); await methods(was); // 뒤 시험을 위해 되돌림
 });
 
 test("5 묻지 않아야 할 때: 다른 분 값을 본 뒤에 펼쳐 고름 · 혼자 구분 → 유형 → 학년을 답이 오기 전에 잇달아 고르고 다시 고침", async ({ page }) => {
