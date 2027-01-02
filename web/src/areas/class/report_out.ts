@@ -39,7 +39,7 @@ export async function printAll(app: App, s: RSet, draw: Draw): Promise<void> {
   const term = S.termId;
   try {
     if (!(await outReady("인쇄", () => S.termId === term))) return;
-    // 반 목록과 이름도 새로: 열어 둔 것으로 돌면 그사이 반을 옮긴 학생의 새 반이 빠지고, 바꾼 반 이름이 옛 이름으로 나갔다
+    // 반 목록과 이름도 새로: 열어 둔 것으로 돌면 그사이 다른 분이 범위 · 대상을 바꿔 저장해 새로 든 반이 빠지고, 바꾼 반 이름이 옛 이름으로 나갔다
     const ds: [Resp, string][] = [], [now] = await Promise.all([api<{ sets: RSet[] }>("reportSets", { term_id: s.term_id }), freshNames()]), set = now.sets.find((x) => x.term_id === s.term_id && x.no === s.no);
     if (!set) { toast("이 리포트는 그사이 삭제되어 인쇄하지 않았습니다.", "bad"); return; }
     for (const c of set.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), c.name]);
