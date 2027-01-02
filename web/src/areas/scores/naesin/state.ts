@@ -27,7 +27,7 @@ export interface Row {
 }
 /** 같은 이름 구별 글(학생 번호 → 글, 서버 lib/same_name.ts). 줄이 늘거나 줄면 다른 줄의 글도 바뀌므로 시험 전체의 것을 받는다 */
 export type Same = Record<string, string>;
-export interface Sheet { exam: { id: number; title: string; rev: number } | null; rows: Row[]; same?: Same }
+export interface Sheet { exam: { id: number; title: string; rev: number } | null; rows: Row[]; same?: Same; people?: number }
 export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중간" }, { sem: 1, period: "기말" }, { sem: 2, period: "중간" }, { sem: 2, period: "기말" }];
 
 export const N = {
@@ -37,7 +37,8 @@ export const N = {
   auto: true, autoYear: true, userExam: false, triedYears: [] as number[],
   list: null as ExamItem[] | null, listKey: "", marks: null as NaesinMarks | null, marksKey: "", marksAt: "", sheet: null as Sheet | null, sheetKey: "", loading: "",
   /** 다른 분 입력 반영: 변경 번호·마지막으로 받은 줄 시각·함께 보는 중·반영 알림·5초 확인 멈춤 */
-  rev: 0, since: "", viewers: [] as string[], fresh: "", stop: null as null | (() => void), watchKey: "",
+  /** people = 그때 이 시험 학생들의 명부 판 번호 합(이름 · 학교를 고친 것을 안다. 배포 전 서버면 없음) */
+  rev: 0, people: undefined as number | undefined, since: "", viewers: [] as string[], fresh: "", stop: null as null | (() => void), watchKey: "",
 };
 let G = syncGuard();
 // 로그인이 바뀌면 5초 확인을 멈추고 표시를 지운다 — 다시 로그인해 화면에 들어오면 ensureWatch 가 다시 켠다(5-B 검수 L-1)
@@ -56,7 +57,7 @@ export function resetN(ws: string): void {
   N.stop?.();
   const p = loadPick(ws);
   Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, auto: true, autoYear: true, userExam: false, triedYears: [], list: null, listKey: "", marks: null, marksKey: "", marksAt: "", sheet: null, sheetKey: "", loading: "",
-    rev: 0, since: "", viewers: [], fresh: "", stop: null, watchKey: "" });
+    rev: 0, people: undefined, since: "", viewers: [], fresh: "", stop: null, watchKey: "" });
   G = syncGuard();
 }
 export const subjectsOf = (cid: number): Subject[] => (N.boot?.subjects ?? []).filter((s) => s.center_id === cid && s.active);
@@ -144,7 +145,7 @@ export async function loadSheet(app: App, keep = false, tell = false): Promise<v
     if (f === "stale") return;
     if (f === "later") { void loadSheet(app, true, tell); return; }
     if (tell && N.sheet) noteOthers(N.sheet.rows, r.rows);
-    N.sheet = r; N.rev = r.exam?.rev ?? 0; N.since = maxAt(r.rows, "1970-01-01T00:00:00Z"); // 시각은 서버 값만 씀(이 PC 시계가 틀려도 빠지지 않게)
+    N.sheet = r; N.rev = r.exam?.rev ?? 0; N.people = r.people; N.since = maxAt(r.rows, "1970-01-01T00:00:00Z"); // 시각은 서버 값만 씀(이 PC 시계가 틀려도 빠지지 않게)
   } catch (e) { if (N.sheetKey === key && t.fresh(false) === "use") N.err = errMsg(e); }
   if (N.loading === key) N.loading = "";
   if (!N.loading) for (const f of AFTER.splice(0)) f();
@@ -198,16 +199,16 @@ function watch(app: App, key: string): void {
   N.stop = every(5000, async () => {
     if (keyOf() !== key || examId() !== id0 || !onInput()) { if (N.watchKey === key) N.watchKey = ""; return false; }
     if (++tick % 3 === 0) await ping(id0);
-    const r = await read<{ rev: number }>("naesinRev", { id: id0 }, ws);
+    const r = await read<{ rev: number; people?: number }>("naesinRev", { id: id0 }, ws);
     if (keyOf() !== key) { if (N.watchKey === key) N.watchKey = ""; return false; } // 묻는 사이 시험을 옮김: 아래 G.begin() 이 새 시험의 답을 낡은 것으로 만들어 '불러오는 중'에 멈췄다
-    if (r.rev === N.rev) return true;
+    if (r.rev === N.rev && (r.people === undefined || N.people === undefined || r.people === N.people)) return true; // people 이 다르면 명부에서 이름 · 학교를 고친 것(시험의 변경 번호는 그대로다)
     const t = G.begin();
-    const ch = await read<{ rows: Row[]; rev: number; same?: Same }>("naesinChanged", { id: id0, since: N.since }, ws);
+    const ch = await read<{ rows: Row[]; rev: number; people?: number; same?: Same }>("naesinChanged", { id: id0, since: N.since, people: N.people }, ws);
     if (keyOf() !== key || t.fresh(true) !== "use") return true; // 받는 사이 내 저장이 끼었음 → 다음 차례에
     if (N.sheet) noteOthers(N.sheet.rows, ch.rows);
     for (const x of ch.rows) putRow(x);
     putSame(ch.same);
-    N.since = maxAt(ch.rows, N.since); N.rev = ch.rev;
+    N.since = maxAt(ch.rows, N.since); N.rev = ch.rev; N.people = ch.people;
     if (ch.rows.length) app.redraw();
     return true;
   });
