@@ -246,6 +246,10 @@ Deno.test({ name: "봉사활동 시간 충족도(26번)는 해마다 더함(원�
   deepStrictEqual([one(tag([30, 30], ["1", "2"]), "C"), one(tag([30, 30], ["1", "1"]), "C"), one(tag([12, 31], ["1-1", "1학년"]), "C"), one(tag([30, 30], ["1", "2"]), "A")], [10, 5, 5, 5], "학년별 칸이 빠지면 학년 표시로(같은 학년은 큰 값 하나)");
   deepStrictEqual([[30, 30], [20, 20], [30], [30, 30, 30], [10, 10, 30], [], [0]].map((l) => one(fresh({ volunteerHoursExtracted: l }))), [10, 6, 5, 10, 2, 0, 1], "학년 표시도 없으면 뽑은 차례대로 앞의 둘까지");
   deepStrictEqual([one(by({ 1: 30, 2: 0 }, [30])), one(by({ 1: 30, 2: 0 }, [30, 0]))], [5, 6], "기록이 없는 학년을 0으로 채운 것은 세지 않음(0시간이라고 뽑았으면 예전처럼 1점)");
+  // 청한 꼴과 다르게 온 답(검수 oarfish): 3학년은 세지 않음(원본도 1 · 2학년만) · 일부만 표시된 목록도 고른 학기 뒤는 뺌 · 한 학년만 적었으면 표시에서 채움 · 학기로 나눠 적었으면 그 해의 합
+  deepStrictEqual([one(by({ 1: 10, 2: 10, 3: 10 })), one(by({ 1: 20, 2: 10, 3: 5 })), one(tag([10, 10, 10], ["1", "2", "3"]))], [2, 4, 2], "3학년은 세지 않음");
+  deepStrictEqual([one(tag([30, 25], ["2-2", ""]), "A"), one(tag([30, 25], ["2-2", ""]), "C"), one(W.withinStage(tag([30, 25], ["2-2", ""]), "A"), "A")], [3, 8, 3], "표시가 일부뿐이어도 고른 학기 뒤로 표시된 것은 뺌");
+  deepStrictEqual([one(fresh({ volunteerHoursExtracted: [30, 30], volunteerHoursByYear: { 1: 30 }, itemTerms: { volunteerHoursExtracted: ["1", "2"] } }), "C"), one(by({ "1-1": 15, "1-2": 15 }, [30])), one(by({ 1: 20, "1-1": 15, "1-2": 15 }, [20])), one(tag([15, 15], ["1-1", "1-2"]), "C")], [10, 5, 3, 5], "빠진 학년 채움 · 학기로 나눈 것은 더함(학년 합계가 있으면 그것)");
   deepStrictEqual((["A", "B", "C", "ALL"] as W.Stage[]).map((st) => item(by({ 1: 30, 2: 30 }), st)), [[5, 5], [5, 5], [10, 0], [10, 0]], "고른 학기 뒤의 해는 빼고, 남은 학년만큼 더 오를 수 있음");
   for (const st of ["A", "B", "C", "ALL"] as W.Stage[]) { const d = by({ 1: 30, 2: 30 }); deepStrictEqual(W.scoreByStage(W.withinStage(d, st), st), W.scoreByStage(d, st), "두 번 걸러도 같음"); }
   deepStrictEqual([[30, 30], [20, 20], [30, 31], [30]].map((l) => one({ volunteerHoursExtracted: l })), [5, 3, 10, 5], "이미 저장된 진단: 예전 셈 그대로");

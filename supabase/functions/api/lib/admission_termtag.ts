@@ -19,7 +19,7 @@ const ATT = ["unexcusedAbsences", "unexcusedLates", "unexcusedEarlyLeaves", "oth
 
 /** 봉사활동 시간을 학년별로 따로 청하는 글(원장님 2027-01-03 "해마다 더함"): 뽑는 칸(volunteerHoursExtracted)에는 학년이 없어 두 해의 시간이 같은지, 같은 해를 두 번 뽑았는지 가를 수 없다 */
 const VOL = "volunteerHoursExtracted", VOL_BY = "volunteerHoursByYear";
-const VOL_NOTE = `\n\n[봉사활동 학년별 시간] 위 JSON 에 "${VOL_BY}" 칸을 하나 더 넣으십시오. ${VOL} 에 담은 시간을 학년마다 합계 하나씩, 시간 숫자만 적습니다(봉사활동 기록이 있는 학년만). 이 칸 때문에 다른 칸의 내용이나 개수를 바꾸지 마십시오.\n모양: "${VOL_BY}": { "1": 0, "2": 0 }`;
+const VOL_NOTE = `\n\n[봉사활동 학년별 시간] 위 JSON 에 "${VOL_BY}" 칸을 하나 더 넣으십시오. ${VOL} 에 담은 시간을 1학년과 2학년마다 합계 하나씩, 시간 숫자만 적습니다(1 · 2학년 가운데 봉사활동 기록이 있는 학년만). 이 칸 때문에 다른 칸의 내용이나 개수를 바꾸지 마십시오.\n모양: "${VOL_BY}": { "1": 0, "2": 0 }`;
 
 /** 근거 뽑기 지시문 뒤에 붙이는 글(W-HUB 글). all = 3-1까지(거를 것이 없음) */
 export function stageNote(st: StageSpan, k: "area1" | "area2" | "area3" | "gate", all: boolean): string {
@@ -43,15 +43,23 @@ export function mergeExtract(list: unknown[]): Obj {
   if (vol) out[VOL_BY] = vol; else delete out[VOL_BY];
   return out;
 }
-/** 새 진단의 봉사활동 시간을 해마다 하나로: ① AI 가 적은 학년별 칸 ② 빠졌으면 '적힌 학기' 표시의 학년(같은 학년은 큰 값 하나) ③ 학년을 전혀 모르면 뽑은 차례대로 앞의 둘(학년 없는 목록으로 둠).
+/** 새 진단의 봉사활동 시간을 해마다 하나로(원본처럼 1 · 2학년만): ① AI 가 적은 학년별 칸(빠진 학년은 '적힌 학기' 표시에서 채움) ② 칸이 없으면 그 표시의 학년 ③ 학년을 다 알 수 없으면 뽑은 차례대로 앞의 둘(학년 없는 목록으로 둠).
  *  0시간은 기록이 없는 학년을 채운 것일 수 있어, 뽑은 목록에도 0이 있을 때만 센다. 이 칸이 있는 진단만 해마다 더한다 — 이미 저장된 진단(칸 없음)은 예전 셈 그대로(admission_score.ts 26번) */
 function volByYear(d: Obj): Record<string, number> | number[] | null {
-  const list = arr(d[VOL]).map(hours), by: Record<string, number> = {}, put = (y: string | undefined, h: number) => { if (y) by[y] = Math.max(by[y] ?? 0, h); };
-  for (const [k, v] of Object.entries(obj(d[VOL_BY]))) { const h = hours(v); if (h > 0 || (h === 0 && list.includes(0))) put(k.match(/[1-3]/)?.[0], h); }
-  if (Object.keys(by).length) return by;
-  const years = arr(obj(d.itemTerms)[VOL]).map((t) => { const r = read(t); return r.terms[0]?.[0] ?? r.years[0]; });
-  if (list.length && years.length === list.length && years.every(Boolean)) { list.forEach((h, i) => put(years[i], h)); return by; }
-  return list.length ? list.slice(0, 2) : null;
+  const list = arr(d[VOL]).map(hours), tags = arr(obj(d.itemTerms)[VOL]), same = list.length > 0 && tags.length === list.length;
+  const col = yearly(Object.entries(obj(d[VOL_BY])).map(([k, v]): [unknown, number] => [k, hours(v)]).filter(([, h]) => h > 0 || list.includes(0)));
+  const tagged = same ? yearly(list.map((h, i) => [tags[i], h])) : {};
+  if (Object.keys(col).length) return { ...tagged, ...col };
+  if (same && tags.every((t) => { const r = read(t); return r.terms.length || r.years.length; })) return tagged;
+  return list.length ? firstTwo(list) : null;
+}
+const firstTwo = (a: unknown): number[] => arr(a).map(hours).slice(0, 2);
+/** [적힌 학기 또는 학년, 시간]들 → 1 · 2학년마다 하나. 같은 표시가 둘이면 큰 값, 학기로 나눠 적었으면 더한다(그 학년의 합계가 따로 있으면 그것) */
+function yearly(L: [unknown, number][]): Record<string, number> {
+  const at: Record<string, number> = {}, by: Record<string, number> = {};
+  for (const [t, h] of L) { const r = read(t), k = r.terms[0] ?? r.years[0]; if (k && /^[12]/.test(k)) at[k] = Math.max(at[k] ?? 0, h); }
+  for (const [k, h] of Object.entries(at)) { const y = k[0]; by[y] = at[y] ?? (by[y] ?? 0) + h; }
+  return by;
 }
 const hours = (v: unknown): number => Number(String(v ?? "").match(/\d+(?:\.\d+)?/)?.[0] ?? 0);
 
@@ -86,7 +94,8 @@ export function withoutLater(d0: unknown, st: StageSpan): unknown {
     newTags[path] = t.filter((_, i) => on[i]);
   }
   if (d.itemTerms) out.itemTerms = newTags;
-  if (Object.keys(obj(d[VOL_BY])).length) out[VOL_BY] = Object.fromEntries(Object.entries(obj(d[VOL_BY])).filter(([y]) => years.includes(y)));
+  if (Array.isArray(d[VOL_BY])) out[VOL_BY] = firstTwo(out[VOL]); // 학년을 다 모르는 목록: 위에서 거른 것으로 다시
+  else if (d[VOL_BY]) out[VOL_BY] = Object.fromEntries(Object.entries(obj(d[VOL_BY])).filter(([y]) => years.includes(y)));
   const all = Object.entries(obj(d.attendanceByYear)), by = all.filter(([y]) => years.includes(y));
   if (all.length) {
     out.attendanceByYear = Object.fromEntries(by);
