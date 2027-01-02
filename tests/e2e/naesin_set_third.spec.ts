@@ -33,7 +33,7 @@ const box = (page: Page) => page.getByTestId("conflict"), toasts = (page: Page) 
 const list = (page: Page) => page.getByRole("textbox", { name: "선택 목록", exact: true });
 async function kind(page: Page, k: string): Promise<void> {
   const c: Locator = page.locator(".card").filter({ has: page.getByRole("heading", { name: /^선택 목록/ }) });
-  await c.getByLabel("과목", { exact: true }).selectOption("수학"); await c.getByLabel("학교급", { exact: true }).selectOption("중"); await c.getByLabel("종류", { exact: true }).selectOption(k);
+  for (const [name, v] of [["과목", "수학"], ["학교급", "중"], ["종류", k]] as const) await c.getByRole("combobox", { name, exact: true }).selectOption(v); // 이름표가 칸을 감싸 getByLabel 로는 보기의 글까지 이름이 된다
 }
 const center = (page: Page) => page.getByLabel("학원 표시 이름", { exact: true });
 const U = ["[중1] 가상단원 (22개정)", "[중1] 나상단원 (22개정)"];
@@ -55,7 +55,8 @@ test("1. 다른 분이 과목 순서를 바꾼 것을 모르고 [사용]을 꺼�
 
 test("2. 다른 분이 과목 순서를 바꾼 것을 모르고 [위로]를 누르면, 옮기지 않고 알린다", async ({ page }) => {
   await add("정과목", 940); await add("무과목", 950); await open(page); await expect(page.getByRole("button", { name: "무과목 위로" })).toBeVisible();
-  await up("무과목"); const was = await names(); await page.getByRole("button", { name: "무과목 위로" }).click();
+  await up("정과목"); const was = await names(); // 무과목을 올려 두었으면 누른 대로 된 상태라 서버가 그대로 성공으로 답한다 — 옆 과목이 다른 데로 간 경우만 어긋난다
+  await page.getByRole("button", { name: "무과목 위로" }).click();
   await expect(toasts(page)).toContainText("다른 분이 과목 순서를 먼저 바꿨습니다"); expect(await names()).toEqual(was);
   await expect.poll(async () => (await page.getByRole("table", { name: "과목 목록" }).locator("tbody tr td:first-child").allInnerTexts()).map((t) => t.trim())).toEqual(was);
 });
@@ -97,7 +98,7 @@ test("7. 학원 표시 이름을 쓰는 사이 다른 분이 고치면 묻고 �
 });
 
 test("8. 학원 표시 이름을 쓰는 사이 목록을 새로 받아 다른 분이 고친 이름이 실려 와도, 묻지 않고 덮지 않는다", async ({ page }) => {
-  await putTitle("가상 첫 이름"); await add("신과목", 980); await add("임과목", 990); await open(page); await expect(center(page)).toHaveValue("가상 첫 이름"); await up("임과목");
+  await putTitle("가상 첫 이름"); await add("신과목", 980); await add("임과목", 990); await open(page); await expect(center(page)).toHaveValue("가상 첫 이름"); await up("신과목");
   const h = await slow(page, "naesinSubjectMove"); await page.getByRole("button", { name: "임과목 위로" }).click(); await got(h);
   await center(page).fill("내 이름"); await putTitle("다른 분 이름"); h.go(); await expect(toasts(page)).toContainText("다른 분이 과목 순서를 먼저 바꿨습니다"); await page.waitForTimeout(800);
   await expect(center(page), "쓰던 글").toHaveValue("내 이름"); await center(page).blur(); await page.waitForTimeout(1200);

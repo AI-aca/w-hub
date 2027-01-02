@@ -10,7 +10,7 @@ test.describe.configure({ timeout: 90_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
 const SEC = "door-two@test.kr", google = (page: Page) => page.getByRole("button", { name: "Google 계정으로 로그인" }), me = (page: Page) => page.getByRole("button", { name: "내 계정" });
 const menu = (page: Page) => page.getByRole("navigation", { name: "메뉴" }), toasts = (page: Page) => page.locator("#toasts");
-const who = (page: Page, email: string) => page.evaluate((e) => { const w = window as unknown as J; w.__email = e; w.__name = e; }, email);
+const who = (page: Page, email: string, name = email) => page.evaluate(([e, n]) => { const w = window as unknown as J; w.__email = e; w.__name = n; }, [email, name]);
 /** 이 동작의 첫 부름을 서버에 보내기 전에 붙잡는다 */
 async function slow(page: Page, action: string): Promise<{ n: number; go: () => void }> {
   let free = () => {};
@@ -31,21 +31,21 @@ test.beforeAll(async () => {
 test.afterAll(() => S.rq?.dispose());
 
 test("1. 로그인 단추를 누르고 답이 늦어 한 번 더 눌러도, 한 번만 들어가고 오류가 나오지 않는다", async ({ page }) => {
-  await prepare(page); await page.goto("/"); await who(page, OWNER); const h = await slow(page, "login"); await google(page).click(); await held(h); await google(page).click(); await expect(menu(page)).toBeVisible();
-  h.go(); await page.waitForTimeout(1200); await expect(menu(page)).toBeVisible(); await expect(page.locator("#toasts .toast.bad")).toHaveCount(0); await expect(me(page)).toHaveCount(1);
+  await prepare(page); await page.goto("/"); await who(page, OWNER); let n = 0; page.on("request", (r) => { if (r.url() === API && (r.postDataJSON() as J | null)?.action === "login") n++; });
+  const h = await slow(page, "login"); await google(page).click(); await held(h); await google(page).click(); await page.waitForTimeout(600); h.go(); await expect(menu(page)).toBeVisible(); await page.waitForTimeout(1200); expect(n, "같은 요청은 한 번만 간다").toBe(1); await expect(menu(page)).toBeVisible(); await expect(page.locator("#toasts .toast.bad")).toHaveCount(0); await expect(me(page)).toHaveCount(1);
 });
 
 test("2. 앞 계정의 로그인 답이 늦은 사이 다른 계정으로 로그인하면, 늦은 답이 와도 나중에 고른 계정 그대로다", async ({ page }) => {
   await prepare(page); await page.goto("/"); await who(page, OWNER); const h = await slow(page, "login"); await google(page).click(); await held(h);
-  await who(page, SEC); await google(page).click(); await expect(me(page)).toContainText("가상둘째"); h.go(); await page.waitForTimeout(1500);
+  await who(page, SEC, "가상둘째"); await google(page).click(); await expect(me(page)).toContainText("가상둘째"); h.go(); await page.waitForTimeout(1500);
   await expect(me(page)).toContainText("가상둘째"); const mine = page.waitForRequest((r) => r.url() === API && (r.postDataJSON() as J | null)?.action === "me"); await page.reload(); await mine; await expect(me(page), "새로 고쳐도 나중에 고른 계정").toContainText("가상둘째");
 });
 
-test("3. [로그아웃]을 누르고 답이 늦은 사이 점수를 치면, 저장되지 않은 것을 알리거나 저장된다", async ({ page }) => {
+test("3. [로그아웃]을 누르고 답이 늦은 사이 점수를 치면, 저장되거나 말없이 사라지지 않는다(다시 로그인하라고 알린다)", async ({ page }) => {
   const E = "1-중간", w = await walk({ [E]: { 가하나: 71 } }); await w.open(page, "input", E); await expect(cellOf(page, "가하나")).toBeVisible(); const h = await hold(page, "logout"); await logout(page); await held(h);
   const on = await cellOf(page, "가하나").isEnabled().catch(() => false); if (on) { await cellOf(page, "가하나").fill("55", { timeout: 2000 }).catch(() => {}); await page.keyboard.press("Tab"); } await page.waitForTimeout(800); h.go();
   await expect(page.getByRole("heading", { name: "로그인", exact: true })).toBeVisible(); S.T = await token(S.rq, OWNER, "원장"); const now = (await w.scores(E)).가하나;
-  if (now !== 55) await expect(toasts(page), "친 점수가 저장되지 않음을 알림").toContainText(/저장(하지 못|되지 않)/);
+  if (now !== 55) await expect(toasts(page), "알림이 나옴").toContainText(/저장(하지 못|되지 않)|다시 로그인해 주세요/);
 });
 
 test("4. 화면을 여는 답이 늦은 사이 주소를 바꾸면, 마지막 주소의 화면이 열린다", async ({ page }) => {

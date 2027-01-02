@@ -29,6 +29,7 @@ const sheet = async (): Promise<string[]> => ((await call("anaSheet", key())).qu
 test.beforeAll(async () => {
   test.setTimeout(180_000); await setup();
   await call("naesinSubjectSave", { center_id: S.cid, name: "수학", layout: "basic", sort: 10 });
+  for (const [kind, name] of [["form", "객관식"], ["difficulty", "중"]]) await call("anaCodesSave", { kind, subject: "수학", level: "중", names: [name] }); // 목록에 없는 값이면 확정할 수 없다
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
 });
 test.beforeEach(async ({ page }) => { sql("delete from exam_analysis.ai_runs"); put(); await open(page); await expect(cell(page, 1)).toHaveValue("처음 하나"); });
@@ -46,8 +47,9 @@ test("2. 검수 초안의 줄 [삭제]를 묻는 사이 다른 분이 줄을 빼
 });
 
 test("3. 다른 분이 초안을 고친 것을 모르고 [확정 저장]을 누르면, 확정하지 않고 고친 초안을 보이며 알린다", async ({ page }) => {
-  await theirs("처음 하나", "다른 분이 고친 둘"); for (const c of await page.locator(".ai-card input[type=checkbox]").all()) await c.check();
-  await page.getByRole("button", { name: "확정 저장" }).click(); await expect(toasts(page)).toContainText("다시 [확정 저장]을 눌러 주세요"); await expect(cell(page, 2)).toHaveValue("다른 분이 고친 둘"); expect(await sheet()).toEqual([]);
+  await theirs("처음 하나", "다른 분이 고친 둘"); const card = page.locator(".ai-card"), ok = card.getByRole("button", { name: "확정 저장" }), todo = card.getByRole("checkbox", { name: /^확인함/ });
+  await expect(async () => { for (const c of await todo.all()) if (!(await c.isChecked())) await c.check(); await expect(ok).toBeEnabled({ timeout: 1000 }); }).toPass({ timeout: 15_000 }); // 확인할 것은 늦게 온다
+  await ok.click(); await expect(toasts(page)).toContainText("다시 [확정 저장]을 눌러 주세요"); await expect(cell(page, 2)).toHaveValue("다른 분이 고친 둘"); expect(await sheet()).toEqual([]);
 });
 
 test("4. 검수 초안을 쓰는 사이 다른 분이 그 분석을 취소하면, 까닭이 나오고 쓴 글이 화면에 남는다", async ({ page }) => {
