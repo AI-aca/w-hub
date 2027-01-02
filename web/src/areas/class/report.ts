@@ -43,7 +43,6 @@ import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, 
 import { setsBack } from "./report_make";
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
-
 const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
   const same = R.key === key, my = ++R.seq; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
