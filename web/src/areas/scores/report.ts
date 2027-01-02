@@ -18,6 +18,7 @@ import { qtip } from "../../shared/ui/qtip";
 import { nameLink, noTakers } from "./results";
 import { pdfName, RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
 import { convNa } from "./conv_bad";
+import { outReady } from "./out_ready";
 import "./report.css";
 
 type P = Opt & { i: number };
@@ -81,15 +82,15 @@ export function reportCond(app: App, s: Sheet): { extra: TemplateResult; label: 
 export function reportPrimary(_app: App, s: Sheet): TemplateResult | undefined {
   if (!calcOf(s).N) return undefined;
   const picked = people(s).list.filter((p) => L.pick.has(p.key));
-  return html`<button class="btn pri" title="체크한 학생 성적표를 한 번에 인쇄(학생마다 새 쪽)" ?disabled=${!picked.length || RP.busy} @click=${() => printKeys(s, picked.map((p) => p.i))}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>`;
+  return html`<button class="btn pri" title="체크한 학생 성적표를 한 번에 인쇄(학생마다 새 쪽)" ?disabled=${!picked.length || RP.busy} @click=${() => out("인쇄", picked.map((p) => p.key), printKeys)}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>`;
 }
 export function reportActions(app: App, s: Sheet): TemplateResult | typeof nothing {
   const k = calcOf(s);
   if (!k.N) return nothing;
-  const { list } = people(s), ex = toCalc(s), ids = list.map((p) => p.i);
+  const { list } = people(s), all = (kind: "pdf" | "img") => out("내보내기", list.map((p) => p.key), (x, idx) => zipAll(app, x, toCalc(x), calcOf(x), idx, kind));
   return html`${RP.busy ? html`<span class="note" role="status">만드는 중…</span>` : nothing}
-    <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 모두의 PDF를 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>모두 PDF로 받기</button>
-    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명 모두, 한 명마다 JPG 2장(1쪽·2쪽)을 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>모두 이미지로 받기</button>`;
+    <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 모두의 PDF를 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => all("pdf")}>모두 PDF로 받기</button>
+    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명 모두, 한 명마다 JPG 2장(1쪽·2쪽)을 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => all("img")}>모두 이미지로 받기</button>`;
 }
 
 /** 한 학생 성적표 2쪽(보기 창·인쇄 공용) */
@@ -100,18 +101,34 @@ const pagesOf = (s: Sheet, i: number): TemplateResult => {
 const printKeys = (s: Sheet, idx: number[]): Promise<void> => printPapers(() => html`${idx.map((i) => pagesOf(s, i))}`, fitPages,
   idx.length === 1 ? pdfName(s, idx[0]).replace(/\.pdf$/, "") : `${s.exam.title} [${s.exam.round}차] 결과표 ${idx.length}명`);
 
+/** 내보내기: 내 저장이 끝난 뒤의 시험을 따로 떼어 그 학생들을 찍는다(만드는 사이 값이 얹히면 문항 점수와 합계가 어긋난 종이가 되지 않게). 기다리는 사이 또 누른 것은 버린다 */
+let going = false;
+async function out(what: "인쇄" | "내보내기", keys: string[], fn: (s: Sheet, idx: number[]) => Promise<void>): Promise<void> {
+  if (going) return;
+  going = true;
+  try {
+    const now = await outReady(what);
+    if (!now) return;
+    const s = structuredClone(now), at = new Map(s.takers.map((t, i) => [stuKey(t), i])), idx = keys.flatMap((k) => at.get(k) ?? []);
+    if (idx.length) await fn(s, idx);
+  } finally { going = false; }
+}
+/** 종이를 그린 셈의 번호: 연 채로 점수가 바뀌면(내 저장의 답 · 다른 분의 입력) 셈이 새것이 되어 보이는 종이도 다시 그린다 — 찍히는 것과 보이는 것이 같게 */
+const DRAWN = new WeakMap<object, number>();
+let drawn = 0;
+const verOf = (k: object): string => { let n = DRAWN.get(k); if (!n) DRAWN.set(k, n = ++drawn); return String(n); };
+
 function viewerSpec(app: App, s: Sheet): ViewerSpec {
   const at = (key: string) => people(s).list.find((p) => p.key === key) ?? people(s).all.find((p) => p.key === key);
-  const ex = toCalc(s), k = calcOf(s);
   return {
-    title: "모의고사 성적표",
+    title: "모의고사 성적표", ver: verOf(calcOf(s)),
     list: () => people(s).list,
     load: (key) => { const p = at(key); if (!p) throw new Error("이 시험에 없는 학생입니다. 목록에서 다시 고르세요."); return html`<div class="mrp-wrap">${pagesOf(s, p.i)}</div>`; },
     fit: (root) => fitPages(root),
-    print: (key) => { const p = at(key); return p ? printKeys(s, [p.i]) : undefined; },
-    pdf: (key) => { const p = at(key); return p ? savePdf(app, ex, k, s, p.i) : undefined; },
+    print: (key) => out("인쇄", [key], printKeys),
+    pdf: (key) => out("내보내기", [key], (x, [i]) => savePdf(app, toCalc(x), calcOf(x), x, i)),
     more: (key) => html`<button class="btn" title="이 학생 성적표를 문자·카톡용 JPG 2장(1쪽·2쪽)으로 저장" ?disabled=${RP.busy}
-      @click=${() => { const p = at(key); if (p) void saveImages(app, ex, k, s, p.i).then(redrawViewer); }}>이미지로 저장</button>`,
+      @click=${() => void out("내보내기", [key], (x, [i]) => saveImages(app, toCalc(x), calcOf(x), x, i)).then(redrawViewer)}>이미지로 저장</button>`,
     edit: can(app, "scores_mock", "editor") ? () => { M.open = false; L.pushed = false; location.hash = mockHref(app, s.exam.id, "input"); } : undefined, // 점수는 [성적 입력]에서 고친다(열람은 단추 없음 — diag·class 리포트와 같게)
     moved: (key) => { M.stu = key; markQ("mock", qOf()); },
     onClose: (key, byUser) => {

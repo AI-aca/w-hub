@@ -130,12 +130,12 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
 
 /** sent = 서버 응답을 받은 때(성공·실패 모두). 창의 '저장 중'(바쁨)을 여기서 끈다 — 이어서 주소를 바꾸면(새 과정·지운 학기) 저장 중 물음이 뜨지 않게 */
 async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void, /** 저장이 안 됐을 때(더하기의 답을 잃은 열쇠를 기억) */ lost?: (e: unknown) => void): Promise<boolean> {
-  const here = onlyHere(); // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
+  const here = onlyHere(), n = metaDirty.n; // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
   try {
     const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
     const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }), body.remove === true);
     sent?.();
-    setMeta(r);
+    if (metaDirty.n === n) setMeta(r); else await loadMeta(app); // 답을 기다리는 사이 다른 것을 저장했다 — 이 답에는 그것이 없을 수 있다
     // 지금 보던 학기를 지웠으면 '찾을 수 없음' 화면이 아니라 같은 과정의 기본 학기 설정으로(학기가 하나도 안 남으면 그 과정의 설정 c<과정 id>, #183 검수 1).
     // 과정을 새로 만들었으면 그 과정이 골라진 채 설정으로 — [+ 학기 추가]가 새 과정에 붙는다(검수 2)
     const made = body.kind === "course" && !body.id ? r.courses.find((c) => !before.has(c.id)) : undefined;
@@ -301,7 +301,13 @@ async function moveNow(app: App, id: number, d: -1 | 1): Promise<void> {
   [ids[i], ids[j]] = [ids[j], ids[i]];
   const keys = ORDER.get(course_id) ?? lostKeys(sendKeys()), b = { course_id, ids, from };
   ORDER.set(course_id, keys);
-  try { const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true); keys.done(b); setMeta(r); app.redraw(); }
+  const n = metaDirty.n;
+  try {
+    const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true);
+    keys.done(b);
+    if (metaDirty.n !== n) { await loadMeta(app); return; } // 답을 기다리는 사이 다른 칸을 저장했다 — 이 답에는 그것이 없을 수 있다
+    setMeta(r); app.redraw();
+  }
   catch (e) { keys.lost(b, refused(e)); toast(errMsg(e), "bad"); if (isCode(e, "conflict")) await loadMeta(app); }
 }
 /** 앞 누름의 답을 받은 뒤 그 순서에서 이어 옮긴다(잇달아 누른 것끼리 '그사이 바뀌었다'고 막지 않게). 같은 단추를 겹쳐 누른 것은 전처럼 하나 */
