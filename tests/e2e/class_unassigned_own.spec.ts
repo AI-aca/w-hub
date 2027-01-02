@@ -137,6 +137,7 @@ test("반 옮기기 창(표 · 학생 화면): 맡지 않은 반이면 알림 �
   await expect(fix).not.toContainText("맡은 반이 아닙니다");
   await fix.getByRole("button", { name: "바로잡기", exact: true }).click();
   await expect.poll(() => classAt(KID), long).toBe(S.ga);
+  await expect(dlg.locator(".df .btn.pri"), "창의 저장이 끝남(저장 중에는 다른 화면으로 옮기지 못함)").toBeEnabled(long);
 
   // 학생 화면의 같은 창
   await page.goto(`/#/weiz/students/${S.kid[KID]}/class`);
