@@ -2,7 +2,7 @@
 //   (고른 시험만 5초마다 확인해서, 견줄 시험의 점수가 바뀌면 나갔다 올 때까지 앞 점수로 더한 합계가 화면과 엑셀에 남았다.) 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { apiCall, type J, openAs, token } from "./daily_kit";
+import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
 
@@ -38,6 +38,7 @@ test.beforeEach(async ({ request: rq }) => {
   };
   S.a = await make(1, "가상 합산 하나", ["3", "4"]); S.b = await make(2, "가상 합산 둘", ["5", "6"]); S.c = await make(3, "가상 합산 셋", ["1", "2"]);
 });
+const snap = shooter("mock_pair_fresh"), shot = async (p: Page, n: string): Promise<void> => { await snap(p, `${n}_1707`); await p.setViewportSize({ width: 1280, height: 720 }); await snap(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 /** 둘째 시험에서 첫째를 견주는 합산 보기 */
 const open = async (p: Page): Promise<void> => { await openAs(p, ME, `/#/weiz/mock/${S.b}/total?w=sum`, 60_000); await expect(sum(p)).toHaveText(want(8), LOAD); await expect(cond(p)).toHaveValue(String(S.a)); };
 
@@ -45,7 +46,7 @@ test("합산을 연 채 다른 분이 견줄 시험의 점수를 고치면, 나�
   const all = count(p, "mockTrend"); await open(p); await expect(line(p).locator("td").first()).toHaveText("2"); const n = all.n;
   await p.waitForTimeout(11_000); expect(all.n, "그대로인 두 번의 확인").toBe(n);
   await put(rq, S.a, "가상가", "9", 3); await expect(sum(p)).toHaveText(want(14), LOAD); await expect(line(p).locator("td").first()).toHaveText("1"); await expect(sum(p, "가상나")).toHaveText(want(10));
-  await put(rq, S.b, "가상나", "10", 6); await expect(sum(p, "가상나")).toHaveText(want(14), LOAD); // 고른 시험은 전처럼
+  await shot(p, "1_새합계"); await put(rq, S.b, "가상나", "10", 6); await expect(sum(p, "가상나")).toHaveText(want(14), LOAD); // 고른 시험은 전처럼
 });
 
 test("새로 받는 동안 앞 표가 그대로 보이고, 그 답이 늦은 사이 견줄 시험을 바꾸면 바꾼 시험의 합계", async ({ page: p, request: rq }) => {
@@ -57,5 +58,10 @@ test("새로 받는 동안 앞 표가 그대로 보이고, 그 답이 늦은 사
 
 test("견주던 시험을 다른 분이 지우면, 불러오는 중에 머물지 않고 남은 시험과 견줌", async ({ page: p, request: rq }) => {
   await open(p); const g = await call(rq, "mockGet", { id: S.a }); await call(rq, "mockDelete", { id: S.a, ver: g.exam.ver, takers: g.takers.length });
-  await expect(cond(p)).toHaveValue(String(S.c), LOAD); await expect(sum(p)).toHaveText(want(6), LOAD); await expect(cond(p).locator("option")).toHaveCount(1);
+  await expect(cond(p)).toHaveValue(String(S.c), LOAD); await expect(sum(p)).toHaveText(want(6), LOAD); await expect(cond(p).locator("option")).toHaveCount(1); await shot(p, "3_삭제됨");
+});
+
+test("합산을 연 채 다른 분이 학생 이름을 고치면 새 이름으로 바뀜", async ({ page: p, request: rq }) => {
+  await open(p); const id = ((await call(rq, "studentList", { limit: 500 })).rows as J[]).find((x) => x.name === "가상가")!.id, s = (await call(rq, "studentGet", { id })).student; await call(rq, "studentSave", { ...s, name: "가상새이름" });
+  await expect(line(p, "가상새이름").locator("td.sum")).toHaveText(want(8), LOAD); await expect(line(p)).toHaveCount(0); await shot(p, "4_새이름");
 });
