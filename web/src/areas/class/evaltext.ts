@@ -13,9 +13,9 @@ export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k]
 /** 학부모께 나가는 리포트 종이의 글(그대로 둔다): 결석 3 · 지각 1 */
 export const carPaper = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
 /** part: 그 회차에 안 본 과목 이름(0점으로 센 값 — '일부 과목') */
-export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[]; full?: number }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[]; /** 판단에 쓴 회의 환산 만점(200 이 아닐 때만) */ full?: number }
 export interface EvRow {
   student_id: string; name: string; name_no: number; comp: Record<string, Comp>; sub: Record<string, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number; class_id?: number | null;
@@ -95,6 +95,7 @@ export const pvClass = (pv: string | null | undefined) => pv === "안전" ? "ok"
 export const schoolLabel = (n: string) => (n === "한국과학영재학교" ? n + "(부산)" : n);
 
 export { f1, sg };
+export { pvPaper } from "../../shared/core/mock_full";
 
 /** 1지망을 넣지 않은 학생의 한 줄 글(휴대폰 카드 — 표는 세 칸으로 나눔, 원장님 12-31): 지망 없음 · 가장 가까운 학교 (안전선과의 차이). 견줄 모의고사나 안전선이 없으면 '지망 없음'만 */
 export const noHope = (r: EvRow): string => { const n = nearOf(r); return n ? `지망 없음 · ${schoolLabel(n.gname)} (${lineGap(n.m)})` : "지망 없음"; };

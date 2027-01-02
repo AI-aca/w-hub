@@ -180,6 +180,14 @@ Deno.test({ name: "보기: 원본 10분 주소(열람)·읽은 글(관리만)·�
   const [f] = await sql`select id::int as id from admission.record_files where student_id = ${S.A}`;
   const v = ok200(await W(T.vw, "admRecordUrl", { record_file_id: f.id }));
   eq([v.seconds, v.url.startsWith(store.url + "/storage/v1/object/sign/records/"), store.signs.at(-1)!.seconds], [600, true, 600]);
+  const dl = async () => new URL(ok200(await W(T.vw, "admRecordUrl", { record_file_id: f.id, download: true })).url).searchParams.get("download");
+  eq(new URL(v.url).searchParams.get("download"), null, "보기 주소에는 이름이 없음");
+  const [st] = await sql`select name, school_name from people.students where id = ${S.A}`;
+  eq(await dl(), `[생기부] ${st.name}(${st.school_name}).pdf`, "받는 이름 = 옛 외고 사이트 꼴");
+  await sql`update people.students set school_name = '' where id = ${S.A}`;
+  eq(await dl(), `[생기부] ${st.name}(소속미상).pdf`, "학교가 없으면 소속미상");
+  await sql`update people.students set school_name = ${st.school_name} where id = ${S.A}`;
+  eq((await sql`select action from core.audit_log where area = 'admission' order by id desc limit 1`)[0].action, "생기부 원본 내려받기");
   eq((await W(T.ed, "admRecordText", { record_file_id: f.id })).status, 403, "입력은 읽은 글 못 봄(원본 화면과 같음)");
   eq(ok200(await W(T.ad, "admRecordText", { record_file_id: f.id })).text.startsWith("가상 생기부"), true);
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.A}`;
@@ -214,7 +222,15 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   const dup = await W(T.ad, "admDiagStart", { record_file_id: f.id });
   eq([dup.status, dup.json.code, dup.json.error], [409, "already_diagnosed", "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요."]);
   eq([AI.calls.length, (await sql`select count(*)::int as n from core.jobs`)[0].n], [n0, jobs0], "막히면 작업·AI 없음");
-  const j2 = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id);
+  // 시작 전 물음(check): 고른 반영 학기(2-1)가 글에 없으면(가상 글은 1학년 1학기뿐) 시작하지 않고 되묻고, 저장 안 됨 표시(need_ack)를 붙인다. 없는 학기가 없으면 표시 없이 시작
+  eq(ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true, check: true })), { ok: true, need_ack: true, short_terms: ["2-1"], stage: "B" });
+  eq([AI.calls.length, (await sql`select count(*)::int as n from core.jobs`)[0].n], [n0, jobs0], "되묻기만 하면 작업·AI 없음");
+  const [{ t: text0 }] = await sql`select parsed_text as t from admission.record_files where id = ${f.id}`;
+  await sql`update admission.record_files set parsed_text = ${text0 + " 2학년 1학기"} where id = ${f.id}`;
+  const go = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true, check: true }));
+  eq("need_ack" in go, false, "시작한 답에는 없음");
+  const j2 = await waitJob(T.vw, go.job_id);
+  await sql`update admission.record_files set parsed_text = ${text0} where id = ${f.id}`;
   eq([j2.status, j2.steps, j2.result.advice, j2.message], ["done", 2, "done", "진단을 마쳤습니다."]);
   const adv = AI.calls.find((c) => c.kind === "advice")!;
   eq([adv.text.includes("{{PAYLOAD}}"), adv.text.includes(`"currentTotal":${want.currentTotal}`)], [false, true]);

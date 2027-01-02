@@ -3,7 +3,7 @@
 //   updateExemplar·deleteExemplar·listExemplarFiles·exemplarFileUrl·deleteExemplarFile + 화면(7f88baf index.html 925~) viewExemplars. 52번 4-3·4-7.
 // 흐름: ① admExUploadUrl(파일 위치·올릴 주소) → 브라우저가 비공개 저장소(exemplars)에 바로 올림 → admExAdd(파일 줄 + PDF 읽기 작업)
 //       → 학교 이름은 읽은 글에서 찾아 채움(못 찾으면 화면에서 넣음) ② admExExtractStart(뽑기 → 걸러서 바로 저장) ③ 저장된 사례 보기·고치기·삭제.
-// 합격자 이름은 DB 칸(display_name)에만 둔다. 파일 위치는 '시각_난수.pdf'(이름 없음), 원본 보기 주소에도 이름을 붙이지 않는다. 기록에는 번호·개수만.
+// 합격자 이름은 DB 칸(display_name)에만 둔다. 파일 위치는 '시각_난수.pdf'(이름 없음), 원본 보기 주소에도 이름을 붙이지 않는다([내려받기] 주소만 옛 사이트처럼 받는 파일 이름을 붙임). 기록에는 번호·개수만.
 // 진단지의 합격자 근거 창(report.ts admExemplars)과 조언 만들기(admission_job.ts advise)가 이 표(admission.exemplars)를 쓴다.
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -18,7 +18,7 @@ import { notPurging } from "../../lib/admission_purge.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET, isPurged } from "../../lib/admission_exemplar.ts";
-import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
+import { CAT_KO, EX_MAX, EX_MIN, exDisplayName, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
 import { josa } from "../../lib/josa.ts";
 import { withSame } from "../../lib/same_tag.ts";
 
@@ -215,7 +215,8 @@ export default [
   }),
 
   defineAction({
-    // 원본 PDF 보기: 10분 주소. 내려받는 이름에도 합격자 이름을 넣지 않는다(파일 번호만)
+    // 원본 PDF 보기: 10분 주소(이름 없음). download = 받는 파일 이름을 붙인 10분 주소 — 옛 생기부분석(7f88baf index.html 1162)과 같은 '[생기부] 이름 학교 합격 구분.pdf'
+    //   자동 사례는 이름 칸이 비어 있어 학생 이름을 쓴다(목록 admExView 와 같음). 센터 제한 관리에게는 목록에서 이름을 가리므로 받는 이름에서도 뺀다
     name: "admExFileUrl", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
@@ -225,12 +226,17 @@ export default [
       if (ids && f.source === "auto" && !(await tx`select 1 from admission.exemplar_files x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
           where x.id = ${f.id} and s.center_id = any(${ids}::int[])`).length) fail("맡은 센터 학생의 생기부가 아닙니다.", 403, "forbidden");
       notPurged(f);
-      await log(tx, me.email, "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
-      return { bucket: f.storage_bucket, path: f.storage_path };
+      const down = b.download === true;
+      await log(tx, me.email, down ? "합격 사례 원본 내려받기" : "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
+      if (!down) return { bucket: f.storage_bucket, path: f.storage_path, name: "" };
+      const [who] = ids ? [] : await tx`select coalesce(nullif(x.display_name, ''), s.name, '') as name from admission.exemplar_files x
+        left join people.student_tracks t on t.id = x.track_id left join people.students s on s.id = t.student_id where x.id = ${f.id}`;
+      const bare = String(who?.name ?? "").replace(/^(\s*\[[^\]]*\])+\s*/, ""); // 이름 칸에 [생기부] 가 이미 있으면 두 번 붙이지 않음
+      return { bucket: f.storage_bucket, path: f.storage_path, name: `[생기부] ${exDisplayName(bare, f.school_name as string, f.outcome as string)}.pdf` };
     },
     after: async (prep) => {
-      const p = prep as { bucket: string; path: string };
-      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS), seconds: VIEW_SECONDS };
+      const p = prep as { bucket: string; path: string; name: string };
+      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS, p.name), seconds: VIEW_SECONDS };
     },
   }),
 

@@ -157,6 +157,14 @@ Deno.test({ name: "160점 채점 저장: 음수·아주 큰·소수 출결과 �
   const ad = ok200(await Y(T.yad, "admForeignGet", { student_id: S.F1 }));
   ok(Object.keys(ad.basis.cards[0]).length > 4 && ad.basis.input.attendance.unexcusedAbsences === 365 && ad.basis.report === "가상 보고", "관리는 점수·입력값까지");
   eq(ok200(await Y(T.yad, "admList")).rows.find((r: J) => r.name === "가상외가").tb_string, s.tb_string, "목록에 동점자 글자");
+  // 학생 연락처(옛 외고 점수 근거 창 머리): [연락처] 표를 볼 수 있는 입력 이상에게만 · 학부모 연락처는 보내지 않음
+  const [was] = await sql`select student_phone, parent_phone from people.students where id = ${S.F1}`;
+  await sql`update people.students set student_phone = '010-0000-7777', parent_phone = '010-0000-8888' where id = ${S.F1}`;
+  for (const tk of [T.yvw, T.yed, T.yad]) {
+    const r = ok200(await Y(tk, "admForeignGet", { student_id: S.F1 })), sees = (await Y(tk, "admContacts")).status === 200;
+    eq([sees, "student_phone" in r, r.student_phone ?? "", JSON.stringify(r).includes("010-0000-8888")], [tk !== T.yvw, sees, sees ? "010-0000-7777" : "", false], "연락처는 표와 같은 판정");
+  }
+  await sql`update people.students set student_phone = ${was.student_phone}, parent_phone = ${was.parent_phone} where id = ${S.F1}`;
   // 국어·사회가 한 칸도 없으면 동점자 카드가 (안정)이 아니라 [성적 없음](총괄 12-25). 점수는 그대로 · 한 칸이라도 있으면 원본대로
   const tie = async (g: J) => { const r = ok200(await Y(T.yad, "admForeignSave", { student_id: S.F1, basis: { ...basis(), koreanGrades: g } })); return [r.total, ok200(await Y(T.yvw, "admForeignGet", { student_id: S.F1 })).basis.cards[2].title]; };
   eq(await tie({}), [156, "3. 동점자 사정 우선순위 [성적 없음]"], "국어·사회 성적 없음");
@@ -318,6 +326,7 @@ Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 �
 Deno.test({ name: "7-D 원본 보기(10분 주소)·파싱 원문: 권한·학생 링크 401·다른 작업공간 404", ...opts, fn: async () => {
   const v = ok200(await Y(T.yvw, "admRecordUrl", { record_file_id: FO.file }));
   ok(String(v.url).includes("/object/sign/records/") && v.seconds === 600, `10분 서명 주소 ${v.url}`);
+  eq(new URL(ok200(await Y(T.yvw, "admRecordUrl", { record_file_id: FO.file, download: true })).url).searchParams.get("download"), "[생기부] 가상외나(가상중).pdf", "받는 이름");
   eq((await A(T.wad, "admRecordUrl", { record_file_id: FO.file })).status, 404, "작업공간 A 에서 B 파일");
   eq((await Y(T.yed, "admRecordText", { record_file_id: FO.file })).status, 403, "파싱 원문은 관리만");
   eq(ok200(await Y(T.yad, "admRecordText", { record_file_id: FO.file })).text, FO_TEXT);

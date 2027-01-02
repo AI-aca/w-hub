@@ -302,10 +302,18 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   // 그림 글자(돋보기·경광등·체크)는 화면에 그릴 때 뗌 — 저장된 글은 그대로(항목 170 · 총괄 msg_94d32029c18d)
   await expect(page.locator(".content"), "생기부 탭에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
   await expect(page.getByLabel("점수 넣기")).toHaveCount(0);
+  await expect(page.locator("[data-act=basis-tel]"), "열람: 학생 연락처 없음").toHaveCount(0);
   await widths(page, "160점(열람)", "09_160점_열람");
+  await db`update people.students set student_phone = '010-0000-7777' where id = ${S.F1}`;
   const p2 = await browser.newPage();
   await open(p2, "ys-ad@test.kr", `/#/${WS}/record/${S.F1}`);
   await expect(p2.getByLabel("점수 근거 카드").locator(".fo-card")).toHaveCount(4);
+  // 옛 외고 점수 근거 창 머리의 학생 연락처(입력 이상). 인쇄에는 나오지 않음
+  const tel = p2.getByLabel("지금 점수").locator("[data-act=basis-tel]");
+  await expect(tel).toHaveText("연락처: 010-0000-7777");
+  await p2.emulateMedia({ media: "print" }); await expect(tel).toBeHidden(); await p2.emulateMedia({ media: null });
+  await p2.setViewportSize({ width: 1707, height: 897 }); await shot(p2, "10b_점수근거_연락처_1707", false);
+  await p2.setViewportSize({ width: 1360, height: 860 });
   await expect(p2.getByLabel("점수 근거 카드"), "관리: 점수/배점").toContainText(/\/ \d+점/);
   // 동점자 카드(3학년 1학기 국어 B): '컷오프' 대신 쉬운 말
   const tie = p2.locator("[data-card=tie_breaker]");
@@ -327,6 +335,7 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await expect(form.getByRole("textbox", { name: "총평", exact: true })).toBeVisible();
   await widths(p2, "160점(관리)", "10_160점_관리");
   await p2.close();
+  await db`update people.students set student_phone = '' where id = ${S.F1}`;
 });
 
 test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 글 보기·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
@@ -457,7 +466,7 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
         const now = new Date().toISOString();
         return r.fulfill({ json: { ok: true, job: { id: q.job_id, kind: "record_fo", status: "running", step: 0, steps: 1, message: "가상 진단 진행 중", error: null, result: null, created_at: now, started_at: now, finished_at: null, now } } });
       }
-      if (q.action === "admRecordUrl") return r.fulfill({ json: { ok: true, url: pdf, seconds: 600, file_name: "가상.pdf" } });
+      if (q.action === "admRecordUrl") return r.fulfill({ json: { ok: true, url: q.download ? `${pdf}?download=1` : pdf, seconds: 600, file_name: "가상.pdf" } });
       return r.continue();
     });
     await page.reload();
@@ -475,6 +484,14 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     await expect(big).not.toContainText("이 기기");
     await expect(big.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", pdf);
     await widths(page, "생기부 보기 큰 창", "28_생기부보기_큰창");
+    // [내려받기](옛 외고 사이트 미리 보기 창의 [다운로드])
+    const [got] = await Promise.all([page.waitForEvent("download"), big.getByRole("button", { name: "내려받기", exact: true }).click()]);
+    expect(got.url()).toBe(`${pdf}?download=1`);
+    await expect(big, "받은 뒤에도 창은 그대로").toBeVisible();
+    const was = page.viewportSize()!;
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await shot(page, "28b_생기부보기_내려받기_1707", false);
+    await page.setViewportSize(was);
     await page.keyboard.press("Escape");
     await expect(big).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`#/${WS}/record(\\?.*)?$`));
@@ -911,6 +928,61 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "사용안내" }).click();
   await expect(page.getByText("기출")).toHaveCount(0);
   await widths(page, "학생 사용안내", "23_학생_사용안내");
+});
+
+// 옛 외고 사이트 목록의 [생기부 생성] · [자소서 생성](script.js 998~1000 · 4694~4735)
+test("작업공간 B 면접 목록 [질문 만들기](관리): 까닭이 있으면 알리고 멈춤 · 확인 창 → 만드는 중 → 끝나면 알림 · 입력 계정에는 없음", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const sent: J[] = [], KIND = "iq_record";
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  sql(addPromptsSql(WS, [KIND]));
+  const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
+    values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_iq.pdf"}, '가상.pdf', 1234, '가상 읽은 글(가상외다 가상중): 가상 생활기록부 글', now(), 'ys-ed@test.kr') returning id::int as id`;
+  await page.route(API, async (r) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action !== "admIqAi") return r.fallback();
+    sent.push(b);
+    const [j] = await db`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
+      values (${WS}, 'admission', ${KIND}, ${db.json({ track_id: String(S.tF3), req: String(b.req) })}, 'running', 1, '생기부 예상질문 만드는 중…', ${db.json({ run: "e2e" })}, 'ys-ad@test.kr', now(), now()) returning id::text as id`;
+    return r.fulfill({ json: { ok: true, job_id: j.id, again: false, running: false } });
+  });
+  try {
+    await open(page, "ys-ad@test.kr", `/#/${WS}/interview`);
+    const at = (n: string, k: string, act = "iq-make") => row(page, n).locator(`[data-act="${act}"][data-kind="${k}"]`), d = page.getByRole("dialog", { name: "생기부 예상질문 만들기" });
+    // 생기부가 없는 학생 · 지원학교가 미정인 학생 · 이미 질문이 있는 칸
+    await expect(at("가상외나", "record", "iq-need-rec")).toHaveText("생기부 필요");
+    await at("가상외나", "ps").click();
+    await expect(page.locator("#toasts")).toContainText("가상외나 · 지원학교가 미정입니다");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(at("가상외가", "record"), "이미 있으면 단추 대신 질문 수").toHaveCount(0);
+    await at("가상외다", "record").click();
+    await expect(d).toContainText("가상외다 학생 · 생기부 내용으로 AI 예상질문을 만듭니다(AI 요금이 듭니다).");
+    await d.getByRole("button", { name: "취소" }).click();
+    expect(sent, "취소하면 보내지 않음").toEqual([]);
+    for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await clean(page, `면접 목록 질문 만들기 ${w}`); await shot(page, `24c_면접목록_질문만들기_${w}`, false); }
+    const url = page.url();
+    await at("가상외다", "record").click();
+    await d.getByRole("button", { name: "만들기" }).click();
+    await expect(row(page, "가상외다")).toContainText("만드는 중");
+    expect(page.url(), "목록을 떠나지 않음").toBe(url);
+    expect(sent.map((b) => [b.track_id, b.kind, b.redo, "basis" in b])).toEqual([[S.tF3, "record", false, false]]);
+    await db`insert into admission.interviews (track_id, kind, questions_json) select ${S.tF3}, 'record', questions_json from admission.interviews where track_id = ${S.tF1} and kind = 'record'`;
+    await db`update core.jobs set status = 'done', message = '끝', result = ${db.json({ count: 1 })}, finished_at = now() where kind = ${KIND} and target->>'track_id' = ${String(S.tF3)}`;
+    await expect(page.locator("#toasts")).toContainText("가상외다 · 생기부 예상질문 1개를 만들었습니다", { timeout: 10_000 });
+    await expect(at("가상외다", "record")).toHaveCount(0);
+    await expect(row(page, "가상외다")).toContainText("질문 보기");
+    const p2 = await browser.newPage();
+    await open(p2, "ys-ed@test.kr", `/#/${WS}/interview`);
+    await expect(row(p2, "가상외나")).toBeVisible();
+    await expect(p2.locator("[data-act=iq-make],[data-act=iq-need-rec]"), "만들기는 관리만(옛 사이트와 같음)").toHaveCount(0);
+    await p2.close();
+  } finally {
+    await db`delete from admission.interviews where track_id = ${S.tF3} and kind = 'record'`;
+    await db`delete from core.jobs where kind = ${KIND} and target->>'track_id' = ${String(S.tF3)}`;
+    await db`delete from admission.record_files where id = ${f.id}`;
+    sql(dropPromptsSql(WS, [KIND]));
+    sql("delete from core.settings where key in ('gemini_key', 'gemini_model')");
+  }
 });
 
 test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(iv_annot)", async ({ page }) => {
