@@ -5,6 +5,7 @@ import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../../shared/core/api";
 import { lostKeys, sendKeys } from "../../../shared/core/resend";
+import { onlyHere } from "../../../shared/core/route";
 import { busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
 import { refused } from "../../../shared/ui/save_state";
 import type { App } from "../../../shell/app";
@@ -23,14 +24,14 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
       err = f.time_limit_min.trim() ? "" : NO_TIME;
       if (err) { redraw(); return; }
       const body = { values: { name: f.name.trim(), classification: f.classification, target_grade: f.target_grade.trim(), time_limit_min: Number(f.time_limit_min) }, questions: f.questions, records: f.records };
-      const k = ["copy", p.id, p.ver, body];
+      const k = ["copy", p.id, p.ver, body], here = onlyHere(true);
       try {
         const r = await sv.run(redraw, async () => api<{ id: number; rows: Paper[]; records?: number }>("bankPaperCopy", { id: p.id, ...keys.of(k), ...body }));
         if (!r) return;
         keys.done(k);
         setPapers(r.rows);
         toast(`복사본을 만들었습니다.${f.records ? ` 응시 기록 ${r.records ?? 0}건도 복사했습니다.` : ""}`, "ok");
-        pickPaper(app, r.id);
+        here(() => pickPaper(app, r.id)); // 기다리는 사이 다른 화면 · 다른 시험지로 갔으면 고른 시험지를 바꾸지 않는다(치던 점수가 사라졌다 — 걷기 01-02)
         close();
         onDone();
       } catch (e) { err = errMsg(e); keys.lost(k, refused(e)); if (e instanceof ApiError && e.sent) void loadPapers(app); redraw(); } // 앞서 만든 복사본이 있어 막혔으면 창 뒤 목록도 새로

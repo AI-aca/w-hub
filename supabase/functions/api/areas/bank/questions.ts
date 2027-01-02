@@ -116,7 +116,9 @@ export default [
     },
   }),
 
-  /** 문항 순서 바꾸기: { id, ver, to(새 번호 1~), taking } — 번호를 다시 매기고 묶음 연결 번호도 고친다 */
+  /** 문항 순서 바꾸기: { id, ver, over, dir, to, taking } — 번호를 다시 매기고 묶음 연결 번호도 고친다.
+   *  over = 화면에서 옮길 자리에 보이던 문항 · dir = up(그 문항 바로 앞으로) · down(바로 뒤로): 그사이 다른 분이 문항을 빼거나 되살려 번호가 밀려도 보던 이웃과 자리를 바꾼다.
+   *  over 가 없으면(옛 화면) to(새 번호 1~)로 옮긴다. 차례만 바꾼 것은 문항의 판(ver)을 올리지 않는다 — 글을 쓰던 분의 저장이 막히지 않게 */
   defineAction({
     name: "bankQuestionMove", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -126,15 +128,22 @@ export default [
       const at = ids.findIndex((x) => x.id === q0.id);
       if (at < 0) fail("이미 삭제한 문항입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       if (verIn(body.ver) !== ids[at].ver) return await out(tx, ws, q0.paper_id, { conflict: true });
-      const to = Math.min(numIn(body.to, "옮길 번호"), ids.length);
+      const order = ids.map((x) => x.id as number);
+      order.splice(at, 1);
+      let to = 0;
+      if (body.over == null) to = Math.min(numIn(body.to, "옮길 번호"), ids.length);
+      else {
+        if (body.dir !== "up" && body.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");
+        const k = order.indexOf(numIn(body.over, "옆 문항 번호"));
+        if (k < 0) return await out(tx, ws, q0.paper_id, { conflict: true }); // 그 문항이 그사이 빠짐
+        to = body.dir === "up" ? k + 1 : k + 2;
+      }
       if (to === at + 1) return await out(tx, ws, q0.paper_id, { same: true });
       const asked = await askTaking(tx, q0.paper_id, body.taking, ["move"]);
       if (asked) return { ok: true, ...asked };
-      const order = ids.map((x) => x.id as number);
-      order.splice(at, 1);
       order.splice(to - 1, 0, q0.id);
       await renumber(tx, q0.paper_id, order);
-      await tx`update bank.questions set ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${q0.id}`;
+      await tx`update bank.questions set updated_by = ${me.email}, updated_at = now() where id = ${q0.id}`;
       await relink(tx, q0.paper_id);
       await log(tx, me.email, "문항 순서 바꾸기", { paper_id: q0.paper_id, id: q0.id, from: at + 1, to }, ws, BANK);
       return await out(tx, ws, q0.paper_id);

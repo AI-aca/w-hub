@@ -1,13 +1,14 @@
 // 모의고사 [바뀐 내역] 옆 창(공용 openHistoryDrawer, 내신과 같은 자리·모양 — 총괄 결정 1): 성적 입력·모의고사 설정 머리 보조 단추, 옛 주소 …/log.
 // 보기 = 입력 권한, 되돌리기 = 점수를 넣을 수 있는 칸(입력 권한 · 과목 선생님은 자기 과목). 서버 mockLog v2 가 종류·칸 이름(한국어)과 되돌릴 수 있는지(can_undo)를 준다 — 엑셀 가져오기 기록도 되돌릴 수 있다.
 // 되돌리기 규칙은 그대로(그 칸이 그 뒤에 또 바뀌지 않았을 때만, 서버가 막음). 되돌린 것도 기록에 남아 다시 되돌릴 수 있다.
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { stuHref } from "../../shared/core/sturoute";
 import { type HistoryRow, openHistoryDrawer } from "../../shared/ui/history_drawer";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { M, syncSheet } from "./state";
+import { M, saving, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
 
 interface Row {
@@ -80,11 +81,14 @@ export function openMockLog(app: App, seen: number): void {
     onUndo: async (row, send) => {
       if (!(await ask("칸 되돌리기", `${row.target} ${josa(row.field, "을")} ${josa(row.diff.split(" → ").reverse().join(" → "), "으로")} 되돌릴까요?`, "되돌리기"))) return false;
       try {
-        await send(() => api("mockRevert", { id, log_id: row.id }));
+        await send(() => saving(app, () => api("mockRevert", { id, log_id: row.id }))); // 답이 늦어 5초 확인이 먼저 알아채도 내가 한 일을 다른 분 것으로 알리지 않게
         toast("되돌렸습니다.", "ok");
         if (M.id === id) await syncSheet(app, id);
         return true;
-      } catch (err) { toast(errMsg(err), "bad"); return false; }
+      } catch (err) {
+        toast(err instanceof ApiError && err.code === "cell_conflict" ? "그 뒤에 이 칸이 또 바뀌어 되돌리지 않았습니다. 바뀐 내역을 다시 불러왔습니다." : errMsg(err), "bad");
+        return refused(err); // 그사이 다른 분이 그 칸을 또 고쳤거나 그 학생이 빠짐: 내역을 새로 받아, 누를 때마다 막히는 옛 줄의 [되돌리기]가 남지 않게
+      }
     },
   });
 }
