@@ -7,12 +7,13 @@
 //   온라인 진단: [같은 이름 검색]가 아직 학생과 이어지지 않은 응시를 명단과 견주어 넣고, 오른쪽 첫 화면은 '한 번에 잇기' 표(merge_diag_view.ts, 좁은 폭은 ?b=1).
 //   추천은 표시만 한다(서버 lib/merge_review.ts judge). 자동으로 합치지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { href, onlyHere, withQ } from "../../shared/core/route";
 import { ask } from "../../shared/ui/dialog";
 import { errMsg } from "../../shared/ui/ui";
-import { failHere, quietly } from "../../shared/ui/net";
+import { failHandled, failHere, quietly } from "../../shared/ui/net";
 import { type App, wsName } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { head, type Tab } from "../../shell/layout";
 import { compareCard, doneCard, doneRow, type MBlock, type MGrp, type MItem, type MTarget, nm, openRow, sideList } from "./merge_view";
 import { addsOf, addsText, GRPS, grpCard, grpRow, groupsOf } from "./merge_bulk_view";
@@ -55,22 +56,30 @@ const reload = (app: App, to: string, at: ReturnType<typeof onlyHere>) => {
   if (location.hash === was) app.redraw(); // 주소가 같으면 hashchange 가 없어 직접 다시 그림(주소가 바뀌면 라우터가 그림)
 };
 
-/** 주소(작업공간·탭·갈래)가 바뀌었으면 새로 받는다. 알림·막힘 안내는 화면을 바꾸면 지운다 */
+const SEEN = newSeen();
+/** turn = 마지막에 받기 시작한 번호 · again = 앞 목록을 보인 채 새로 받는 중(곧 바뀔 수 있어 정하는 단추를 막는다) · old = 다녀와서 새로 받아야 함 */
+let turn = 0, again = false, old = false;
+/** 주소(작업공간·탭·갈래)가 바뀌었으면 새로 받는다. 알림·막힘 안내는 화면을 바꾸면 지운다.
+ *  다른 화면에 갔다가 다시 들어와도 새로 받는다(그사이 다른 원장이 정한 건이 새로 고칠 때까지 남아 있었다) — 고른 체크 · 보던 건 · [되돌리기]는 그대로 */
 export const ensureMerge = (app: App): void => {
   if (S.ws !== app.ws) { S.ws = app.ws; S.last = null; S.blocked.clear(); S.ck.clear(); }
   const pick = `${keyOf(app)}|${pickOf(app)}`;
   if (S.pick !== pick && !S.keep) S.msg = null;
   if (S.pick !== pick) S.tick.clear();
   S.pick = pick;
-  if (S.key !== keyOf(app)) { S.key = keyOf(app); S.data = null; S.err = ""; S.keep = false; void load(app); }
+  old = cameBack(SEEN) || old;
+  if (S.key !== keyOf(app) || (old && S.err && !S.data)) { S.key = keyOf(app); S.data = null; S.err = ""; S.keep = false; void load(app); }
+  else if (old && S.data && !S.busy) { again = true; void load(app); } // 정하는 중이면 끝난 뒤 스스로 받는다
 };
 async function load(app: App): Promise<void> {
-  const k = keyOf(app);
+  const k = keyOf(app), my = ++turn;
+  old = false;
   try {
     const r = await api<ListResp>("mergeList", { source: srcOf(app), done: doneOf(app) });
-    if (k !== S.key) return;
+    if (my !== turn || k !== S.key) return; // 늦게 온 앞 답이 새 목록을 덮지 않게
     S.data = r; S.err = "";
-  } catch (e) { if (k !== S.key) return; if (S.data) S.msg = { kind: "bad", text: errMsg(e) }; else S.err = errMsg(e); }
+  } catch (e) { if (my !== turn || k !== S.key) return; if (S.data) S.msg = { kind: "bad", text: errMsg(e) }; else S.err = errMsg(e); }
+  again = false;
   app.redraw();
 }
 
@@ -169,7 +178,14 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" |
     // 응시를 골라 정했으면 남은 응시의 건을 이어서 연다
     if (r.rest) { reload(app, here(app, { i: r.rest }), at); return; }
     reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: it.plan?.grp ?? bulk }), at);
-  } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
+  } catch (e) {
+    S.busy = false; S.msg = { kind: "bad", text: errMsg(e) };
+    if (!(e instanceof ApiError && e.code === "conflict")) { app.redraw(); return; }
+    // 그사이 다른 분이 정했거나 자료가 바뀜: '다시 불러오세요'라고만 하고 옛 목록을 두면 누를 곳이 없었다(걷기 01-02) → 목록을 새로 받고, 누른 건이 누구였는지 까닭과 함께 남긴다
+    S.msg.text = `${nm(it.name, it.no)} — ${S.msg.text.replace(/ ?다시 불러(오세요|온 뒤 고르세요)\.$/, "")} 목록을 다시 불러왔습니다.`;
+    failHandled("mergeDecide"); // 까닭은 이 화면이 알린다 — 위 실패 띠가 '다시 불러오세요'를 겹쳐 말하지 않게
+    reload(app, here(app, { i: it.id, b: it.plan?.grp ?? bulk }), at);
+  }
 }
 
 /** 되돌리기. 막히면 그 건 아래에 까닭과, 같은 학생에 그 뒤 합친 다른 건(두 탭 모두)을 먼저 되돌릴 건으로 */
@@ -238,18 +254,18 @@ export function mergeMain(app: App): TemplateResult {
   rows.unshift(...grps.map((g) => grpRow(g, here(app, { i: 0, b: g.grp }), g === grp || (!!it && it.plan?.grp === g.grp))));
   const at = it ? items.indexOf(it) : -1;
   const mate = it?.decision ? items.find((x) => x.id === (it.decision!.by_queue ?? it.decision!.sib)) ?? null : null;
-  const opt = it && { pos: at < 0 ? (it.plan ? GRPS[it.plan.grp].name : "한 번에 합치기") : `${at + 1} / ${items.length}`, busy: S.busy,
+  const opt = it && { pos: at < 0 ? (it.plan ? GRPS[it.plan.grp].name : "한 번에 합치기") : `${at + 1} / ${items.length}`, busy: S.busy || again,
     same: (to: string) => void choose(app, it, "same", to), separate: () => void choose(app, it, "separate"), split: () => void choose(app, it, "split"), later: () => void choose(app, it, "later") };
   const batch = it?.decision?.batch ?? null;
   const body = grp
-    ? grpCard(grp, { busy: S.busy, roster: d.roster, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void confirmGrp(app, grp.grp, grp.items) })
+    ? grpCard(grp, { busy: S.busy || again, roster: d.roster, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void confirmGrp(app, grp.grp, grp.items) })
     : wide
-    ? bulkCard(bulk, { busy: S.busy, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void linkAll(app) })
+    ? bulkCard(bulk, { busy: S.busy || again, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void linkAll(app) })
     : !it
     ? html`<div class="card mq-card"><div class="cb"><p><b>${done ? "아직 정한 건이 없습니다." : "남은 확인이 없습니다."}</b></p>
       ${src === "diag" && !done ? html`<p class="note">[같은 이름 검색]을 누르면 아직 학생과 이어지지 않은 응시 가운데 명부에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
     : done
-      ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate,
+      ? doneCard(it, d.targets, { busy: S.busy || again, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate,
         batch: batch ? { n: items.filter((x) => x.decision?.batch === batch).length, undo: () => void undoBatch(app, batch) } : null })
       : src === "diag" ? diagCard(it, { ...opt!, ticked: (x) => S.tick.has(x), tick: (x, v) => { if (v) S.tick.add(x); else S.tick.delete(x); app.redraw(); } }) : compareCard(it, opt!);
   return html`${hd}<div class="content mq" data-pick=${want || (wide && tab === "1") || (grp && tab === grp.grp) ? "1" : "0"}>
