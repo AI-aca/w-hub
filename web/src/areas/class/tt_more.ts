@@ -73,21 +73,22 @@ function periods(): TemplateResult | typeof nothing {
     })}</div></section>`;
 }
 
-/** 담당 강사: 반 × 과목마다 맡은 강사(날짜별 수업에서 맡은 회차 수 — 많은 분이 먼저, 회차가 없으면 요일별 시간표 칸) */
+/** 담당 강사: 반 × 과목마다 맡은 강사(날짜별 수업에서 맡은 회차 수 — 많은 분이 먼저, 회차가 없으면 요일별 시간표 칸).
+ *  수업 칸은 있는데 선생님을 정하지 않은 것도 '정하지 않음' 줄로 센다(그 과목의 맨 뒤, 총괄 01-01). 수업이 없는 반 · 과목은 줄이 없다 */
 function teachers(): TemplateResult | typeof nothing {
   const t = S.term!;
   const cnt = new Map<string, Map<string, number>>();
   const put = (c: { class_id: number; subject_id: number | null; staff_id: string | null }) => {
-    if (!c.subject_id || !c.staff_id) return;
+    if (!c.subject_id) return;
     const k = `${c.class_id}:${c.subject_id}`, m = cnt.get(k) ?? new Map<string, number>();
-    m.set(c.staff_id, (m.get(c.staff_id) ?? 0) + 1); cnt.set(k, m);
+    m.set(c.staff_id ?? "", (m.get(c.staff_id ?? "") ?? 0) + 1); cnt.set(k, m); // "" = 선생님을 정하지 않음
   };
   const ss = t.sessions.filter((s) => s.kind === "class");
   if (ss.length) for (const s of ss) s.cells.forEach(put); else for (const x of t.slots) x.cells.forEach(put);
   if (!cnt.size) return nothing;
   // 한 줄 = 반 · 과목 · 선생님 하나(반 차례 → 과목 차례 → 많이 맡은 분 먼저)
   const rows = classes().flatMap((c) => (S.meta?.subjects ?? []).flatMap((sb) => [...cnt.get(`${c.id}:${sb.id}`) ?? []]
-    .sort((a, b) => b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko")).map(([id, n]) => ({ c: c.name, s: sb.name, t: staffName(id) || "-", n }))));
+    .sort((a, b) => Number(!a[0]) - Number(!b[0]) || b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko")).map(([id, n]) => ({ c: c.name, s: sb.name, t: id ? staffName(id) || "-" : "정하지 않음", n }))));
   return html`<section class="card" data-testid="tt-teachers" style="margin-top:var(--sp-4)"><div class="ch"><h3>담당 선생님</h3><span class="note">${ss.length ? "한 과목을 여럿이 맡으면 많이 맡은 분이 먼저" : "요일별 시간표에서 셈"}</span></div>
     <div class="cb"><div class="tbox"><table class="t" aria-label="반 · 과목별 담당 선생님"><thead><tr><th class="l">반</th><th>과목</th><th>선생님</th>${ss.length ? html`<th class="num">맡은 수업</th>` : nothing}</tr></thead>
     <tbody>${rows.map((r) => html`<tr><td class="l">${r.c}</td><td>${r.s}</td><td>${r.t}</td>${ss.length ? html`<td class="num">${r.n}번</td>` : nothing}</tr>`)}</tbody></table></div></div></section>`;
