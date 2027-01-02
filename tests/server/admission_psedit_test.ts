@@ -183,6 +183,9 @@ Deno.test({ name: "잠금: 선생님 잠금이면 학생 저장·최종 제출 �
   let r = ok200(await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "가상 잠금 메모".padEnd(300, "가") }));
   eq([r.changed, r.locked], [true, true]);
   eq((await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "" })).json.changed, false, "이미 잠김");
+  // 이미 잠긴 학생에게 보낸 메모가 들어갔는지 알려 줌: 다른 메모면 안 들어감 · 메모가 없거나 같은 메모(답을 못 받고 다시 보냄)면 잃은 것이 없음
+  for (const [note, lost] of [["나중 사람의 가상 메모", true], ["", false], ["가상 잠금 메모".padEnd(300, "가"), false]] as const) eq(ok200(await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note })).note_lost, lost, note.slice(0, 10) || "메모 없음");
+  eq((await get()).profile.essay_lock_note, "가상 잠금 메모".padEnd(300, "가"), "먼저 단 메모 그대로");
   let g = await get();
   eq([g.profile.essay_teacher_lock, g.profile.essay_lock_note.length], [true, 300], "메모 300자는 그대로");
   eq((await list())["가상자가:2028"].locked, true, "목록 잠금 배지");
