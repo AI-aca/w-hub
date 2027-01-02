@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
+import { leftScreen } from "../../shared/ui/leave_wait";
 import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { goneSay } from "./common";
@@ -105,7 +106,7 @@ async function save(app: App): Promise<void> {
     //   ① 이름을 고친 학급의 새 이름에 전에 넣어 둔 평균이 있음 → 두 평균을 보임  ② 옛 이름으로 적힌 응시가 있음 → 배정 반도 바꿀지(took_ask.ts)
     while (r.avg_ask?.length || r.took_ask?.length) {
       if (r.avg_ask?.length) { if (!(await ask("학급 평균 확인", clashMsg(r.avg_ask), "저장"))) return; said.avg_seen = r.avg_sig ?? ""; }
-      else { const how = await askTook(r.took_ask!, r.took_can === true); if (!how) return; said.took = how; said.took_seen = r.took_sig ?? ""; }
+      else { if (leftScreen("save")) return; const how = await askTook(r.took_ask!, r.took_can === true); if (!how) return; said.took = how; said.took_seen = r.took_sig ?? ""; }
       r = await send();
     }
     turn();
