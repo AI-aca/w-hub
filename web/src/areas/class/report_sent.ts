@@ -16,7 +16,7 @@ import { dlabel, dupName, S } from "./state";
 import type { Rep, Resp } from "./report_paper";
 
 /** 그때의 과정 · 학기 이름(종이 머리) */
-export interface Was { course: string; term: string }
+export interface Was { course: string; term: string; /** 담은 때의 꼴(서버 lib/report_copy.ts) */ v?: number }
 interface Kept { paper: Was & { cls: string; d: Partial<Resp>; r: Rep }; sent_on: string; sent_by: string }
 export const wasKey = (sid: string): string => `was:${sid}`;
 /** 리포트 화면의 창 상태(report.ts V) 가운데 여기서 쓰는 것 */

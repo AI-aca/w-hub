@@ -7,12 +7,12 @@ import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { mdw } from "../../shared/ui/ui";
 import { trendFromSeries } from "./charts";
 import { lineGap } from "../../shared/core/round1";
-import { type Adm, type Car, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
+import { type Adm, type Car, f1, mathGap, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { className, mdText, S, splitOn } from "./state";
 import { twoClass } from "../../shared/core/two_class";
 import { EV } from "../../shared/core/class_words";
 import { type BadRound, type OddRound, RATIO_BAD } from "./ratio_bad";
-import { FULL, fullWord, pvPaper } from "../../shared/core/mock_full";
+import { FULL, fullWord, LINE_WHY, pvPaper } from "../../shared/core/mock_full";
 import { convWay, SUM_WAY } from "./rule_words";
 import "./report.css";
 
@@ -37,7 +37,7 @@ export interface Rep {
   notes?: string[];
   care?: string | null; plan: Plan[]; hopeG: [number | null, number | null];
   /** 11월 진단: 커트라인 줄(그룹)마다 안전선 평균 · 학생 평균 · 차이 · 판단 · 지망(1 · 2) */
-  grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[]; full?: number }[];
+  grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[]; full?: number; math?: Adm["math"] }[];
 }
 export interface Win { k: number; upto: string; from: string; to: string; label: string }
 export interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
@@ -103,7 +103,7 @@ export const habitRow = (h: NonNullable<Rep["habit"]>): TemplateResult => {
 /** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
 /** 종이 머리의 반: 과학 반이 다른 학생만 '수학 W1 · 과학 W2' */
 export const repClass = (r: Pick<Rep, "sci_class_id">, cname: string): string => twoClass(cname, splitOn() ? className(r.sci_class_id ?? null) : "");
-export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[], was?: { course: string; term: string }): TemplateResult {
+export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[], was?: { course: string; term: string; v?: number }): TemplateResult {
   const term = was?.term ?? S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
   const course = was?.course ?? S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
   const kn = kName(d), sub = `${d.set ? "" : "새학기 전 "}${d.title ?? ""} ${EV}`;
@@ -129,7 +129,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
     ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV}${ourPick(off ? { ...r, rec: null } : r, noCut)}</small></h3>
     ${off ? noSchoolLine(`고른 ${EV}`) : grpTable(r, noCut)}
-    ${noCut || off ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. ${pvPaper(r.grp ?? [])}</p>`}
+    ${noCut || off ? nothing : cutNote(r.grp ?? [], was)}
     <h3 class="rp-h"><span class="dot">4</span>${d.set ? "다음 리포트까지" : "새학기"} 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${plans.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
@@ -196,6 +196,8 @@ const noSchoolLine = (where: string): TemplateResult => html`<p class="note">해
 const noCutLine = (where: string): TemplateResult => html`<p class="note">커트라인 없음 — ${where}에 커트라인이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
 /** 커트라인이 없는 학교 줄: 줄표 네 칸 대신 한 칸에 글 하나 */
 const cutNone = html`<td class="c" colspan="4"><span class="note">커트라인 없음</span></td>`;
+/** 지원 가능 표 아래 풀이 글. was = 보낸 때의 종이: 판단이 총점만 보던 때(v 1) 것은 그때 글 그대로 */
+export const cutNote = (xs: Parameters<typeof pvPaper>[0], was?: { v?: number }): TemplateResult => html`<p class="note">커트라인은 합격 안전선(${was && (was.v ?? 1) < 2 ? "합격률 80% 이상" : LINE_WHY})입니다. 안전선에 못 미쳐도 합격할 수 있습니다. ${was && (was.v ?? 1) < 2 ? pvPaper(xs, true) : pvPaper(xs)}</p>`;
 /** 종이 한 쪽에 맞게: 그 기간에 커트라인이 있는 학교 + 1·2지망 학교만(학교 8곳 모두 커트라인이 없으면 한 줄 안내) */
 export function admTable(r: Rep, noCut = false): TemplateResult {
   const rows = r.adm.filter((a) => a.cut != null || r.hopeG[0] === a.gi || r.hopeG[1] === a.gi);
@@ -203,7 +205,7 @@ export function admTable(r: Rep, noCut = false): TemplateResult {
   if (!r.rec) return noSchoolLine(`이 기간의 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, undefined, "일부 과목")}</td>
-      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${lineGap(a.m)}</td>
+      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${lineGap(a.m)}${mathGap(a)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
@@ -214,7 +216,7 @@ function grpTable(r: Rep, noCut: boolean): TemplateResult {
   if (noCut || !rows.length) return noCutLine(`고른 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>커트라인 그룹</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${rows.map((a) => html`<tr><td><b>${a.name}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num">${f1(a.stu)}</td>
-      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${lineGap(a.m)}</td>
+      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${lineGap(a.m)}${mathGap(a)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${a.hope.includes(1) ? html`<span class="chip info">1지망</span>` : nothing} ${a.hope.includes(2) ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }

@@ -161,9 +161,9 @@ test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전�
   expect(dl.suggestedFilename()).toMatch(/^실전특강_평가_전체_\d{8}\.xlsx$/);
   const xl = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows as unknown[][];
   // 엑셀 칸은 화면과 따로 정해 둔 그대로: 안 본 과목 칸은 없고 모의고사 평균은 숫자만
-  expect(xl[0]).toEqual(["전체 석차", "반", "반 석차", "이름", "학교", "대수", "수학 평균", "물리", "과학 평균", "오답노트 미흡", "이론노트 미흡", "최근 모의고사 3번 평균(200점)", "총점", "1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "관리 대상", "경보 건수"]);
+  expect(xl[0]).toEqual(["전체 석차", "반", "반 석차", "이름", "학교", "대수", "수학 평균", "물리", "과학 평균", "오답노트 미흡", "이론노트 미흡", "최근 모의고사 3번 평균(200점)", "총점", "1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "수학 차이(수학만 모자랄 때)", "관리 대상", "경보 건수"]);
   expect(xl.slice(1).map((r) => [String(r[0]), r[1], String(r[2])]), "화면과 같은 석차 · 같은 차례").toEqual(T.map(([, c]) => [c["전체 석차"], c["반"], c["반 석차"]]));
-  expect(xl.slice(1).filter((r) => r.at(-5) === "지망 없음")).toHaveLength(15);
+  expect(xl.slice(1).filter((r) => r.at(-6) === "지망 없음")).toHaveLength(15);
   // 학생 상세 옆 창: 반 석차와 전체 석차를 같이
   await ev(page).locator("tbody tr", { hasText: "가상은하" }).locator('[data-act="detail"]').click();
   await expect(page.locator("dialog.ev-sheet .dh")).toContainText(/가2반 · 반 1위 \/ 6명 · 전체 \d+위 \/ 17명/);

@@ -5,7 +5,7 @@ import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdRead } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
-import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
+import { type Adm, admission, type Cut, cutBySchool, mathBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import type { SciSplit } from "../../lib/class_sci.ts";
 import { type Carried, evaluate, mean, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, areasOf, badTook, examOf, examStats } from "../../lib/exam_calc.ts";
@@ -22,8 +22,8 @@ import { sameSubj } from "../../lib/subject_name.ts";
 
 /** 학기의 커트라인 표(이은 회차 번호 → 학교 번호(SCHOOLS 차례) → 값). 커트라인 = 그 회 모의고사의 커트라인 줄(assess.cutoffs, 모의고사 › 시험 설정에서 넣음 — 총괄 결정 12-19).
  *  회차 키가 있으면 그 회 모의고사에 커트라인 줄이 있다는 뜻(원본 cut[회차]). 학교와 줄은 줄 이름의 학교 글자로 잇는다(lib/weekly_admit.ts cutBySchool — 맞는 줄이 없거나 둘 이상이면 null).
- *  실전특강 class.cutlines(옛 입력)는 지우지 않되 읽지 않는다. */
-export async function cutOf(tx: Tx, termId: number, given?: MockData): Promise<Cut> {
+ *  실전특강 class.cutlines(옛 입력)는 지우지 않되 읽지 않는다. math = 같은 줄의 수학 커트라인 */
+export async function cutOf(tx: Tx, termId: number, given?: MockData): Promise<{ cut: Cut; math: Cut }> {
   const no = new Map((given ?? []).map((x) => [x.m.assessment_id, x.m.no])); // 고른 시험의 회차 번호(고른 범위의 리포트)
   const rows = given ? (await tx`select c.assessment_id::int as aid, c.name, c.math::float as math, c.sci::float as sci, c.total::float as total
                         from assess.cutoffs c where c.assessment_id = any(${[...no.keys()]}::bigint[]) order by c.sort, c.id`).map((c) => ({ ...c, round: no.get(c.aid as number)! }) as Record<string, unknown>)
@@ -32,9 +32,9 @@ export async function cutOf(tx: Tx, termId: number, given?: MockData): Promise<C
                         join assess.cutoffs c on c.assessment_id = a.id where m.term_id = ${termId} order by m.no, c.sort, c.id`;
   const by = new Map<number, { name: string; math: number | null; sci: number | null; total: number | null }[]>();
   for (const x of rows) by.set(x.round as number, [...(by.get(x.round as number) ?? []), { name: x.name as string, math: x.math as number | null, sci: x.sci as number | null, total: x.total as number | null }]);
-  const cut: Cut = {};
-  for (const [round, rs] of by) cut[round] = cutBySchool(rs);
-  return cut;
+  const cut: Cut = {}, math: Cut = {};
+  for (const [round, rs] of by) { cut[round] = cutBySchool(rs); math[round] = mathBySchool(rs); }
+  return { cut, math };
 }
 export type XRow = Row & {
   hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null;
@@ -158,8 +158,8 @@ export const defaulted = (rows: Awaited<ReturnType<typeof termRows>>, world: Wor
 
 /** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
 export async function termPre(tx: Tx, t: { id: number; course_id: number }, given?: MockData, keep?: Set<string>) {
-  const [world, rows, cut] = await Promise.all([examWorld(tx, t, given, keep), termRows(tx, t.id), cutOf(tx, t.id, given)]);
-  return { r: world.rules, subjects: world.subjects, students: world.enr, cut, world, ...rows, records: defaulted(rows, world) } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; world: World;
+  const [world, rows, { cut, math: cutMath }] = await Promise.all([examWorld(tx, t, given, keep), termRows(tx, t.id), cutOf(tx, t.id, given)]);
+  return { r: world.rules, subjects: world.subjects, students: world.enr, cut, cutMath, world, ...rows, records: defaulted(rows, world) } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; cutMath: Cut; world: World;
     /** 고른 범위의 자료(weekly/report_range.ts): 넣은 시험을 날짜로 다시 거르지 않는다 */ picked?: boolean } & Awaited<ReturnType<typeof termRows>>;
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
@@ -228,7 +228,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
   // 커트라인·1지망 판단: 학생마다 모의 종합 최근 3회(커트라인이 있는 회차)와 학교별 안전선 비교
   for (const row of out.rows) {
     const x = row as unknown as XRow;
-    Object.assign(x, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, P.cut, SCHOOL_NAMES) });
+    Object.assign(x, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, P.cut, SCHOOL_NAMES, { cut: P.cutMath, top: (no) => W.convMax(no).m ?? 0 }) });
     const g = schoolOf(x.hope1);
     x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
     x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);
