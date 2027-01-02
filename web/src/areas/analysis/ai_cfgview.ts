@@ -6,12 +6,13 @@
 //   둘 다 모든 센터가 같이 쓰므로 센터 제한 없는 관리 권한만 고친다(그 밖은 보기만 — 서버도 403).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
+import { api, saveCount } from "../../shared/core/api";
 import { card } from "../../shared/ui/card";
 import { askCell } from "../../shared/ui/conflict";
 import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { accessOf, type App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { inTurn } from "./in_turn";
 import { A, codesOf, subjectsOf } from "./state";
 import { AIS, loadReady, subjectOff } from "./ai_state";
@@ -72,11 +73,13 @@ export function aiSubjectsCard(app: App): TemplateResult {
   "작업공간마다");
 }
 
-async function loadNotes(app: App): Promise<void> {
-  const key = `${app.ws}|${C.subj}|${C.level}`;
-  C.key = key; C.notes = null; C.err = "";
+/** back = 다른 메뉴에 다녀와 새로 받는 것: 보이던 설명을 두고 바꾼다(쓰던 글 draft · base 는 그대로). 받는 사이 끝난 저장이 있으면 그 앞의 답일 수 있어 다시 받는다 */
+async function loadNotes(app: App, back = false): Promise<void> {
+  const key = `${app.ws}|${C.subj}|${C.level}`, n = saveCount();
+  C.key = key; C.err = ""; if (!back) C.notes = null;
   try {
     const r = await api<{ notes: Record<string, string> }>("anaUnitNotes", { subject: C.subj, level: C.level });
+    if (C.key === key && back && saveCount() !== n) return loadNotes(app, true);
     if (C.key === key) C.notes = r.notes;
   } catch (e) { if (C.key === key) C.err = errMsg(e); }
   app.redraw();
@@ -119,11 +122,13 @@ async function clash(app: App, name: string, theirs: string, k: string, at: At):
   await send(app, k, `${name} 설명`, () => sendNote(app, name, note, k, at));
 }
 
+const SEEN = newSeen();
 export function unitNotesCard(app: App): TemplateResult {
   const subs = subjectsOf().filter((s) => s.layout !== "english");
   if (!subs.some((s) => s.name === C.subj)) C.subj = subs.find((s) => s.name === A.subject)?.name ?? subs[0]?.name ?? "";
   if (!C.subj) return html``;
-  if (C.key !== `${app.ws}|${C.subj}|${C.level}`) void loadNotes(app);
+  const back = cameBack(SEEN), moved = C.key !== `${app.ws}|${C.subj}|${C.level}`;
+  if (moved || back) void loadNotes(app, !moved);
   const wide = wideOf(app), units = codesOf("unit", C.subj, C.level);
   const pick = (patch: Partial<typeof C>) => { Object.assign(C, patch); app.redraw(); };
   return card("단원 설명(AI 문항 분석)", html`

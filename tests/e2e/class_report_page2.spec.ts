@@ -61,6 +61,7 @@ async function look(page: Page, path: string, name: string, tag: string, pages: 
   await v.getByRole("button", { name: "인쇄", exact: true }).click();
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#paper-print .rp-page")).toHaveCount(pages);
+  await expect(page.locator("body")).toHaveClass(/pr-paper/); // 종이는 한 프레임 먼저 붙는다 — 인쇄 모양을 입기 전에 PDF 를 만들면 화면이 찍혀 1쪽이 된다
   const pr = await sheets(page.locator("#paper-print"));
   console.log(tag, "인쇄", JSON.stringify(pr));
   expect.soft(zero(pr), "인쇄: 쪽마다 넘친 높이 0").toEqual(ok);
