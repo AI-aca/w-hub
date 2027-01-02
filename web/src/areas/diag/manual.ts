@@ -14,6 +14,7 @@ import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
 import { refused } from "../../shared/ui/save_state";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd } from "../../shared/ui/ui";
 import { type LinkAsk, sendRename } from "./link_ask";
 import type { App } from "../../shell/app";
@@ -178,7 +179,7 @@ async function save(app: App): Promise<void> {
       r = await send({ paper_id: pid, ...keys.of(sig), values, ...(same ? { same_student: true } : {}) });
     }
     if (!r) return;
-    if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
+    if (r.conflict) { toast(saidAs("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", { of: ["id"] }), "bad"); return; }
     if (!f.id) { keys.done(sig); lost = null; }
     const next = f.id ? null : typedSince(f, sent);
     toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
@@ -199,7 +200,7 @@ async function keepSave(app: App, f: Form): Promise<void> {
   try {
     const to = f.taker_name.trim(), r = await sendRename(to, (link) => sv.run(app.redraw, () => api<{ conflict?: boolean; ask_link?: LinkAsk }>("diagAttemptSave", { id: f.id, ver: f.ver, link, values: { taker_name: to, grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date || null } })));
     if (!r) return;
-    if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
+    if (r.conflict) { toast(saidAs("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요."), "bad"); return; }
     toast("저장했습니다.", "ok");
     if (C.f === f) setF(blank()); // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);

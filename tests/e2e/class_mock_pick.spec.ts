@@ -104,13 +104,13 @@ test("평가·경보 기준: 과정 학생이 봤거나 아직 아무도 안 본
   const card = table(page), rows = card.locator("tbody tr"), dlg = page.locator("dialog[open]").last();
   const col = (n: number) => rows.locator(`td:nth-child(${n})`), ROUNDS = [1, 2, 3, 4].map((n) => `2026학년도 ${n}회`);
   await expect(rows).toHaveCount(4, LOAD);
-  await expect(card.locator("thead th")).toHaveText(["모의고사 회차", "시험 이름", "시험 날", "응시", "점수", "이 학기 평가", "석차 기준"]);
+  await expect(card.locator("thead th")).toHaveText(["모의고사 회차", "시험 이름", "시험 날", "응시", "점수 들어옴", "이 학기 평가", "석차 기준"]);
   await expect(col(1), "6회(과정 밖 학생만 봄)와 다른 학년도는 없음").toHaveText(ROUNDS);
   await expect(card.getByRole("checkbox")).toHaveCount(0);
-  await expect(col(5)).toHaveText(["있음", "아직 없음", "아직 없음", "아직 없음"]);
+  await expect(col(5)).toHaveText(["2명 중 2명", "아직 없음", "아직 없음", "아직 없음"]);
   await expect(col(6)).toHaveText(["1회", "점수를 넣으면 들어갑니다", "점수를 넣으면 들어갑니다", "'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)"]);
   await expect(rows.nth(0)).toContainText("2026-10-10");
-  await expect(rows.nth(1).locator("td").nth(3)).toHaveText("2명");
+  await expect(rows.nth(1).locator("td").nth(3), "수강생 둘이 모두 봄").toHaveText("2명 중 2명");
   await expect(page.locator(".content")).not.toContainText(/이은|이을|잇기|풀기|리포트 기간|체크/);
   await expect(page.locator("[data-card=report-periods]"), "리포트 묶음을 정하던 카드는 없음").toHaveCount(0);
   // 석차 기준: 점수가 있는 시험은 묻고([취소]면 그대로), 점수가 없는 시험은 바로
@@ -148,4 +148,24 @@ test("모의 종합 반영을 끈 시험: 과정 학생의 점수가 있어도 �
   sql(`update assess.assessments set in_mock_total = true where id = ${aid}`);
   await page.reload();
   await expect(row.locator("td").nth(5)).toHaveText("5회", LOAD);
+});
+
+test("그만둔 학생만 점수가 있는 시험: 평가의 회차에 들어 있고, 점수 칸은 '아직 없음'이 아니라 그만둔 학생 점수만 있다고 적음", async ({ page, request }) => {
+  const course = (await call(request, "classMeta")).courses[0].id, rows = (await call(request, "rosterList", { course_id: course })).rows as J[], na = rows.find((r) => r.name === "가상학생나")!;
+  await seedTermMock((a, b) => call(request, a, b), { term_id: S.t1, school_year: 2026, round: 7, date: "2026-12-26", mathMax: 50, sciMax: 50, rows: [{ student_id: na.student_id, m: 30, s: 30 }], link: false });
+  await enter(page, "owner@test.kr", "원장", rules(S.t1));
+  const row = table(page).locator("tbody tr", { hasText: "2026학년도 7회" }), cell = (n: number) => row.locator("td").nth(n);
+  await expect(cell(4), "그만두기 전").toHaveText("1명 중 1명", LOAD);
+  const no = await cell(5).innerText();
+  expect(no).toMatch(/^\d+회$/);
+  await call(request, "rosterSave", { course_id: course, student_id: na.student_id, field: "status", value: "left", status_on: "2026-12-28" });
+  await page.reload();
+  await expect(row.getByTestId("left-only")).toHaveText("그만둔 학생 점수만 있음", LOAD);
+  await expect(cell(3), "지금 수강생 한 명은 이 시험을 안 봄").toHaveText("1명 중 0명");
+  await expect(cell(5), "평가에서는 그대로 한 회차").toHaveText(no);
+  await expect(table(page).locator("tbody tr", { hasText: "2026학년도 3회" }).locator("td").nth(4), "아무도 점수가 없는 시험").toHaveText("아직 없음");
+  await row.scrollIntoViewIfNeeded();
+  await shot(page, 6, "그만둔_학생_점수만");
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(300); await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/06_그만둔_학생_점수만_1280.png` });
 });

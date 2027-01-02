@@ -2,7 +2,7 @@
 //   넣기 · 고치기 · 삭제 · 되살리기 · 역할 · 성적표 인쇄의 보통 길은 diag_records · diag_admin · diag_report · wsb_diag_walk · save_walk_diag 가 본다. 자료는 모두 지어낸 가상 자료. AI 는 부르지 않는다.
 import { expect, test, type Page } from "@playwright/test";
 import { digits, apiCall, type J, openAs, shooter } from "./daily_kit";
-import { diagAccounts, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
+import { diagAccounts, diagIssue, diagPaper, diagTake, hop, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 import { deflateSync } from "node:zlib";
 import { testDb } from "./test_db";
@@ -213,7 +213,7 @@ test("14 응시: 시작하고 10분이 지나 처음 여는 문항도 그림이 
   await page.route((x) => x.href.includes("/storage/v1/object/sign/"), (r) => (closed ? r.fulfill({ status: 400, contentType: "application/json", body: '{"error":"InvalidJWT"}' }) : r.fulfill({ contentType: "image/png", body: png, headers: { "access-control-allow-origin": "*" } })));
   await page.clock.install(); await begin(page, c.code, "가상그림학생"); await page.waitForTimeout(3000);
   closed = true; await page.clock.fastForward("11:00");
-  await page.getByRole("button", { name: /^3번/ }).click();
+  await hop(page, page.getByRole("button", { name: /^3번/ }));
   const img = page.getByRole("img", { name: "3번 그림" }); await expect(img).toBeVisible(LOAD); await page.waitForTimeout(1000);
   await shot(page, "14_10분_뒤_처음_여는_문항");
   await expect.poll(() => img.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBe(320);

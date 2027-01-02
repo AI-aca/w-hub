@@ -364,12 +364,12 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
     await expect(cells.nth(7)).toHaveText(f1(r.a));
     await expect(cells.nth(10)).toHaveText(f1(r.b));
     await expect(cells.nth(11)).toHaveText(f1(r.sum));
-    await expect(cells.nth(12)).toHaveText(upDown(r.diff));
+    await expect(cells.nth(12)).toHaveText(r.diff == null ? "-" : upDown(r.diff)); // 두 시험의 환산 만점이 다르면 '-'
     await expect(cells.nth(13)).toHaveText(cutGap(r.avg - k.cuts[0].tot));
   }
   await expect(page.locator(".kpis")).toContainText(`${k.N}명`);
-  await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(`${k.up}명`);
-  await expect(page.locator(".kpis .kpi").filter({ hasText: "내린 학생" })).toContainText(`${k.down}명`);
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(k.even ? `${k.up}명` : "-");
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "내린 학생" })).toContainText(k.even ? `${k.down}명` : "-");
   await expect(page.locator(".content")).toContainText(`1차만 ${k.onlyA}명`);
   await expect(tb).not.toContainText("옛응시"); // 보존용 기록(명부 학생 아님)은 잇지 못해 빠짐
   await shot(page, "56a_모의_시험둘합계");
@@ -401,7 +401,7 @@ test("종합성적 › 두 시험 합산 · 비교: 원장 1707 · 1440 · 390 �
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 
-test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 → 덮어쓰기(바뀐 칸 1) → 만점 초과 파일은 실행 막힘, 입력 계정은 가져오기 없음 + 캡처", async ({ page, request }) => {
+test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 → 덮어쓰기(바뀐 칸 1) → 음수가 있는 파일은 실행 막힘(만점 넘는 점수는 만점으로 맞춘다고 알림), 입력 계정은 가져오기 없음 + 캡처", async ({ page, request }) => {
   test.setTimeout(120_000);
   await prepare(page);
   await page.goto("/");
@@ -448,16 +448,17 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await expect(imp2).toContainText("넣음: 바뀐 칸 1개");
   const log = (await call(request, S.owner, "mockLog", { id: e3.id })).rows;
   expect(log[0].field).toBe("import");
-  // 만점 초과가 있는 파일: 미리보기에 목록, 실행 단추 막힘(아무것도 안 넣음)
+  // 음수가 있는 파일: 미리보기에 목록, 실행 단추 막힘(아무것도 안 넣음). 만점 넘는 점수는 막지 않고 몇 개를 만점으로 맞추는지 알린다(옛 사이트와 같음)
   await page.getByRole("button", { name: "목록 비우기" }).click();
-  await input.setInputFiles(file("4차 넘침.xlsx", 4, (rows) => { rows[0].m[0] = 11; }));
-  const imp3 = page.locator(".mk-imp tbody tr", { hasText: "4차 넘침.xlsx" });
+  await input.setInputFiles(file("4차 음수.xlsx", 4, (rows) => { rows[0].m[0] = -1; rows[1].m[0] = 11; }));
+  const imp3 = page.locator(".mk-imp tbody tr", { hasText: "4차 음수.xlsx" });
   await expect(imp3).toContainText("틀린 점수 칸 1개");
-  await expect(imp3).toContainText("만점(10) 초과");
+  await expect(imp3).toContainText("음수입니다");
+  await expect(imp3).toContainText("문항 만점을 넘는 점수 1개는 문항 만점으로 맞춰 가져옵니다.");
   await expect(imp3.locator(".chip.bad")).toHaveText("가져올 수 없음"); // 그림 글자(✕) 대신 글(원장님 12-18)
   await expect(imp3).not.toContainText("✕");
   await expect(page.getByRole("button", { name: "가져오기 실행" })).toBeDisabled();
-  await shot(page, "61_모의_가져오기_만점초과");
+  await shot(page, "61_모의_가져오기_막힘");
   await page.setViewportSize({ width: 1280, height: 800 }); // 사진 크기로 먼저 줄인 뒤 그 줄을 가운데로(줄이면 자리가 밀려 사진에 안 찍힘)
   await imp3.evaluate((e) => e.scrollIntoView({ block: "center" }));
   await prPhoto(page, 910, "mock-import-blocked", 1280);

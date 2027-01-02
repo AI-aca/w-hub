@@ -77,8 +77,8 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
   }
 }
 
-/** 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답인가: 저장했거나, 앞 것을 찾아본 뒤 같은 학생인지 되물음(학생 등록의 same — 서버는 앞 열쇠를 먼저 찾는다) */
-const lookedUp = (d: Record<string, unknown> | null | undefined): boolean => !notSaved(d) || Array.isArray(d?.results) && d.results.length > 0 && d.results.every((x: { result?: string }) => x.result === "same");
+/** 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답인가: 저장했거나, 앞 것을 찾아본 뒤 같은 학생인지 되물음(학생 등록의 same — 서버는 앞 열쇠를 먼저 찾는다), 또는 쓰지 않고 되물음(need_ack — 서버는 앞 것이 들어갔는지 본 뒤에 묻는다) */
+const lookedUp = (d: Record<string, unknown> | null | undefined): boolean => !notSaved(d) || d?.need_ack === true || Array.isArray(d?.results) && d.results.length > 0 && d.results.every((x: { result?: string }) => x.result === "same");
 /** 200 이지만 "저장하지 않음"인 답(#161 확인 검수 N2) — 여기 한 곳에서 판정한다. 서버 동작 전부의 return 칸에서 뽑음(2026-12-15):
  *  · conflict(참 또는 내용) — 그사이 다른 분이 고쳐 저장하지 않음(33곳 + 자소서 저장의 ok:false·conflict 2곳)
  *  · ok: false(오류 글 없이) — 받지 않음(로그인 대기·막힘, 자소서 제출 조건)
@@ -89,11 +89,12 @@ const lookedUp = (d: Record<string, unknown> | null | undefined): boolean => !no
  *    added 0 + errors 는 위 한 곳. mockImportCheck 의 errors 는 읽기(미리보기)라 여기 오지 않음. saved 0(예상질문 고친 것 없음)·changed 0(바꿀 칸 없음)·created false(이미 있음)는
  *    값이 이미 원하는 대로라 저장으로 봄. skipped(합격 사례 추출)·advice failed/skipped(진단 뒤 조언)는 본 저장은 됐고 일부만 빠진 것이라 저장으로 보고 화면이 따로 알림.
  *  · results(줄마다 답 — 학생 등록 studentBulkSave)가 모두 failed · same(같은 학생이라 물음) · no_name — 등록한 줄이 없음(2027-01-01)
+ *  · need_ack — 확인할 것이 남아 확정하지 않음(AI 검수 [확정 저장] anaAiConfirm 하나, 2027-01-01)
  *  저장한 것으로 보는 것(값이 이미 원하는 대로 있음): same · unchanged · changed: false · exists(같은 client_key 의 앞 요청이 이미 만듦) · again · removed */
 const WROTE = ["added", "saved", "changed", "created", "updated"] as const;
 export function notSaved(d: Record<string, unknown> | null | undefined): boolean {
   if (!d || typeof d !== "object") return false;
-  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true || Number(d.taking) > 0) return true;
+  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true || d.need_ack === true || Number(d.taking) > 0) return true;
   if (Array.isArray(d.results) && d.results.length > 0 && d.results.every((x: { result?: string }) => x.result === "failed" || x.result === "same" || x.result === "no_name")) return true;
   const wrote = WROTE.some((k) => (typeof d[k] === "number" && (d[k] as number) > 0) || d[k] === true);
   return Array.isArray(d.errors) && d.errors.length > 0 && !wrote;

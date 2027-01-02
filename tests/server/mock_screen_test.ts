@@ -185,10 +185,11 @@ Deno.test({ name: "S1 문항: 더하기(+ 10문항·자리·client_key 한 번�
   const cap = (list: unknown, value = 7, u = "adm") => W(T[u], "mockItemCell", { id: I.e, item_id: I.m[2], field: "max", value, from: 12, cap: list });
   const ov = ok200(await cap([]));
   eq([ov.over.length, ov.over[0].score, ov.item.max], [1, 8, 12], "누구의 몇 점");
+  eq(ov.need_ack, true, "쓰지 않고 먼저 묻는 답 = 저장 안 됨");
   eq(ok200(await cap([{ a: ov.over[0].a, score: 9 }])).over, ov.over, "본 목록과 다르면 쓰지 않음");
   eq([(await get()).items.math.find((x: J) => x.id === I.m[2]).max, (await get()).takers.find((t: J) => t.id === ov.over[0].a).m.includes(8)], [12, true]);
   const cp = ok200(await cap(ov.over));
-  eq([cp.value, cp.over], [7, undefined]);
+  eq([cp.value, cp.over, cp.need_ack], [7, undefined, undefined]);
   const at = async () => { const g = await get(); return g.takers.find((t: J) => t.id === ov.over[0].a).m[g.items.math.findIndex((x: J) => x.id === I.m[2])]; };
   eq(await at(), 7, "넘던 점수가 새 만점으로");
   const lg = ok200(await W(T.adm, "mockLog", { id: I.e, v: 2, kind: "score", limit: 1 })).rows[0];

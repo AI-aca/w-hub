@@ -2,18 +2,19 @@
 // 여러 분이 같은 시험을 동시에 넣어도 다른 칸은 서로 지우지 않는다. 같은 칸을 그사이 다른 분이 바꿨으면 서버가 쓰지 않고(mockCell soft) 알려 주고,
 // 화면은 내신과 같은 충돌 창 [내 값으로 바꾸기][그대로 두기]를 띄운다. 만점 초과·음수·숫자 아님은 저장하지 않고 빨간 칸에 그대로 둔 채 줄 아래에 까닭을 보인다(D-04, Q-05 · 내신과 같음).
 // 연결이 끊기면 쓴 값을 보관했다가 다시 보낸다(shared/ui/cell_queue — 내신 입력표와 같은 장치). 쓰던 글은 shared/ui/drafts.ts 가 지킨다.
-import { nothing } from "lit-html";
+import { html, nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { cellQueue, type Held, mySaves, sayHeld } from "../../shared/ui/cell_queue";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { checkScore } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
-import { saveState } from "../../shared/ui/save_state";
 import { guardLeave } from "../../shared/ui/dialog";
-import { ask, busyFlag, errMsg, personName, toast } from "../../shared/ui/ui";
+import { refused, saveState } from "../../shared/ui/save_state";
+import { ask, busyFlag, errMsg, openChoice, openDialog, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, onHeld, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { askCell } from "../../shared/ui/conflict";
+import { OTHER, saidOther } from "./said_other";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -84,7 +85,7 @@ export const gradeShown = (t: Taker): string => RQ.current(gradeKey(t))?.raw ?? 
 
 interface CellRes { ok: boolean; value: number | string | null; revs?: Partial<Record<Subj, number>>; conflict?: boolean; by?: string; by_name?: string; at?: string }
 /** 그사이 다른 분이 바꾼 칸: 저장되지 않았으므로 '저장됨'이 아니라 실패로 끝내고(검수 R-3) 충돌 창을 띄운다 */
-class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
+class Conflict extends ApiError { constructor(public res: CellRes) { super(OTHER, "cell_conflict", 409); } }
 /** iid = 문항 번호(0 = 학년). ver · tried 는 학년만: 처음 고칠 때 본 응시 줄 판 · 이번에 보내 본 값들(답만 끊긴 내 저장을 남의 고침과 가르려고) */
 interface Q extends Held { app: App; aid: number; iid: number; before: number | string | null; ver: number; tried: string[] }
 interface GradeRes { ver: number; grade: string; revs?: Partial<Record<Subj, number>> }
@@ -96,6 +97,7 @@ async function putGrade(q: Q): Promise<string> {
     q.tried.push(q.raw);
     try { return await send(q.ver); } catch (e) {
       if (!(e instanceof ApiError && e.code === "conflict")) throw e;
+      saidOther(q.label, "grade", errMsg(e)); // 아래에서 시험을 다시 받기 전에 이어 둔다(다른 시험으로 옮겼으면 failed 가 이 글로 알림)
       const s = await api<Sheet>("mockGet", { ws: q.ws, id: q.exam }), now = s.takers.find((x) => x.id === q.aid);
       if (!now) throw e;
       if (now.grade === q.raw) return { ver: now.ver, grade: now.grade }; // 이때의 변경 번호에는 다른 분 것이 섞였을 수 있어 따라가지 않는다
@@ -130,7 +132,7 @@ const RQ = cellQueue<Q>({
   skipped: (q) => { D.saved(q.key, q.raw); touch(q.aid); },
   quiet: (e) => e instanceof Conflict,
   failed: async (q, e) => {
-    if (e instanceof Conflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${errMsg(e)}`, "bad"); return; }
+    if (e instanceof Conflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(q.iid ? saidOther(q.label, "score") : `${q.label}: ${OTHER}`, "bad"); return; }
     if (e instanceof ApiError && e.code === "bad_score" && q.iid && M.id === q.exam) { // 그사이 배점이 줄어 서버가 막음
       const v = M.sheet && valOf(M.sheet, q.aid, q.iid);
       BAD.set(q.key, { raw: q.raw, why: e.message.replace(/^.*?번: /, "").replace(/\. 저장하지 않았습니다\.$/, ""), base: v == null ? "" : String(v) }); touch(q.aid); return;
@@ -214,7 +216,28 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
   }
 }
 
-/** 엑셀 붙여넣기(원본 B-30): 탭으로 나뉜 여러 줄을 지금 칸부터 보이는 문항 열 순서대로. 하나라도 틀리면 아무것도 넣지 않고 서버가 목록으로 알린다. */
+/** 한 번에 보내는 칸 수(서버 mockPaste 의 한도와 같음). 넘으면 학생 줄 단위로 나눠 차례로 보낸다 */
+const MAX_PASTE = 5000;
+interface PCell { attempt_id: number; item_id: number | null; value: string; from: number | null }
+/** 서버가 넣지 않고 돌려준 틀린 칸 */
+interface Skip { attempt_id: number; item_id: number; who: string; subj: Subj; no: string; value: string; why: string }
+type Pasted = Sheet & { changed: number; skipped?: Skip[] };
+function partsOf(cells: PCell[]): PCell[][] {
+  const out: PCell[][] = [[]];
+  for (let i = 0, j = 0; i < cells.length; i = j) {
+    while (j < cells.length && cells[j].attempt_id === cells[i].attempt_id) j++; // 한 학생 줄
+    if (out[out.length - 1].length + j - i > MAX_PASTE) out.push([]);
+    out[out.length - 1].push(...cells.slice(i, j));
+  }
+  return out;
+}
+/** 넣지 않은 틀린 칸 알림(원본 onGridPaste L1090: 어느 학생 · 어느 문항 · 쓴 글). 그 칸은 쓴 글 그대로 빨간 칸으로 남는다 */
+const skipAsk = (a: Skip[], put: number) => openChoice("넣지 않은 칸이 있습니다", (close) => html`<div class="db"><p style="margin-top:0"><b>${put.toLocaleString()}칸을 넣고, 틀린 ${a.length.toLocaleString()}칸은 뺐습니다.</b> 뺀 칸은 빨간 칸으로 남아 있습니다. 고쳐 쓰면 저장됩니다.</p>
+  <div class="note" style="max-height:240px;overflow:auto" data-testid="paste-skipped">${a.slice(0, 200).map((x) => html`<div>${x.who} · ${SUBJ_KO[x.subj]} ${x.no}번: ${x.value} (${x.why})</div>`)}${a.length > 200 ? html`<div>… 외 ${a.length - 200}개</div>` : nothing}</div></div>
+  <div class="df"><button class="btn pri" @click=${() => close()}>확인</button></div>`, { leave: null });
+
+/** 엑셀 붙여넣기(원본 B-30): 탭으로 나뉜 여러 줄을 지금 칸부터 보이는 문항 열 순서대로. 틀린 칸만 빼고 넣는다(원본과 같음, 원장님 12-28).
+ *  그사이 다른 분이 바꾼 칸 · 남의 과목 칸이 있으면 그 묶음은 아무것도 넣지 않는다. 5,000칸이 넘으면 나눠 차례로 보내고, 도중에 멈추면 어디까지 들어갔는지 알린다. */
 export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0: number, c0: number, e: ClipboardEvent): Promise<void> {
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return; // 한 칸짜리는 평소 입력처럼
@@ -228,49 +251,73 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   const s = M.sheet;
   if (!s) return;
   // 칸마다 지금 화면 값(from)을 같이 보낸다: 그사이 다른 분이 바꾼 칸이 있으면 서버가 아무것도 넣지 않고 그 칸들을 알린다(칸 단위 저장과 같은 규칙)
-  const cells: { attempt_id: number; item_id: number | null; value: string; from: number | null }[] = [];
+  const cells: PCell[] = [], wrong = new Set<PCell>(); // wrong = 이 화면이 보기에 틀린 칸(넣을지는 서버가 정한다)
   let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {
     const t = rows[r0 + i], col = cols[c0 + j];
     if (!t || !col) { skipped++; return; }
-    const from = (col[0] === "math" ? t.m : t.s)[col[1]];
-    if (v.trim() === "" && from != null) { kept++; return; }
-    cells.push({ attempt_id: t.id, item_id: s.items[col[0]][col[1]].id, value: v.trim(), from });
+    const from = (col[0] === "math" ? t.m : t.s)[col[1]], it = s.items[col[0]][col[1]], c = { attempt_id: t.id, item_id: it.id, value: v.trim(), from };
+    if (c.value === "" && from != null) { kept++; return; }
+    cells.push(c);
+    if (!checkScore(c.value, it.max).ok) wrong.add(c);
   }));
   if (!cells.length) { if (kept) toast(keptMsg(kept)); return; }
-  if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
   // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 저장 전에 묻는다(표는 이름 차례라 엑셀 차례와 다르면 다른 학생 점수를 덮는다 — 모의고사 걷기 12-22, 총괄 결정 1).
   //   빈 칸만 채우는 붙여넣기는 지금처럼 바로 저장
-  const over = cells.filter((c) => c.from != null && (c.value === "" ? null : Number(c.value)) !== c.from);
+  const nameOf = (c: PCell) => { const t = s.takers.find((x) => x.id === c.attempt_id); return t ? labelOf(t) : ""; };
+  const over = cells.filter((c) => c.from != null && !wrong.has(c) && stored(c.value) !== c.from);
   if (over.length) {
-    const who = [...new Set(over.map((c) => { const t = s.takers.find((x) => x.id === c.attempt_id); return t ? labelOf(t) : ""; }).filter(Boolean))];
+    const who = [...new Set(over.map(nameOf).filter(Boolean))];
     const list = who.slice(0, 5).join(", ") + (who.length > 5 ? ` 외 ${who.length - 5}명` : "");
     if (!(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${list}. 계속할까요?`, "계속", "취소")) || M.id !== id) return;
   }
+  const keyOfC = (c: PCell) => `${id}:${c.attempt_id}:${c.item_id}`, want = (a: PCell[]) => a.map((c) => [keyOfC(c), wrong.has(c) ? undefined : stored(c.value)] as const);
+  const at = new Map(cells.map((c) => [keyOfC(c), c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
+  const parts = partsOf(cells), put: PCell[] = [], out: Skip[] = []; // put = 서버가 답한 묶음의 칸
+  let last: Pasted | null = null, changed = 0, stop = false, fail: { e: unknown; part: PCell[] } | null = null;
+  const dlg = parts.length < 2 ? null : openDialog("붙여넣는 중", () => html`<div class="db" data-testid="paste-parts"><p>붙여넣는 중… ${put.length.toLocaleString()} / ${cells.length.toLocaleString()}칸</p><progress max=${cells.length} value=${put.length} style="width:100%"></progress></div>`, {
+    leave: (how) => (!parts.length ? null : { msg: "붙여넣는 중입니다. 멈출까요? 이미 넣은 칸은 그대로 남습니다.", go: how === "close" ? "멈추고 닫기" : "멈추고 옮기기", stay: "계속 넣기" }), onClose: () => { stop = true; } });
   UI.pend++; app.redraw();
   try {
-    const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.item_id}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
-    const r = await RQ.hold(() => saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells: [...at].map(([k, c]) => ({ ...c, was: RQ.tried(k) })) }), true),
-      (k, x) => { const c = at.get(k); return c && valOf(x, c.attempt_id, c.item_id!); }, new Map([...at].map(([k, c]) => [k, stored(c.value)]))); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
-    if (M.id === id) M.sheet = r; // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
-    for (const [k, c] of at) {
-      const b = BAD.get(k); // 붙여넣는 동안 친 틀린 점수는 남긴다
-      if (b && b !== bads.get(k)) b.base = String(valOf(r, c.attempt_id, c.item_id!) ?? ""); else BAD.delete(k);
+    const sent = new Map<string, unknown>(); // 들어간 묶음만(답을 잃은 묶음은 아래에서 따로 적는다)
+    await RQ.hold(() => saving(app, async () => {
+      for (const part of parts) {
+        if (stop) break;
+        try { last = await api<Pasted>("mockPaste", { id, skip_bad: true, cells: part.map((c) => ({ ...c, was: RQ.tried(keyOfC(c)) })) }); } catch (x) { fail = { e: x, part }; break; }
+        put.push(...part); out.push(...(last.skipped ?? [])); changed += last.changed;
+        for (const [k, v] of want(part)) sent.set(k, v);
+        dlg?.redraw();
+      }
+      return last;
+    }, true), (k, x) => { const c = at.get(k); return c && x ? valOf(x, c.attempt_id, c.item_id!) : undefined; }, sent); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    const bad = fail as { e: unknown; part: PCell[] } | null, r = last as Pasted | null;
+    if (bad) await RQ.hold(() => Promise.reject(bad.e), () => undefined, new Map(want(bad.part))).catch(() => undefined); // 답을 잃었으면 보낸 값을 적어 둔다(다시 붙여넣을 때 내 값인 줄 알게)
+    if (r && M.id === id) M.sheet = r; // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
+    const no = new Map(out.map((x) => [`${id}:${x.attempt_id}:${x.item_id}`, x]));
+    for (const c of put) {
+      const k = keyOfC(c), b = BAD.get(k), base = String(valOf(r!, c.attempt_id, c.item_id!) ?? ""), x = no.get(k);
+      if (b && b !== bads.get(k)) b.base = base; // 붙여넣는 동안 친 틀린 점수는 남긴다
+      else if (x && !RQ.current(k)) BAD.set(k, { raw: c.value, why: x.why, base });
+      else BAD.delete(k);
       ROUND.delete(k); D.mine(k); touch(c.attempt_id);
     }
-    UI.saved = `${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
-    toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
-    const rd = cells.filter((c) => { const x = checkScore(c.value, Infinity); return x.ok && rounded(c.value, x.v); });
+    parts.length = 0; dlg?.close();
+    const n = put.length - out.length;
+    if (r) UI.saved = `${n}칸 붙여넣음(바뀐 칸 ${changed}) ${hm()}`;
+    if (put.length < cells.length && (r || (bad && !refused(bad.e)))) { UI.failed = true; UI.saved = "붙여넣기가 도중에 멈췄습니다 · 같은 것을 다시 붙여넣어 주세요"; } else if (!bad && !RQ.size) UI.failed = false;
+    if (put.length < cells.length && (put.length || !bad)) {
+      const next = cells[put.length], what = bad ? errMsg(bad.e).replace("아무것도 넣지 않았습니다", "그 묶음은 넣지 않았습니다") : "멈추기를 눌렀습니다.";
+      toast(`${cells.length.toLocaleString()}칸 가운데 ${put.length.toLocaleString()}칸까지 넣고 멈췄습니다. ${nameOf(next)} 학생 줄부터는 ${bad && !refused(bad.e) ? "들어갔는지 알 수 없습니다" : "넣지 않았습니다"}. 같은 것을 다시 붙여넣으면 이어서 들어갑니다. (${what})`, "bad");
+    } else if (bad) toast(errMsg(bad.e), "bad");
+    else if (n) toast(`${n.toLocaleString()}칸을 붙여넣어 저장했습니다(바뀐 칸 ${changed}${out.length ? ` · 뺀 칸 ${out.length}` : ""}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
+    const rd = put.filter((c) => { const x = no.has(keyOfC(c)) ? null : checkScore(c.value, Infinity); return x?.ok && rounded(c.value, x.v); });
     if (rd.length) toast(`${rd.length}칸은 소수 첫째 자리로 반올림해 저장했습니다(예: ${rd[0].value} 를 ${Math.round(Number(rd[0].value) * 10) / 10} 로).`, "", { keep: true });
     if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
     if (kept) toast(keptMsg(kept), "", { keep: true });
-  } catch (err) {
-    toast(errMsg(err), "bad");
-    if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, M.id, true);
-  } finally { UI.pend--; app.redraw(); }
+    if (bad && bad.e instanceof ApiError && bad.e.code === "cell_conflict") await loadSheet(app, M.id, true);
+    if (out.length) skipAsk(out, n);
+  } catch (err) { toast(errMsg(err), "bad"); } finally { parts.length = 0; dlg?.close(); UI.pend--; app.redraw(); }
 }
-/** 한 번에 붙여넣을 수 있는 칸 수(서버 mockPaste 와 같음) */
-const MAX_PASTE = 5000;
 
 /** 응시자 삭제 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(input.ts ?disabled=${TAKER_DEL.busy}, UX 3차 점검 1) */
 export const TAKER_DEL = busyFlag();

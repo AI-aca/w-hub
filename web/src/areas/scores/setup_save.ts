@@ -17,13 +17,14 @@ import type { App } from "../../shell/app";
 import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, loadSheet, M, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
+import { OTHER, saidOther } from "./said_other";
 import { type Over, OverMax, overMsg, type Turn, TurnGrade, turnMsg } from "./setup_ask";
-import { EXAM_KO, FIELD_KO, isText, labelOfCell, toValue, txt } from "./setup_value";
+import { EXAM_KO, FIELD_KO, idsOf, isText, labelOfCell, MOVED, sameRows, toValue, txt } from "./setup_value";
 
 export const SD = drafts();
 /** 서버가 받지 않은 글(시험 이름 · 메모 · 영역 이름 · 커트라인 이름) */
 export const SK = keptTexts("mock");
-const UI = { pend: 0, saved: "", failed: false };
+const UI = { pend: 0, /** 줄이 바뀌는 저장(더하기 · 삭제 · 옮기기)이 끝난 뒤 표를 새로 받는 중 */ re: 0, saved: "", failed: false };
 const hm = () => new Date().toTimeString().slice(0, 5);
 /** 저장 중인 칸(td.inp.saving) */
 export const SSAVING = new Set<string>();
@@ -67,7 +68,7 @@ function apply(kind: Kind, row: number, r: Res): void {
   myVer(r.ver);
 }
 
-class SetConflict extends ApiError { constructor(public res: Res) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
+class SetConflict extends ApiError { constructor(public res: Res) { super(OTHER, "cell_conflict", 409); } }
 interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[]; regrade?: number }
 const ACT: Record<Kind, string> = { exam: "mockExamCell", item: "mockItemCell", cutoff: "mockCutoffCell" };
 const RQ = cellQueue<Q>({
@@ -91,8 +92,8 @@ const RQ = cellQueue<Q>({
   skipped: (q) => SD.saved(q.key, q.raw),
   quiet: (e) => e instanceof SetConflict || e instanceof OverMax || e instanceof TurnGrade,
   failed: async (q, e) => {
-    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
-    if (e instanceof OverMax || e instanceof TurnGrade) { if (M.id === q.exam) void (e instanceof OverMax ? overAsk(q, e.over) : turnAsk(q, e.turn)); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(saidOther(q.label, q.kind), "bad"); return; }
+    if (e instanceof OverMax || e instanceof TurnGrade) { if (M.id === q.exam) void (e instanceof OverMax ? overAsk(q, e.over) : turnAsk(q, e.turn)); else toast(saidOther(q.label, q.kind, undefined, e.message), "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
   busy: () => busy() || CARRY.waiting || keptAny(),
@@ -191,11 +192,11 @@ async function conflict(q: Q, r: Res): Promise<void> {
 
 /** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜).
  *  unsure = 답을 못 받아 들어갔는지 모를 때 부른다 · quiet = 서버가 거절한 것은 알리지 않는다(부른 쪽이 고친 것으로 이어 보낸다) */
-async function whole<T>(app: App, fn: () => Promise<T>, done: string, o: { unsure?: () => void; quiet?: boolean } = {}): Promise<T | null> {
+async function whole<T>(app: App, fn: () => Promise<T>, done: string, o: { unsure?: () => void; quiet?: boolean; /** 줄은 그대로인 일(표 붙여넣기) */ cells?: boolean } = {}): Promise<T | null> {
   UI.pend++; app.redraw();
   try { const r = await saving(app, fn); if ((r as { conflict?: boolean } | null)?.conflict) UI.saved = ""; else ok(); if (done) toast(done, "ok"); return r; }
   catch (e) { const no = refused(e); if (!no) o.unsure?.(); if (!no || !o.quiet) toast(errMsg(e), "bad"); return null; }
-  finally { UI.pend--; await loadSheet(app, M.id, true); }
+  finally { const k = o.cells ? 0 : 1; UI.pend--; UI.re += k; await loadSheet(app, M.id, true).finally(() => { UI.re -= k; }); }
 }
 /** 줄 더하기는 다시 보내기 열쇠를 붙인다(항목 128, shared/core/resend): 같은 내용을 다시 보내면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다.
  *  전에는 누를 때마다 새 열쇠라 다시 누른 줄을 막지 못했다(L9). 성공하면 열쇠를 버린다 */
@@ -261,7 +262,7 @@ async function delItemOnce(app: App, it: Item, sb: Subj): Promise<void> {
         told = n;
       }
     }
-  } finally { UI.pend--; await loadSheet(app, M.id, true); }
+  } finally { UI.pend--; UI.re++; await loadSheet(app, M.id, true).finally(() => { UI.re--; }); }
 }
 /** ↑·↓ : over = 화면에서 바로 위·아래에 보이던 줄 */
 export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir: "up" | "down", over: number): Promise<void> {
@@ -348,16 +349,16 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return;
   e.preventDefault();
-  const id = M.id, ws = app.ws; // 붙여넣은 때의 시험: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
-  await mySaves(() => UI.pend);
+  const id = M.id, ws = app.ws, was = idsOf(M.sheet, table, sb); // 붙여넣은 때의 시험과 줄 차례: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
+  await mySaves(() => UI.pend + UI.re); // 삭제 · 옮기기는 표를 새로 받은 뒤의 줄과 견준다
   if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
   const s = M.sheet; if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
-  const rows: { id?: number | null }[] = table === "item" ? s.items[sb] : s.cutoffs;
+  const rows = sameRows(was, idsOf(s, table, sb), r0, lines.length); if (!rows) return toast(MOVED, "bad", { keep: true });
   const cells: { table: string; row_id: number; field: string; value: unknown; from: unknown }[] = [], extra: Record<string, string>[] = [], over: string[] = []; // over = 표 오른쪽 밖이라 넣을 칸이 없는 글
   let kept = 0; // 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로)
   lines.forEach((vals, i) => {
-    const row = rows[r0 + i], add: Record<string, string> = {};
+    const row = rows[i], add: Record<string, string> = {};
     vals.forEach((v, j) => {
       const f = fields[c0 + j];
       if (!f) { if (v.trim() !== "") over.push(`붙여넣은 글 ${i + 1}번째 줄 ‘${v.trim().length > 20 ? `${v.trim().slice(0, 20)}…` : v.trim()}’`); return; }
@@ -376,7 +377,7 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (n && !(await ask("붙여넣기로 계산 값 바꾸기", `붙여넣는 칸 중 ${hits}칸(${table === "cutoff" ? "커트라인 점수" : "문항 영역"})이 바뀌어, 이 시험에 점수가 들어간 학생 ${n}명의 ${table === "cutoff" ? "커트라인의 상위 % · 커트라인 넘은 학생 수" : "영역 점수 · 영역 석차"}가 다시 계산됩니다. 붙여넣을까요?`, "붙여넣기"))) return;
   if (cells.length) {
     const at = new Map(cells.map((c) => [`${id}:${c.table}:${c.row_id}:${c.field}`, c])), send = async () => { const x = await api<Pick<Sheet, "items" | "cutoffs"> & { changed: number }>("mockSetupPaste", { ws, id, cells: [...at].map(([k, c]) => ({ ...c, was: RQ.tried(k) })) }); if (M.id === id) layPasted(x); for (const k of at.keys()) SD.mine(k); return x; };
-    const r = await whole(app, () => RQ.hold(send, (k, x) => { const c = at.get(k), row = c && [...x.items.math, ...x.items.sci, ...x.cutoffs].find((y) => y.id === c.row_id && (c.table === "item") === ("no" in y)); return row && row[c!.field as keyof typeof row]; }, new Map([...at].map(([k, c]) => [k, c.value]))), ""); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    const r = await whole(app, () => RQ.hold(send, (k, x) => { const c = at.get(k), row = c && [...x.items.math, ...x.items.sci, ...x.cutoffs].find((y) => y.id === c.row_id && (c.table === "item") === ("no" in y)); return row && row[c!.field as keyof typeof row]; }, new Map([...at].map(([k, c]) => [k, c.value]))), "", { cells: true }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     if (!r) return;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
   }

@@ -142,7 +142,7 @@ test("⑤ 학부모 안내장: 빈 칸이 있으면 무엇이 비었는지 묻�
   await page.addInitScript(() => { const w = window as unknown as { __pp: string[] }; w.__pp = []; window.print = () => { w.__pp.push((document.querySelector("#paper-print") as HTMLElement | null)?.innerText ?? ""); }; });
   const pp = () => page.evaluate(() => (window as unknown as { __pp: string[] }).__pp);
   await openAs(page, OWNER, `/#/${A}/class/${S.term}/letter`);
-  const print = page.getByRole("button", { name: "인쇄·PDF", exact: true }), ask = page.getByRole("dialog", { name: "빈 칸이 있는 안내장" });
+  const print = page.getByRole("button", { name: "인쇄", exact: true }), ask = page.getByRole("dialog", { name: "빈 칸이 있는 안내장" });
   await print.click();
   await expect(ask).toContainText("운영 개요, 학생 관리 원칙, 안내 사항, 대수 학부모 안내장에 나갈 한 줄, 물리 학부모 안내장에 나갈 한 줄");
   await shots(page, "5_안내장_빈칸물음");

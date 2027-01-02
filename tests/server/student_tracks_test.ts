@@ -322,7 +322,7 @@ Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1
   const moved = rows.find((x) => x.name === "옮김")!.id;
   // 모의고사 학년도 주기(원장님 12-30): N학년도 시험은 N−2년 9월 ~ N−1년 7월. 그 시험만 본 학생이 드는 해
   for (const [i, [date, want, why]] of ([["2026-11-07", [2026, 2027], "26년 11월 · 2028학년도 → 2026 · 2027 둘 다"], ["2026-09-01", [2026, 2027], "주기의 첫 달"], ["2026-12-31", [2026, 2027], "해가 바뀌기 전날"],
-    ["2027-03-06", [2027], "27년 3월 → 2027 만"], ["2027-07-31", [2027], "주기의 마지막 달"], ["2026-08-15", [2026, 2027], "8월은 새 학년도 쪽"]] as [string, number[], string][]).entries()) {
+    ["2027-03-06", [2027], "27년 3월 → 2027 만"], ["2027-07-31", [2027], "주기의 마지막 달"], ["2026-08-15", [2026, 2027], "8월은 새 학년도 쪽"], ["2026-08-01", [2026, 2027], "8월 첫날"], ["2026-08-31", [2026, 2027], "8월 마지막 날"], ["2027-08-01", [2027, 2028], "다음 학년도로 넘어간 날"]] as [string, number[], string][]).entries()) {
     const [one] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, date) values ('weiz', 'mock', 2028, ${30 + i}, ${date}) returning id`;
     await sql`insert into assess.attempts (assessment_id, student_id) values (${one.id}, ${moved})`;
     eq((await W(T.vw, "studentGet", { id: moved })).json.years, ym(...want.map((y): [number, string] => [y, ""])), why);
@@ -447,7 +447,7 @@ Deno.test({ name: "새 표: RLS 켜짐, 공개 키(anon·authenticated) 권한 0
                         has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') as auth
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where c.relkind = 'r' and (n.nspname = 'assess' or (n.nspname = 'people' and c.relname = 'student_tracks'))`;
-  eq(t.length, 15); // assess 표 7 + people.student_tracks + 0013 의 assess.viewers + 0031 의 assess.attempt_comments·diag_classes·diag_class_avg + 0032 의 assess.diag_sessions·diag_entry_fails + 0035 의 assess.attempt_comment_history
+  eq(t.length, 16); // assess 표 7 + people.student_tracks + 0013 의 assess.viewers + 0031 의 assess.attempt_comments·diag_classes·diag_class_avg + 0032 의 assess.diag_sessions·diag_entry_fails + 0035 의 assess.attempt_comment_history + 0065 의 assess.snaps
   for (const r of t) eq([r.t, r.rls, r.anon, r.auth], [r.t, true, false, false]);
   const before = (await W(T.vw, "studentList")).json.counts;
   const src = await Deno.readTextFile(new URL("../../supabase/migrations/0012_tracks_centers_assess.sql", import.meta.url));

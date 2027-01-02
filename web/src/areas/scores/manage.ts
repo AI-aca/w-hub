@@ -1,6 +1,6 @@
 // 모의고사 › 시험 목록·가져오기(원본 L1858~L1961): 시험 목록(열기·내보내기·삭제) + 엑셀 가져오기(관리 전용, 서버도 막음 D-05).
 // 가져오기: 기존 구글 시트 '성적입력 툴' 엑셀(.xlsx, 여러 개)을 읽어(tool.ts — 원본 parseTool 과 같은 결과) 서버 미리보기(mockImportCheck)를 받고,
-//   [가져오기 실행]은 오류 없는 줄만 하나씩 mockImport 로 넣는다. 한 파일 = 전부 넣거나 전부 안 넣기. 5,000칸이 넘으면 과목·센터로 나눠 넣는다.
+//   [가져오기 실행]은 오류 없는 줄만 하나씩 mockImport 로 넣는다. 한 파일 = 전부 넣거나 전부 안 넣기. 칸 수 한도 없음 · 만점을 넘는 점수는 만점으로 맞춰 넣고 알린다(원본과 같음, 원장님 12-28).
 // 내보내기: 시험 한 장을 같은 양식 엑셀로(다시 가져오면 같은 시험). 원본에는 없던 기능.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -23,10 +23,12 @@ import "./report.css";
 
 interface Check {
   ok: boolean; exists?: boolean; exam_id?: number | null; ver?: number; revs?: { math: number; sci: number }; rows?: number; reg?: number; keep?: number;
-  new_takers?: number; untouched?: number; blank_kept?: number; cells?: number; changes?: number; errors: string[]; notes: string[]; max_cells: number;
+  new_takers?: number; untouched?: number; blank_kept?: number; cells?: number; changes?: number; errors: string[]; notes: string[];
   centers?: { text: string; name: string; kind: string; n: number }[];
   /** 0.1 단위로 맞추면서 값이 달라진 점수(틀108) */
   rounded?: { name: string; center: string; subj: "math" | "sci"; no: string; raw: number; v: number }[];
+  /** 문항 만점을 넘어 만점으로 맞춘 점수 */
+  capped?: { name: string; center: string; subj: "math" | "sci"; no: string; raw: number; max: number }[];
   /** 이 파일이 이미 들어가 있음(답만 잃음) */ done?: { changed: number };
   /** 답을 잃은 앞 파일이 들어가 있음 — 바꿀지 그대로 둘지 고른다(틀191). touched = 그 뒤 그 시험이 바뀌어 바꿀 수 없음 */
   sent?: { school_year: number; round: number; file: string; new_exam: boolean; changed: number; touched: boolean };
@@ -95,7 +97,7 @@ const lateText = (n: number) => `넣음: 바뀐 칸 ${n}개(답이 끊겨 다시
 async function check(app: App, x: Pend): Promise<void> {
   if (!x.p) return;
   x.checking = true; app.redraw();
-  try { x.check = await api<Check>("mockImportCheck", sendBody(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [], max_cells: 5000 }; }
+  try { x.check = await api<Check>("mockImportCheck", sendBody(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [] }; }
   if (x.check.done) { x.done = lateText(x.check.done.changed); hearAgain(KEYS.of(payload(x))); KEYS.done(payload(x)); } // 답을 못 받아 모르던 것이 들어가 있음
   x.checking = false; app.redraw();
 }
@@ -151,8 +153,8 @@ async function run(app: App): Promise<void> {
   const over = ok.filter((x) => x.check!.exists), swap = ok.flatMap((x) => (x.how === "swap" && x.check!.sent ? [x.check!.sent] : []));
   const miss = ok.flatMap((x) => lost(x).map((o) => ({ file: x.file, o })));
   const skip = P.list.filter((x) => x.p && !ready(x) && !x.done).length;
-  const rn = ok.reduce((a, x) => a + (x.check!.rounded?.length ?? 0), 0);
-  const msg = `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${swap.map((s) => ` 앞서 올린 ${s.school_year}학년도 ${s.round}차 것은 ${s.new_exam ? "그 시험을 삭제하고" : "그때 바뀐 점수를 되돌리고"} 이 파일로 바꿉니다.`).join("")}${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}${rn ? ` ${roundSum(rn)}가 있습니다(미리 보기에서 펼쳐 볼 수 있음).` : ""}`;
+  const over1 = ok.reduce((a, x) => a + (x.check!.capped?.length ?? 0), 0), rn = ok.reduce((a, x) => a + (x.check!.rounded?.length ?? 0), 0);
+  const msg = `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${swap.map((s) => ` 앞서 올린 ${s.school_year}학년도 ${s.round}차 것은 ${s.new_exam ? "그 시험을 삭제하고" : "그때 바뀐 점수를 되돌리고"} 이 파일로 바꿉니다.`).join("")}${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}${over1 ? ` 문항 만점을 넘는 점수 ${over1.toLocaleString()}개는 문항 만점으로 맞춰서 가져옵니다(미리 보기에서 펼쳐 볼 수 있음).` : ""}${rn ? ` ${roundSum(rn)}가 있습니다(미리 보기에서 펼쳐 볼 수 있음).` : ""}`;
   if (!(await ask("가져오기 실행", miss.length ? html`<p style="margin-top:0">${msg}</p><p><b>${lostSum(miss.map((m) => m.o))}</b>(이미 점수가 있는 칸은 그 점수 그대로). 점수로 넣으려면 [취소]한 뒤 엑셀을 고쳐 다시 고르세요.</p>
     <div class="note" style="max-height:200px;overflow:auto">${miss.map((m) => html`<div>${ok.length > 1 ? `${m.file} · ` : ""}${oddText(m.o)}</div>`)}</div>` : msg, miss.length ? "그래도 가져오기" : "가져오기"))) return;
   P.running = true; app.redraw();
@@ -235,10 +237,11 @@ function statusOf(app: App, x: Pend): TemplateResult {
   const c = x.check;
   if (x.checking || !c) return html`<span class="note">확인 중…</span>`;
   return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}
-    ${c.cells != null ? html`<div class="ok2">넣을 점수 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()}개 · 바뀌는 점수 ${c.changes}개 · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새로 들어오는 학생 ${c.new_takers}명` : ""}${c.blank_kept ? ` · 빈칸이라 있던 점수 그대로 ${c.blank_kept}개` : ""}</div>` : nothing}
+    ${c.cells != null ? html`<div class="ok2">넣을 점수 ${c.cells.toLocaleString()}개 · 바뀌는 점수 ${c.changes}개 · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새로 들어오는 학생 ${c.new_takers}명` : ""}${c.blank_kept ? ` · 빈칸이라 있던 점수 그대로 ${c.blank_kept}개` : ""}</div>` : nothing}
     ${sentView(app, x)}
     ${c.notes.map((n) => html`<div class="ok2">${yearText(n)}</div>`)}
     ${oddView(x)}
+    ${capView(x)}
     ${roundView(x)}
     ${c.errors.length ? html`<span class="chip bad">가져올 수 없음</span>` : nothing}${c.errors.map((n) => html`<div class="err">${n}</div>`)}`;
 }
@@ -249,6 +252,13 @@ function roundView(x: Pend): TemplateResult | typeof nothing {
   const a = x.check?.rounded ?? [];
   return a.length ? html`<details class="ok2" data-testid="mock-rounded"><summary>${roundSum(a.length)}(점수는 소수 첫째 자리까지 저장합니다)</summary>
     ${a.map((r) => html`<div>${r.name}(${r.center}) ${r.subj === "sci" ? "과학" : "수학"} ${r.no}번 ${r.raw} → ${r.v}</div>`)}</details>` : nothing;
+}
+
+/** 만점으로 맞춘 점수: 수는 서버가 적은 글(notes)에 있고, 여기는 누르면 어느 학생 · 과목 · 문항인지 */
+function capView(x: Pend): TemplateResult | typeof nothing {
+  const a = x.check?.capped ?? [];
+  return a.length ? html`<details class="ok2" data-testid="mock-capped"><summary>만점으로 맞춘 점수 ${a.length.toLocaleString()}개 보기</summary>
+    ${a.map((r) => html`<div>${r.name}(${r.center}) ${r.subj === "sci" ? "과학" : "수학"} ${r.no}번 ${r.raw} → ${r.max}</div>`)}</details>` : nothing;
 }
 
 /** 빈칸이 된 글: 읽지 못한 칸 · 이름 없는 줄은 하나씩, 안 봄으로 적은 글은 수만 */
@@ -267,6 +277,7 @@ export function manageMain(app: App): TemplateResult {
   // 표 안 할 일은 한 모양(btn sm) — 삭제만 틀의 지우기 색(.bad). 화면 제목과 같은 카드 제목은 뺌(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   return html`<div class="content">
     <div class="card" style="margin-bottom:14px"><div class="cb">
+      ${list.length && !adm ? html`<p class="note" role="note" data-testid="who-makes" style="margin:0 0 8px">${ed ? "시험 삭제는 관리 권한이 있는 분이 합니다." : html`<b>보기 전용입니다.</b> 시험은 입력 권한이 있는 분이 만들고, 삭제는 관리 권한이 있는 분이 합니다.`}</p>` : nothing}
       ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>시행일</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${ed ? html`<th>설정</th>` : nothing}<th>점수 엑셀</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td>${e.date ? dt(e.date) : html`<span class="note nw">정하지 않음</span>`}</td><td class="num">${e.takers}명</td>
@@ -279,7 +290,7 @@ export function manageMain(app: App): TemplateResult {
       <p class="note" style="margin:var(--sp-2) 0 0">점수 엑셀 · 결과 엑셀 ${qtip("점수 엑셀 받기 = 그 시험의 문항과 점수를 엑셀로 받기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [엑셀로 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.")}</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
-      <p class="note" style="margin:0">엑셀(.xlsx) 파일을 여러 개 고릅니다 ${qtip(html`성적을 넣어 둔 엑셀(.xlsx) 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다. 만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다. 한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.`)}</p>
+      <p class="note" style="margin:0">엑셀(.xlsx) 파일을 여러 개 고릅니다 ${qtip(html`성적을 넣어 둔 엑셀(.xlsx) 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다. 문항 만점을 넘는 점수는 만점으로 맞춰 넣고 어느 점수인지 보여 드립니다. 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다.`)}</p>
       <div style="margin:8px 0 12px">${filePick({ label: "엑셀 파일 고르기", name: "가져올 엑셀 파일", accept: ".xlsx", multiple: true,
         hint: "여러 개를 한꺼번에 고를 수 있습니다(.xlsx)", onFiles: (fs) => addFiles(app, fs) })}</div>
       ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>넣을 과목</th><th>넣을 센터</th><th>미리 보기</th></tr></thead><tbody>

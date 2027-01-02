@@ -194,6 +194,14 @@ Deno.test({ name: "붙여넣기: 하나라도 만점 초과면 아무것도 넣�
   eq(r.status, 400);
   ok(r.json.error.includes("라 1-1번") && r.json.error.includes("만점(10) 초과"), r.json.error);
   eq(taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").s, [null, null], "앞의 맞는 칸도 안 들어감");
+  // 새 화면(skip_bad): 틀린 칸만 빼고 넣고, 뺀 칸이 누구 · 몇 번 · 왜인지 돌려준다(원본 onGridPaste 와 같음). 이미 있던 점수는 그대로
+  const some = ok200(await W(T.ed, "mockPaste", { id: I.e, cells, skip_bad: true }));
+  eq([taker(some, "라").s, some.changed, some.skipped], [[8, null], 1, [{ attempt_id: cells[1].attempt_id, item_id: cells[1].item_id, who: "라", subj: "sci", no: sh.items.sci[1].no, value: String(cells[1].value), why: "만점(10) 초과" }]]);
+  const odd = [{ ...cells[0], value: "여덟", from: 8 }, { ...cells[1], value: -1 }];
+  const none = ok200(await W(T.ed, "mockPaste", { id: I.e, cells: odd, skip_bad: true }));
+  eq([taker(none, "라").s, none.changed, none.skipped.map((x: J) => [x.value, x.why])], [[8, null], 0, [["여덟", "숫자가 아닙니다"], ["-1", "음수입니다"]]], "모두 틀리면 아무 칸도 안 바뀌고 있던 점수도 그대로");
+  eq((await W(T.ed2, "mockPaste", { id: I.e, cells: [{ ...cells[0], value: 3, from: 1 }, cells[1]], skip_bad: true })).json.code, "cell_conflict", "그사이 바뀐 칸이 섞이면 전처럼 아무것도 안 넣음");
+  ok200(await W(T.ed, "mockPaste", { id: I.e, cells: [{ ...cells[0], value: "", from: 8 }] }));
   cells[1].value = 9.5;
   eq(taker(ok200(await W(T.ed, "mockPaste", { id: I.e, cells })), "라").s, [8, 9.5]);
 }});
@@ -593,10 +601,11 @@ Deno.test({ name: "시행일을 고치면 저절로 채워진 학년만 따라 �
   const a = await day("2045-01-09", "2044-01-09", { regrade: 0 });
   eq([a.value, a.exam.date, a.regrade.n, a.regrade.list.map((x: J) => `${x.was} → ${x.to}`).sort()], ["2044-01-09", "2044-01-09", 4, ["중1 → 중2", "중1 → 중2", "중1 → 중2", "중2 → 중3"]], "넣기 · 졸업 · 채움 · 옛 넷");
   eq([(await get()).exam.date, of(await get())], ["2044-01-09", ["중1", "중1", "중3", "중1", "중1", "중2", "중1"]], "쓰지 않음");
+  eq(a.need_ack, true, "쓰지 않고 먼저 묻는 답 = 저장 안 됨");
   // 본 수가 다르면 다시 묻고, 옛 화면(regrade 없음)은 전처럼 시행일만
   eq((await day("2045-01-09", "2044-01-09", { regrade: 3 })).regrade.n, 4, "그사이 달라지면 다시 물음");
   const rev = (await get()).exam.revs.math, b = await day("2045-01-09", "2044-01-09", { regrade: 4 });
-  eq([b.value, b.regraded, "regrade" in b], ["2045-01-09", 4, false]);
+  eq([b.value, b.regraded, "regrade" in b, "need_ack" in b], ["2045-01-09", 4, false, false]);
   let sh = await get();
   eq([of(sh), sh.exam.revs.math], [["중2", "중2", "중3", "중1", "중1", "중3", "중2"], rev + 1], "손으로 고친 둘과 기록 없는 줄은 그대로");
   const lg = ok200(await W(T.ed, "mockLog", { id, v: 2, kind: "taker" })).rows.filter((r: J) => r.field_ko === "학년").slice(0, 4).map((r: J) => `${r.before} → ${r.after}`).sort();
@@ -650,7 +659,11 @@ Deno.test({ name: "모의고사 학년도 기간 글 · 받지 않는 세 가지
   eq((await get()).cutoffs.map((x: J) => [x.name, x.math, x.sci]), [["가상고", 9999, null], ["다상고", 5000, null], ["나상고", 9999, null]]); eq((await get()).items.math.map((x: J) => x.no), ["1", "6", "5"]);
   // 배점이 아직 없으면 만점을 모르므로 견주지 않는다
   eq(overCuts([{ name: "가", math: 300, sci: null }], cutLimit({ math: [], sci: [] }, g.exam.areas, g.exam.conv)), []);
-  eq(cutLimit({ math: [{ area: "대수", max: 50 }], sci: [] }, g.exam.areas, g.exam.conv), { math: 200, sci: null }, "한 과목 시험은 200점 눈금");
+  eq(cutLimit({ math: [{ area: "대수", max: 50 }], sci: [] }, g.exam.areas, g.exam.conv), { math: 60, sci: null }, "한 과목 시험도 그 과목 만점 × 비율");
+  // 과학 문항을 모두 지운 한 과목 시험: 수학 커트라인은 수학 환산 만점까지만(전에는 200 까지 받았다)
+  for (const x of (await get()).items.sci) ok200(await W(T.ed, "mockItemDelete", { id, item_id: x.id }));
+  g = await get(); const top = cutLimit(g.items, g.exam.areas, g.exam.conv).math as number; ok(top > 0 && top < 200, String(top));
+  ok200(await cut(1, "math", null, 5000)); ok200(await cut(1, "math", top)); no(await cut(1, "math", 200, top), "bad_cutoff", `수학 200이 수학 환산 만점 ${top}점보다 큽니다`);
   ok200(await W(T.adm, "mockDelete", { id, ver: (await get()).exam.ver }));
 } });
 Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 · 적힌 날 · 다른 학년도 · 다른 작업공간은 그대로 · 다시 실행해도 같음 · impact.sql 이 새로 들어올 학기를 미리 알려 줌", ...opts, fn: async () => {
@@ -744,6 +757,27 @@ Deno.test({ name: "답만 잃은 뒤 고친 표를 다시 붙임(틀193): 지금
   ok200(await set(20, 10)); eq(code(await set(30, 10)), [409, "cell_conflict"]); eq(code(await set(30, 10, [25])), [409, "cell_conflict"]);
   ok200(await set(30, 10, [20])); eq(await max(), 30);
   ok200(await W(T.adm, "mockDelete", { id, ver: ok200(await W(T.adm, "mockGet", { id })).exam.ver }));
+} });
+
+// 학년도는 사람이 고른 값이고 날짜가 바꾸지 않는다. 날짜가 하는 일은 둘: 기간 밖 알림(8월은 새 학년도 쪽) · 학기 기간 안의 시험을 그 학기에 넣기(0064)
+Deno.test({ name: "학년도가 바뀌는 날(7월 31일 · 8월 1일 · 8월 31일 · 9월 1일): 시행일 · 보는 날을 넣고 고쳐도 학년도는 그대로 · 기간 밖 알림 · 드는 학기", ...opts, fn: async () => {
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2028, round: 77, title: "가상 바뀌는 날" })).id as number;
+  const [c] = await sql`insert into class.courses (workspace_id, name, sort, school_year) values ('weiz', '가상 바뀌는 날 과정', 98, 2028) returning id::int as id`;
+  const [t] = await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${c.id}, '한 해', '2026-09-01', '2027-07-31') returning id::int as id`;
+  const get = async () => ok200(await W(T.ed, "mockGet", { id })).exam, inTerm = async () => (await sql`select 1 from class.term_mock_plan where term_id = ${t.id} and assessment_id = ${id}`).length === 1;
+  const days: [string, boolean, boolean][] = [["2026-07-31", false, false], ["2026-08-01", true, false], ["2026-08-31", true, false], ["2026-09-01", true, true],
+    ["2027-07-31", true, true], ["2027-08-01", false, false], ["2027-08-31", false, false], ["2027-09-01", false, false]];
+  let from = "";
+  for (const [day, inside, term] of days) {
+    ok200(await W(T.ed, "mockExamCell", { id, field: "date", value: day, from })); from = day;
+    const e = await get(); eq([e.date, e.school_year, dayOut(e.school_year, e.date) === "", await inTerm()], [day, 2028, inside, term], day);
+  }
+  ok(dayOut(2029, "2027-08-01") === "" && dayOut(2029, "2027-07-31") !== "" && dayOut(2027, "2026-07-31") === "" && dayOut(2027, "2026-08-01") !== "", "앞 · 뒤 학년도와 맞물림");
+  // 시행일이 비었을 때 실전특강에서 적는 날(보는 날)도 같은 학기에 든다
+  ok200(await W(T.ed, "mockExamCell", { id, field: "date", value: "", from })); eq(await inTerm(), false, "날이 없으면 들지 않음");
+  let ver = 0;
+  for (const [day, , term] of days) { ver = ok200(await W(T.wk, "termMockSave", { term_id: t.id, assessment_id: id, on_date: day, ver })).ver; eq([(await get()).school_year, await inTerm()], [2028, term], `보는 날 ${day}`); }
+  await sql`delete from class.courses where id = ${c.id}`; ok200(await W(T.adm, "mockDelete", { id, ver: (await get()).ver }));
 } });
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

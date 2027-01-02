@@ -2,7 +2,7 @@
 // 차례: ① 서식(밑줄·굵게) — 문항 창 막대로 밑줄 → 목록·응시 화면에 그대로 · 붙여넣기 정리 · 기호 고르기 · DB 에 바로 넣은 위험한 글도 응시 화면에서 실행되지 않음
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
-import { diagAccounts, diagAudio, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
+import { diagAccounts, diagAudio, diagIssue, diagPaper, diagTake, hop, listen, WS } from "./diag_kit";
 import { API } from "./urls";
 import { readFileSync } from "node:fs";
 import { prepare, resetDb } from "./fixtures";
@@ -93,7 +93,7 @@ test("① 서식: 응시 화면에 밑줄·굵게가 그대로 · DB 에 바로 
   await expect(ask.locator("u")).toHaveText("질문");
   await expect(ask.locator("b")).toContainText("듣기");
   await expect(page.locator(".dx-pass u")).toHaveText("가상 붙인 밑줄");
-  await page.getByRole("button", { name: "다음 ▶" }).click();
+  await hop(page, page.getByRole("button", { name: "다음 ▶" }));
   await expect(ask).toContainText("다음 중 밑줄 친 낱말");
   await expect(ask.locator("u")).toHaveText("밑줄 친");
   await expect(page.locator(".dx-q img, .dx-q script, .dx-q svg, .dx-q a, .dx-q [onclick]")).toHaveCount(0);
@@ -349,7 +349,7 @@ test("⑦ 응시 화면: 한 쪽 3문항·2열(이 PC 에 남음) · 복수정�
   await shot(page, "exam_layout_1440");
   // 듣기: 미리 받은 소리(이 화면 안 주소)로 틂 — 횟수는 서버가 셈
   await page.waitForLoadState("networkidle");
-  await page.locator(".dx-audio").getByRole("button", { name: "듣기" }).click();
+  await listen(page);
   await expect(page.locator("audio.dx-player")).toHaveAttribute("src", /^blob:/);
   await expect(page.locator(".dx-audio")).toContainText("남은 듣기 1 / 2번");
   // 새로 고침 → 창 닫기 경고가 한 번 뜸(받으면 이어서 열림 — 쪽 모양 그대로)

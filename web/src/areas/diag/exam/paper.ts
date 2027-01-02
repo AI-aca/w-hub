@@ -12,7 +12,10 @@ import { type Layout, layoutPicker, pageOf } from "./layout";
 import { ANSWER_MAX, answerLen } from "./answers";
 import { bundleRange } from "./range";
 
+/** 먼저 묻는 창(원본 confirm — 쪽 옮기기 · 듣기): 까닭 글 · 그대로 둠 / 함 단추 글 · 함을 누르면 할 일 */
+export interface PaperAsk { title: string; lines: string[]; no: string; yes: string; run: () => void }
 export interface PaperState {
+  /** 지금 묻는 창(없으면 null). 묻는 동안 듣던 소리 · 남은 시간은 그대로 간다 */ ask: PaperAsk | null;
   paper: ExamPaper; idx: number; answers: Record<string, string>;
   /** 남은 초(화면이 1초마다 줄임, 서버 값으로 다시 맞춤) */ remaining: number;
   /** 시간 제한이 있는 시험지인지(없으면 남은 시간 대신 '시간 제한 없음') */ limited: boolean;
@@ -34,6 +37,7 @@ export interface PaperActions {
   /** 쪽 모양 바꾸기 */ layout: (l: Layout) => void;
   /** 답을 파일로 내려받기 */ download: () => void;
   /** 그림이 나오지 않을 때 */ imageFailed: () => void;
+  /** 먼저 묻는 창의 답 */ answerAsk: (yes: boolean) => void;
   askQuit: () => void; cancelQuit: () => void; quit: () => void;
   /** 더 이어 쓸 수 없는 응시에서 입장 화면으로 */ exit: () => void;
 }
@@ -163,6 +167,15 @@ function closedBox(s: PaperState, on: PaperActions): TemplateResult {
   </div></div>`;
 }
 
+function askBox(a: PaperAsk, on: PaperActions): TemplateResult {
+  return html`<div class="dx-scrim"><div class="dx-confirm" role="dialog" aria-modal="true" aria-labelledby="dx-ask-h" data-testid="dx-ask">
+    <h2 id="dx-ask-h" class="dx-sub">${a.title}</h2>
+    ${a.lines.map((t) => html`<p>${t}</p>`)}
+    <div class="dx-btns"><button class="btn" data-testid="dx-ask-no" @click=${() => on.answerAsk(false)}>${a.no}</button>
+      <button class="btn pri" data-testid="dx-ask-yes" @click=${() => on.answerAsk(true)}>${a.yes}</button></div>
+  </div></div>`;
+}
+
 export function paperView(s: PaperState, on: PaperActions): TemplateResult {
   const qs = s.paper.questions, q = qs[s.idx], low = s.limited && s.remaining <= 300;
   if (!q) return html`<section class="dx-card"><p class="note">문항이 없습니다. 선생님께 알려 주세요.</p></section>`;
@@ -189,6 +202,7 @@ export function paperView(s: PaperState, on: PaperActions): TemplateResult {
       ${pg.pages > 1 && !one ? html`<span class="note">${pg.page + 1} / ${pg.pages}쪽</span>` : nothing}
       <button class="btn" ?disabled=${pg.to >= qs.length} @click=${() => on.go(pg.to)}>다음${one ? "" : " 쪽"} ▶</button></div>
     ${s.err && !s.confirm && !s.quit ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
+    ${s.ask && !s.closed && !s.confirm && !s.quit && !s.submitting ? askBox(s.ask, on) : nothing}
     ${s.confirm ? confirmBox(s, on) : nothing}
     ${s.quit ? quitBox(s, on) : nothing}
     ${s.closed ? closedBox(s, on) : nothing}

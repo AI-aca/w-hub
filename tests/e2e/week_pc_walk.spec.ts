@@ -328,7 +328,7 @@ test("맡은 반만 있는 선생님: 맡은 칸은 넣고 되돌림 · 맡지 �
   if (open) { await type(page, N[1], "3주차 테스트", "33"); await page.waitForTimeout(2500); await shot(page, "9_맡지않은_한항목씩_친뒤"); expect.soft(await c.inputValue(), "막힌 값은 남지 않음").toBe(""); }
   expect.soft((await row(S.t2, 2, S.kid[N[1]], S.A, S.sci))!.test).toBe(null);
   await hash(page, `${S.t2.id}/week/fill/${S.A}/${S.math}/mine`);
-  await expect.soft(page.getByRole("table", { name: "주간 기록 안 쓴 곳" }).locator("thead th")).toHaveCount(2, LOAD);
+  await expect.soft(page.getByRole("table", { name: "주간 기록 안 쓴 곳" }).locator("thead th"), "주차 · 시작 날짜 · 때 + 내 수업 하나").toHaveCount(4, LOAD);
 });
 
 test("지난 날짜로 반을 옮긴 학생: 다른 화면에서 옮기고 돌아오면 앞 반 · 새 반 표가 바로 맞음 · 점수가 따라감", async ({ page }) => {

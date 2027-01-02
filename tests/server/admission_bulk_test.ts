@@ -174,8 +174,14 @@ Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 →
   await bad({ target: 300, cutoffs: [{ min: 200, label: "" }, two[1]] }, "1번째 구간의 문구를 넣으세요.");
   await bad({ target: 300, cutoffs: [{ min: 200, label: "가".repeat(41) }, two[1]] }, "1번째 구간의 문구는 40자까지입니다.");
   await bad({ target: 300, cutoffs: [{ min: "", label: "가상" }, two[1]] }, "1번째 구간의 점수를 -999~400 사이 숫자로 넣으세요.");
-  await bad({ target: 300, cutoffs: [{ min: 200, label: "가상" }, { min: 200, label: "가상2" }, two[1]] }, "구간 점수는 위에서 아래로 높은 점수부터 넣으세요(같은 점수는 안 됩니다).");
+  await bad({ target: 300, cutoffs: [{ min: 200, label: "가상" }, { min: 200, label: "가상2" }, two[1]] }, "200점 구간이 두 줄입니다. 점수를 서로 다르게 넣으세요.");
+  await bad({ target: 300, cutoffs: [{ min: 200, label: "가상" }, { min: 250, label: "가상2" }, { min: 200, label: "가상3" }, two[1]] }, "200점 구간이 두 줄입니다. 점수를 서로 다르게 넣으세요."); // 떨어져 있어도 막음
   eq((await sql`select count(*)::int as n from core.settings where key = 'admission_scoring'`)[0].n, 0, "막힌 저장은 남지 않음");
+  // 차례가 뒤섞여 있으면 원본(setScoring)처럼 높은 점수부터 세워 저장하고, 세운 차례를 바로 돌려준다. 문구는 점수를 따라가고 '나머지' 줄은 늘 맨 아래
+  const mix = ok200(await W(T.ad, "admScoringSave", { target: 300, cutoffs: [{ min: 250, label: "가상 셋째" }, { min: 310, label: "가상 첫째" }, { min: -5, label: "가상 넷째" }, { min: 290.5, label: "가상 둘째" }, { min: null, label: "가상 나머지" }] }));
+  const want = [[310, "가상 첫째"], [290.5, "가상 둘째"], [250, "가상 셋째"], [-5, "가상 넷째"], [null, "가상 나머지"]];
+  eq(mix.scoring.cutoffs.map((c: J) => [c.min, c.label]), want);
+  eq(ok200(await W(T.ad, "admSettings")).scoring.cutoffs.map((c: J) => [c.min, c.label]), want, "다시 열어도 같은 차례");
   const sv = ok200(await W(T.ad, "admScoringSave", { target: 100, cutoffs: [{ min: -999, label: "가상 모두 위" }, { min: 5, label: "가상 나머지" }] }));
   eq(sv.scoring, { target: 100, cutoffs: [{ min: -999, label: "가상 모두 위" }, { min: null, label: "가상 나머지" }] });
   const [row] = await sql`select value from core.settings where key = 'admission_scoring'`;
@@ -186,8 +192,8 @@ Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 →
   eq(j.status, "done");
   const [d] = await sql`select scores_json from admission.diagnoses where record_file_id = ${F.A}`;
   eq(d.scores_json.currentBand, "가상 모두 위");
-  const logs = await sql`select detail from core.audit_log where action = '생기부 점수 기준 저장'`;
-  eq(logs.map((x) => x.detail), [{ target: 100, cutoffs: 2 }]);
+  const logs = await sql`select detail from core.audit_log where action = '생기부 점수 기준 저장' order by id`;
+  eq(logs.map((x) => x.detail), [{ target: 300, cutoffs: 5 }, { target: 100, cutoffs: 2 }]);
 }});
 
 Deno.test({ name: "일괄 진단: 학생마다 따로 — 한 명이 실패해도 다른 학생 진단은 남고, 실패한 학생은 다시 진단 대상", ...opts, fn: async () => {

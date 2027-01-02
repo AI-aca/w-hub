@@ -13,6 +13,7 @@ import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, nw, toast } from "../../shared/ui/ui";
 import { askCell, askConflict } from "../../shared/ui/conflict";
 import { failHere } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerName, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
@@ -129,7 +130,7 @@ async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "
       putSubjects(r.subjects, at);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.code === "order_changed") {
-        toast("다른 분이 과목 순서를 먼저 바꿨습니다. 최신 목록을 불러옵니다.", "bad");
+        toast(saidAs("다른 분이 과목 순서를 먼저 바꿨습니다. 최신 목록을 불러옵니다.", { why: errMsg(e) }), "bad");
         await loadBoot(app);
         SG.st = "";
         return;
@@ -204,7 +205,7 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
     const c = A.ws === at.ws ? A.boot?.centers.find((x) => x.id === at.center) : undefined; // 지금 목록에 적는다 — 쓴 때의 목록을 잡아 두면, 다시 보내는 사이 목록을 새로 받았을 때 옛 이름으로 돌아가 보였다
     if (c) c.display_name = r.display_name;
     if (!r.conflict) saved(key, r.display_name);
-    if (!same(at)) { if (r.conflict) toast(`[${at.name}] 학원 표시 이름을 다른 분이 먼저 바꿔 저장하지 않았습니다.`, "bad"); return; }
+    if (!same(at)) { if (r.conflict) toast(saidAs(`[${at.name}] 학원 표시 이름을 다른 분이 먼저 바꿔 저장하지 않았습니다.`, { of: ["center_id"] }), "bad"); return; }
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       done();

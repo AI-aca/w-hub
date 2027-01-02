@@ -103,8 +103,8 @@ test("7 요일별 시간표 아래: 수업 시각 · 담당 선생님(맡은 회
   await expect(per).toBeVisible(LOAD);
   for (const t of ["1교시", "10:00~12:00", "쉬는 시간", "12:00~13:00", "2교시", "13:00~15:00", "수업 합계", "240"]) await expect(per).toContainText(t);
   const tea = page.getByTestId("tt-teachers");
-  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사갑 · 수업 3번");
-  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사을 · 수업 3번");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" }).filter({ hasText: "가상강사갑" }).locator("td").last()).toHaveText("3번");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" }).filter({ hasText: "가상강사을" }).locator("td").last()).toHaveText("3번");
   const wk = page.getByTestId("tt-weekkinds");
   await expect(wk).toContainText("보통 주 시간표 1주차 · 3주차", LOAD);
   await expect(wk).toContainText("모의고사 보는 주 시간표 2주차");
@@ -117,4 +117,28 @@ test("7 요일별 시간표 아래: 수업 시각 · 담당 선생님(맡은 회
   await expect.poll(async () => (await call(page.request, "syllabusList", { term_id: S.term })).texts.tt_rules.body, LOAD).toBe("가상 운영 원칙: 결원 시 같은 반 다른 선생님이 대신");
   await page.reload();
   await expect(page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true })).toHaveValue("가상 운영 원칙: 결원 시 같은 반 다른 선생님이 대신", LOAD);
+});
+
+test("담당 선생님 표: 선생님을 정하지 않은 수업도 '정하지 않음' 줄로 나오고, 수업이 없는 반 · 과목은 줄이 없음", async ({ page }) => {
+  const rq = page.request, m = await call(rq, "classMeta"), cid = (n: string) => m.classes.find((x: J) => x.name === n).id, geo = m.subjects.find((x: J) => x.name === "기하").id;
+  await call(rq, "classSetup", { kind: "class", course_id: S.course, name: "가상다반" }); // 수업이 하나도 없는 반
+  const free = async (week: string) => { // 그 주의 가상나반 기하에서 선생님을 비움
+    const x = (await call(rq, "classTerm", { term_id: S.term })).sessions.find((s: J) => s.week_label === week && s.cells.some((c: J) => c.class_id === cid("가상나반") && c.subject_id === geo));
+    await call(rq, "sessionSave", { term_id: S.term, id: x.id, ver: x.ver, on_date: x.on_date, start_t: x.start_t, end_t: x.end_t, week_label: x.week_label, mock: x.mock,
+      cells: x.cells.map((c: J) => c.class_id === cid("가상나반") && c.subject_id === geo ? { ...c, staff_id: null } : c) });
+  };
+  const rows = page.getByTestId("tt-teachers").locator("tbody tr"), na = rows.filter({ hasText: "가상나반" }).filter({ hasText: "기하" });
+  const texts = () => na.evaluateAll((xs) => xs.map((x) => [...x.querySelectorAll("td")].map((t) => t.textContent!.trim()).join("|")));
+  await free("1주차");
+  await owner(page, "summary");
+  await expect.poll(texts, LOAD).toEqual(["가상나반|기하|가상강사을|2번", "가상나반|기하|정하지 않음|1번"]);
+  await free("2주차"); await free("3주차");
+  await page.reload();
+  await expect.poll(texts, LOAD).toEqual(["가상나반|기하|정하지 않음|3번"]);
+  await expect(rows.filter({ hasText: "가상다반" }), "수업이 없는 반").toHaveCount(0);
+  await expect(rows).toHaveCount(4);
+  for (const [w, h] of [[1707, 897], [1280, 800]]) {
+    await page.setViewportSize({ width: w, height: h }); await page.getByTestId("tt-teachers").scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+    await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/class_175b/담당선생님_정하지않음_${w}.png` });
+  }
 });

@@ -142,6 +142,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     }
     const scr = await panels(page, view === "qstats" ? "main.main .rp-panel" : "main.main .rs-ch");
     expect(scr.map((p) => p.title)).toEqual(view === "qstats" ? ["문항 형태", ws === "weiz" ? "단원 구성" : "출처", ws === "weiz" ? "난이도 분포" : "변형 유무 분포", "유형"] : ws === "weiz" ? ["난이도 분포", "단원 구성", "유형"] : ["변형 유무 분포", "유형", "출처"]);
+    expect(JSON.stringify(scr), "단원은 학년 머리 [중2] 와 (22개정) 을 떼고 보임(저장된 값은 그대로 — 할 일 27번 ①)").not.toMatch(/\[중2\]|개정\)/);
     for (const p of scr) { expect(p.arcs, `${p.title} 조각 색 = 목록 색`).toEqual(p.items.map((x) => x[3])); expect(new Set(p.arcs).size, `${p.title} 색이 겹치지 않음`).toBe(p.arcs.length); expect(p.items.every((x) => /^\d+%$/.test(x[2]!)), "소수점 없는 %").toBe(true); }
     const kpi = view === "qstats" ? await main.locator(".kpi").evaluateAll((ks) => ks.map((k) => [k.querySelector(".k")!.textContent, k.querySelector(".v")!.textContent])) : null;
     const pv = await openPv(page);
@@ -219,6 +220,7 @@ for (const [view, top] of [["qstats", 9], ["qreport", 5]] as const) {
     const scr = await rests(page, "main.main"), unit = scr.filter((x) => x[0] === `단원 구성 — 그 외 ${90 - top}개`);
     expect(new Set(unit.map((x) => x[1])).size).toBe(90 - top);
     expect(unit.reduce((t, x) => t + Number(x[2]), 0)).toBe(130 - top * 2); // 앞의 40개 단원은 두 문항씩
+    expect(unit.every((x) => /^가상 단원 \d+ 이름이 조금 긴 단원의 성질과 활용$/.test(String(x[1]))), `'그 외' 단원도 줄인 이름: ${unit[0]?.[1]}`).toBe(true);
     expect(scr.length - unit.length, "유형의 '그 외'").toBe(14 - top);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "가로로 넘치지 않음").toBeLessThanOrEqual(0);
     await shot(page, `A_단원많음_${view}_1화면`);
@@ -231,3 +233,41 @@ for (const [view, top] of [["qstats", 9], ["qreport", 5]] as const) {
     await save(page, "이미지로 저장", n, `A_단원많음_${view}_3그림`);
   });
 }
+
+for (const [ws, W] of [["weiz", "A"], ["yonsei", "B"]] as const) test(`${W} 줄이면 이름이 같아지는 단원(15개정 · 22개정 / 학년 머리만 다름)만 저장된 이름 그대로, 나머지는 줄임 — 그림 · 표 · 보기 · 저장한 그림, 항목 수 · 문항 수는 그대로`, async ({ page, request }) => {
+  test.setTimeout(180_000);
+  let school = S.sm;
+  if (ws === "yonsei") { // 작업공간 B 는 위 시험들이 단원 없는 영어만 본다 — 수학 과목과 중학교 하나를 더함
+    await call(request, ws, "naesinSubjectSave", { center_id: S.b, name: "수학", layout: "basic", sort: 20 });
+    await call(request, ws, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["특상", "상", "중", "하"] });
+    sql(`insert into org.schools (workspace_id, center_id, name, level) values ('yonsei', ${S.b}, '가상두모양중', '중')`);
+    school = ((await call(request, ws, "naesinPick", { area: "analysis" })).schools as J[]).find((x) => x.name === "가상두모양중")!.id;
+  }
+  const at = (view: string) => `/#/${ws}/naesin/${view}?c=${ws === "weiz" ? S.a : S.b}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${school}&g=3&e=${encodeURIComponent("1-기말")}`, tag = ws === "weiz" ? "" : "-b";
+  const u = "이차함수의 그래프", put: [string, number][] = [[`[중3] ${u} (22개정)`, 4], [`[중3] ${u} (15개정)`, 3], [`[중2] ${u} (22개정)`, 2], ["[중3] 삼각비 (22개정)", 1]];
+  const qs = put.flatMap(([unit, n]) => Array.from({ length: n }, () => unit)).map((unit, i) => ({ no: String(i + 1), form: "객관식", qtype: "계산", unit, difficulty: "중", content: `가상 문항 ${i + 1}` }));
+  await call(request, ws, "anaSave", { school_year: year, semester: 1, base: 0, school_id: school, subject: "수학", grade: 3, period: "기말", comment: "", questions: qs });
+  for (const view of ["qreport", "qstats"]) {
+    if (view === "qreport") await openAs(page, "owner@test.kr", at(view)); else await page.goto(at(view)); // 로그인은 한 번만
+    const sel = view === "qstats" ? "main.main .rp-panel" : "main.main .rs-ch";
+    await expect(page.locator(`${sel} .dn`).first()).toBeVisible();
+    const one = (await panels(page, sel)).find((p) => p.title === "단원 구성")!;
+    expect(one.items.map((x) => x.slice(0, 3)), view).toEqual([...put.slice(0, 3).map(([k, n]) => [k, String(n), `${n * 10}%`]), ["삼각비", "1", "10%"]]);
+    const cells = [...put.slice(0, 3).flatMap(([k, n]) => Array.from({ length: n }, () => k)), "삼각비"];
+    if (view === "qreport") expect(await page.locator("main.main .rs-q tbody td.u").allTextContents(), "문항 표").toEqual(cells);
+    await prPhoto(page, 0, `unit-same${tag}-${view}`); await prPhoto(page, 0, `unit-same${tag}-${view}-1280`, 1280);
+    const pv = await openPv(page);
+    expect((await panels(page, "dialog.pv .rp-panel")).find((p) => p.title === "단원 구성"), `${view} 종이 = 화면`).toEqual(one);
+    if (view === "qreport") expect(await page.locator("dialog.pv .rp-q tbody td.u").allTextContents(), "종이의 문항 표").toEqual(cells);
+    await page.setViewportSize({ width: 1707, height: 1600 }); // 종이 한 장이 창 안에 다 들게
+    await page.waitForTimeout(300);
+    await pv.locator(".pv-pages").evaluate((e: HTMLElement) => e.style.setProperty("zoom", "")); // 저장한 그림과는 종이(A4) 크기로 견줌
+    await expect(pv.locator(".paper")).toHaveCount(1);
+    const sheet = await pv.locator(".paper").screenshot();
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await closePv(page);
+    const [d] = await save(page, "이미지로 저장", 1, `${W}_같은단원_${view}_3그림`), cmp = await near(page, readFileSync((await d.path())!), sheet);
+    expect(cmp, `${view} 저장한 그림 = 종이 ${JSON.stringify(cmp)}`).toMatchObject({ w: 1588, h: 2246 });
+    expect(cmp.off, "많이 다른 화소(%)").toBeLessThan(1);
+  }
+});

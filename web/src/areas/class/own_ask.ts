@@ -36,7 +36,7 @@ function othersIn(app: App, cells: Cell[]): string {
 /** 줄 삭제 물음에 적는 '줄과 반 칸 n개를 삭제할까요?' — 다른 분 칸이 들어 있으면 몇 개 · 누구 칸인지 따로 적는다 */
 export function delWhat(app: App, cells: Cell[]): string {
   const o = othersIn(app, cells);
-  return `${cells.length ? `줄과 반 칸 ${cells.length}개를` : "줄을"} 삭제할까요?${o ? ` ${o}` : ""}`;
+  return `${cells.length ? `줄과 반 칸 ${cells.length}개를` : "줄을"} 삭제할까요?${o ? ` ${o}` : ""}${cells.length > 1 ? " 화면에서 고른 반과 상관없이 이 줄의 모든 반 칸이 삭제됩니다." : ""}`;
 }
 /** 다른 분 칸이 든 줄의 요일(날짜) · 시간을 바꾸기 전에 한 번 묻는다(원장님 결정 12-28: 막지 않고 알림). was = 지금 저장된 줄, 글은 '토요일 10:00~12:00' 꼴 */
 export function moveOk(app: App, was: string, now: string, cells: Cell[]): true | Promise<boolean> {
