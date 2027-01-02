@@ -1,7 +1,7 @@
 // 받아 둔 명단이 다른 화면의 저장을 따라가는지(web/src/shell/fresh.ts — 학생 · 홈 · 관리 걷기 12-25): 입시 목록 넷과 학생 목록을 열어 둔 채
 //   학생 한 명 화면도 같다: 다른 메뉴에서 바뀐 뒤 같은 학생으로 돌아오면 탭 줄이 새 값이다.
-//   [학생]에서 등록 · 보관하고 새로 고침 없이 돌아오면 네 목록에 나타나고 빠진다. 저장이 없으면 학생 목록은 다시 받지 않는다. 두 작업공간 · 가상 학생.
-//   입시 네 목록은 다른 분이 바꾼 것도 돌아오면 보인다: 받는 동안 보이던 줄이 비지 않고, 찾던 글 · 보던 자리가 남고, 창이 열려 있으면 닫은 뒤에 갈아 끼운다(할 일 목록 123번).
+//   [학생]에서 등록 · 보관하고 새로 고침 없이 돌아오면 네 목록에 나타나고 빠진다. 두 작업공간 · 가상 학생.
+//   입시 네 목록도 학생 목록도 저장이 없어도 돌아올 때마다 뒤에서 새로 받아 다른 분이 바꾼 것이 보인다: 받는 동안 보이던 줄이 비지 않고, 찾던 글 · 보던 자리가 남고, 창이 열려 있으면 닫은 뒤에 갈아 끼운다(할 일 목록 123 · 126번, 학생 쪽은 student_back_fresh.spec.ts).
 import { expect as base, test, type Page, type Request } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -47,10 +47,10 @@ for (const ws of ["weiz", "yonsei"]) test(`다른 화면에서 등록 · 보관 
   p.on("request", (r) => { if (r.url().endsWith("/api") && r.method() === "POST") calls.push(String((r.postDataJSON() as J | null)?.action)); });
   await openAs(p, OW, `/#/${ws}/record?y=all`, 30_000);
   for (const m of [...LISTS, "학생"]) { await top(p, m); await expect(row(p, OLD), m).toHaveCount(1); }
-  // 저장이 없으면: 학생 목록은 돌아와도 다시 받지 않음. 입시 네 목록은 돌아올 때마다 뒤에서 한 번씩(다른 분이 바꾼 것이 보이게 — 할 일 목록 123번)
+  // 저장이 없어도 돌아올 때마다 뒤에서 한 번씩(다른 분이 바꾼 것이 보이게 — 할 일 목록 123 · 126번)
   calls.length = 0;
   for (const m of [...LISTS, "학생"]) { await top(p, m); await expect(row(p, OLD), m).toHaveCount(1); }
-  expect(calls.filter((a) => a === "studentList"), "저장 없음 → 학생 목록은 다시 받지 않음").toEqual([]);
+  expect(calls.filter((a) => a === "studentList").length, "학생 목록은 돌아올 때 한 번").toBe(1);
   expect(calls.filter((a) => a === "admList").length, "입시 목록은 연 목록마다 한 번").toBe(LISTS.length);
   // [학생]에서 등록(입시 등록까지 함께)
   await p.locator("main.main").getByRole("button", { name: "+ 학생 등록" }).click();

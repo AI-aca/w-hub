@@ -11,15 +11,16 @@ import { pct0 } from "../../shared/core/round1";
 import { brandSettled } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
-import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { marginBoxes } from "../../shared/ui/paper";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, stayed, TERM_PAPER } from "./state";
+import { GATE_BLANK, GATE_HEAD, gateOf, label, noTermList, sch, type Stage, stayed, TERM_PAPER } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
+import { redoAdvice } from "./advredo";
 import { admCrumb } from "./crumb";
 import { fixLink, swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe"; import { cameBack, newSeen } from "../../shell/fresh";
@@ -51,7 +52,7 @@ interface Rep {
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; center?: string; school_name: string };
-  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; owner_ask?: boolean; no_terms?: string[] };
+  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; /** 보고 있는 조언의 표시(서버 함수 배포 전이면 없음) */ advice_sum?: string; owner_ask?: boolean; no_terms?: string[] };
   report: Rep;
 }
 
@@ -367,32 +368,5 @@ async function pdfBytes(): Promise<Uint8Array> {
   return pdfOfJpegs(jpgs);
 }
 
-/** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단 결과표를 새로 읽음 */
-async function redo(app: App, did: number): Promise<void> {
-  if (R.busy) return;
-  if (!(await ask("조언 다시 만들기", "조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.", "다시 만들기"))) return;
-  if (R.busy) return;
-  const key = R.key;
-  // 보내기 전에 바쁨을 켠다(응답을 기다리는 동안 다시 누르면 같은 작업이 두 번 시작됨). 시작하지 못했으면 finally 에서 끈다
-  R.busy = "만드는 중… (몇 분 걸릴 수 있습니다)"; app.redraw();
-  let started = false;
-  try {
-    const { job_id } = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: did });
-    if (R.key !== key) return; // 그사이 다른 결과표로 옮김(바쁨은 load 가 이미 비움)
-    started = true;
-    R.stop = every(3000, async () => {
-      if (R.key !== key) return false;
-      const j = (await api<{ job: Job }>("admJobGet", { job_id })).job;
-      if (j.status === "done" || j.status === "failed" || j.status === "stopped") {
-        R.busy = ""; R.stop = null;
-        if (j.status === "done") toast(j.message, "ok"); else toast(j.error || j.message, "bad");
-        const [d, m] = key.split("/");
-        await load(app, Number(d), m as Mode);
-        return false;
-      }
-      return true;
-    });
-  } catch (e) { toast(errMsg(e), "bad"); } finally {
-    if (!started && R.key === key) { R.busy = ""; app.redraw(); }
-  }
-}
+/** 조언 다시 만들기(advredo.ts) */
+const redo = (app: App, did: number): Promise<void> => redoAdvice(app, did, R, (d, m) => load(app, d, m as Mode));
