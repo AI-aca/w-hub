@@ -2,7 +2,7 @@
 //   글만 고치거나 셈만 고치면 진다. 자료는 모두 지어낸 것. DB 가 필요 없다.
 import "../local/guard_first.ts";
 import { deepStrictEqual as eq, ok } from "node:assert";
-import { alertLines, convWay, DUE_RULE, REP_RULES, SCORE_WAY, SUM_WAY, SW_NONE, swRule } from "../../web/src/areas/class/rule_words.ts";
+import { alertLines, convWay, DUE_RULE, REP_RULES, SCORE_HEAD, SCORE_WAY, SUM_WAY, SW_NONE, swRule } from "../../web/src/areas/class/rule_words.ts";
 import { type AExam, type ARec, type AReview, computeAlerts } from "../../supabase/functions/api/lib/weekly_alerts.ts";
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { strengths } from "../../supabase/functions/api/lib/weekly_report.ts";
@@ -76,11 +76,12 @@ Deno.test("강점 · 보완할 점 글: 과목 · 시험 · 테스트 3점, 과�
   ok(!/\d/.test(SW_NONE.good + SW_NONE.bad), "빈 줄 글은 한 가지 점수로 말하지 않음");
 });
 Deno.test("과목 점수 글: 항목별 점수를 비율로 더한 뒤 노트 감점을 뺌", () => {
-  ok(/정한 비율로 더한 뒤 노트 감점을 뺀/.test(SCORE_WAY));
-  const at = (nt: number) => evaluate({ rules: { ...RULES_DEF, note_penalty: 4 }, subjects: [{ id: 1, name: "가상과목", category: "수학", sort: 1 }], sessions: [ses[0]], students: [{ student_id: "a", name: "가상학생", name_no: 1 }],
-    records: [{ session_id: 1, student_id: "a", subject_id: 1, att: null, book: null, beh: null, hw: "A", act_g: "A", nt }], reviews: [], exam: { rounds: [], of: () => null }, subjectsOf: () => [1] } as unknown as Parameters<typeof evaluate>[0]).rows[0].comp[1];
+  ok(/정한 비율로 더한 뒤 노트 감점을 뺀/.test(SCORE_WAY) && /항목별 점수를 정한 비율로 더하고 노트 감점을 뺌/.test(SCORE_HEAD));
+  const at = (nt: number, act?: number) => evaluate({ rules: { ...RULES_DEF, note_penalty: 4 }, subjects: [{ id: 1, name: "가상과목", category: "수학", sort: 1 }], sessions: [ses[0]], students: [{ student_id: "a", name: "가상학생", name_no: 1 }],
+    records: [{ session_id: 1, student_id: "a", subject_id: 1, att: null, book: null, beh: null, hw: "A", act_g: "A", act, nt }], reviews: [], exam: { rounds: [], of: () => null }, subjectsOf: () => [1] } as unknown as Parameters<typeof evaluate>[0]).rows[0].comp[1];
   const a = at(0), b = at(2);
   ok(a.total > 8, `견줄 점수가 있음 ${a.total}`); eq([b.ded, Math.round((a.total - b.total) * 1e9) / 1e9], [8, 8], "미흡 두 번 × 4점");
+  eq(at(0, 20).total, num(SCORE_HEAD, /(\d+)점 만점/), "모두 가장 좋으면 적힌 만점");
 });
 
 // ── 학생 리포트 종이 ──

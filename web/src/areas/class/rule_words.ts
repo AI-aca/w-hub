@@ -30,6 +30,9 @@ export const swRule = (ev: string): string =>
 /** 학생 상세 맨 아래: 과목 점수(서버 lib/weekly_eval.ts) */
 export const SCORE_WAY = "과목 점수는 위의 항목별 점수를 정한 비율로 더한 뒤 노트 감점을 뺀 것입니다.";
 
+/** 반별 성적 표 머리의 같은 말 */
+export const SCORE_HEAD = "과목 점수는 100점 만점(항목별 점수를 정한 비율로 더하고 노트 감점을 뺌)";
+
 /** 학생 리포트 종이 성적표 아래: 환산 총점(서버 lib/exam_calc.ts examStats). full = '200점 만점' 꼴 */
 export const convWay = (full: string): string => `환산 총점 = 수학과 과학 점수를 정한 비율로 바꿔 더한 것 (${full}, 기본은 수학 120점 + 과학 80점)`;
 /** 같은 줄: 합계 · 만점(원장님 결정 12-29 — 안 본 과목은 0점) */
