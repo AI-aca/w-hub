@@ -82,7 +82,7 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
   const S: ExamS = {
     max, mx: mxAll, sx: sxAll, by, sub: {}, ms: stat("ms"), ss: stat("ss"), tot: stat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"),
     cnt: rk.length, rank: (v: number) => rankIn(rk, v), used: P.map((p) => p.key), of: () => P.map((p) => p.key),
-    mixed: { m: false, s: false }, groups: [], pm: stat("pm"), ps: stat("ps"), pt: stat("pt"), wait: [], cls, skip, ranked,
+    mixed: { m: false, s: false }, groups: [], pm: stat("pm"), ps: stat("ps"), pt: stat("pt"), wait: [], cls, skip, ranked, basis: basis ? "course" : "all",
     ...(conv ? {} : { bad: true }), ...(full === FULL ? {} : { full, top: A + B }),
   };
   for (const p of P) S.sub[p.key] = stat(p.key);
