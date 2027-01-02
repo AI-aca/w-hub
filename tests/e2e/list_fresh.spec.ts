@@ -2,7 +2,7 @@
 //   학생 한 명 화면도 같다: 다른 메뉴에서 바뀐 뒤 같은 학생으로 돌아오면 탭 줄이 새 값이다.
 //   [학생]에서 등록 · 보관하고 새로 고침 없이 돌아오면 네 목록에 나타나고 빠진다. 두 작업공간 · 가상 학생.
 //   입시 네 목록도 학생 목록도 저장이 없어도 돌아올 때마다 뒤에서 새로 받아 다른 분이 바꾼 것이 보인다: 받는 동안 보이던 줄이 비지 않고, 찾던 글 · 보던 자리가 남고, 창이 열려 있으면 닫은 뒤에 갈아 끼운다(할 일 목록 123 · 126번, 학생 쪽은 student_back_fresh.spec.ts).
-import { expect as base, test, type Page } from "@playwright/test";
+import { expect as base, test, type Page, type Request } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { holdNext } from "./hold_kit";
@@ -16,12 +16,20 @@ test.beforeAll(async () => { resetDb(); await db`update core.workspace_areas set
 test.afterAll(() => db.end());
 
 const idle = (p: Page) => expect(p.locator(".loading, main.main[aria-busy=true]")).toHaveCount(0);
+/** 오가는 중인 물음이 없을 때까지. 같은 물음이 아직 오가는 중이면 화면은 새로 보내지 않고 그 답을 같이 쓴다(shared/core/api.ts inFlight) — 사람보다 빨리 옮기면 '돌아올 때마다 한 번'이 그만큼 덜 세어진다 */
+const live = new WeakMap<Page, Set<Request>>();
+test.beforeEach(({ page: p }) => {
+  const on = new Set<Request>(); live.set(p, on);
+  p.on("request", (r) => { if (r.url().endsWith("/api") && r.method() === "POST") on.add(r); });
+  for (const e of ["requestfinished", "requestfailed"] as const) p.on(e as "requestfinished", (r) => { on.delete(r); });
+});
+const quiet = (p: Page) => expect.poll(() => live.get(p)!.size, "오가는 물음이 끝남").toBe(0);
 /** held = 목록 답을 붙들어 둔 채 옮김: 받는 동안은 본문이 내내 '불러오는 중'(aria-busy)이므로 그것이 꺼지기를 기다리지 않는다 */
 async function top(p: Page, name: string, held = false): Promise<void> {
   const a = p.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name, exact: true });
   await a.click();
   await expect(a, "화면이 바뀐 뒤에 본다(앞 화면의 표를 보지 않게)").toHaveAttribute("aria-current", "page");
-  if (!held) await idle(p);
+  if (!held) { await idle(p); await quiet(p); }
 }
 const row = (p: Page, name: string) => p.locator(".content table tbody tr").filter({ hasText: name });
 

@@ -81,7 +81,8 @@ export function foEditDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin"), was = () => foTarget(r.target_school); // 막힌 뒤 새 줄로 바뀌므로 부를 때마다 읽는다
   const f = { ...editAt(r), busy: false, saving: false, err: "", kept: false }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.target !== was() || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
-  const schools = () => [...new Set([...(L.data?.schools ?? []), ...[was()].filter(Boolean)])];
+  let known: string[] = []; // 저장한 뒤 목록을 새로 받는 동안(L.data 없음)에도 고를 학교가 사라지지 않게 — 사라지면 칸이 고른 학교 대신 '미정'으로 보인다
+  const schools = () => [...new Set([...(known = L.data?.schools ?? known), ...[was(), f.target].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   // busy = 단추를 누른 뒤 끝날 때까지(확인 창에 답하는 동안 포함 — 두 번 누름 막기), saving = 서버에 보내는 동안만(send — 닫기·옮기기 물음)
   const run = async (fn: (send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<void>, redraw: () => void) => {
@@ -95,7 +96,7 @@ export function foEditDialog(app: App, r: Row): void {
     f.busy = false; redraw();
   };
   const sel = (lab: string, v: string, opts: [string, string][], set: (x: string) => void) => html`<label class="fld"><span>${lab}</span>
-    <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} ?selected=${v === val}>${t}</option>`)}</select></label>`;
+    <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} .selected=${live(v === val)}>${t}</option>`)}</select></label>`;
   openDialog("지원학교 · 담당", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => foEditDialog(app, x), f })}</div>
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools().map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}
@@ -126,12 +127,12 @@ export function foEditDialog(app: App, r: Row): void {
     <button class="btn" @click=${cancel}>닫기</button>
     <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await askTarget(was(), f.target)) return;
-      const more = typedMore(() => [f.target, f.teacher, f.cls, f.ref, f.year]);
-      const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, teacher_name: f.teacher,
+      const more = typedMore(() => [f.target, f.teacher, f.cls, f.ref, f.year]), sent = { target_school: f.target };
+      const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, ...sent, teacher_name: f.teacher,
         class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
       regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
-      if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
+      if (f.kept) r = { ...r, ...sent, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호와 보낸 지원학교로 이어 저장(처음 학교로 되돌려도 묻게, 틀444)
       void reloadAfter(app, r.track_id, listed);
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });

@@ -7,6 +7,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import * as S0 from "./wadmission/sci_original.js";
 import * as M0 from "./wadmission/sci_more_original.js";
 import * as C from "../../supabase/functions/api/lib/admission_scicards.ts";
+import * as E from "../../supabase/functions/api/lib/admission_essay.ts";
 import { advicePrep } from "../../supabase/functions/api/lib/admission_advice.ts";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
 import { sayAi, sayTo } from "../../supabase/functions/api/lib/admission_pub.ts";
@@ -33,8 +34,12 @@ function report(k: string) {
 const EMPTY_OLD = "분석 리포트가 존재하지 않습니다.", EMPTY_NEW = "진단 결과표가 아직 없습니다.";
 /** 성적 없는 학기를 이르는 말만 일부러 다름(원장님 12-31). 원본 카드의 근거 문장에서 그 말만 바꿔 견준다 */
 const OLD_TERM = "미산출 (만점 반영)", NEW_TERM = "성적 없음 (감점 없음)";
+/** 셈에 맞춘 글 세 곳만 일부러 다름(점수는 그대로): 1 · 2번 제목의 학기(전체 진단은 전 학기를 셈) · 3번 설명의 등급별 배수 */
+const TITLE: Record<string, string> = { "1. 최근 3학기 수학 성취도": "1. 전 학기 수학 성취도", "2. 최근 3학기 과학 성취도": "2. 전 학기 과학 성취도" };
+const DESC: Record<string, string> = { "국/영 -10점, 사/역/정 -5점, 도덕/기가 -3점 (1회당)": "국/영 -10점, 사/역/정 -5점, 도덕/기가 -3점 (B 1배 · C 2배 · D 3배 · E 4배)" };
+const say = (t: string, to: Record<string, string>, stage: string): string => (to === TITLE && stage !== "ALL" ? t : to[t] ?? t);
 // deno-lint-ignore no-explicit-any
-const oldCards = (d: unknown, scores: unknown): any[] => M.generateScoreCardsData(d, scores, "관리자").map((c: any) => ({ ...c, quote: c.quote.map((q: unknown) => (typeof q === "string" ? q.replaceAll(OLD_TERM, NEW_TERM) : q)) }));
+const oldCards = (d: unknown, scores: unknown, stage = "ALL"): any[] => M.generateScoreCardsData(d, scores, "관리자").map((c: any) => ({ ...c, quote: c.quote.map((q: unknown) => (typeof q === "string" ? q.replaceAll(OLD_TERM, NEW_TERM) : q)), title: say(c.title, TITLE, stage), desc: say(c.desc, DESC, stage) }));
 const opts = { sanitizeOps: false, sanitizeResources: false };
 
 Deno.test({ name: "30항목 카드 = 원본 generateScoreCardsData(관리자) · W-HUB 점수로 만들어도 같음 · 이상한 칸이면 둘 다 던짐", ...opts, fn: () => {
@@ -152,7 +157,7 @@ Deno.test({ name: "새 진단 점수 근거: 저장된 항목 점수로 30카드
     const st = (["A", "B", "C", "ALL"] as const)[i % 4], d = makeExtract(r, r() < 0.8);
     const sc = run(() => W.scoreByStage(d, st));
     if (sc.threw) { tally("recordBasis(이상한 근거)", !run(() => C.recordBasis(d, null, null, st, null, true)).threw); continue; }
-    const w0 = run(() => C.sciCards(W.withinStage(d, st), W.toSciShape(sc.v!).scores));
+    const w0 = run(() => C.sciCards(W.withinStage(d, st), W.toSciShape(sc.v!).scores, st));
     // 원본 카드 함수가 던지는 근거(이상한 칸): 화면은 빈 카드로 열려야 함(던지지 않음)
     if (w0.threw) { const x = run(() => C.recordBasis(d, sc.v, null, st, null, true)); tally("recordBasis(이상한 근거)", !x.threw && x.v!.cards.length === 0); continue; }
     const want = w0.v!;
@@ -267,3 +272,52 @@ Deno.test({ name: "새 진단 점수 근거: 반영 학기 밖의 기록은 근�
   deepStrictEqual(a[6], ["2-1 가상 탐구"], "개수로 세는 항목은 셈도 학기를 가리지 않으므로 그대로");
   deepStrictEqual([all[0], all[2], all[9].length, all[11].length], [["1-1 수학 A", "2-1 수학 B", "3-1 수학 C", "2-2학기 성적 없음 (감점 없음)"], ["2-1 국어 B"], 4, 4]);
 }});
+
+// ── 화면의 글과 셈이 같이 가는가(글이 적은 숫자를 그대로 읽어 셈에 넣어 본다 — 어느 한쪽만 바꾸면 진다) ──
+const webText = (f: string) => Deno.readTextFileSync(new URL(`../../web/src/areas/admission/${f}`, import.meta.url));
+const TERMS = ["1-1", "1-2", "2-1", "2-2", "3-1"];
+
+Deno.test("글과 셈: 3번 주요과목 등급 유지도 — 설명 글의 과목별 감점 × 등급별 배수 = 실제로 깎이는 점수", () => {
+  const desc = C.sciBasis({ mathGrades: [] }, null, null, true).cards[2] as { desc: string };
+  const base = [...desc.desc.matchAll(/([가-힣/]+) -(\d+)점/g)].map((m) => Number(m[2])), times = Object.fromEntries([...desc.desc.matchAll(/([B-E]) (\d)배/g)].map((m) => [m[1], Number(m[2])]));
+  deepStrictEqual([base.length, Object.keys(times).join("")], [3, "BCDE"], `과목 셋과 B · C · D · E 를 모두 적음: ${desc.desc}`);
+  ["korEng", "socHisInfo", "moralTech"].forEach((k, i) => {
+    for (const g of "BCDE") {
+      const it = W.scoreByStage({ gradeDropsExtracted: { [k]: [`2-1 가상 과목 ${g}`] } }, "ALL").items[2];
+      deepStrictEqual(it.max - it.current, Math.min(it.max, base[i] * times[g]), `${k} ${g}`);
+    }
+  });
+});
+
+Deno.test("글과 셈: 1 · 2번 성취도 — 제목이 말하는 학기 = 점수를 깎는 학기(전 학기 진단 · 옮겨 온 채점 · 학기까지 진단)", () => {
+  const bad = (t: string) => ({ mathGrades: [`${t} 수학 B`], sciGrades: [`${t} 과학 B`] });
+  const check = (title: string, used: string[], what: string) => {
+    if (/전 학기/.test(title)) deepStrictEqual(used, TERMS, `${what}: ${title}`);
+    else { ok(/최근 3학기/.test(title), `${what}: ${title}`); ok(used.every((t) => ["2-1", "2-2", "3-1"].includes(t)), `${what}: ${title} 인데 ${used.join(" · ")} 를 셈`); }
+  };
+  for (const i of [0, 1]) {
+    const cut = (st: "A" | "B" | "C" | "ALL") => TERMS.filter((t) => W.scoreByStage(bad(t), st).items[i].current < 40);
+    for (const admin of [true, false]) {
+      check((C.sciBasis(bad("1-1"), null, null, admin).cards[i] as { title: string }).title, cut("ALL"), "옮겨 온 채점");
+      for (const st of ["A", "B", "C", "ALL"] as const) check((C.recordBasis(bad("1-1"), W.scoreByStage(bad("1-1"), st), null, st, null, admin).cards[i] as { title: string }).title, cut(st), `진단 ${st}`);
+    }
+  }
+});
+
+Deno.test("글과 셈: 사용 설명서의 지원 구간 글 = 처음 점수 구간(맨 아래 '아래' 줄까지)", () => {
+  const line = webText("guide.ts").split("\n").find((l) => l.includes('"지원 구간"'))!;
+  const say = [...line.matchAll(/(\d+)점 (이상|아래) ([가-힣 ]+?)(?= ·|")/g)].map((m) => ({ n: Number(m[1]), up: m[2] === "이상", word: m[3] }));
+  deepStrictEqual(say.length, W.CUTOFFS.length, `구간 ${W.CUTOFFS.length}개를 모두 적음: ${line.trim()}`);
+  for (const x of say) ok(W.bandFor(x.up ? x.n : x.n - 1).includes(x.up ? `(${x.word})` : x.word), `${x.n}점 ${x.up ? "이상" : "아래"} ${x.word} ↔ ${W.bandFor(x.up ? x.n : x.n - 1)}`);
+});
+
+Deno.test("글과 셈: 사용 설명서의 'AI 의견 받기 · 빠진 것 점검' 글 = 받을 수 있는 글자 수(제한이 있는 문항 · 없는 문항)", () => {
+  const line = webText("guide.ts").split("\n").find((l) => l.includes("AI 의견 받기·AI로 빠진 것 점검하기:"))!;
+  const pct = Number(/제한 글자 수의 (\d+)% 이상/.exec(line)?.[1]), m = /제한 글자 수가 없는 문항은 의견 (\d+)자 · 점검 (\d+)자/.exec(line);
+  ok(pct && m, `제한이 없는 문항의 글자 수도 적음: ${line.trim().slice(0, 160)}`);
+  const can = (n: number, limit: number | null, kind: "help" | "checklist") => E.aiTextEnough("가".repeat(n), { limit, details: [] }, true, kind);
+  for (const [kind, n] of [["help", Number(m![1])], ["checklist", Number(m![2])]] as const) {
+    deepStrictEqual([can(pct, 100, kind), can(pct - 1, 100, kind)], [true, false], `${kind} 제한 100자`);
+    deepStrictEqual([can(n, null, kind), can(n - 1, null, kind)], [true, false], `${kind} 제한 없음`);
+  }
+});

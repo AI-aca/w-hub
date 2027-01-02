@@ -62,34 +62,38 @@ guardLeave({ dirty: () => !!S.d?.features.some(changed), leaves: (old, now) => o
 
 /** 저장 실패 알림은 늘 마지막 하나만: 새로 실패하면 앞 것을 바꾸고, 저장이 되면 닫는다 */
 let failed = "";
-function failSay(msg: string): void {
+function failSay(msg: string, away = false): void {
   if (failed) clearToast(failed);
   failed = msg;
-  if (msg) toast(msg, "bad");
+  if (msg) toast(msg, "bad", { away });
 }
 
 async function save(app: App, anyway = false): Promise<void> {
   const list = (S.d?.features ?? []).filter(changed);
   if (S.busy || !list.length) return;
   S.busy = "save"; app.redraw();
-  const done = SW.start();
+  const done = SW.start(), wait = SW.now();
   try {
     const r = await api<{ checked: boolean }>("aiModelsSave", { anyway, items: list.map((f) => ({ id: f.id, models: splitModels(now(f).text), no_temp: now(f).no_temp, from: { models: f.models, no_temp: f.no_temp } })) });
     failSay("");
     toast(`AI 모델을 저장했습니다(${list.length}개 기능). 다음에 AI 를 부를 때부터 쓰입니다.${r.checked || anyway ? "" : " 구글 모델 목록을 받지 못해 이름이 맞는지는 확인하지 못했습니다."}`, "ok");
     await load(app); done(true);
   } catch (e) {
+    const left = SW.now() !== wait, LOST = "고친 것은 남아 있지 않으니 다시 고쳐 주세요."; // 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다
     done(false);
     if (e instanceof ApiError && e.code === "no_model") {
       S.busy = ""; app.redraw();
+      // 떠났으면 묻지 않는다: 보낼 것이 이미 비어 [그대로 저장]을 눌러도 아무 일이 없었다(142번)
+      if (left) { failHandled("aiModelsSave"); failSay(`AI 모델이 저장되지 않았습니다. ${errMsg(e)}. ${LOST}`, true); return; }
       if (await ask("목록에 없는 모델입니다", `${errMsg(e)} — 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
       return;
     }
     if (e instanceof ApiError && e.code === "conflict") {
       failHandled("aiModelsSave"); // 아래 알림이 다음에 할 일까지 말한다 — 서버 글('다시 불러온 뒤 …')의 실패 띠를 함께 띄우지 않는다
       await reload(app, list);
-      failSay("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. " + (S.hit.size ? "표시된 기능을 확인하고 [저장]을 다시 누르세요." : "[저장]을 다시 누르세요."));
-    } else failSay(errMsg(e));
+      if (left) failSay(`그사이 다른 창에서 모델이 바뀌어 AI 모델이 저장되지 않았습니다. ${LOST}`, true);
+      else failSay("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. " + (S.hit.size ? "표시된 기능을 확인하고 [저장]을 다시 누르세요." : "[저장]을 다시 누르세요."));
+    } else failSay(errMsg(e), left);
   }
   S.busy = ""; app.redraw();
 }

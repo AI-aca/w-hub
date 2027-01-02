@@ -156,7 +156,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
         C.grade = g; C.newGrade = ""; C.edit = (cur()?.rows ?? []).map((r) => ({ ...r })); if (!C.edit.length) C.edit = [{ name: "", is_below: false }]; app.redraw(); }}>학년 추가</button>
     </div></div>
     ${gone ? html`<div class="card"><div class="empty" role="alert" data-testid="pick-gone">${goneSay("학년", C.grade)}</div></div>` : C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급</h3><span class="chip">${rows.filter((r) => r.name.trim()).length}개</span>
-      ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다. 미달반은 총점이 가장 낮은 학급 평균의 70%보다 낮을 때만 추천합니다.</span></div>
+      ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다.</span></div>
       <div class="cb"><div class="diag-classes" data-testid="diag-classes">${rows.map((r, i) => html`<div class="diag-class">
         <span class="diag-n">${i + 1}</span>
         <input aria-label=${`${i + 1}번째 학급 이름`} data-max="40" placeholder="학급 이름" aria-invalid=${r.name.trim() && rows.some((x, j) => j !== i && x.name.trim() === r.name.trim()) ? "true" : nothing} .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>
@@ -166,6 +166,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
         <button class="btn sm bad" aria-label=${`${i + 1}번째 학급 빼기`} @click=${() => { const n = rowsNow(); n.splice(i, 1); set(n); }}>빼기</button></span></div>`)}</div>
         <div class="diag-row diag-gap"><button class="btn sm" @click=${() => set([...rowsNow(), { name: "", is_below: false }])}>+ 1개 학급</button>
           ${C.edit ? html`<button class="btn sm" @click=${() => { C.edit = null; app.redraw(); }}>고친 것 버리기</button>` : nothing}</div>
+        <p class="note diag-gap">미달반은 총점이 가장 낮은 학급 평균의 70%보다 낮을 때 추천합니다. 그 학년에 견줄 학급 평균도 그 시험지의 응시 기록도 없으면 점수와 상관없이 미달반을 추천합니다(학급 평균을 정하지 않은 학년이 새 시험지를 처음 볼 때).</p>
         ${removed.length ? html`<p class="note diag-gap">뺀 학급: ${removed.map((r) => r.name).join(", ")} — 같은 이름을 다시 넣고 저장하면 되살아납니다.</p>` : nothing}
       </div></div>` : nothing}
   </div>`);

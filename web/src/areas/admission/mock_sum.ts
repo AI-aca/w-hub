@@ -14,6 +14,9 @@ export interface Resp { school_year: number; /** 서버가 돌려준 구분: 'gi
 
 export const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who && s.same_tag === undefined ? ` (${s.who})` : ""}${s.ref ? " (참고용)" : ""}${s.hidden ? " (숨김)" : ""}`);
 
+/** 이 학년도 날짜들에 쓴 면접관 이름(먼저 나온 차례, 옛 knownInterviewers 345) */
+export const knownWho = (d: Resp | null): string[] => [...new Set((d?.days ?? []).flatMap((x) => x.interviewers))];
+
 /** 잡힌 칸 하나 + 그 날짜 */
 export interface Got { s: Slot; date: string }
 /** 학생 번호 → 잡힌 칸들(날짜 · 시각 차례) */

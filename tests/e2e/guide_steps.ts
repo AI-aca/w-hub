@@ -1721,7 +1721,7 @@ export const TASKS: Task[] = [
     "i-mk-2": async (p) => {
       await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 0), { exact: true }), "2027-10-09");
       await point(p, dlg(p).getByLabel(ui("i-mk-2", 1), { exact: true }));
-      await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 2), { exact: true }), "11:00");
+      await fillIn(p, dlg(p).getByLabel(ui("i-mk-2", 2), { exact: true }), "19:00");
       await choose(p, dlg(p).getByLabel(ui("i-mk-2", 3), { exact: true }), "30");
       const who = dlg(p).getByLabel(ui("i-mk-2", 4), { exact: true });
       await click(p, who); await who.fill(""); await who.pressSequentially("면접관 1, 면접관 2", { delay: pace ? 90 : 0 }); await rest(p, 500);
@@ -1729,7 +1729,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "i-mk-3": async (p) => {
-      await choose(p, p.locator('select[aria-label$=" 09:00 면접관 1 학생"]'), AD.fo);
+      await choose(p, p.locator('select[aria-label$=" 17:00 면접관 1 학생"]'), AD.fo);
       await expect(p.locator(".head .savest")).toHaveText("저장됨", LOAD);
       await point(p, p.getByRole("button", { name: ui("i-mk-3", 0), exact: true }));
       await click(p, p.getByRole("button", { name: ui("i-mk-3", 0), exact: true }));
@@ -1832,7 +1832,7 @@ export const TASKS: Task[] = [
       await expect(p.locator(".main table")).toContainText("가상 진단 B", LOAD);
     },
     "dg-paper-3": async (p) => {
-      const pick = p.locator("aside.side").getByLabel(ui("dg-paper-3", 0), { exact: true });
+      const pick = p.locator("aside.side").getByLabel("시험지 고르기", { exact: true });
       await chooseLabel(p, pick, "가상 진단 B");
       await expect(p).toHaveURL(/[?&]p=\d+/);
     },
@@ -1871,8 +1871,8 @@ export const TASKS: Task[] = [
       await point(p, tab);
     },
     "dg-cls-2": async (p) => {
-      await type(p, p.getByLabel(ui("dg-cls-2", 0), { exact: true }), "중2");
-      await click(p, p.getByRole("button", { name: ui("dg-cls-2", 1), exact: true }));
+      await type(p, p.getByLabel("새 학년 이름", { exact: true }), "중2");
+      await click(p, p.getByRole("button", { name: ui("dg-cls-2", 0), exact: true }));
       await expect(p.getByRole("heading", { name: "중2 학급" })).toBeVisible(LOAD);
     },
     "dg-cls-3": async (p) => {
