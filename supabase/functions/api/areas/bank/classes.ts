@@ -59,7 +59,7 @@ export default [
 
   /** 학년 하나 저장: { grade, stamp, rows: [{ id?, name, is_below }](차례대로) } → 목록 · 그사이 바뀜 { conflict: true, 목록 }
    *  avg_seen = 새 이름에 전에 넣어 둔 평균이 있다고 화면이 이미 보인 것(없으면 빈 글자). 보이지 않은 것이 있으면 저장하지 않고 { avg_ask, avg_sig } 를 준다. 보내지 않는 옛 화면은 묻지 않고 저장(평균은 덮어쓰지 않음)
-   *  took = 이름을 고친 학급의 옛 이름으로 적힌 응시를 어떻게 할지: ask(물어 달라 — 있으면 저장하지 않고 { took_ask: [{ from, to, n }], took_sig, took_can }) · move(배정 반도 새 이름으로, 본 지문 took_seen 과 함께) · keep(그대로).
+   *  took = 이름을 고친 학급의 옛 이름으로 적힌 응시를 어떻게 할지: ask(물어 달라 — 있으면 저장하지 않고 { took_ask: [{ from, to, n(응시 수), codes(아직 쓰지 않은 입장 코드 수) }], took_sig, took_can }) · move(응시의 배정 반 · 입장 코드의 학급도 새 이름으로, 본 지문 took_seen 과 함께) · keep(그대로).
    *    took_can = 응시를 바꿀 권한(진단 편집)이 있음. 보내지 않는 옛 화면은 묻지 않고 그대로 둔다 */
   defineAction({
     name: "diagClassesSave", who: { area: BANK, need: "admin" },
@@ -94,7 +94,7 @@ export default [
       if (took.length) {
         const can = !!(await areaOpen(tx, me, ws, DIAG, "editor")), took_sig = await tookSig(took);
         if (body.took === "ask" || !can || body.took_seen !== took_sig) {
-          return { ...(await listOut(tx, ws)), need_ack: true, took_ask: took.map((t) => ({ from: t.from, to: t.to, n: t.ids.length })), took_sig, took_can: can };
+          return { ...(await listOut(tx, ws)), need_ack: true, took_ask: took.map((t) => ({ from: t.from, to: t.to, n: t.ids.length, codes: t.codes.length })), took_sig, took_can: can };
         }
         await moveTook(tx, ws, grade, took, me.email);
       }

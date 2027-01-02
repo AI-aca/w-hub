@@ -133,7 +133,11 @@ test("학급 이름 고치기: 그 이름으로 적은 응시 건수를 알리�
   await go(); await box(page, "diag-took-keep").click(LOAD); await expect(save).toBeDisabled(LOAD); expect([await names(), await on()], "그대로 두기").toEqual([["가상해반", "가상빈반둘"], ["가상별반", "가상별반"]]);
   // 이름을 되돌리면 그 이름의 응시와 다시 만나고, 이번에는 함께 바꾼다
   await name.fill("가상별반"); await go(); await expect(save, "새 이름의 응시는 묻지 않음(옛 이름 가상해반으로 적힌 응시 없음)").toBeDisabled(LOAD);
-  await name.fill("가상달반"); await go(); await box(page, "diag-took-move").click(LOAD); await expect(save).toBeDisabled(LOAD); expect([await names(), await on()], "함께 바꾸기").toEqual([["가상달반", "가상빈반둘"], ["가상달반", "가상달반"]]);
+  // 아직 쓰지 않은 입장 코드도 나란히 알리고 함께 바꾼다
+  const code = (await call("diagSessionIssue", { client_key: `tookc${Date.now()}`, paper_id: S.a.pid, taker_name: "가상반셋", grade: G, class_name: "가상별반" })).id as number;
+  await name.fill("가상달반"); await go(); await expect(d).toContainText("응시 2건의 배정 반과 입장 코드 1개의 학급도 새 이름으로 바꿀까요?", LOAD); await shot(page, "6_배정반_입장코드도");
+  await box(page, "diag-took-move").click(); await expect(save).toBeDisabled(LOAD); expect([await names(), await on()], "함께 바꾸기").toEqual([["가상달반", "가상빈반둘"], ["가상달반", "가상달반"]]);
+  expect(((await call("diagSessions", { paper_id: S.a.pid })).rows as J[]).find((x) => x.id === code)!.class_name, "입장 코드의 학급").toBe("가상달반");
   await page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link", { name: "성적표", exact: true }).click(); await box(page, "diag-paper-pick").selectOption(String(S.a.pid), LOAD);
   await expect(row(page, "diag-report-list", "가상반하나")).toContainText("가상달반", LOAD); await shot(page, "6_배정반_바꾼뒤_성적표");
 });
