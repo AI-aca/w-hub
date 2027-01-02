@@ -61,7 +61,7 @@ test("시간표: 홈에 다녀오면 다른 분이 넣은 수업이 보임 · �
   await call("sessionSave", { term_id: S.term, on_date: day(7), start_t: "10:00", end_t: "12:00", week_label: "2주", cells: [{ class_id: S.cls[1], subject_id: S.sub, staff_id: null }] });
   await page.route(`${API}**`, (r) => ((r.request().postDataJSON?.() as J | null)?.action === "classTerm" ? r.fulfill({ status: 400, json: { ok: false, error: "가상으로 거절함" } }) : r.fallback()));
   await page.goBack();
-  await expect(page.locator("#toasts")).toContainText("가상으로 거절함", LOAD);
+  await expect(page.getByRole("alert").filter({ hasText: "가상으로 거절함" })).toContainText("지금 보이는 것은 앞 자료입니다", LOAD);
   await expect(rows).toHaveCount(2);
   await page.unroute(`${API}**`);
   // 실전특강 안의 다른 화면에 다녀와도

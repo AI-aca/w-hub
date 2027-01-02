@@ -9,6 +9,7 @@ import { api } from "../../shared/core/api";
 import { EV } from "../../shared/core/class_words";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
+import { behind } from "../../shared/ui/behind";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
@@ -100,11 +101,8 @@ const SEEN = newSeen();
 /** 다시 들어왔을 때: 보이던 표를 둔 채 새로 받는다. 받는 사이 반을 골랐거나 저장했으면 받은 것을 버린다 — 새 지문을 쥐면 못 본 배정을 말없이 덮는다(옛 지문이면 서버가 알려 준다) */
 async function freshBoard(app: App, key: string, next: number): Promise<void> {
   const my = ++N.seq, was = N.data;
-  try {
-    const d = await api<Board>("classBoard", { term_id: Number(key.split(":")[0]), view: "next", next_term_id: next });
-    if (N.seq === my && N.data === was && !N.edit.size && !N.busy) N.data = d;
-  } catch (e) { if (N.seq === my) toast(errMsg(e), "bad"); }
-  if (N.seq === my) app.redraw();
+  const d = await behind(() => api<Board>("classBoard", { term_id: Number(key.split(":")[0]), view: "next", next_term_id: next }), () => N.seq === my && N.data === was && !N.edit.size && !N.busy);
+  if (d) { N.data = d; app.redraw(); }
 }
 
 /** 임시 저장의 다시 보내기 열쇠 · 답을 못 받은 저장에 넣었던 학생 */

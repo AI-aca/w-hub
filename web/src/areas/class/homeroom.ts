@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { fix1 as f1 } from "../../shared/core/round1";
+import { behind } from "../../shared/ui/behind";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -54,21 +55,29 @@ const keyOf = (at = `${S.courseId}:${S.termId}`) => `${at}:${H.ea}:${H.eb}`;
 const SEEN = newSeen();
 let no = 0; // 요청 번호 — 답이 오기 전에 시험 · 학기를 또 바꾸면 늦게 온 앞 답은 버린다
 async function load(app: App, key: string): Promise<void> {
-  const me = ++no, at = key.split(":").slice(0, 2).join(":"), was = H.key;
+  const me = ++no, at = key.split(":").slice(0, 2).join(":");
   H.key = key; H.loading = true; H.err = "";
   try {
     const d = await api<HList>("homeroomList", { course_id: S.courseId, term_id: S.termId || undefined, ...(H.ea && H.eb ? { exam_a: H.ea, exam_b: H.eb } : {}) });
     if (me !== no) return;
     H.data = d; H.at = at;
     if (d.mock?.pair) { H.ea = d.mock.pair.a.id; H.eb = d.mock.pair.b.id; H.key = keyOf(at); }
-  } catch (e) { if (me !== no) return; if (H.data && H.at === at && was === key) toast(errMsg(e), "bad"); else H.err = errMsg(e); } // 같은 것을 다시 받다 못 받으면 보이던 것을 둔다
+  } catch (e) { if (me !== no) return; H.err = errMsg(e); }
   H.loading = false;
   app.redraw();
 }
 
+/** 다시 들어왔을 때: 보이던 표를 둔 채 같은 두 시험으로 새로 받는다 */
+async function freshList(app: App): Promise<void> {
+  const me = ++no, key = H.key;
+  const d = await behind(() => api<HList>("homeroomList", { course_id: S.courseId, term_id: S.termId || undefined, ...(H.ea && H.eb ? { exam_a: H.ea, exam_b: H.eb } : {}) }), () => me === no && H.key === key);
+  if (d) { H.data = d; H.err = ""; app.redraw(); }
+}
+
 export function homeroomMain(app: App): TemplateResult {
   const key = keyOf();
-  if (cameBack(SEEN) || H.key !== key) void load(app, key); // 다시 들어올 때마다: 그사이 다른 분이 바꾼 시험 점수 · 선생님 칸
+  const back = cameBack(SEEN);
+  if (H.key !== key || (back && !H.data && !H.loading)) void load(app, key); else if (back && !H.loading) void freshList(app); // 다시 들어올 때마다: 그사이 다른 분이 바꾼 시험 점수 · 선생님 칸
   const d = H.at === `${S.courseId}:${S.termId}` ? H.data : null, mock = d?.mock ?? null;
   const exams = mock?.exams ?? [];
   // 같은 시험을 둘 다 고르면 두 칸을 맞바꾼다(서로 다른 두 시험만 합계를 낸다)

@@ -1,10 +1,10 @@
 // 실전특강 화면에 다시 들어올 때(다른 메뉴에 다녀옴 · 실전특강 안에서 다른 화면으로 옮김) 받아 둔 공용 자료를 뒤에서 새로 받는다(걷기 01-02):
 //   과정 · 학기 · 반(classMeta) · 학기 자료(classTerm — 시간표 · 진도 · 일정) · 학생 명단(rosterList).
 //   전에는 학기를 바꾸거나 새로 고칠 때까지 그사이 다른 분이 바꾼 것이 보이지 않았다.
-// 받는 동안 보이던 것은 그대로 두고, 정말 달라졌을 때만 갈아 끼운다 — 갈아 끼우면 딸린 자료(관리 대상 수 · 주간 기록 목록)도 다시 받기 때문. 못 받으면 보이던 것을 두고 한 번 알린다.
+// 받는 동안 보이던 것은 그대로 두고, 정말 달라졌을 때만 갈아 끼운다 — 갈아 끼우면 딸린 자료(관리 대상 수 · 주간 기록 목록)도 다시 받기 때문. 못 받으면 보이던 것을 두고 위 띠가 알린다.
 // 치던 글 · 고른 칸은 그 화면의 보관 글(drafts)과 '쓰기 시작할 때 본 값'이 지킨다.
 import { api } from "../../shared/core/api";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { behind } from "../../shared/ui/behind";
 import type { App } from "../../shell/app";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { loadRoster, type Meta, metaDirty, metaOf, planEdit, S, setMeta, setTerm, type TermData, termDirty, termOf } from "./state";
@@ -25,39 +25,27 @@ export function seenClass(parts: string[]): void {
 export function refreshClass(app: App, screen: string): void {
   if (!due) return;
   due = false;
-  const my = ++no, had = !!S.roster && S.rosterCourse === S.courseId;
-  const jobs = [freshMeta(app, my), freshTerm(app, my), had && ROSTER.has(screen) ? freshRoster(app) : Promise.resolve("")];
-  void Promise.all(jobs).then((L) => { const why = L.find(Boolean); if (why && my === no) toast(why, "bad"); });
+  const my = ++no;
+  void freshMeta(app, my);
+  if (S.term && S.termLoading !== S.termId) void freshTerm(app, my); // 아직 없으면 그 화면이 처음 받는 중
+  // 명단은 늘 갈아 끼운다(딸린 자료가 없음). 저장과 겹치는 것은 loadRoster 가 가린다. 못 받으면 보이던 명단을 둔다
+  if (S.roster && S.rosterCourse === S.courseId && ROSTER.has(screen)) void loadRoster(app, S.courseId).then(() => { if (S.roster) S.rosterErr = ""; });
 }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** 셋 다 못 받은 까닭을 돌려준다(받았으면 빈 글). 받는 사이 이 창에서 저장한 것이 있으면 그 답에는 없을 수 있어 다시 받는다 */
-async function freshMeta(app: App, my: number): Promise<string> {
-  const ws = S.ws, n = metaDirty.n;
-  try {
-    const m = metaOf(await api<Meta>("classMeta"));
-    if (my !== no || S.ws !== ws || !S.meta) return "";
-    if (metaDirty.n !== n) return await freshMeta(app, my);
-    if (!same(m, S.meta)) { setMeta(m); app.redraw(); }
-    return "";
-  } catch (e) { return errMsg(e); }
+// 받는 사이 이 창에서 바꾼 것(metaDirty · termDirty · planEdit)이 있으면 그 답에는 없을 수 있다 — 쓰지 않고 다시 받는다
+async function freshMeta(app: App, my: number): Promise<void> {
+  const ws = S.ws, n = metaDirty.n, at = () => my === no && S.ws === ws && !!S.meta;
+  const d = await behind(() => api<Meta>("classMeta"), at);
+  if (!d || !at()) return;
+  if (metaDirty.n !== n) return freshMeta(app, my);
+  if (!same(metaOf(d), S.meta)) { setMeta(d); app.redraw(); }
 }
-async function freshTerm(app: App, my: number): Promise<string> {
-  const t = S.termId, n = termDirty.n, p = planEdit.n;
-  if (!S.term || S.termLoading === t) return ""; // 지금 처음 받는 중
-  try {
-    const d = await api<TermData>("classTerm", { term_id: t });
-    if (my !== no || S.termId !== t || !S.term) return "";
-    if (termDirty.n !== n || planEdit.n !== p) return await freshTerm(app, my);
-    const x = { ...termOf(d), next_wait: d.next_wait, own_else: d.own_else };
-    if (!same(x, { ...termOf(S.term), next_wait: S.term.next_wait, own_else: S.term.own_else })) { setTerm(d); Object.assign(S.term, { next_wait: d.next_wait, own_else: d.own_else }); app.redraw(); }
-    return "";
-  } catch (e) { return errMsg(e); }
-}
-/** 명단은 늘 갈아 끼운다(딸린 자료가 없음). 저장과 겹치는 것은 loadRoster 가 가린다 */
-async function freshRoster(app: App): Promise<string> {
-  await loadRoster(app, S.courseId);
-  const why = S.roster ? S.rosterErr : "";
-  if (why) S.rosterErr = ""; // 보이던 명단을 두고 알리기만 한다
-  return why;
+async function freshTerm(app: App, my: number): Promise<void> {
+  const t = S.termId, n = termDirty.n, p = planEdit.n, at = () => my === no && S.termId === t && !!S.term;
+  const d = await behind(() => api<TermData>("classTerm", { term_id: t }), at);
+  if (!d || !at()) return;
+  if (termDirty.n !== n || planEdit.n !== p) return freshTerm(app, my);
+  const all = (x: TermData) => ({ ...termOf(x), next_wait: x.next_wait, own_else: x.own_else });
+  if (!same(all(d), all(S.term!))) { setTerm(d); Object.assign(S.term!, { next_wait: d.next_wait, own_else: d.own_else }); app.redraw(); }
 }

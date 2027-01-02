@@ -8,6 +8,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { lostKeys, type LostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
+import { behind } from "../../shared/ui/behind";
 import { ask, errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
@@ -67,11 +68,10 @@ const SEEN = newSeen();
 /** 다시 들어왔을 때: 보이던 기준을 둔 채 같은 쓸 곳(과정 공통 · 이 학기)의 것을 새로 받는다. 받는 사이 고쳤으면 버린다 — 본 값(from)이 그대로여야 서버가 다른 분의 고침을 알려 준다 */
 async function freshRules(app: App): Promise<void> {
   const c = R.course, at = R.at, was = R.rules, no = ++loadNo;
-  try {
-    const g = await api<{ rules: Rules; used?: Used; used_course?: Used; own_terms?: number[] }>("rulesGet", { course_id: c, ...(at ? { term_id: at } : {}) });
-    if (no !== loadNo || R.rules !== was || edited() || R.saving) return;
-    R.rules = g.rules; R.form = structuredClone(g.rules); R.used = (at ? g.used : g.used_course ?? g.used) ?? null; R.ownTerms = g.own_terms ?? null;
-  } catch (e) { if (no === loadNo) toast(errMsg(e), "bad"); }
+  const g = await behind(() => api<{ rules: Rules; used?: Used; used_course?: Used; own_terms?: number[] }>("rulesGet", { course_id: c, ...(at ? { term_id: at } : {}) }),
+    () => no === loadNo && R.rules === was && !edited() && !R.saving);
+  if (!g) return;
+  R.rules = g.rules; R.form = structuredClone(g.rules); R.used = (at ? g.used : g.used_course ?? g.used) ?? null; R.ownTerms = g.own_terms ?? null;
   app.redraw();
 }
 /** 화면이 떠 있는 채 다시 받을 때: 받는 동안 옛 칸이 남아 있으면 그사이 친 값이 답에 덮여 사라진다 → 바로 다시 그려 칸 · [저장]을 '불러오는 중…'으로 바꾼다.
