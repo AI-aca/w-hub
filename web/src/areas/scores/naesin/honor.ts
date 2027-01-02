@@ -14,6 +14,7 @@ import { api } from "../../../shared/core/api";
 import { duo } from "../../../shared/ui/duo";
 import { openHonorsListPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../../shared/ui/homepage_push";
 import { toast } from "../../../shared/ui/ui";
+import { leftScreen } from "../../../shared/ui/leave_wait";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N, nameBy } from "./state";
@@ -181,6 +182,7 @@ async function pushHonorsList(app: App, nm: string): Promise<void> {
   if (!PUSH_CUTS.includes(H.cut)) return;
   const rows = await honorReady(app);
   if (!rows || !PUSH_CUTS.includes(H.cut)) return;
+  if (leftScreen("save")) return;
   const raw = honorGroups(rows, N.sem, N.period, H.cut, H.groups);
   const groups = honorListPreview(raw);
   const { school, grade } = pushLabels(raw.flatMap(([, v]) => v));

@@ -5,6 +5,7 @@ import { api, ApiError, saveCount } from "../../shared/core/api";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
 import { bootOf, type NaesinMarks, type NaesinPickRes, type PickBoot, type PickCenter, type PickSchool, type PickSubject } from "../../shared/core/naesin_pick";
 import type { CodeKind } from "../../shared/core/paper_calc";
+import { parseRoute } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 export { myNextVer } from "../../shared/core/ver"; // 문항 입력(editor.ts)이 쓴다 — editor.ts 가 400줄이라 가져오기 줄을 여기서
@@ -90,6 +91,8 @@ export const paperName = (): string => `${schoolOf()?.name ?? ""} ${A.grade}학�
 /** 시험 하나(작업공간 · 고른 값 · 번호). 저장은 누른 때의 이것으로 끝까지 보낸다 — 앞 저장 · 시험 만들기 · 물음을 기다린 뒤에 화면의 것(A · E)을 읽으면
  *  그사이 옮긴 시험에 저장된다(틀112). editor.ts paperHere() 로 잡고, 저장소 검사 pick-at-check 가 지킨다 */
 export interface PaperAt { key: string; ws: string; args: ReturnType<typeof keyArgs>; name: string; /** 0 = 아직 만들지 않은 시험 */ id: number }
+/** 지금 주소가 내신 › 문항 입력인가 */
+export const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "qinput") === "qinput"; };
 export const keyStr = (): string => (picked() ? `${A.ws}|${A.center}|${A.year}|${A.subject}|${A.school}|${A.grade}|${A.sem}|${A.period}` : "");
 
 /** 처음 받기: 기억해 둔 센터·과목이 있으면 그 기록 표시(marks)까지 naesinPick 한 번으로(항목 117 누름 점검 내신: 시작에 naesinPick 을 두 번 불렀다 —

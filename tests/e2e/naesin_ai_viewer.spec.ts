@@ -5,6 +5,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openAs, shooter } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { naesinYear as year } from "./naesin_year";
+import { call, hash, S, setup, sql } from "./naesin_ways_kit";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -142,15 +144,43 @@ test("보기 권한: 진행 확인이 미스매칭(meta)을 봐도 창을 띄우
     let n = 0;
     s.AIS.onMeta = () => { n++; };
     s.AIS.runId = 9;
+    await s.tick(fake("editor")); // 홈을 보는 중 — 옮긴 화면 위에는 띄우지 않는다(할 일 142번)
+    const other = n;
+    history.replaceState(null, "", "#/w1/naesin/qinput"); // 주소만 문항 입력으로(화면은 다시 그리지 않음)
     await s.tick(fake("viewer"));
     const viewer = n;
     await s.tick(fake("editor"));
     m.openMeta(fake("viewer"));
-    return [viewer, n];
+    return [other, viewer, n];
   }));
-  expect(calls, "보기 0번 · 편집 1번").toEqual([0, 1]);
+  expect(calls, "다른 화면 0번 · 문항 입력에서 보기 0번 · 편집 1번").toEqual([0, 0, 1]);
   const meta = page.getByRole("dialog", { name: "시험 정보가 다릅니다" });
   await expect(meta).toHaveCount(0);
   await page.evaluate(() => import("/src/areas/analysis/ai_meta.ts").then((m) => m.openMeta((window as unknown as W).fakeApp("editor"))));
   await expect(meta).toBeVisible();
+});
+
+test("진짜 화면: 홈에 있는 동안은 '시험 정보가 다릅니다' 창이 뜨지 않고, 그 시험의 문항 입력에 들어가면 저절로 뜨며, 닫아도 진행 카드에 [시험 정보 확인]이 보인다(할 일 142번)", async ({ page }) => {
+  test.setTimeout(180_000); await setup(); await call("naesinSubjectSave", { center_id: S.cid, name: "수학", layout: "basic", sort: 10 });
+  const sch = S.sch["가상길중"], fld = (cur: string, sheet = cur) => ({ cur, sheet, text: sheet, state: cur === sheet ? "match" : "mismatch" });
+  const meta = JSON.stringify({ fields: { school: fld("가상길중"), year: fld(String(year)), grade: fld("2"), semester: fld("1", "2"), period: fld("중간"), subject: fld("수학") }, mismatch: true, blocked: false, unknown: [] });
+  const exam = `/#/weiz/naesin/qinput?${new URLSearchParams({ c: String(S.cid), y: String(year), s: "수학", l: "중", sc: String(sch), g: "2", e: "1-중간" })}`;
+  sql(`delete from exam_analysis.ai_runs; insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, mode, draft_ver) values ('weiz', ${sch}, ${year}, '수학', 2, 1, '중간', '{}'::jsonb, 'reading', 'full', 1)`);
+  await openAs(page, "owner@test.kr", exam, 30_000);
+  const card = page.getByRole("region", { name: "AI 분석 진행" }), d = page.getByRole("dialog", { name: "시험 정보가 다릅니다", exact: true }), look = card.getByRole("button", { name: "시험 정보 확인" });
+  await expect(card).toBeVisible(); await expect(d).toHaveCount(0);
+  await hash(page, "/#/weiz/home"); await expect(page.locator("main .home")).toBeVisible();
+  let seen = 0; // 홈에 있는 동안에도 진행 확인은 돌아, 시험 정보가 다르다는 답을 받는다
+  await page.route((u) => u.href === API, async (r) => {
+    if (JSON.parse(r.request().postData() ?? "{}").action !== "anaAiGet") return r.fallback();
+    const res = await r.fetch(); if ((await res.json()).run?.status === "meta") seen++;
+    return r.fulfill({ response: res }).catch(() => {});
+  });
+  sql(`update exam_analysis.ai_runs set status = 'meta', meta_check = '${meta}'::jsonb`);
+  await expect.poll(() => seen, { timeout: 15_000 }).toBeGreaterThan(0); await page.waitForTimeout(1200);
+  await expect(page.locator("dialog[open]"), "홈 위에는 창이 없음").toHaveCount(0); await expect(page.locator("main .home")).toBeVisible();
+  await hash(page, exam); await expect(d, "그 시험에 들어가면 저절로 뜸").toBeVisible({ timeout: 15_000 });
+  await d.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(d).toHaveCount(0); await expect(look, "닫아도 여는 단추가 있음").toBeVisible();
+  await look.click(); await expect(d).toBeVisible(); await expect(d.getByRole("button", { name: "시험지 정보로 바꾸기" })).toBeEnabled();
+  await page.unrouteAll({ behavior: "ignoreErrors" }); await S.rq?.dispose();
 });

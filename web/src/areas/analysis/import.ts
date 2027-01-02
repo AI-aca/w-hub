@@ -16,6 +16,7 @@ import { A, activeSubjects, centerName, layoutOf, loadBoot, loadList, type Paper
 import { newCodes } from "./offlist";
 import { withMemoAsk } from "./memo_ask";
 import { readSheets } from "./upload";
+import { pressEnd } from "../../shared/ui/leave_wait";
 import { confirmP } from "./dlg";
 import { josa } from "../../shared/core/josa";
 
@@ -90,7 +91,7 @@ async function runImport(app: App): Promise<void> {
       for (let i = 0; i < list.length; i += 30) {
         const part = list.slice(i, i + 30);
         const r = await withMemoAsk((memo_ok) => api<{ exams: number; questions: number; blocked?: { at: number; by: string }[] }>("anaImport", { ws, center_id: c, subject, memo_ok,
-          groups: part.map((g) => { const p = IM.seen.get(keyOf(g.subject, g.year, g.school, g.grade, g.semester, g.term)); return { ...g, base: p?.ver ?? 0, base_id: p?.id ?? 0 }; }) }));
+          groups: part.map((g) => { const p = IM.seen.get(keyOf(g.subject, g.year, g.school, g.grade, g.semester, g.term)); return { ...g, base: p?.ver ?? 0, base_id: p?.id ?? 0 }; }) }).finally(pressEnd)); // 나눠 보내는 일이라 화면을 옮겼어도 묻는다(앞 묶음만 들어간 채 멈추지 않게)
         if (!r) throw new Error("적어 둔 메모를 남기려고 그만두었습니다.");
         for (const b of r.blocked ?? []) IM.blocked.push(`${nameOf(part[b.at])}${b.by ? ` (${b.by})` : ""}`);
         done += r.exams; qs += r.questions; IM.info = `가져오는 중… ${done}/${all.length}`; app.redraw();

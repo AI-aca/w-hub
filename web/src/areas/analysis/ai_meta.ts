@@ -10,6 +10,8 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { ask, errMsg, savingLeave, toast } from "../../shared/ui/ui";
+import { leftScreen } from "../../shared/ui/leave_wait";
+import { failHandled } from "../../shared/ui/net";
 import { can, type App } from "../../shell/app";
 import { href, onlyHere, withQ } from "../../shared/core/route";
 import { A, loadMarks } from "./state";
@@ -25,8 +27,8 @@ let dlg: DialogHandle | null = null;
 const fresh = () => ({ busy: false, edit: false, vals: {} as Record<string, string> });
 let M = fresh();
 /** 누른 때의 분석과 창. here() = 아직 그것을 보고 있는가, away() = 떠났으면 알림 앞에 붙일 시험 이름 */
-const pressed = (id = AIS.runId) => { const m = M, r = AIS.got?.run, here = () => AIS.runId === id && M === m;
-  return { id, m, here, away: () => (here() || !r ? "" : `[${r.school} ${r.grade}학년 ${r.semester}학기 ${r.period} ${r.subject}] `) }; };
+const pressed = (id = AIS.runId) => { const m = M, r = AIS.got?.run, here = () => AIS.runId === id && M === m, name = r ? `[${r.school} ${r.grade}학년 ${r.semester}학기 ${r.period} ${r.subject}] ` : "";
+  return { id, m, here, name, away: () => (here() ? "" : name) }; };
 
 /** 칸별 표 "고른 값 / 시험지 값" */
 export function metaTable(c: MetaCheck): TemplateResult {
@@ -86,6 +88,8 @@ async function toSheet(app: App, dup = false, id = AIS.runId): Promise<void> {
     try { await api("anaAiMeta", { run_id: id, choice: "sheet", dup_ok: dup }); } catch (e) {
       if (e instanceof ApiError && e.code === "duplicate") {
         at.m.busy = false;
+        // 메뉴를 옮겼으면 묻지 않는다. 옮겨도 저장된다고 알린 창이라 [닫기]까지 남는 알림으로(실패 띠가 같은 일을 또 알리지 않게 failHandled)
+        if (leftScreen("view")) { failHandled("anaAiMeta"); toast(`${at.name}화면을 옮기셔서 시험 정보를 바꾸지 않았습니다(시험지의 시험에 이미 분석 자료가 있음). 그 시험으로 돌아가 다시 눌러 주세요.`, "bad", { away: true, keep: true }); return; }
         if (await ask("이미 등록된 시험입니다", `${e.message}`, "그래도 새로 분석")) await toSheet(app, true, id);
         return;
       }

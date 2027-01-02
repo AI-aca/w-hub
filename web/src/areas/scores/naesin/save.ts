@@ -14,7 +14,7 @@ import { keptAny, keptDetail, type KeptText, keptTexts, toBadCell } from "../../
 import { refused, saveState } from "../../../shared/ui/save_state";
 import { askCell } from "../../../shared/ui/conflict";
 import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui"; import { saidAs } from "../../../shared/ui/net_lost";
-import { type App, can } from "../../../shell/app";
+import { type App, can } from "../../../shell/app"; import { onlyHere } from "../../../shared/core/route";
 import { askOther, fillRow } from "./new_ask"; import { asSeen, askKid, kidLeft, kidSaved, kidsOf, kidTyped, kidWas } from "./hold_cell";
 import { leftName } from "./pick"; import { goBad, tellHidden } from "./hidden";
 import { cellAt, rowSel, stayed, stayVal, unstay, whole } from "./stay";
@@ -250,7 +250,7 @@ const gradeTo = (nr: NewRow) => levelOf(nr.school_id) + nr.grade;
  *  보내는 동안 친 값(점수·상태·담당자·비고 …)은 답이 온 뒤 보낸 값과 견주어 바뀐 칸만 저장된 줄에 이어서 저장한다. 그 저장이 끝난 뒤에만 '저장됨' */
 export async function commitNew(app: App, nr: NewRow): Promise<void> {
   if (!nr.school_id || !nr.grade || !nr.student || nr.busy) return;
-  const at = keyOf(), st = RQ.stamp(), name = examName(); // 누른 때의 시험 · 작업공간으로 끝까지 보낸다
+  const at = keyOf(), st = RQ.stamp(), name = examName(), here = onlyHere(); // 누른 때의 시험 · 작업공간으로 끝까지 보낸다. here = 아직 이 화면인가(떠났으면 묻는 창 대신 알리고 새 줄을 남긴다)
   const key = { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject };
   let id = examId();
   // 앞서 보낸 줄이 표에 이미 보이는데 다른 학생으로 바꿔 넣으면, 이름을 바로잡은 것인지 한 명 더 넣는 것인지 알 수 없다 — 묻는다(그냥 고치면 앞 학생 줄이 말없이 사라진다)
@@ -280,11 +280,11 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
       await calm(newSel(nr.lk));
       if (r.other) { // 넣지 않았으므로 새 줄은 그대로 둔다
         nr.err = `${label(r.other, r.same)} 줄이 이 시험에 이미 있어 넣지 않았습니다.`;
-        if (keyOf() === at && N.sheet) void other(app, nr, r.other, r.same, gone); else toast(`[${name}] ${nr.err} 새 줄(${wrote(nr)})은 그 시험에 남겨 두었습니다. 그 시험을 열어 [다시]를 눌러 주세요.`, "bad", { keep: true });
+        if (keyOf() === at && N.sheet && here()) void other(app, nr, r.other, r.same, gone); else toast(`[${name}] ${nr.err} 새 줄(${wrote(nr)})은 그 시험에 남겨 두었습니다. 그 시험을 열어 [다시]를 눌러 주세요.`, "bad", { keep: true });
         return;
       }
       const more = (Object.keys(sent) as NF[]).filter((k) => nr.f[k] !== sent[k]); // 보내는 동안 바뀐 칸
-      if (keyOf() !== at || !N.sheet) { // 답이 오기 전에 다른 시험으로 옮김: 그 시험 번호로 마저 보내고, 지금 보는 표에는 넣지 않는다
+      if (keyOf() !== at || !N.sheet || (r.exists && !here())) { // 답이 오기 전에 다른 시험으로 옮김: 그 시험 번호로 마저 보내고, 지금 보는 표에는 넣지 않는다
         if (r.exists) { nr.err = `${label(r.row, r.same)} 학생은 이미 입력되어 있습니다.`; toast(`[${name}] ${nr.err} 새 줄(${wrote(nr)})은 넣지 않고 그 시험에 남겨 두었습니다.`, "bad", { keep: true }); return; }
         gone();
         for (const k of more) void sendCell(cellQ(app, id, r.row, k, clean(k, nr.f[k]), st));

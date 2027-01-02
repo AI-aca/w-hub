@@ -1,6 +1,7 @@
 // 내신 › 성적 입력 [바뀐 내역] 옆 창(공용 openHistoryDrawer, docs/화면_기준.md 5-1).
 // 보기 = 열람, 되돌리기 = 입력. 되돌리기는 그 줄(칸)의 가장 최근 기록부터만(서버가 막음).
 import { api } from "../../../shared/core/api";
+import { onlyHere } from "../../../shared/core/route";
 import { openHistoryDrawer, type HistoryRow } from "../../../shared/ui/history_drawer";
 import { ask, errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
@@ -15,16 +16,17 @@ interface Log {
 const ACT: Record<string, string> = { add: "추가", edit: "고치기", paste: "붙여넣기", delete: "삭제", restore: "되살리기", undo: "되돌리기" };
 const val = (v: unknown): string => (v == null ? "" : typeof v === "object" ? ("name" in (v as object) ? String((v as { name: unknown }).name) : "") : String(v));
 
-let waitKey = "";
+let waitKey = "", waitHere = (): boolean => true;
 export function openNaesinLog(app: App): void {
   const id = examId();
   // 시험을 받는 중에 누름: 버리지 않고 '불러오는 중' 알림 뒤 다 받으면 연다(같은 시험일 때만 — 그 사이 다른 시험을 고르면 열지 않음)
   if (!id && N.loading) {
     const k = N.loading;
     toast("성적을 불러오는 중입니다. 다 불러오면 바뀐 내역을 엽니다.");
+    waitHere = onlyHere(); // 기다리는 사이 다른 화면으로 옮겼으면 그 위에 열지 않는다(돌아와 다시 누르면 그때 것으로 본다)
     if (waitKey === k) return; // 받는 중에 여러 번 눌러도 한 번만 연다
     waitKey = k;
-    afterSheet(() => { waitKey = ""; if (N.sheetKey === k && !N.err) openNaesinLog(app); });
+    afterSheet(() => { waitKey = ""; if (N.sheetKey === k && !N.err && waitHere()) openNaesinLog(app); });
     return;
   }
   if (!id) { toast("이 시험에 입력된 성적이 없어 바뀐 내역도 없습니다."); return; }
