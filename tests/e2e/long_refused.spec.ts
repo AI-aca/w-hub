@@ -5,7 +5,7 @@ import { openAs, shooter } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
 
-const expect = base.configure({ timeout: 20_000 }), shot = shooter("long_refused", false), WHY = "가상으로 거절함", UNSURE = "저장됐는지 알 수 없습니다";
+const expect = base.configure({ timeout: 20_000 }), snap = shooter("long_refused", false), WHY = "가상으로 거절함", UNSURE = "저장됐는지 알 수 없습니다";
 let call: Call, S: Base;
 test.describe.configure({ timeout: 90_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -21,6 +21,7 @@ async function longSave(p: Page, how: { status: number } | "cut"): Promise<void>
   await openAs(p, OWNER, `/#/${WS}/class/${S.term}/rules`, 45_000); await p.getByLabel("결석 1번마다 뺌").fill("9"); await p.getByRole("button", { name: "저장", exact: true }).first().click();
   await expect(p.locator("#net"), "8초 안내").toContainText("저장이 끝나는 대로 알립니다"); free(); await p.waitForTimeout(900); // 띠는 0.3초 뒤에 난다
 }
+const shot = async (p: Page, n: string) => { for (const w of [1280, 1707]) { await p.setViewportSize({ width: w, height: 897 }); await snap(p, `${n}_${w}`); } };
 const net = (p: Page) => p.locator("#net"), toasts = (p: Page) => p.locator("#toasts");
 
 for (const status of [400, 409]) test(`서버가 거절함(${status}): 까닭은 알림 하나로, '저장됐는지 알 수 없습니다' 띠는 없음`, async ({ page: p }) => {
