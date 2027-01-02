@@ -15,6 +15,7 @@ import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, onHeld, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { askCell } from "../../shared/ui/conflict";
 import { OTHER, saidOther } from "./said_other";
+import { pickSaved, seenPick } from "../../shared/ui/pick_seen";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -109,7 +110,7 @@ async function putGrade(q: Q): Promise<string> {
       throw new Conflict({ ok: false, value: now.grade });
     }
   }, true);
-  setGrade(q, r);
+  setGrade(q, r); pickSaved(q.key, r.grade, r.ver);
   if (M.id === q.exam && M.sheet) myRevs(M.sheet, r.revs);
   const next = RQ.current(q.key);
   if (next && next !== q) next.ver = r.ver;
@@ -185,9 +186,10 @@ export async function saveCell(app: App, aid: number, subj: Subj, idx: number, r
 async function sendQ(q: Q): Promise<void> {
   const { key, app, aid } = q;
   if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
-  UI.pend++; SAVING.add(key); app.redraw();
+  UI.pend++; SAVING.add(key);
   try {
-    const r = await RQ.send(q);
+    const going = RQ.send(q); app.redraw(); // 줄에 세운 뒤에 그린다: 먼저 그리면 답이 올 때까지 학년 칸에 고르기 전 학년이 보인다
+    const r = await going;
     if (r === "ok") { UI.saved = `자동 저장됨 ${hm()}`; UI.failed = false; }
     if (r === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SAVING.delete(key); touch(aid); status(); app.redraw(); }
@@ -197,10 +199,10 @@ async function sendQ(q: Q): Promise<void> {
 export async function grade(app: App, aid: number, g: string): Promise<void> {
   const t = M.sheet?.takers.find((x) => x.id === aid);
   if (!t) return;
-  const key = gradeKey(t), cur = RQ.current(key);
+  const key = gradeKey(t), cur = RQ.current(key), seen = seenPick(key); // seen = 칸을 펼칠 때 본 학년(펼쳐 둔 사이 다른 분이 바꿨으면 덮지 않고 묻게)
   touch(aid);
   if (g === t.grade && !cur) { app.redraw(); return; }
-  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : t.grade, ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? t.ver, tried: cur?.tried ?? [] });
+  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : seen?.val ?? t.grade, ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? seen?.ver ?? t.ver, tried: cur?.tried ?? [] });
 }
 
 /** 충돌 창(내신과 같은 모양): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기] */
