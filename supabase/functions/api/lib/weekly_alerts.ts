@@ -7,7 +7,7 @@
 import { type Session, weeksOf } from "./weekly_eval.ts";
 import { EV } from "./class_words.ts";
 import { type ExamS, in200 } from "./exam_calc.ts";
-import { fix1, sign1 } from "./round1.ts";
+import { fix1, R9, sign1 } from "./round1.ts";
 
 export interface AlertCfg { drop: number; gap: number; rep: number; days: number }
 export interface ACell { session_id: number; class_id: number; subject_id: number | null; staff_id: string | null }
@@ -136,7 +136,7 @@ export function computeAlerts(inp: AInput): Alert[] {
     for (const x of L.sort((a, b) => a.no - b.no)) {
       tests.push(x.score!);
       const t = tests.slice(-(R + 1));
-      if (t.length === R + 1 && t.every((v, i) => i === 0 || v < t[i - 1]) && t[0] - t[R] >= cfg.drop && !(tests.length > R + 1 && tests[tests.length - R - 2] > t[0]))
+      if (t.length === R + 1 && t.every((v, i) => i === 0 || R9(v) < R9(t[i - 1])) && R9(t[0] - t[R]) >= cfg.drop && !(tests.length > R + 1 && R9(tests[tests.length - R - 2]) > R9(t[0])))
         push(sid, subId, `t${x.no}`, x.date, [{ t: "test", x: `${inp.testWord ?? "복습 테스트"} ${R}회 연속 하락 (${t.join(" → ")})` }], x.session_id != null ? weekOf.get(x.session_id) : undefined);
     }
   }
@@ -152,8 +152,8 @@ export function computeAlerts(inp: AInput): Alert[] {
       const o = inp.exam.of(x.round, s.student_id);
       if (!o) continue;
       const av = inp.exam.avg(x.round, o.cls), pos = av == null ? null : o.v - av, prev = mocks[mocks.length - 1], rs: Reason[] = [];
-      if (prev && prev.pos != null && pos != null && prev.pos - pos >= cfg.drop) rs.push({ t: "mock", x: `${EV} 반 평균 대비 ${sign1(prev.pos)} → ${sign1(pos)} (${fix1(prev.pos - pos)}점 하락)` });
-      const gp = pos != null && -pos >= cfg.gap;
+      if (prev && prev.pos != null && pos != null && R9(prev.pos - pos) >= cfg.drop) rs.push({ t: "mock", x: `${EV} 반 평균 대비 ${sign1(prev.pos)} → ${sign1(pos)} (${fix1(prev.pos - pos)}점 하락)` });
+      const gp = pos != null && R9(-pos) >= cfg.gap;
       if (gp && !(prev && prev.gap) && !rs.length) rs.push({ t: "mock", x: `${EV} 반 평균보다 −${fix1(-pos!)}` });
       mocks.push({ pos, gap: gp });
       if (rs.length) for (const sub of subs) push(s.student_id, sub, `r${x.round}`, x.date, rs.map((y) => ({ ...y })));

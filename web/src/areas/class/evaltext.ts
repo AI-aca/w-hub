@@ -1,7 +1,7 @@
 // 평가 결과 자료 모양과 '강점·보완할 점' 문구(참고사이트 strengths 와 같은 기준: 반 평균과 ±3점). 칸 이름 mock = 실전특강 평가(문서 61).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
-import { fix1 as f1, lineGap, sign1 as sg } from "../../shared/core/round1";
+import { fix1 as f1, lineGap, R9, sign1 as sg } from "../../shared/core/round1";
 import { FULL, fullShort } from "../../shared/core/mock_full";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number;
   /** 옮겨 온 횟수(날짜를 모르는 지난 결석 · 지각 · 교재 미지참 · 태도 지적). 0 이 아닐 때만 옴 — 위 점수에 이미 더해져 있다 */
@@ -100,13 +100,13 @@ export { pvPaper } from "../../shared/core/mock_full";
 /** 1지망을 넣지 않은 학생의 한 줄 글(휴대폰 카드 — 표는 세 칸으로 나눔, 원장님 12-31): 지망 없음 · 가장 가까운 학교 (안전선과의 차이). 견줄 모의고사나 안전선이 없으면 '지망 없음'만 */
 export const noHope = (r: EvRow): string => { const n = nearOf(r); return n ? `지망 없음 · ${schoolLabel(n.gname)} (${lineGap(n.m)})` : "지망 없음"; };
 /** 가장 가까운 학교 = 합격선과의 차이가 (넘었든 모자라든) 가장 작은 학교, 같으면 학교 차례. '우리 판단'(rec = 합격선을 넘은 첫 학교)과 다르다 */
-export const nearOf = (r: EvRow): Adm | null => r.adm.filter((a) => a.m != null).reduce<Adm | null>((p, a) => (!p || Math.abs(a.m!) < Math.abs(p.m!) ? a : p), null);
+export const nearOf = (r: EvRow): Adm | null => r.adm.filter((a) => a.m != null).reduce<Adm | null>((p, a) => (!p || R9(Math.abs(a.m!)) < R9(Math.abs(p.m!)) ? a : p), null);
 
 interface Item { d: number; t: string; s: string }
-/** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구) */
+/** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구). 리포트(서버 lib/weekly_report.ts strengths)와 같은 견줌 — 딱 3점 · 6점 차이가 소수 끝자리 때문에 한쪽에만 나오지 않게 R9 로 */
 export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act_mode?: string; test_mode?: string; rounds?: { round: number; full?: number }[] }): { good: Item[]; bad: Item[] } {
   const G: Item[] = [], B: Item[] = [];
-  const push = (d: number, t: string, s: string) => { if (d >= 3) G.push({ d, t, s }); if (d <= -3) B.push({ d: -d, t, s }); };
+  const push = (d: number, t: string, s: string) => { if (R9(d) >= 3) G.push({ d, t, s }); if (R9(d) <= -3) B.push({ d: -d, t, s }); };
   for (const sb of subjects) {
     const v = r.sub[sb.id], a = st.sub[sb.id];
     if (v == null || a == null) continue;
@@ -118,16 +118,16 @@ export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
     // 만점이 다른 두 회는 점수를 그대로 견줄 수 없어 흐름 글을 내지 않는다(리포트와 같음)
-    if (Math.abs(d) >= 6 && fullIn(m.rounds)(a.round) === fullIn(m.rounds)(b.round)) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], fullIn(m.rounds), "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
+    if (R9(Math.abs(d)) >= 6 && fullIn(m.rounds)(a.round) === fullIn(m.rounds)(b.round)) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], fullIn(m.rounds), "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${testWord(m)} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도"); }
   if (r.note >= 2) B.push({ d: 2 * r.note, t: `노트정리 미흡 ${r.note}회 (오답노트 ${r.ntM} · 이론노트 ${r.ntS})`, s: "노트정리" });
-  else if (r.note === 0 && st.note != null && st.note >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
+  else if (r.note === 0 && st.note != null && R9(st.note) >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
   if (st.act != null) {
     const d = r.agg.act - st.act;
-    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `${ACT_WORD} ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, "수업 발표");
+    if (R9(Math.abs(d)) >= R9(Math.max(3, st.act * 0.2))) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `${ACT_WORD} ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, "수업 발표");
   }
-  G.sort((a, b) => b.d - a.d); B.sort((a, b) => b.d - a.d);
+  G.sort((a, b) => R9(b.d) - R9(a.d)); B.sort((a, b) => R9(b.d) - R9(a.d));
   return { good: G.slice(0, 3), bad: B.slice(0, 3) };
 }
