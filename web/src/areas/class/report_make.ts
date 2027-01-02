@@ -45,12 +45,12 @@ async function load(app: App): Promise<void> {
   L.busy = false; app.redraw();
 }
 export const setsAgain = (): void => { L.dirty = -1; };
-/** 목록(없으면 받는다). 받는 중이면 null */
+/** 목록(없으면 받는다). 받는 중이면 null. 못 받은 까닭은 그 학기에만 보인다 — 다른 학기로 옮기면 새로 받는다 */
 export function setsOf(app: App): SetsResp | null {
-  if (!L.busy && !L.err && (L.term !== S.termId || L.dirty !== weeklyDirty.n)) void load(app);
+  if (!L.busy && (L.term !== S.termId || (!L.err && L.dirty !== weeklyDirty.n))) void load(app);
   return L.term === S.termId ? L.d : null;
 }
-export const setsErr = (app: App): TemplateResult | null => (L.err ? failHere(L.err, () => { L.err = ""; L.dirty = -1; app.redraw(); }) : null);
+export const setsErr = (app: App): TemplateResult | null => (L.err && L.term === S.termId ? failHere(L.err, () => { L.err = ""; L.dirty = -1; app.redraw(); }) : null);
 export const setAt = (app: App, no: number): RSet | undefined => setsOf(app)?.sets.find((s) => s.term_id === S.termId && s.no === no);
 
 /** 리포트에 넣은 뒤 삭제한 시험(종이에는 나오지 않음) */
@@ -168,6 +168,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
           if (how) await save({ how, seen: x.dup.sets.map(({ no, ver }) => ({ no, ver })), sum: x.dup.sum });
           return;
         }
+        if (x.sets && L.d === d) L.d = { ...d, sets: x.sets }; // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         setsAgain(); weeklyDirty.n++; close();
         if (x.conflict || x.gone) { toast(x.gone ? "그사이 이 리포트가 삭제되어 저장하지 않았습니다." : saidAs("그사이 다른 분이 이 리포트를 고쳐 저장하지 않았습니다. 다시 확인해 주세요.", { of: ["term_id", "no"] }), "bad"); app.redraw(); return; }
         toast(s ? "리포트 범위를 고쳤습니다." : "리포트를 만들었습니다.", "ok");

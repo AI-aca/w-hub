@@ -124,7 +124,7 @@ t("새 과목: 그사이 그 과목으로 시험을 만들었거나 사용을 �
   await no409(await W("naesinSubjectSave", { ...subj({ name: "국어" }), client_key: ks[1], was_keys: [ks[0]] }), ["국여 basic"], subs); await sql`delete from assess.assessments where id = ${ex}`; await clear();
   ok(await W("naesinSubjectSave", { ...subj(), client_key: ks[2] })); ok(await W("naesinSubjectSave", { center_id: I.c, id: await id(), sort: 50, active: false }, "two"));
   await no409(await W("naesinSubjectSave", { ...subj({ name: "국어" }), client_key: ks[3], was_keys: [ks[2]] }), ["국여 basic"], subs); await clear();
-  ok(await W("naesinSubjectSave", { ...subj(), client_key: ks[4] })); ok(await W("naesinSubjectSave", { center_id: I.c, id: await id(), sort: 5, active: true }, "two"));
-  ok(await W("naesinSubjectSave", { ...subj({ name: "국어" }), client_key: ks[5], was_keys: [ks[4]] })); eq((await sql`select name, sort from exam_analysis.subjects where center_id = ${I.c} and name <> '수학'`).map((x) => [x.name, x.sort]), [["국어", 5]]); await clear();
+  ok(await W("naesinSubjectSave", { ...subj(), client_key: ks[4] })); ok(await W("naesinSubjectMove", { center_id: I.c, id: await id(), dir: "up" }, "two"));
+  ok(await W("naesinSubjectSave", { ...subj({ name: "국어" }), client_key: ks[5], was_keys: [ks[4]] })); eq((await sql`select name, sort from exam_analysis.subjects where center_id = ${I.c} and name <> '수학'`).map((x) => [x.name, x.sort]), [["국어", 10]]); await clear();
 });
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

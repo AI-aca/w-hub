@@ -155,7 +155,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
       try {
         let id = a?.id;
         // 고치기는 색·메모만 보낸다. 새 첨삭 몸통(고른 문장 자리 sel)은 달기일 때만 만든다 — 문장을 고르지 않은 채 [수정]을 누르면 sel 이 없다(걸음 시험에서 찾은 오류)
-        if (a) await api("admAnnotSave", { track_id: tid, id: a.id, base_at: a.base_at, color, memo });
+        if (a) { const sent = { color, memo }, r = await api<{ base_at: string }>("admAnnotSave", { track_id: tid, id: a.id, base_at: a.base_at, ...sent }); Object.assign(a, sent, { base_at: r.base_at }); } // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         else {
           id = (await api<{ id: number }>("admAnnotSave", { ...nb, ...keys.of(nb) })).id; // 새 첨삭은 다시 보내기 열쇠(항목 128)
           keys.done(nb);

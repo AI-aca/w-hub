@@ -7,6 +7,7 @@ import { fix1 } from "../../shared/core/round1";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { leftPick } from "../../shared/ui/pick_seen";
 import { mySaves, netDown, serverErr } from "../../shared/ui/cell_queue";
 import { grow } from "../../shared/ui/textbox";
 import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -22,7 +23,7 @@ import { noneWhy } from "./own_ask";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, type PRead, range, readPaste } from "./week_paste";
-import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, byKid, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, recValue, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, UI, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
+import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, byKid, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, recValue, refresh, revAt, RQ, savedVal, seeCell, send, type Sheet, shown, type Status, toHref, UI, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
 import { SEL_FIT } from "./syllabus";
 
 // ---- 항목별 ----
@@ -90,7 +91,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     const abs = f === "hw" && absent, opts = f === "att" ? ["출석", "지각", "결석"] : ["A", "B", "C", "D"];
     const put = shown(key, v == null ? "" : String(v)), cur = f === "att" ? put || "출석" : hwOf(put, abs ? "결석" : ""), def = !put && !abs;
     return html`<select class="sel" .value=${live(cur)} ?disabled=${dis || abs} data-def=${abs ? "abs" : def ? "def" : nothing} title=${abs ? ABS_TIP : def ? DEF_TIP : ""} style=${`${BOX_SEL};${mark(key)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map((o) => html`<option value=${o} ?selected=${cur === o}>${o}</option>`)}</select>`;
+      @mousedown=${seeCell(key, v)} @keydown=${(e: KeyboardEvent) => { seeCell(key, v)(e); gridMove(e, ri, gc); }} @blur=${leftPick} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map((o) => html`<option value=${o} ?selected=${cur === o}>${o}</option>`)}</select>`;
   };
   const cellOf = (r: GRow, ri: number, j: number): TemplateResult => {
     const w = g.weeks[j], ss = w.sessions ?? [], parts = r.cells?.[j];

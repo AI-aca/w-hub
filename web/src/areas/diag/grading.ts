@@ -96,9 +96,12 @@ export function gradingMain(app: App): TemplateResult {
 
 const shown = (v: string | null | undefined) => (v == null || v === "" ? html`<span class="note">(없음)</span>` : html`<span class="diag-pre">${v}</span>`);
 
+const opening = newest();
 async function gradeDialog(app: App, id: number): Promise<void> {
   let one: One;
-  try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  const on = opening(); // 답이 오기 전에 다른 학생을 또 누르면 나중에 누른 학생의 창만 연다
+  try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { if (on()) toast(errMsg(e), "bad"); return; }
+  if (!on()) return;
   const edit = new Map<number, string>();
   /** 다른 분이 같은 문항을 먼저 저장해 새 점수를 보인 것 → 내가 친 점수(칸 아래 글로 남긴다) */
   const mine = new Map<number, string>();
@@ -113,11 +116,11 @@ async function gradeDialog(app: App, id: number): Promise<void> {
   const took = (r: One | undefined, msg: string, at: Map<number, string>) => {
     if (!r) return;
     if (r.conflict) {
-      // 저장이 막힘: 친 점수를 버리지 않는다. 다른 분도 고친 문항만 그분 점수를 보이고(내 점수는 아래 글로), 뒤에서 돈 AI 가 채운 문항은 친 점수를 그대로 둔다
+      // 저장이 막힘: 친 점수를 버리지 않는다. 다른 분도 고친 문항만 그분 점수를 보이고(내 점수는 아래 글로), 비어 있던 점수를 뒤에서 돈 AI 가 채운 문항은 친 점수를 그대로 둔다(AI 가 매긴 표시는 선생님이 고친 뒤에도 남으므로 표시만 보지 않음)
       for (const [k, v] of [...edit]) {
         const was = one.items.find((x) => x.item_id === k), now = r.items.find((x) => x.item_id === k);
         if (!now) edit.delete(k);
-        else if (was && was.score !== now.score && !now.ai_graded && Number(v) !== now.score) { edit.delete(k); if (v.trim() !== "") mine.set(k, v); }
+        else if (was && was.score !== now.score && !(was.score == null && now.ai_graded) && Number(v) !== now.score) { edit.delete(k); if (v.trim() !== "") mine.set(k, v); }
       }
     } else { mine.clear(); for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k); }
     one = r; more = !r.conflict && Object.keys(scores()).length > 0; void load(app);

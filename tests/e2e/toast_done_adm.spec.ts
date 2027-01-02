@@ -8,11 +8,10 @@ import * as n from "../../web/src/shared/ui/net_lost";
 interface Box { gone: boolean; dataset: Record<string, string>; querySelector: () => null }
 let boxes: Box[] = [];
 const G = globalThis as unknown as Record<string, unknown>;
-G.location ??= { hash: "#/a/record" };
-// 같은 일꾼(worker)에서 이어 도는 toast_done.spec.ts 도 제 것을 세우므로, 이 파일이 도는 동안만 바꾸고 되돌린다
-const before = G.document;
-test.beforeAll(() => { G.document = { querySelectorAll: () => boxes.filter((b) => !b.gone) }; });
-test.afterAll(() => { G.document = before; });
+// 가짜 창 값은 이 파일의 시험 동안만 둔다 — 같은 일꾼(worker)에서 이어 도는 toast_done.spec.ts 도 제 것을 세우고, 남기면 뒤에 읽히는 시험이 가짜를 본다
+const FAKE: Record<string, unknown> = { location: { hash: "#/a/record" }, document: { querySelectorAll: () => boxes.filter((b) => !b.gone) } };
+test.beforeAll(() => { Object.assign(G, FAKE); });
+test.afterAll(() => { for (const k of Object.keys(FAKE)) delete G[k]; });
 
 type Body = Record<string, unknown>;
 const key = (action: string, body: Body) => JSON.stringify([action, "a", body]);

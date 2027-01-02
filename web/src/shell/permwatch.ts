@@ -1,7 +1,7 @@
 // 권한을 바꾼 직후 그 선생님 화면이 따라오게(총괄 결정 12-23 — 관리 걷기 2: 서버는 요청마다 권한을 읽어 바로 따르는데 화면은 새로 고칠 때까지 예전 메뉴·목록).
 //   창으로 돌아올 때(focus · visibilitychange) · 메뉴나 학생을 옮길 때 · 서버가 403 을 줄 때 내 권한(me)을 다시 읽고, 바뀌었으면 main.ts 가 받아 둔 자료를 비우고 메뉴·화면을 맞춘다.
 //   새 서버 동작 없음(me 그대로). 자주 부르지 않게: 창 돌아오기는 15초에 한 번, 옮길 때와 403 은 3초에 한 번. 실패해도 알리지 않는다(다음 차례에 다시).
-import { api, ApiError, setForbiddenHandler } from "../shared/core/api";
+import { api, ApiError, askUser, setForbiddenHandler, setSameUser, token } from "../shared/core/api";
 import { ask, askLeave } from "../shared/ui/dialog";
 import { wouldLose } from "../shared/ui/leave_wait";
 import { quietly } from "../shared/ui/net";
@@ -28,8 +28,9 @@ export const onAccessChange = (f: (old: MeResp, now: MeResp) => void): void => {
 export const tellAccessChange = (old: MeResp, now: MeResp): void => { for (const f of listeners) f(old, now); };
 
 /** get = 지금 화면의 me(로그인 전·로그인 화면이면 null) · changed = 지문이 달라진 새 me · gone = 계정을 더 쓸 수 없음(401: 차단·승인 취소·만료 — 차단은 서버가 blocked 로 가려 주어 main.ts 가 차단 화면을 연다).
+ *  same = 이 화면을 연 분과 같은 분인가(다른 탭에서 다른 계정으로 로그인했으면 main.ts 가 알리고 새로 연다 — 권한이 똑같은 두 분이면 지문으로는 모른다, 틀377)
  *  moved = 메뉴를 옮기다 알게 됨: 같은 때 나간 화면의 요청도 401 을 받으므로 어느 쪽이 먼저 와도 같은 만료 안내가 나오게 */
-export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => void, gone: (moved: boolean) => void): void {
+export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => void, gone: (moved: boolean) => void, same: (me: MeResp) => boolean): void {
   let busy = false, last = Date.now(); // 막 시작한 화면은 방금 me 를 받았다(처음 창 focus 에 또 부르지 않게)
   let later = false; // 403 다시 읽기를 뒤로 미뤄 둠(아래)
   const check = async (gap: number, keep = false, how: typeof quietly = quietly): Promise<void> => {
@@ -46,7 +47,7 @@ export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => v
     try {
       const me = await how(() => api<MeResp>("me"));
       const now = get();
-      if (now && accessSig(me) !== accessSig(now)) changed(me);
+      if (now && same(me) && accessSig(me) !== accessSig(now)) changed(me);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401 && get()) gone(how === inBackground);
     } finally { busy = false; }
@@ -57,6 +58,9 @@ export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => v
   let path = location.hash.split("?")[0];
   addEventListener("hashchange", () => { const p = location.hash.split("?")[0]; if (p !== path) { path = p; void check(FORBID_GAP, true, inBackground); } });
   setForbiddenHandler(() => void check(FORBID_GAP, true));
+  // 다른 탭에서 로그인이 바뀐 그때 곧바로 누구인지 묻는다. 못 물었으면 이 화면의 다음 부름이 보내기 전에 다시 묻는다(api.ts sureUser)
+  setSameUser(same);
+  addEventListener("storage", () => { if (!get() || !token.moved()) return; if (token.out()) gone(true); else askUser().catch(() => undefined); });
 }
 
 let stopNoarea: (() => void) | null = null;

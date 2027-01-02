@@ -98,6 +98,12 @@ export async function loadSheet(tx: Tx, examId: number, only?: number[]): Promis
   return (await readSheets(tx, [examId], only)).get(examId)!;
 }
 
+/** 이 시험 응시자의 학생 명부 판 번호를 모두 더한 수: 이름 · 학교처럼 명부에서 고친 것은 시험의 변경 번호가 오르지 않아, 5초 확인이 이것으로 안다(명부를 고칠 때마다 그 학생의 ver 가 오름) */
+export async function stuSum(tx: Tx, examId: number): Promise<number> {
+  const [r] = await tx`select coalesce(sum(s.ver), 0)::float as n from assess.attempts a join people.students s on s.id = a.student_id where a.assessment_id = ${examId}`;
+  return Number(r.n);
+}
+
 /** 여러 시험을 한 번에: 질의 5번(시험 수와 상관없이). 시험마다 loadSheet(tx, id) 와 같은 값.
  *  실전특강 평가 · 첫 화면 · 리포트는 학기 회차(모의고사 10회 안팎)마다 시험을 읽는다 — 시험마다 5번이면 질의가 회차 × 5 로 늘어,
  *  서버와 DB 사이 한 번 왕복 시간 × 질의 수만큼 느려진다(class_golden 자료에서 alertsTerm 질의 86번 → 32번). */

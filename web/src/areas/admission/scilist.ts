@@ -19,7 +19,7 @@ import { can, centersOf } from "../../shell/app";
 import { studentEdit } from "../../shell/studentreg";
 import { stuSlot } from "../../shell/stuslot";
 import { awayWhy } from "./student";
-import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
+import { L, label, loadList, regSaved, reloadAfter, type Row, sch, SHOWN, shownIn } from "./state";
 import { refPick } from "../../shared/ui/ref_student";
 import { refBlank } from "./work";
 import { lastDay } from "../../shared/core/kst";
@@ -29,6 +29,7 @@ import { passWord } from "../../shared/ui/adm_school";
 import { josa } from "../../shared/core/josa";
 import { failHandled } from "../../shared/ui/net";
 import { saidAs } from "../../shared/ui/net_lost";
+import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -96,6 +97,15 @@ export function savePass(app: App, r: Row, k: PassKey, v: string, baseVer?: numb
 const PICKED = new Map<string, { v: string }>();
 export const picked = (r: Row, k: PassKey): string | undefined => PICKED.get(`${r.track_id}|${k}`)?.v;
 const LINE = new Map<number, Promise<boolean>>();
+/** 결과 칸의 지금 값(보내는 중이면 고른 값) */
+const passNow = (r: Row, k: PassKey): string => picked(r, k) ?? shown(r[k]);
+/** 결과 칸을 펼칠 때(누름 · 글쇠) 보던 값과 판을 적어 둔다 */
+export const seePass = (e: Event, r: Row, k: PassKey): void => seePick(e, `pass|${r.track_id}|${k}`, passNow(r, k), r.ver);
+/** 결과를 고름. 펼쳐 둔 사이 목록을 새로 받아 그 칸이 다른 분의 값이 되었으면 펼칠 때의 판으로 보내, 서버가 덮지 않고 알리게 한다(틀365) */
+export function pickPass(app: App, r: Row, k: PassKey, v: string): void {
+  const s = seenPick(`pass|${r.track_id}|${k}`);
+  void savePass(app, r, k, v, s && s.val !== passNow(r, k) ? s.ver : undefined);
+}
 async function send(app: App, r: Row, k: PassKey, v: string, chosenVer: number | undefined, before: Promise<boolean> | undefined): Promise<boolean> {
   PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
   if (before && !(await before)) { // 앞 값이 저장되지 않아 목록을 다시 불러오는 중 — 뒤의 값도 보내지 않고 알린다(까닭은 앞 저장이 이미 알림)
@@ -153,7 +163,7 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
   if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${W}><span class=${PASS_CLS[v] ?? "chip"}>${passWord(v)}</span></div>`;
   // 값(.selected)으로 맞춘다: 사람이 한 번 고른 칸은 'selected' 속성 바뀜을 따르지 않아, 학교 구분 탭을 오가면 앞 탭의 값이 남아 보였다(2차 '불'이 '합'으로 — 입시 걷기 12-25)
   return html`<div style=${W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
-    @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
+    @mousedown=${(e: Event) => seePass(e, r, k)} @keydown=${(e: Event) => seePass(e, r, k)} @blur=${leftPick} @change=${(e: Event) => pickPass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${passWord(o)}</option>`)}</select></div>`;
 }
 /** 다른 구분의 최종(합·불만, 없으면 빈칸) — 한 줄에서 두 구분의 최종을 한눈에. 보던 구분의 최종 칸에 붙어 있어 '- 과학고 불'로 읽히던 것을 따로 칸으로(원장님 12-29).
@@ -163,10 +173,12 @@ function otherFinal(r: Row): "합" | "불" | null {
   return (v === "합" || v === "불") && !(o === "sci" && giftedPassed(r)) ? v : null;
 }
 
+/** 문자 글에 적을 학생(누를 때 서버가 주는 지금 이름 · 센터) */
+type Who = Pick<Row, "name" | "center_id">;
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
-export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
-  const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: t.expires_at ? ymd(lastDay(t.expires_at)) : "", head: t.sms_head };
+export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string; who?: Who }> {
+  const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string; who?: Who }>("admLink", { track_id: r.track_id, ...o });
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: t.expires_at ? ymd(lastDay(t.expires_at)) : "", head: t.sms_head, who: t.who };
 }
 /** 링크가 열리는 마지막 날(서버 expires_at 바로 앞 날, 공용 날짜 형식) — 복사 알림 끝에 붙인다. 학생 화면의 복사(students/tab_admission.ts)도 같은 글 */
 export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
@@ -184,10 +196,12 @@ export async function copyRenewed(who: string, last: () => boolean, l: { url: st
   if (last()) await copy(l.url, `${who} 학생의 새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다.` + untilNote(l.until));
   else toast(`${who} 학생의 새 링크를 만들었지만, 그사이 다른 것을 복사해 이 링크는 복사하지 않았습니다. 앞 링크는 이제 열리지 않으니 [링크]를 눌러 복사해 보내 주세요.`, "warn");
 }
-export async function copySms(app: App, r: Row): Promise<void> {
+/** 이름 · 센터는 목록에 보이던 것이 아니라 누를 때 서버가 준 것으로(틀394 — 목록을 연 사이 다른 분이 고친 이름). 목록과 다르면 목록도 새로 받는다 */
+export async function copySms(app: App, r0: Row): Promise<void> {
   const last = copyTurn(), ws = app.ws;
   try {
-    const l = await linkOf(r, { sms: true });
+    const l = await linkOf(r0, { sms: true }), r = { ...r0, ...l.who };
+    if (r.name !== r0.name || r.center_id !== r0.center_id) void loadList(app);
     if (!last()) return;
     // 작업공간 B: 머리말은 설정 글(sms_head, 코드에 기관 글자를 적지 않음 — 54번 E-8 ②)
     await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined, app.me.workspaces.find((w) => w.id === ws)?.name ?? ""), `${label(r)} 학생의 문자 글과 링크를 복사했습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요.` + untilNote(l.until));
@@ -280,6 +294,7 @@ const editAt = (r: Row) => ({ gifted: r.gifted_school, target: r.target_school, 
 
 /** [입시 정보] 창 */
 export function editDialog(app: App, r: Row): void {
+  const listed = SHOWN.ids().includes(r.track_id); // 창을 열 때 표에 보이던 줄인지(저장 뒤 빠졌으면 알림)
   const admin = can(app, "admission", "admin");
   const f = { gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, saving: false, err: "", kept: false }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.gifted !== r.gifted_school || f.target !== r.target_school || f.math !== r.math_teacher || f.sci !== r.science_teacher || f.ref !== r.is_reference || f.year !== String(r.school_year);
@@ -340,7 +355,7 @@ export function editDialog(app: App, r: Row): void {
       regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
       if (f.kept) r = { ...r, ...sent, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
-      reload();
+      void reloadAfter(app, r.track_id, listed);
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });
 }

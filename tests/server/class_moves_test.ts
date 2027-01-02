@@ -729,4 +729,37 @@ Deno.test({ name: "저장할 날짜는 2000 ~ 2100년만(총괄 2027-01-01): 옮
   eq(ok200(await pz(c, { id, start: day(-5), end: day(-1) })).periods.map((x: J) => [x.start, x.end]), [[day(-5), day(-1)]]);
 }});
 
+/** 학기 전체 엑셀의 [조치 기록] 시트: 한 파일의 [성적기록] 시트와 반 · 이름이 어긋나지 않게 */
+Deno.test({ name: "학기 전체 엑셀 [조치 기록]: 반을 옮긴 학생은 조치를 쓸 때의 반(과학 과목은 과학 반) · 그만둔 날 없이 뺀 학생도 이름으로", ...opts, fn: async () => {
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), D = day(-7);
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 조치 엑셀" }));
+  const cid = ok200(await W("owner", "classMeta")).courses.find((c: J) => c.name === "가상 조치 엑셀").id;
+  await sql`update class.courses set split_sci = true where id = ${cid}`;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: cid, name: "지금", starts_on: day(-30), ends_on: day(30) }));
+  for (const [name, category] of [["대수", "수학"], ["물리", "과학"]]) ok200(await W("owner", "classSetup", { kind: "subject", course_id: cid, name, category }));
+  for (const n of ["가반", "나반", "다반"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: n }));
+  const m = ok200(await W("owner", "classMeta", { course_id: cid })), of = (L: J[], n: string) => L.find((x) => x.course_id === cid && x.name === n)!.id;
+  const t = of(m.terms, "지금"), ga = of(m.classes, "가반"), na = of(m.classes, "나반"), da = of(m.classes, "다반"), math = of(m.subjects, "대수"), sci = of(m.subjects, "물리");
+  const ver = async (sid: string) => (await sql`select ver::int as ver from class.enrollments where course_id = ${cid} and student_id = ${sid}`)[0].ver as number;
+  const kid = async (name: string) => { const id = ok200(await W("owner", "studentSave", { name })).id as string; ok200(await W("owner", "rosterAdd", { course_id: cid, student_ids: [id] })); ok200(await W("owner", "rosterSave", { course_id: cid, student_id: id, field: "class_id", value: ga })); return id; };
+  const [moved, gone, left] = [await kid("가상옮김"), await kid("가상날짜없이뺌"), await kid("가상그만둠")];
+  const lesson = async (start_t: string, end_t: string, subject_id: number) => { ok200(await W("owner", "sessionSave", { term_id: t, on_date: D, start_t, end_t, week_label: "1주차", cells: [ga, na, da].map((class_id) => ({ class_id, subject_id })) })); return (await sql`select max(id)::int as id from class.sessions where term_id = ${t}`)[0].id as number; };
+  const s1 = await lesson("10:00", "12:00", math), s2 = await lesson("13:00", "15:00", sci);
+  let n = 0;
+  for (const s of [moved, gone, left]) for (const [session_id, subject_id] of [[s1, math], [s2, sci]]) {
+    ok200(await W("owner", "recordSave", { session_id, class_id: ga, student_id: s, field: "att", value: "지각" }));
+    ok200(await W("owner", "followupSave", { term_id: t, student_id: s, subject_id, kind: "기타", body: "가상 조치", on_date: D, client_key: `fu-xlsx-${1000 + n++}` }));
+  }
+  // 수학 반은 나반, 과학 반은 다반으로 옮김 · 한 명은 그만둔 날을 적고, 한 명은 그만둔 날이 없던 때처럼(그만둔 날 줄이 없음) 뺌
+  ok200(await W("owner", "classMove", { course_id: cid, student_id: moved, to_class: na, kind: "기타", note: "", on_date: day(-3), from_ver: await ver(moved) }));
+  ok200(await W("owner", "rosterSave", { course_id: cid, student_id: moved, field: "sci_class_id", value: da }));
+  for (const s of [gone, left]) ok200(await W("owner", "rosterSave", { course_id: cid, student_id: s, field: "status", value: "left", from: "active", status_on: day(-1) }));
+  await sql`delete from class.class_moves where course_id = ${cid} and student_id = ${gone}`;
+  eq((await sql`select class_id::int as a, sci_class_id::int as b from class.enrollments where course_id = ${cid} and student_id = ${moved}`).map((x) => [x.a, x.b]), [[na, da]], "지금 반은 바뀜");
+  const sheets = ok200(await W("owner", "weeklyBackup", { term_id: t })).sheets as J[];
+  const rows = (name: string) => { const [h, ...L] = sheets.find((x) => x.name === name)!.rows as unknown[][], at = ["날짜", "반", "학생", "과목"].map((k) => h.indexOf(k)); return L.map((r) => at.map((i) => String(r[i])).join(" · ")).sort(); };
+  eq(rows("조치 기록"), ["가상그만둠", "가상날짜없이뺌", "가상옮김"].flatMap((k) => ["대수", "물리"].map((sub) => `${D} · 가반 · ${k} · ${sub}`)).sort());
+  eq(rows("조치 기록"), rows("성적기록"), "두 시트의 반 · 이름이 같음");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

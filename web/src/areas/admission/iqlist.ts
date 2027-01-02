@@ -115,8 +115,8 @@ async function make(app: App, r: Row, k: IqKind, b: IqBasis | null): Promise<voi
   await loadIqList(app, IL.done);
 }
 /** 서버에 만들기를 보내고, 끝나면 알리고 목록을 새로 받는다(목록에 '만드는 중'이 남지 않게) */
-async function send(app: App, r: Row, k: IqKind, b: IqBasis | null, ko: string, redo: boolean): Promise<void> {
-  const ws = app.ws, { job_id: id } = await api<{ job_id: string }>("admIqAi", { track_id: r.track_id, kind: k, ...(b === null ? {} : { basis: b }), req: crypto.randomUUID(), redo });
+async function send(app: App, r: Row, k: IqKind, b: IqBasis | null, ko: string, redo: boolean, seen?: string): Promise<void> {
+  const ws = app.ws, { job_id: id } = await api<{ job_id: string }>("admIqAi", { track_id: r.track_id, kind: k, ...(b === null ? {} : { basis: b }), req: crypto.randomUUID(), redo, ...(seen ? { seen_at: seen } : {}) });
   toast(`${label(r)} · ${ko} 예상질문을 ${redo ? "다시 " : ""}만드는 중입니다.`, "ok");
   every(3000, async () => {
     // 작업공간을 옮겼거나, 그 학생 화면이 같은 작업을 보고 있으면(거기서 알림) 그만 본다
@@ -135,7 +135,7 @@ async function redo(app: App, r: Row): Promise<void> {
   const ko = b === null ? IQ_KO[k] : `${IQ_KO[k]}(${BASIS_KO[b]})`, n = of(r)?.answered?.[key] ?? 0;
   if (!(await ask(`${ko} 예상질문 다시 만들기`, `${n ? `학생 답 ${n}개가 있습니다. ` : ""}${label(r)} 학생은 이미 ${ko} 예상질문이 ${set.count}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 삭제하지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기"))) return;
   busy = r.track_id; app.redraw();
-  try { await send(app, r, k, b, ko, true); } catch (e) { toast(errMsg(e), "bad"); } finally { busy = 0; }
+  try { await send(app, r, k, b, ko, true, set.at); } catch (e) { toast(errMsg(e), "bad"); } finally { busy = 0; }
   await loadIqList(app, IL.done);
 }
 const DASH = html``; // 해당 없는 칸은 빈칸(12-30)

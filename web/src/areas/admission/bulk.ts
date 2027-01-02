@@ -262,10 +262,10 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
 }
 
 // ── ② 진단 화면 ─────────────────────────────────────────────
-function rows(): Pend[] { return G.items.filter((i) => !G.stage || i.stage === G.stage); }
+function rows(stage = G.stage): Pend[] { return G.items.filter((i) => !stage || i.stage === stage); }
 /** 표에 보이는 줄의 상태 수(차례를 기다리는 줄도 표에서 '하는 중') — 아래 글 · 끝난 창 · 기록이 모두 이 수를 쓴다. off = 고른 학기 밖이라 표에 보이지 않는 '다시 해야 함' */
-function tally() {
-  const x = rows().map((i) => G.st[i.record_file_id]?.state), n = (...s: DgState[]) => x.filter((v) => !!v && s.includes(v)).length, fail = n("fail");
+function tally(stage = G.stage) {
+  const x = rows(stage).map((i) => G.st[i.record_file_id]?.state), n = (...s: DgState[]) => x.filter((v) => !!v && s.includes(v)).length, fail = n("fail");
   return { done: n("done"), fail, busy: n("run", "wait"), skip: n("skip"), off: Object.values(G.st).filter((v) => v.state === "fail").length - fail };
 }
 function diagCard(app: App): TemplateResult {
@@ -277,6 +277,7 @@ function diagCard(app: App): TemplateResult {
   const selN = list.filter((i) => i.check !== "ask" && G.sel.has(i.record_file_id)).length;
   // 머리 체크 = 고를 수 있는 줄 모두(진행 중·완료 줄은 줄 체크도 꺼져 있어 뺌 — 모의고사 성적표와 같은 꼴)
   const pickable = list.filter((i) => { const x = G.st[i.record_file_id]?.state; return i.check !== "ask" && x !== "run" && x !== "done"; });
+  const again = list.filter((i) => { const x = G.st[i.record_file_id]; return i.check !== "ask" && (x?.state === "fail" || !!x?.stopped); }); // 보이는 줄만 — 안 보이는 학기의 것이 골라진 채 남거나, 눌러도 아무 일이 없지 않게(틀315)
   const allOn = pickable.length > 0 && pickable.every((i) => G.sel.has(i.record_file_id));
   const SST: Record<DgState, [string, string]> = { wait: ["run", "하는 중"], run: ["run", "하는 중"], done: ["done", "끝남"], fail: ["fail", "다시 해야 함"], skip: ["skip", "안 함"] };
   return html`<div class="card" id="diagTop" style="margin-top:16px" aria-label="올린 생기부 진단"><div class="ch"><h3>② 진단하기</h3></div><div class="cb">
@@ -297,7 +298,7 @@ function diagCard(app: App): TemplateResult {
       }) : html`<tr><td colspan=${oneC ? 9 : 10} class="empty" data-wrap>진단할 생기부가 없습니다. 위 [① 올리기]가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `고른 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>고른 ${selN}명 진단</button>
-      <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped) || !!diagBlock()} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
+      <button class="btn" ?disabled=${run || !again.length || !!diagBlock()} @click=${() => { for (const i of again) G.sel.add(i.record_file_id); void diagStart(); }}>실패·중지된 것 다시 진단</button>
       ${run ? html`<button class="btn" ?disabled=${G.stopping} @click=${() => stopFlow("일괄 진단", diagInfo(), () => { G.stop = true; G.stopping = true; }, G.logs)}>${G.stopping ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note" role="status">${G.phase === "idle" && !G.watching.size ? `표시 ${list.length}건` : `끝남 ${c.done} · 다시 해야 함 ${c.fail} · 하는 중 ${c.busy} · 안 함 ${c.skip}`}</span>
     </div>
@@ -362,6 +363,7 @@ function diagSkip(i: Pend): void { G.st[i.record_file_id] = { state: "skip", sto
 async function diagStart(): Promise<void> {
   const list = rows().filter((i) => i.check !== "ask" && G.sel.has(i.record_file_id) && G.st[i.record_file_id]?.state !== "run" && G.st[i.record_file_id]?.state !== "done");
   if (!list.length) return;
+  const at = G.stage; // 도는 사이 학기 고르기를 바꿔도 끝 알림은 진단한 학기의 수로
   G.phase = "run"; G.stop = false; G.stopping = false; ticker();
   list.forEach((i) => { G.st[i.record_file_id] = { state: "wait" }; });
   addLog(G.logs, `진단 시작 (2명씩, ${list.length}명)`);
@@ -374,7 +376,7 @@ async function diagStart(): Promise<void> {
     else { out = wait.map((x) => label(x.i)); for (const { i } of wait) { G.st[i.record_file_id] = { state: "skip", stopped: true, msg: "반영 학기 확인 — 시작하지 않음" }; addLog(G.logs, `${label(i)} 시작하지 않음(반영 학기 확인 — 학생 화면에서 다시 올릴 수 있습니다)`, "w"); } }
   }
   G.phase = "end"; G.stopping = false;
-  const c = tally(), off = c.off ? ` 다른 학기에도 다시 해야 할 학생이 ${c.off}명 있습니다.` : "";
+  const c = tally(at), off = c.off ? ` 다른 학기에도 다시 해야 할 학생이 ${c.off}명 있습니다.` : "";
   addLog(G.logs, `전체 종료 — 끝남 ${c.done} · 다시 해야 함 ${c.fail}`, c.fail ? "w" : "o");
   L.data = null; // 생기부 목록(받아 둔 것)을 다음에 열 때 새로 읽게 — 새 점수가 '진단 전'으로 남지 않도록(항목 116 묶음 5)
   flow.redraw();
