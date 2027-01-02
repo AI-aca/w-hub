@@ -47,6 +47,8 @@ test("준비: 계정 · 시험지 · 등록 학급(중2 셋) · 학급 평균 ·
 
 test("점수 직접 넣기: 학년을 고르면 그 학년 학급만 · 점수로 학급 추천 · 다른 학급이면 묻기 · 꼴 바꿀 때 묻기 · 넣기 · 비우기", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("manual", S.p.pid));
+  await expect(page.getByTestId("diag-man-grade"), "시험지의 대상 학년이 저절로").toHaveValue("중2");
+  await page.getByTestId("diag-man-grade").selectOption("");
   await expect(page.getByTestId("diag-man-class")).toBeDisabled(); // 학년 먼저
   await page.getByTestId("diag-man-grade").selectOption("중2");
   expect(await opts(page, "diag-man-class")).toEqual(["점수를 넣으면 추천", "가상A반", "가상B반", "가상미달반(미달반)"]);
@@ -116,7 +118,8 @@ test("점수 직접 넣기: 쓰던 칸이 있으면 시험지 바꾸기·화면 
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   // 넣고 저장한 뒤에는 화면을 옮겨도·새로 고쳐도 묻지 않음
   await name.fill("가상저장뒤");
-  // 학년·학급은 비워 둔다(뒤 시험의 학급 평균 실제 값에 섞이지 않게)
+  // 학년·학급은 비워 둔다(뒤 시험의 학급 평균 실제 값에 섞이지 않게) — 저절로 든 대상 학년을 비움
+  await page.getByTestId("diag-man-grade").selectOption("");
   await page.getByTestId("diag-man-sections").click();
   await page.getByLabel("듣기 점수").fill("1");
   await page.getByTestId("diag-man-save").click();
@@ -352,7 +355,8 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   // 저장한 뒤에는 새로 고침·화면 옮기기에 묻지 않음(끝에 이름을 되돌려 저장)
   for (const n of ["가상A반고침", "가상A반"]) {
     await first.fill(n);
-    await saved(page, "diagClassesSave", async () => { await page.getByTestId("diag-classes-save").click(); await okIfAsked(page, "학급 목록 바꾸기", "저장"); });
+    await saved(page, "diagClassesSave", async () => { await page.getByTestId("diag-classes-save").click(); await okIfAsked(page, "학급 목록 바꾸기", "저장"); await okIfAsked(page, "응시의 배정 반", "그대로 두기"); });
+    await expect(page.locator(".chip.warn", { hasText: "저장 안 됨" }), "되물음에 답한 저장까지 끝남").toHaveCount(0);
     await expect(page.getByTestId("diag-classes-save")).toBeDisabled();
     await page.reload();
     await expect(first).toHaveValue(n);

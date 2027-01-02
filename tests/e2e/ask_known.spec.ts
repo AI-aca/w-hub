@@ -50,7 +50,7 @@ const cellOf = (kind: string): string[] => { const m = new RegExp(`\\b${kind}: \
 const set = { term_id: 7, no: 1, ver: 3 }, trash = ["term_id", "no"];
 const make = { term_id: 7, name: "가상 리포트", mocks_only: false, from: { term_id: 7, on: "2026-03-02", week: "1주" }, to: { term_id: 7, on: "2026-03-29", week: "4주" }, mock_ids: [1, 2], target: "all", class_ids: [], student_ids: [] };
 const run = { run_id: 5, draft_ver: 2, force: false }, date = { id: 7, field: "date", value: "2026-03-25", from: "2026-02-25" }, max = { id: 7, field: "max", value: 5, from: 10, item_id: 3 };
-const cls = { grade: "중1", stamp: "1", rows: [{ id: 1, name: "가상 B" }] };
+const cls = { grade: "중1", stamp: "1", rows: [{ id: 1, name: "가상 B" }] }, nil = { avg_seen: "", took: "ask", took_seen: "" };
 const att = { id: 5, ver: 2, values: { taker_name: "가상 나", grade: "중1", class_name: "가상 A", test_date: "2026-03-25" } };
 const put = (client_key: string, class_name: string, was?: string[]) => ({ paper_id: 1, client_key, ...(was ? { was_keys: was } : {}), values: { taker_name: "가상", grade: "중1", class_name, test_date: null, mode: "sections", items: {}, sections: { a: 1 } } });
 interface Place { what: string; act: string; file: string; kind: string; first: Body; again?: Body; sure: Body; of?: () => string[]; quiet?: true }
@@ -75,7 +75,9 @@ const PLACES: Place[] = [
   // 목록을 받은 뒤 학생이 시작했거나 다른 분이 코드를 줌: 지금 상태를 알리고 다시 묻는다
   { what: "진단 코드 못 쓰게 하기(그사이 바뀜)", act: "diagSessionRevoke", file: "diag/sessions.ts", kind: "ask_now", first: { id: 5, ver: 1, want: 500 }, sure: { id: 5, ver: 2, want: 500 } },
   { what: "진단 이어하기 코드(그사이 바뀜)", act: "diagSessionResume", file: "diag/sessions.ts", kind: "ask_now", first: { id: 5, ver: 2, want: 500 }, sure: { id: 5, ver: 3, want: 500 } },
-  { what: "진단 학급 목록(평균이 이미 있음)", act: "diagClassesSave", file: "bank/classes.ts", kind: "avg_ask", first: { ...cls, avg_seen: "" }, sure: { ...cls, avg_seen: "가상" }, of: () => ["grade"] },
+  { what: "진단 학급 목록(평균이 이미 있음)", act: "diagClassesSave", file: "bank/classes.ts", kind: "avg_ask", first: { ...cls, ...nil }, sure: { ...cls, ...nil, avg_seen: "가상" }, of: () => ["grade"] },
+  { what: "진단 학급 목록(옛 이름으로 적힌 응시 — 함께 바꾸기)", act: "diagClassesSave", file: "bank/classes.ts", kind: "took_ask", first: { ...cls, ...nil }, sure: { ...cls, avg_seen: "", took: "move", took_seen: "가상" }, of: () => ["grade"] },
+  { what: "진단 학급 목록(옛 이름으로 적힌 응시 — 그대로 두기)", act: "diagClassesSave", file: "bank/classes.ts", kind: "took_ask", first: { ...cls, ...nil }, sure: { ...cls, avg_seen: "", took: "keep", took_seen: "가상" }, of: () => ["grade"] },
 ];
 test.beforeEach(() => { boxes = []; });
 test.afterEach(async () => { for (let id = band(); id; id = band()) await answer(id, { ok: true }); await wait(1050); }); // 모르는 저장을 남기지 않음 · 1초 안의 것은 뒤 시험의 글에 이어진다(saidAs)
@@ -102,7 +104,8 @@ test("다른 대상을 되물은 답으로는 걷지 않음 · 되물은 뒤 확
 const row = { id: 7, school_id: 1, grade_at: "중2", student_id: "가상", score: 90 }, kid = { record_file_id: 3, diagnose: true };
 for (const [what, act, first, sure, more] of [
   ["리포트 정말 삭제(seen)", "reportSetPurge", set, { ...set, seen: "1|1|0" }, { ...set, no: 2, seen: "1|1|0" }],
-  ["진단 학급 목록(avg_seen)", "diagClassesSave", { ...cls, avg_seen: "" }, { ...cls, avg_seen: "가상" }, { ...cls, rows: [{ id: 1, name: "가상 C" }], avg_seen: "가상" }],
+  ["진단 학급 목록(avg_seen)", "diagClassesSave", { ...cls, ...nil }, { ...cls, ...nil, avg_seen: "가상" }, { ...cls, ...nil, rows: [{ id: 1, name: "가상 C" }], avg_seen: "가상" }],
+  ["진단 학급 목록(took · took_seen)", "diagClassesSave", { ...cls, ...nil }, { ...cls, avg_seen: "", took: "move", took_seen: "가상" }, { ...cls, rows: [{ id: 1, name: "가상 C" }], avg_seen: "", took: "move", took_seen: "가상" }],
   ["내신 줄 더하기(ask_grade)", "naesinRowAdd", { ...row, ask_grade: true }, row, { ...row, student_id: "가상 둘" }],
   ["생기부 진단 시작(check)", "admDiagStart", { ...kid, check: true }, kid, { ...kid, record_file_id: 4 }],
 ] as [string, string, Body, Body, Body][]) {

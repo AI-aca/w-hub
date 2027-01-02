@@ -137,7 +137,7 @@ test("8 학급 평균: 막혀도 내가 친 평균이 남아야 · 학급 목록
   await expect.soft(c, "둘 다 고친 칸").toHaveValue("1"); await expect.soft(page.locator("body"), "내가 친 평균").toContainText(/내가 친 값: [^)]*가상A반 Listening 2/);
   const drop = page.getByRole("button", { name: "고친 것 버리기" }); if (await drop.count()) await drop.click();
   await side(page, "점수 직접 넣기"); await paper(page, S.a.pid); await grade(page, "중2"); await expect(box(page, "diag-man-class").locator("option", { hasText: "가상B반" })).toHaveCount(1, LOAD);
-  await side(page, "온라인 진단 설정"); await page.getByRole("dialog", { name: "화면을 옮길까요?" }).getByRole("button", { name: "버리고 옮기기" }).click(LOAD); await expect(box(page, "diag-classes")).toBeVisible(LOAD); await page.locator(".head").getByRole("button", { name: "다시 불러오기" }).click(); await page.waitForTimeout(1000);
+  await side(page, "온라인 진단 설정"); /* 시험지의 대상 학년(중2)만 든 칸은 고친 것이 아니라 묻지 않는다 */ await expect(box(page, "diag-classes")).toBeVisible(LOAD); await page.locator(".head").getByRole("button", { name: "다시 불러오기" }).click(); await page.waitForTimeout(1000);
   await page.getByRole("button", { name: "+ 1개 학급" }).click(); await box(page, "diag-classes").locator("input:not([type=checkbox])").last().fill("가상새학급"); await box(page, "diag-classes-save").click(); await page.getByRole("dialog", { name: "학급 목록 바꾸기" }).locator(".df .btn.pri").click({ timeout: 6000 }).catch(() => {});
   await expect.poll(async () => JSON.stringify(await call("diagClasses")), LOAD).toContain("가상새학급");
   await page.getByRole("tab", { name: "학급 평균", exact: true }).click(); await expect.soft(page.getByLabel("가상새학급 Listening", { exact: true }), "학급 평균 탭에 새 학급").toBeVisible({ timeout: 8000 }); await shot(page, "8_평균탭");
@@ -239,7 +239,7 @@ test("15 응시: 인터넷이 끊긴 채 시간이 끝나고 1분 넘어 이어�
 test("16 점수 직접 넣기: 답만 잃음(서버에는 들어감) → 점수를 고쳐 다시 넣기 — 말없이 두 번 들어가지 않아야", async ({ page }) => {
   await open(page, "manual", S.b.pid); let lost = 0;
   await page.route(`${API}**`, async (r) => { if ((r.request().postDataJSON?.() as J | null)?.action !== "diagManualSave" || lost) return r.fallback(); lost++; await r.fetch(); await r.abort("internetdisconnected"); });
-  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await expect.poll(() => lost).toBe(1); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toBeVisible(LOAD);
+  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await grade(page, ""); /* 저절로 든 대상 학년을 비움 — 학년이 있으면 점수를 고칠 때 추천 학급이 달라져 같은 학생인지 묻는다(아래 걸음이 봄) */ await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await expect.poll(() => lost).toBe(1); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toBeVisible(LOAD);
   await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toHaveCount(0, LOAD); await expect(row(page, "diag-man-list", "가상답잃음"), "목록에도 고친 점수").toContainText("2 / 10", LOAD); await shot(page, "16_답_잃은_뒤_다시_넣기");
   expect((await list(S.b.pid)).filter((x) => x.taker_name === "가상답잃음").map((x) => x.total), "기록 하나 · 고친 점수").toEqual([2]);
   // 이름은 같은데 학급이 다르면 묻는다 — 다른 학생을 고르면 둘 다 남는다

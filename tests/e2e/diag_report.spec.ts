@@ -137,7 +137,7 @@ test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가
     await expect(box.locator("thead"), `${scr}: 시험지 칸까지 보임`).toContainText("시험지");
     await expect(box.locator("tbody .chip", { hasText: "넘김" })).toHaveCount(1);
     const oneLine = async (re: RegExp) => await box.locator("tbody td", { hasText: re }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
-    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
+    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수(채점 관리는 답안 수도)가 한 줄`).toEqual(Array.from({ length: scr === "grading" ? 6 : 3 }, () => true));
     if (scr === "attempts") {
       expect(await oneLine(/^\s*\d{4}-\d\d-\d\d \(.\)\s*$/), "응시일이 한 줄").toEqual([true, true, true]);
       await prShot(page, 922, "attempts-1280", 1280);
