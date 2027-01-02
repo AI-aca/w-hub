@@ -165,7 +165,7 @@ export default [
           if (used) fail("기록이 있는 과목은 삭제할 수 없습니다. 사용을 끄세요.", 409, "conflict");
           await tx`delete from exam_analysis.subjects where id = ${id}`;
         } else {
-          await tx`update exam_analysis.subjects set sort = ${sort}, active = ${active} where id = ${id}`;
+          await tx`update exam_analysis.subjects set active = ${active} where id = ${id}`; // 순서는 naesinSubjectMove 만 바꾼다: 화면이 함께 보낸 순서는 다른 분이 바꾸기 전 것일 수 있다
         }
       }
       const [{ n }] = await tx`select count(*)::int as n from exam_analysis.subjects where center_id = ${cid} and active`;
