@@ -468,6 +468,22 @@ Deno.test({ name: "조언 다시 만들기(6-4): 관리만 · 점수 그대로 �
   eq(logs.length, 3, "다시 만들 때마다 기록(성공 3번)");
 }});
 
+Deno.test({ name: "조언 다시 만들기: 본 조언의 표시(advice_sum)가 지금 것과 다르면 시작하지 않고 AI 도 부르지 않음 · 같으면 시작 · 표시를 안 보내는 옛 화면은 전처럼", ...opts, fn: async () => {
+  const [d] = await sql`select id::int as id, advice_json from admission.diagnoses where student_id = ${S.A} and advice_json is not null order by id desc limit 1`;
+  const sum = async () => ok200(await W(T.ad, "admReport", { diagnosis_id: d.id, mode: "teacher" })).diagnosis.advice_sum as string, n = async () => (await sql`select count(*)::int as n from core.jobs where kind = 'record_advice'`)[0].n as number;
+  const seen = await sum(); ok(/^[0-9a-f]{32}$/.test(seen), "표시가 옴");
+  await sql`update admission.diagnoses set advice_json = jsonb_set(advice_json, '{summary}', '"다른 분이 만든 가상 요약"') where id = ${d.id}`;
+  const before = await n(); AI.calls.length = 0;
+  const no = await W(T.ad, "admAdviceRedo", { diagnosis_id: d.id, seen });
+  eq([no.status, no.json.code, await n(), AI.calls.length], [409, "advice_changed", before, 0]);
+  eq((await sql`select advice_json->>'summary' as s from admission.diagnoses where id = ${d.id}`)[0].s, "다른 분이 만든 가상 요약", "못 본 새 조언은 그대로");
+  // 새 조언을 보고 다시 누름. 멈춘 작업을 [다시 시작]할 때 쓰게 그 작업에도 표시가 남음
+  const now = await sum(), j = await waitJob(T.vw, ok200(await W(T.ad, "admAdviceRedo", { diagnosis_id: d.id, seen: now })).job_id);
+  eq([j.status, j.result.advice_sum], ["done", now]); ok(await sum() !== now, "새로 만들면 표시가 바뀜");
+  eq((await W(T.ad, "admAdviceRedo", { diagnosis_id: d.id, seen: j.result.advice_sum })).json.code, "advice_changed", "앞 작업이 본 것으로는 시작하지 않음");
+  eq((await waitJob(T.vw, ok200(await W(T.ad, "admAdviceRedo", { diagnosis_id: d.id })).job_id)).status, "done", "표시 없음 = 옛 화면");
+}});
+
 // ── 품질 고치기 1차: 진단 숨기기·원본 PDF 숨기기(원본 deleteAnalysis·deleteOriginal·'목록에서 삭제' — 지우지 않음) ──
 Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 것 중 최근(없으면 진단 전) · 숨긴 진단은 목록·이력·진단지에서 빠짐 · 다시 보이기 · 원본 PDF 숨기기", ...opts, fn: async () => {
   const sid = ok200(await W(T.owner, "studentSave", { name: "가상바", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
