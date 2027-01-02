@@ -377,7 +377,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await pickOf("가상남음").selectOption({ label: "나2반" }, LOAD); await pickOf("가상옮김").selectOption({ label: "나1반" });
   await page.getByRole("button", { name: "임시 저장 (2명)" }).click();
   await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
-  // 미리 보기가 늦게 오는 동안 다른 학기로 옮겨도, 창과 [적용]은 누른 때의 학기 그대로(틀296)
+  // 미리 보기가 늦게 오는 동안 다른 학기로 옮겼으면 그 학기 표 위에 앞 학기의 창을 열지 않는다. 돌아와 다시 누르면 그 학기로 적용(틀296)
   let go = () => {};
   const held = new Promise<void>((ok) => { go = ok; }), slow = async (r: Route) => { if ((r.request().postData() ?? "").includes('"action":"nextPreview"')) await held; await r.fallback(); };
   await page.route(API, slow);
@@ -386,8 +386,13 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await asked;
   await page.goto(`/#/weiz/class/${S.t1}/roster/next/${t2}`);
   await expect(page.locator(`table[aria-label="새 학기 반 나누기 명단"] tr[data-sid="${S.ids[0]}"]`)).toBeVisible(LOAD);
+  const came = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"action":"nextPreview"'));
+  go(); await (await came).finished();
+  await page.waitForTimeout(700); // 답이 온 뒤 창이 열릴 만한 시간
   await expect(page.locator("dialog[open]")).toHaveCount(0);
-  go();
+  await page.goto(`/#/weiz/class/${t1}/roster/next/${t2}`);
+  await expect(pickOf("가상남음")).toBeVisible(LOAD);
+  await page.getByRole("button", { name: "새 학기에 넣기" }).click(LOAD);
   await expect(dlg(page).locator("table tbody tr")).toHaveText([/가상남음\s*반 바꿈\s*나1반\s*나2반\s*2차 기록 있음/, /가상옮김\s*반 바꿈\s*나2반\s*나1반\s*-/], LOAD);
   await shot(page, 19, "다시_적용"); await shot(page, 19, "다시_적용", 1280);
   const body = page.waitForRequest((r) => (r.postData() ?? "").includes('"action":"nextApply"')).then((r) => JSON.parse(r.postData()!) as J);

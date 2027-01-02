@@ -15,6 +15,7 @@ import { failHere } from "../../shared/ui/net";
 import { pressEnd } from "../../shared/ui/leave_wait";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { guideTextsCard, letterTextsCard } from "./syllabus";
@@ -32,6 +33,7 @@ interface Bound { id: number; n: number; text: string }
 interface Area { term_id: number; cat: string; area: string }
 /** err = 쓰임 수 읽기 실패 — 반 목록 자리에 까닭과 [다시 시도](항목 117 누름 점검: 알림만 뜨고 다시 받을 길이 없었다) */
 const U = { course: 0, rows: [] as Usage[], terms: [] as Bound[], subjects: [] as Bound[], areas: [] as Area[], ok: false, err: "" };
+const SEEN = newSeen();
 async function loadUsage(app: App): Promise<void> {
   // 과정을 빨리 바꾸면 늦게 온 앞 과정의 쓰임 수는 버린다(앞 과정 숫자로 새 과정 반을 숨기거나 지우는 판단을 하지 않게)
   const c = S.courseId;
@@ -342,7 +344,7 @@ function classList(app: App): TemplateResult {
 
 export function setupMain(app: App): TemplateResult {
   const m = S.meta!;
-  if (S.courseId && U.course !== S.courseId) void loadUsage(app);
+  if ((cameBack(SEEN) || U.course !== S.courseId) && S.courseId) void loadUsage(app); // 다시 들어올 때마다 다시 센다
   const course = m.courses.find((c) => c.id === S.courseId);
   return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined,
     save: saveView(app, "setup", can(app, "class", "editor")), actions: classLogButton(app, "setup", () => loadMeta(app)) })}
