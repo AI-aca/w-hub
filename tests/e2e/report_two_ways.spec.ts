@@ -129,3 +129,13 @@ test("만든 리포트 목록을 두고 다른 메뉴에 다녀옴: 그사이 �
   await make("t1", "다른 분이 만든 가상 리포트"); const h = await holdNext(p, "reportSets"); await go(p, `#/weiz/class/${S.t1}/report`); await expect(tbl).toContainText("t1 가상 리포트"); await shot(p, "116_목록_받는중"); h.free();
   await expect(tbl).toContainText("다른 분이 만든 가상 리포트"); await shot(p, "116_목록_받은뒤"); expect(h.held(), "돌아와서 새로 받음").toBe(true);
 });
+
+// 할 일 목록 127번: 석차 · 관리 대상도 같은 꼴(같은 주소로 돌아오면 이 창에서 저장했을 때만 새로 받음)
+for (const [name, menu, read] of [["석차", "rank", "evalResult"], ["관리 대상", "care", "focusData"]]) test(`${name}를 두고 다른 메뉴에 다녀옴: 그사이 다른 분이 넣은 숙제 점수가 보이고, 받는 동안 보이던 표가 비지 않음`, async ({ page: p }) => {
+  const at = `#/weiz/class/${S.t1}/${menu}`, tbl = p.locator("main.main .content table").first(), text = () => tbl.evaluate((t) => [...t.querySelectorAll("tr")].map((r) => [...r.children].map((c) => c.textContent?.trim()).join(" ")).join("\n"));
+  for (const i of KIDS.keys()) await mark(i, "hw", "D");
+  await open(p, at); await expect(tbl).toContainText(KIDS[0]); await p.waitForTimeout(600); const was = await text(), here = await p.evaluate(() => location.hash);
+  await go(p, "#/weiz/students"); await expect(p.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "학생", exact: true })).toHaveAttribute("aria-current", "page"); await expect(p.locator("main.main")).toContainText(KIDS[0]);
+  await mark(0, "hw", "A+"); const h = await holdNext(p, read); await go(p, here); await expect.poll(text, "받는 동안 보이던 표").toBe(was); await shot(p, `127_${menu}_받는중`); h.free();
+  await expect.poll(text, "다른 분이 넣은 점수").not.toBe(was); await shot(p, `127_${menu}_받은뒤`); expect(h.held(), "돌아와서 새로 받음").toBe(true);
+});
