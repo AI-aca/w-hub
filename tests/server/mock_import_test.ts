@@ -312,6 +312,14 @@ Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차
   eq((await W(T["imp-wk"], "mockTrend", { school_year: Y })).status, 403);
   eq((await W(T["imp-vw"], "mockTrend", { school_year: 1999 })).status, 400);
   eq(ok200(await W(T["imp-vw"], "mockTrend", { school_year: 2031 })).exams, []);
+  // 이름만 고친 것을 10초 확인이 알게: 추이를 받을 때의 수 = 목록(보고 있는 학년도)의 수, 이름을 고치면 오르고 시험의 변경 번호는 그대로
+  const seen = async (y?: unknown) => { const r = ok200(await W(T["imp-vw"], "mockList", y === undefined ? {} : { people_year: y })); return [r.people, (r.rows as J[]).filter((e) => e.school_year === Y).map((e) => [e.id, e.ver, e.updated_at])]; };
+  const [n0, e0] = await seen(Y); ok(vw.people > 0); eq(n0, vw.people, "추이 = 목록"); eq((await seen())[0], undefined, "학년도를 묻지 않으면 세지 않음"); eq((await seen(2031))[0], 0);
+  await sql`update people.students set name = '가온바뀜', ver = ver + 1 where id = ${S.가온}`;
+  eq(await seen(Y), [n0 + vw.exams.filter((x: J) => x.takers.some((t: J) => t.student_id === S.가온)).length, e0]);
+  const re = ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y })); eq([re.people, re.students.find((s: J) => s.id === S.가온).name], [(await seen(Y))[0], "가온바뀜"]);
+  await sql`update people.students set name = '가온', ver = ver + 1 where id = ${S.가온}`;
+  eq((await W(T["imp-vw"], "mockList", { people_year: 1999 })).status, 400);
 }});
 
 Deno.test({ name: "4-D 확인 검수 L-A: 옛 자료 옮기기(학년도·차수 잠금 → 시험 줄)와 시험 설정 저장(차수 바꾸기)이 겹쳐도 교착 없음 — 같은 잠금 순서", ...opts, fn: async () => {

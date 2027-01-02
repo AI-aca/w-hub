@@ -23,7 +23,7 @@ import "./report.css";
 
 interface Stu { id: string; name: string; name_no: number; tag?: string; center_id: number | null; center: string; center_kind: string; classes: string[] }
 const T = {
-  year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", fresh: false,
+  year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", people: undefined as number | undefined, fresh: false,
   stop: null as null | (() => void), metric: "conv",
 };
 /** 그사이 바뀐 시험이 모두 내가 고친 것인가(점수를 넣고 곧바로 이 화면을 열면, 늦게 끝난 내 저장을 남이 한 일로 알렸다) */
@@ -40,9 +40,9 @@ async function load(app: App, year: number, keep = false): Promise<void> {
   T.year = year; T.loading = true; T.err = ""; T.fresh = false;
   if (!keep) T.data = null;
   try {
-    const r = await api<{ exams: Sheet[]; students: Stu[] }>("mockTrend", { school_year: year });
+    const r = await api<{ exams: Sheet[]; students: Stu[]; people?: number }>("mockTrend", { school_year: year });
     if (T.year !== year) return;
-    T.sheets = r.exams; T.students = r.students; T.stamp = stampOf(r.exams.map((s) => ({ ...s.exam, takers: s.takers.length })), year);
+    T.sheets = r.exams; T.students = r.students; T.people = r.people; T.stamp = stampOf(r.exams.map((s) => ({ ...s.exam, takers: s.takers.length })), year);
     T.data = r.exams.filter((s) => s.takers.length).map((s) => {
       const ex = toCalc(s), k = calc(ex), idx = new Map<string, number>();
       s.takers.forEach((t, i) => { if (t.student_id) idx.set(t.student_id, i); });
@@ -57,15 +57,17 @@ async function load(app: App, year: number, keep = false): Promise<void> {
   watch(app, year); // 다시 그리기 전에 켬: 그리기는 바로 돌아 trendMain 이 loopAlive=false 로 보고 한 번 더 받던 것을 막음
   app.redraw();
 }
-/** 10초마다 시험 목록만 받아 이 학년도 시험이 바뀌었는지 본다. 바뀌면 안내만(다시 불러오기는 사람이 누름) */
+/** 10초마다 시험 목록만 받아 이 학년도 시험이 바뀌었는지 본다. 바뀌면 안내만(다시 불러오기는 사람이 누름). 명부에서 이름 · 학교만 고친 것(people)은 점수가 아니라 묻지 않고 바꿔 보인다 */
 function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 shared/ui/ui.ts stopLoops — 멈춘 손잡이는 loopAlive 가 false 라 화면에 들어오면 다시 켬
   T.stop?.();
   T.stop = every(10000, async () => {
     if (T.year !== year || !(parseRoute().menu === "mock" && parseRoute().parts[1] === "trend")) { T.stop = null; return false; }
-    const rows = (await api<{ rows: ExamRow[] }>("mockList")).rows;
+    const { rows, people: now } = await api<{ rows: ExamRow[]; people?: number }>("mockList", { people_year: year });
     if (T.year !== year) return false; // 답을 기다리는 사이 다른 학년도를 고름: 새 학년도의 기준과 견주면 늘 '바뀜'이 되어 앞 학년도를 다시 불렀다
-    if (stampOf(rows, year) === T.stamp || T.fresh || T.loading) return true;
-    if (onlyMine(rows, year, T.stamp, app.me.user.email)) { void load(app, year, true); return false; } // 묻지 않고 새로 받는다(load 가 확인을 다시 켬)
+    const same = stampOf(rows, year) === T.stamp;
+    if ((same && (now === undefined || T.people === undefined || now === T.people)) || T.fresh || T.loading) return true;
+    if (same && !M.stu) M.stu = people().list[0]?.key ?? ""; // 고르지 않고 첫 학생을 보던 중: 이름이 바뀌면 차례도 바뀌어 다른 학생으로 넘어가지 않게
+    if (same || onlyMine(rows, year, T.stamp, app.me.user.email)) { void load(app, year, true); return false; } // 묻지 않고 새로 받는다(load 가 확인을 다시 켬)
     T.fresh = true; app.redraw();
     return true;
   });
