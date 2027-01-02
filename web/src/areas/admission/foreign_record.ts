@@ -12,7 +12,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { D, type FileRow, loadStudent } from "./state";
-import { FO_REDO_ASK, jobCard, ownFile, uploadCard, watchJob } from "./upload";
+import { FO_REDO_ASK, jobCard, openUp, ownFile, uploadCard, watchJob } from "./upload";
 import { jobBusy, startOnce } from "./recview";
 import { filesTable } from "./recfiles";
 import { hiddenCard, reread } from "./hiddencard";
@@ -27,7 +27,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
   const rd = d.ready, upOff = blockOf(rd && [rd.parse], d.ai), diagOff = blockOf(rd && [rd.diag], d.ai), why = blockOf(rd && [rd.parse, rd.diag], d.ai);
   return html`${D.job ? jobCard(app) : nothing}<div class="card" style="margin-bottom:12px" aria-label="올린 생기부"><div class="ch"><h3>올린 생기부</h3><div class="sp"></div>
       ${editor && !D.up.open && !busy ? html`<button class="btn sm" ?disabled=${!!upOff}
-        @click=${() => { D.up.open = true; app.redraw(); }}>${d.files.length ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
+        @click=${() => { openUp(sid); app.redraw(); }}>${d.files.length ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
     <div class="cb">
       ${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
       ${D.up.open ? uploadCard(app, sid) : nothing}

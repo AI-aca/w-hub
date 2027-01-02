@@ -33,6 +33,8 @@ export async function loadClasses(ws: string, redraw: () => void, again = false)
   const now = [...waits]; waits.clear();
   for (const w of now) w();
 }
+/** 등록 학급을 받았거나 받지 못한 것이 정해짐(그 전에는 등록 학년이 없는 것처럼 보인다) */
+export const classesReady = (): boolean => K.ws === K.want && !!(K.data || K.err);
 export const classGrades = (): string[] => mine()?.grades ?? [];
 export const classesOf = (grade: string): { name: string; is_below: boolean }[] => (mine()?.classes ?? []).filter((c) => normGrade(c.grade) === normGrade(grade));
 

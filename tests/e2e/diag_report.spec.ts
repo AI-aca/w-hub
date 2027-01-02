@@ -137,7 +137,7 @@ test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가
     await expect(box.locator("thead"), `${scr}: 시험지 칸까지 보임`).toContainText("시험지");
     await expect(box.locator("tbody .chip", { hasText: "넘김" })).toHaveCount(1);
     const oneLine = async (re: RegExp) => await box.locator("tbody td", { hasText: re }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
-    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
+    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수(채점 관리는 답안 수도)가 한 줄`).toEqual(Array.from({ length: scr === "grading" ? 6 : 3 }, () => true));
     if (scr === "attempts") {
       expect(await oneLine(/^\s*\d{4}-\d\d-\d\d \(.\)\s*$/), "응시일이 한 줄").toEqual([true, true, true]);
       await prShot(page, 922, "attempts-1280", 1280);
@@ -147,22 +147,22 @@ test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가
   }
 });
 
-test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
+test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지의 채점이 끝난 학생)", async ({ page }) => {
   await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
-  await expect(page.locator(".main .content")).toContainText("백분위·전체 평균은 이 시험지를 본 전체 학생 기준"); // 안내는 표 아래(항목 117 짜임 글 15)
+  await expect(page.locator(".main .content")).toContainText("백분위·전체 평균은 이 시험지의 채점이 끝난 학생 모두가 기준입니다(백분위는 0점을 빼고 셈)"); // 안내는 표 아래(항목 117 짜임 글 15)
   // '최근 1개월만'(원본 chk-report-recent-1m, 처음 켜짐): 지난해 응시(가상학생삼)는 목록에서만 빠짐
   const list = page.getByTestId("diag-report-list");
   await expect(page.getByTestId("diag-report-recent")).toBeChecked();
   await expect(list.locator("tbody tr")).toHaveCount(2);
   await expect(list).not.toContainText("가상학생삼");
   let v = await openReport(page, "가상학생이");
-  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지의 채점이 끝난 학생 3명 기준(백분위는 0점을 빼고 셈)");
   await page.keyboard.press("Escape");
   await page.getByTestId("diag-report-recent").uncheck();
   await expect(list.locator("tbody tr")).toHaveCount(3);
   v = await openReport(page, "가상학생이");
   const pct = await v.locator(".dr-kpi .dr-pct b").innerText();
-  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지의 채점이 끝난 학생 3명 기준(백분위는 0점을 빼고 셈)");
   await page.keyboard.press("Escape");
   await expect(v).toHaveCount(0);
   await page.getByRole("combobox", { name: "응시 연도" }).selectOption(thisYear);
@@ -171,7 +171,7 @@ test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모�
   await expect(page.getByTestId("diag-report-list")).not.toContainText("가상학생삼");
   v = await openReport(page, "가상학생이");
   await expect(v.locator(".dr-kpi .dr-pct b")).toHaveText(pct);
-  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
+  await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지의 채점이 끝난 학생 3명 기준(백분위는 0점을 빼고 셈)");
   await page.keyboard.press("Escape");
   await page.getByRole("combobox", { name: "응시 연도" }).selectOption("2025");
   await expect(page.getByTestId("diag-report-list").locator("tbody tr")).toHaveCount(1);
@@ -387,7 +387,7 @@ test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리�
   expect([none.banners, none.hasBn]).toEqual([0, false]);
   expect((await pdfBoxes(none.file)).every((pg) => pg.imgs.length === 0)).toBe(true); // 빈자리·깨진 그림 없음
   const wide = await pdfBoxes((await printPdf(page, "가상학생이", "report_long_land.pdf", true)).file);
-  expect(wide[0].texts.map((t) => t.s).join("").replace(/\s+/g, ""), "가로 판 1쪽에 난이도별 · 각주까지").toMatch(/난이도별.*전체학생3명기준|전체학생3명기준.*난이도별/);
+  expect(wide[0].texts.map((t) => t.s).join("").replace(/\s+/g, ""), "가로 판 1쪽에 난이도별 · 각주까지").toMatch(/난이도별.*채점이끝난학생3명기준|채점이끝난학생3명기준.*난이도별/);
   for (const pages of [many, wide]) {
     const said = pages.map((pg) => pg.texts.map((t) => t.s).join("")).join("").replace(/\s+/g, "");
     for (const [t, n] of [["종합", 30], ["Grammar", 14], ["Vocabulary", 14], ["기타", 14]] as const) for (let i = 1; i <= n; i++) expect(said, `가로 판 ${t} ${i}번째 줄`).toContain(`${t}가상코멘트${i}번째줄입니다.`);

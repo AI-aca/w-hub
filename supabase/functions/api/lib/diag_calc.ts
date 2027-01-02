@@ -6,9 +6,10 @@
 //   · 배점 0.5 단위를 받는다(원본 parseInt — 정수 배점이면 같은 값).
 //   · 백분위가 딱 .5 로 떨어질 때(40명 중 23명 = 57.5%) 손셈대로 올린다 — 원본은 컴퓨터 소수 오차로 1 낮았다(lib/round1.ts pct0).
 //   · 객관형을 안 쓰면 늘 0점(대조표 C-08 '학생이 안 쓰면 오답') — 원본은 정답 칸까지 비어 있으면 빈 답끼리 같다고 만점을 주었다.
+//   · 학급 추천에서 총점이 두 학급 평균의 딱 한가운데이면 늘 앞 학급(대조표 D-20) — 원본은 컴퓨터 소수 오차로 뒤 학급이 나오기도 했다.
 //   · 고유명사 바꾸기 짝은 설정에서 고친다(기본값 = 원본 PN_MAP 7묶음 그대로).
 
-import { pct0 } from "./round1.ts";
+import { pct0, R9 } from "./round1.ts";
 
 export const SECTIONS = ["Grammar", "Writing", "Reading", "Listening", "Vocabulary"] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -186,7 +187,7 @@ export function recommendClass(ctx: ClassCtx, totalScore: number | null, grade: 
   if (cands.length) {
     let sBest: string | null = null, sBestDiff = Infinity, sMin = Infinity, sLowest: string | null = null;
     for (const { cls, total } of cands) {
-      const diff = Math.abs(totalScore - total);
+      const diff = R9(Math.abs(totalScore - total));
       if (diff < sBestDiff) { sBestDiff = diff; sBest = cls; }
       if (total < sMin) { sMin = total; sLowest = cls; }
     }
@@ -210,13 +211,19 @@ export function recommendClass(ctx: ClassCtx, totalScore: number | null, grade: 
     let avg = data.sum / data.cnt;
     const s = settingOf(ctx, g, cls);
     if (s && s.total != null) avg = Number(s.total || 0);
-    const diff = Math.abs(totalScore - avg);
+    const diff = R9(Math.abs(totalScore - avg));
     if (diff < bestDiff) { bestDiff = diff; bestClass = cls; }
     if (avg < minAvg) { minAvg = avg; lowestClass = cls; }
   }
   if (minAvg < Infinity && totalScore < minAvg * 0.7) return firstBelow(ctx, g) || lowestClass || bestClass;
   return bestClass;
 }
+
+/** 성적표 한 줄 평의 앞 문장: 점수가 평균과 비슷한가(차가 만점의 5% 보다 작음) · 높은가 · 낮은가. 딱 5% 는 비슷이 아니다 */
+export const vsAvg = (score: number, avg: number, max: number): "same" | "up" | "down" => {
+  const gap = R9(score - avg);
+  return Math.abs(gap) < R9(max * 0.05) ? "same" : gap > 0 ? "up" : "down";
+};
 
 export const AVG_KEY: Record<Section, "grammar" | "writing" | "reading" | "listening" | "vocab"> = { Grammar: "grammar", Writing: "writing", Reading: "reading", Listening: "listening", Vocabulary: "vocab" };
 /** 원본 computeClassAvg: 학급 평균(설정 줄이 있으면 설정 값 전부, 없으면 그 학급 기록의 평균 — 총점은 0 보다 큰 것만, 영역은 0 이상) */
