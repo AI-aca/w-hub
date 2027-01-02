@@ -5,6 +5,7 @@ import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
+import { classText } from "./state";
 
 type Kid = { student_id: string };
 /** src · roster = 어느 발송 기록 · 명단으로 받았나(둘 가운데 하나가 새로 오면 연락처도 새로 받는다) */
@@ -35,16 +36,51 @@ export function loadPhones(app: App, src: unknown, roster: Kid[]): void {
 /** 연락처를 받지 못했을 때의 알림([다시 시도]) */
 export const phoneErr = (app: App): TemplateResult | null => (P.err ? failHere(P.err, () => { P.src = null; app.redraw(); }) : null);
 
-export function copyBtn(text: () => string, label: string, okMsg: string, name: string): TemplateResult {
-  return html`<button class="btn sm" type="button" aria-label=${label} ?disabled=${!text().trim()} @click=${async () => {
-    try { await navigator.clipboard.writeText(text()); toast(okMsg, "ok"); } catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
-  }}>${name}</button>`;
+/** 복사할 글. say = 알림 글이 여느 때와 다를 때, warn = 복사는 했지만 확인할 것 · why = 복사하지 않은 까닭 */
+type Got = { text: string; say?: string; warn?: string } | { why: string };
+let copying = false;
+/** 보낼 번호 · 글은 누를 때 새로 받은 것으로 복사한다: 화면을 연 사이 다른 분이 고친 연락처 · 이름이 옛것으로 나가던 것(틀395). 받지 못하면 복사하지 않고 알린다 */
+async function copyNow(get: () => Promise<Got>, okMsg: string): Promise<void> {
+  if (copying) return;
+  copying = true;
+  const at = location.hash;
+  try {
+    const g = await get();
+    if (location.hash !== at) return toast("기다리는 사이 다른 화면으로 옮겨 복사하지 않았습니다. 다시 눌러 주세요.", "bad", { away: true });
+    if ("why" in g) return toast(`${g.why} 복사하지 않았습니다.`, "bad");
+    try { await navigator.clipboard.writeText(g.text); } catch { return toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
+    toast(g.warn || g.say || okMsg, g.warn ? "warn" : "ok");
+  } catch (e) { toast(`새 값을 받지 못해 복사하지 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`, "bad"); } finally { copying = false; }
+}
+const copyBtn = (get: () => Promise<Got>, label: string, okMsg: string, name: string, off = false): TemplateResult =>
+  html`<button class="btn sm" type="button" aria-label=${label} ?disabled=${off} @click=${() => copyNow(get, okMsg)}>${name}</button>`;
+
+/** [글 복사]가 누를 때 새로 받는 것(report.ts freshSend). own = 고쳐 둔 글(없으면 null). 리포트에서 빠진 학생이면 null */
+export interface FreshSend { plain: string; sci_class_id?: number | null; own: string | null; guide: { tpl: string } & Pick<GuideFill, "리포트" | "범위"> }
+/** 안내 문구 [글 복사]. shown = 칸에 보이는 글, mine = 그 글이 치던 글 · 보내는 중인 글인지(그러면 보이는 대로), auto = 화면의 처음 글 */
+export function guideCopy(r: Kid & { name: string; plain: string; class_id: number | null }, shown: () => string, mine: () => boolean, auto: string, fresh: (sid: string) => Promise<FreshSend | null>): TemplateResult {
+  return copyBtn(async () => {
+    const s = shown(), typed = mine(), f = await fresh(r.student_id); // 누른 때의 글 — 받는 사이 저장이 끝나도 그대로
+    if (!f) return { why: "이 학생이 그사이 이 리포트에서 빠졌습니다." };
+    const first = fillGuide(f.guide.tpl, { ...f.guide, 이름: f.plain, 반: classText({ class_id: r.class_id, sci_class_id: f.sci_class_id }) }), text = typed ? (s === auto ? first : s) : f.own ?? first;
+    if (!text.trim()) return { why: "안내 문구가 그사이 빈 글이 됐습니다." };
+    return { text, say: text === s ? "" : "그사이 바뀐 안내 문구를 복사했습니다.", warn: f.plain !== r.plain && text !== first && text.includes(r.plain) ? `복사했습니다. 학생 이름이 ${f.plain}(으)로 바뀌었는데, 고쳐 쓴 글에 앞 이름이 남아 있습니다. 보내기 전에 확인해 주세요.` : "" };
+  }, `${r.name} 안내 문구 글 복사`, "안내 문구를 복사했습니다.", "글 복사", !shown().trim());
 }
 
-export function phoneCell(r: Kid & { name: string }): TemplateResult {
+/** [번호 복사]: 그 학생의 지금 연락처. 화면의 것과 다르면 칸도 바꾼다 */
+async function phoneNow(app: App, sid: string, was: string): Promise<Got> {
+  const v = (await api<{ rows: { id: string; parent_phone: string }[] }>("studentPhones", { ids: [sid] })).rows.find((x) => x.id === sid)?.parent_phone;
+  if (v === was) return { text: v };
+  if (v === undefined) P.map?.delete(sid); else P.map?.set(sid, v);
+  app.redraw();
+  return v ? { text: v, say: "그사이 바뀐 연락처를 복사했습니다." } : { why: v === "" ? "학부모 연락처가 그사이 지워졌습니다." : "이제 담당 센터가 아닌 학생이라 연락처를 볼 수 없습니다." };
+}
+
+export function phoneCell(app: App, r: Kid & { name: string }): TemplateResult {
   if (P.err) return html`<td>-</td>`;
   if (!P.map) return html`<td><span class="note">…</span></td>`;
   const v = P.map.get(r.student_id);
   if (v === undefined) return html`<td><span class="note">담당 센터 아님</span></td>`;
-  return v ? html`<td><span class="snd-tel">${v}${copyBtn(() => v, `${r.name} 학부모 연락처 번호 복사`, "연락처를 복사했습니다.", "번호 복사")}</span></td>` : html`<td>-</td>`;
+  return v ? html`<td><span class="snd-tel">${v}${copyBtn(() => phoneNow(app, r.student_id, v), `${r.name} 학부모 연락처 번호 복사`, "연락처를 복사했습니다.", "번호 복사")}</span></td>` : html`<td>-</td>`;
 }
