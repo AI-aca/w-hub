@@ -39,7 +39,7 @@ test("모의고사 안에서 [시험 목록]으로 옮겨도 새로 받음. 새 
   await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/input`, 45_000); await expect(exam(p)).toBeVisible(LOAD); await others(3, "가상 고친 이름"); const h = await holdNext(p, "mockList");
   await side(p, "시험 목록"); await expect.poll(h.held).toBe(true); await expect(line(p, "가상 시험 1")).toHaveCount(1);
   await p.getByRole("button", { name: "+ 새 시험 만들기" }).click(); const d = p.getByRole("dialog", { name: "새 시험 만들기" }), name = d.getByLabel("시험 이름"); await name.fill("가상 쓰던 이름"); h.free(); await p.waitForTimeout(1200);
-  await expect(name).toHaveValue("가상 쓰던 이름"); await expect(line(p, "가상 시험 1"), "창이 열린 동안").toHaveCount(1); await d.getByRole("button", { name: "취소" }).click(); await expect(d).toHaveCount(0);
+  await expect(name).toHaveValue("가상 쓰던 이름"); await expect(line(p, "가상 시험 1"), "창이 열린 동안").toHaveCount(1); await d.getByRole("button", { name: "취소" }).click(); await p.getByRole("button", { name: "버리고 닫기" }).click(); await expect(d).toHaveCount(0);
   await expect(line(p, "가상 고친 이름")).toContainText("2명", LOAD); await expect(line(p, "가상 새 시험 3")).toHaveCount(1); await shot(p, "2_시험목록");
 });
 
