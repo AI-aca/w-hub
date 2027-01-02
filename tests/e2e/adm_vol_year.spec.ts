@@ -22,16 +22,17 @@ test.beforeAll(async () => {
   for (const [i, c] of CASES.entries()) {
     const id = S[i] = (await apiCall(rq, "studentSave", { name: `가상봉사${i + 1}`, school_name: "가상중학교" }, tk, "weiz")).id; await apiCall(rq, "studentTrackSave", { student_id: id, school_year: 2028 }, tk, "weiz");
     const r = scoreByStage(c.ex, c.stage as Stage); S[`t${i}`] = r.currentTotal;
-    await db`insert into admission.diagnoses (student_id, engine, stage, total, missing_terms, extracted_json, scores_json, report_md) values (${id}, ${c.engine}, ${c.stage}, ${r.currentTotal}, false, ${db.json(c.ex as never)}, ${c.engine === "sci" ? null : db.json(r as never)}, ${"가상 총평"})`;
+    await db`insert into admission.diagnoses (student_id, engine, stage, total, missing_terms, extracted_json, scores_json, report_md) values (${id}, ${c.engine}, ${c.stage}, ${r.currentTotal}, false, ${db.json(c.ex as never)}, ${db.json((c.engine === "sci" ? {} : r) as never)}, ${"가상 총평"})`;
   }
 });
 test.afterAll(async () => { await S.rq?.dispose(); await db.end(); });
 
 for (const [i, c] of CASES.entries()) test(`${c.ko}: 두 해가 모두 30시간이면 점수 근거 26번은 ${c.score}점이고 저장된 총점과 맞음`, async ({ page: p }) => {
-  const got = p.waitForResponse((x) => (x.request().postDataJSON() as J | null)?.action === "admSciBasis");
-  await openAs(p, OWNER, "/#/weiz/record", 60_000); await p.getByRole("row").filter({ hasText: `가상봉사${i + 1}` }).getByRole("link", { name: /결과표 보기|점수 근거/ }).first().click(); await expect(p.getByRole("dialog").first()).toBeVisible();
-  const tab = p.getByRole("tab", { name: "점수 근거" }); if (await tab.count()) await tab.click();
+  await openAs(p, OWNER, "/#/weiz/record", 60_000); const got = p.waitForResponse((x) => (x.request().postDataJSON() as J | null)?.action === "admSciBasis");
+  await p.getByRole("row").filter({ hasText: `가상봉사${i + 1}` }).getByRole("link", { name: /결과표 보기|점수 근거/ }).first().click(); await expect(p.getByRole("dialog").first()).toBeVisible();
+  if (c.engine === "record") await p.getByRole("tab", { name: "점수 근거" }).click(); // 옮겨 온 진단은 처음부터 점수 근거로 열림
   const b = (await (await got).json()).basis as J, card = p.getByRole("dialog").last().getByText("26. 봉사활동 시간 충족도").first();
   expect([b.cards[25].score, b.cards[25].quote], "26번").toEqual([c.score, c.quote]); expect((b.cards as J[]).reduce((n, x) => n + x.score, 0), "카드 점수의 합 = 저장된 총점").toBe(S[`t${i}`]);
   await card.scrollIntoViewIfNeeded(); await expect(card).toBeVisible(); for (const q of c.quote) await expect(p.getByRole("dialog").last().getByText(q).first()).toBeVisible(); await shot(p, `${i + 1}_${c.ko}`);
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(400); await card.scrollIntoViewIfNeeded(); await shot(p, `${i + 1}_${c.ko}_1280`);
 });
