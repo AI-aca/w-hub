@@ -14,7 +14,7 @@ import { goneSay } from "./common";
 import { askTook, type TookAsk } from "./took_ask";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
-import { cell3, enterNo, newest } from "./bank/fresh";
+import { cell3, cell3Mine, enterNo, newest } from "./bank/fresh";
 import { head, type Tab, withHead } from "../../shell/layout";
 
 interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver?: number; taken?: number }
@@ -25,7 +25,7 @@ interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: st
 interface Clash { from: string; to: string; now?: Avg; kept?: Avg }
 type Avg = { listening: number; reading: number; writing: number; vocab: number; grammar: number; total: number | null };
 
-const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false, at: 0, /** 보던 학년이 새로 받은 목록에 없음(다른 분이 모두 뺌) */ gone: "" }, turn = newest();
+const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false, at: 0, /** 보던 학년이 새로 받은 목록에 없음(다른 분이 모두 뺌) */ gone: "", /** 저장의 답이 오기 전에 고친 것을 버림 — 저장은 이미 나갔으므로 답이 오면 저장된 값을 보인다(할 일 154번) */ dropped: false }, turn = newest();
 
 async function load(app: App): Promise<void> {
   C.at = enterNo();
@@ -47,13 +47,13 @@ async function reload(app: App): Promise<void> {
   if (dirty() && !(await ask("다시 불러오기", "고친 학급 목록을 저장하지 않았습니다. 다시 불러오면 고친 내용이 없어집니다.", "버리고 불러오기", "계속 고치기"))) return;
   C.edit = null; void load(app);
 }
-/** 다른 분이 먼저 저장한 목록(r)에 내가 고치던 것을 얹는다. 둘 다 고친 칸은 그분 것 — 내가 쓴 이름은 lost 에. 그분이 뺀 학급을 내가 고치던 것은 새 줄로 남기고 gone 에 */
-function merge(r: Resp): { lost: string[]; gone: string[] } {
+/** 다른 분이 먼저 저장한 목록(r)에 내가 고치던 것을 얹는다. 둘 다 고친 칸은 그분 것 — 내가 쓴 이름은 lost 에. 그분이 뺀 학급을 내가 고치던 것은 새 줄로 남기고 gone 에. saved = r 은 내가 저장한 것(버린 뒤 다시 쓴 것을 얹음) */
+function merge(r: Resp, saved = false): { lost: string[]; gone: string[] } {
   const base = new Map((cur()?.rows ?? []).map((x) => [x.id, x])), mine = rowsNow(), theirs = r.grades.find((g) => g.grade === C.grade)?.rows ?? [], lost: string[] = [], gone: string[] = [], used = new Set<number | undefined>();
   const next: Row[] = [];
   for (const m of mine) {
     const b = m.id ? base.get(m.id) : undefined, t = m.id ? theirs.find((x) => x.id === m.id) : theirs.find((x) => x.name === m.name.trim());
-    if (t) { used.add(t.id); next.push(b ? { ...t, name: cell3(b.name, m.name, t.name, (v) => lost.push(v)), is_below: cell3(b.is_below, m.is_below, t.is_below, () => {}) } : { ...t, is_below: m.is_below }); }
+    if (t) { used.add(t.id); next.push(b ? { ...t, ...(saved ? { name: cell3Mine(b.name, m.name, t.name), is_below: cell3Mine(b.is_below, m.is_below, t.is_below) } : { name: cell3(b.name, m.name, t.name, (v) => lost.push(v)), is_below: cell3(b.is_below, m.is_below, t.is_below, () => {}) }) } : { ...t, is_below: m.is_below }); }
     else if (!b || m.name.trim() !== b.name || m.is_below !== b.is_below) {
       next.push({ name: m.name, is_below: m.is_below }); // 그분이 뺐지만 내가 고치던 학급은 새 줄로
       if (b) gone.push(m.name.trim() && m.name.trim() !== b.name ? `${b.name} → ${m.name.trim()}` : b.name);
@@ -68,11 +68,12 @@ const told = ({ lost, gone }: { lost: string[]; gone: string[] }): string =>
   `${lost.length ? ` 둘 다 고친 이름은 그분 것을 보였습니다(내가 쓴 이름: ${lost.join(", ")}).` : ""}${gone.length ? ` 그분이 뺀 학급 가운데 내가 고치던 것은 새 줄로 남겼습니다(${gone.join(", ")}). 저장하면 다시 생기니, 필요 없으면 빼 주세요.` : ""}`;
 
 const cur = (): Grade | undefined => C.data?.grades.find((g) => g.grade === C.grade);
+const drop = (): void => { C.edit = null; C.dropped = true; };
 const rowsNow = (): Row[] => C.edit ?? (cur()?.rows ?? []).map((r) => ({ ...r }));
 const dirty = (): boolean => !!C.edit && JSON.stringify(C.edit.map((r) => [r.id ?? 0, r.name.trim(), r.is_below])) !== JSON.stringify((cur()?.rows ?? []).map((r) => [r.id, r.name, r.is_below]));
 // 다른 화면·다른 설정 탭으로 옮기면(주소의 ? 앞이나 t= 가 바뀜) 저장하지 않은 학급 목록이 있으면 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 본다
 const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t") ?? "";
-guardLeave({ dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { C.edit = null; },
+guardLeave({ dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => drop(),
   msg: "저장하지 않은 학급 목록이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 const avgText = (a?: Avg): string => a ? `(Listening ${a.listening} · Reading ${a.reading} · Writing ${a.writing} · Vocabulary ${a.vocab} · Grammar ${a.grammar} · Total ${a.total ?? "빈 칸"})` : "";
@@ -98,7 +99,7 @@ async function save(app: App): Promise<void> {
     // 학급 이름 · 미달반 · 차례를 바꾸면 이 학년 응시 성적표의 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산된다(총괄 결정 12-23: 묻지 않고 바뀌는 것만 막음)
     if (!(await ask("학급 목록 바꾸기", `${C.grade} 학년 학급 목록을 바꾸면 이 학년 응시 ${cur()!.graded}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산됩니다. 지난 성적표도 새 목록으로 보입니다. 응시의 점수는 그대로입니다. 저장할까요?`, "저장"))) return;
   }
-  C.busy = true; app.redraw();
+  C.busy = true; C.dropped = false; app.redraw();
   const here = onlyHere(true), g = C.grade, more = typedMore(rowsNow), sent = new Map(rowsNow().map((x) => [x, x.name.trim()]));
   try {
     const stamp = cur()?.stamp ?? "0", send = () => api<Resp>("diagClassesSave", { grade: g, stamp, rows, ...said }), said = { avg_seen: "", took: "ask", took_seen: "" };
@@ -118,6 +119,11 @@ async function save(app: App): Promise<void> {
       const note = told(merge(r));
       toast(saidAs(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 그분이 고친 것과 내가 쓴 것을 함께 보였으니 확인하고 다시 저장해 주세요.${note}`, { of: ["grade"] }), "bad");
       return;
+    }
+    if (!r.conflict && C.dropped) { // 저장하는 사이 버림: 저장된 목록을 보이고, 버린 뒤 새로 고친 것이 있으면 그것만 얹는다
+      if (C.edit) { merge(r, true); if (!dirty()) C.edit = null; } else C.data = r;
+      if (!cur() && !C.edit) C.grade = r.grades[0]?.grade ?? "";
+      toast(C.edit ? MORE : "저장했습니다.", C.edit ? "warn" : "ok"); return;
     }
     const left = !r.conflict && C.grade === g && more() ? rowsNow() : null;
     C.data = r; C.edit = null;
@@ -165,7 +171,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
         <button class="btn sm" aria-label=${`${i + 1}번째 학급 아래로`} ?disabled=${i === rows.length - 1} @click=${() => { const n = rowsNow(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; set(n); }}>아래로</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 학급 빼기`} @click=${() => { const n = rowsNow(); n.splice(i, 1); set(n); }}>빼기</button></span></div>`)}</div>
         <div class="diag-row diag-gap"><button class="btn sm" @click=${() => set([...rowsNow(), { name: "", is_below: false }])}>+ 1개 학급</button>
-          ${C.edit ? html`<button class="btn sm" @click=${() => { C.edit = null; app.redraw(); }}>고친 것 버리기</button>` : nothing}</div>
+          ${C.edit ? html`<button class="btn sm" @click=${() => { drop(); app.redraw(); }}>고친 것 버리기</button>` : nothing}</div>
         <p class="note diag-gap">미달반은 총점이 가장 낮은 학급 평균의 70%보다 낮을 때 추천합니다. 그 학년에 견줄 학급 평균도 그 시험지의 응시 기록도 없으면 점수와 상관없이 미달반을 추천합니다(학급 평균을 정하지 않은 학년이 새 시험지를 처음 볼 때).</p>
         ${removed.length ? html`<p class="note diag-gap">뺀 학급: ${removed.map((r) => r.name).join(", ")} — 같은 이름을 다시 넣고 저장하면 되살아납니다.</p>` : nothing}
       </div></div>` : nothing}
