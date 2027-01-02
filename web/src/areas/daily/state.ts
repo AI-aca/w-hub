@@ -50,12 +50,13 @@ export interface DayResp {
 /** ck = 새 줄의 보낸 화면 열쇠(서버에 처음 넣을 때 같이 보냄 — 응답을 못 받아 다시 보내도 서버가 한 줄만 둠, 항목 128) */
 /** old = 고치기 시작할 때 보던 값(내 고침 칸만). 서버에 '보던 값'(from)으로 보내 그 칸을 다른 분이 바꿨는지 견준다 — 다시 받은 값(srv)으로 바뀌지 않는다
  *  typing = 지금 쓰고 있는 칸에 쓰기 시작할 때 보이던 값(칸을 나가면 지움)
+ *  look = 쓰기 시작할 때의 줄 전체 · saw = 아직 보내지 않은 고침을 시작할 때의 줄 전체(함께 정해지는 칸을 견주는 데)
  *  gone = 삭제하는 중("ask" 답을 기다림 · "yes" 지웠음 — 줄 서 있던 저장을 보내지 않는다) · clash = 다른 분과 겹친 값을 고르는 창이 떠 있음
  *  auto = 학생을 고를 때 화면이 채워 준 학교 · 학년 · 학급(다른 학생으로 바꿔 고르면 앞 학생 것을 남기지 않는다)
  *  whole = 다시 보낸 새 줄이 이미 들어가 있었음: 무엇을 보고 고쳤는지 몰라 처음 넣은 판(ver)으로 줄 전체를 견준다 */
 export type Gone = "ask" | "yes";
-export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; old?: Partial<EntryVals>; typing?: Record<string, unknown>; whole?: boolean; meta: EntryOut | null; ck?: string; gone?: Gone; clash?: boolean; auto?: Partial<EntryVals> }
-export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; old?: Partial<ExpVals>; typing?: Record<string, unknown>; whole?: boolean; ck?: string; gone?: Gone; clash?: boolean }
+export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; old?: Partial<EntryVals>; typing?: Record<string, unknown>; whole?: boolean; look?: Record<string, unknown>; saw?: Record<string, unknown>; meta: EntryOut | null; ck?: string; gone?: Gone; clash?: boolean; auto?: Partial<EntryVals> }
+export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; old?: Partial<ExpVals>; typing?: Record<string, unknown>; look?: Record<string, unknown>; saw?: Record<string, unknown>; whole?: boolean; ck?: string; gone?: Gone; clash?: boolean }
 export const curE = (r: ERow): EntryVals => ({ ...r.srv, ...r.un });
 export const curX = (r: XRow): ExpVals => ({ ...r.srv, ...r.un });
 export const EMPTY: EntryVals = { type: "new", course: null, student_name: "", student_id: null, school_name: "", grade: null, class_name: "", amount: null, memo: "" };
@@ -156,6 +157,16 @@ export const newKey = (p: string) => `${p}${++seq}`;
 /** 새 줄의 보낸 화면 열쇠(무작위 — 다른 창·다른 분과 겹치지 않게). 모든 영역이 같은 것(shared/core/resend) */
 export { clientKey } from "../../shared/core/resend";
 export const guard = syncGuard();
+/** 날마다 내가 보낸 저장: 보내는 중인 수(on)와 시작 · 끝마다 오르는 번호(n) — 옮겨 간 날의 표를 먼저 보여도 되는지 가린다(loadDay) */
+const sends = new Map<string, { on: number; n: number }>();
+const sentOf = (day: string): { on: number; n: number } => { const s = sends.get(day) ?? { on: 0, n: 0 }; sends.set(day, s); return s; };
+/** 그날의 줄을 바꾸는 저장을 감싼다(guard.saving 안에서) */
+export async function sendingFor<T>(day: string, fn: () => Promise<T>): Promise<T> {
+  const s = sentOf(day);
+  s.on++; s.n++;
+  try { return await fn(); } finally { s.on--; s.n++; }
+}
+let loads = 0;
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */
 export const todayKst = (): string => kstDay(); // 한국 날짜 한 곳(shared/core/kst)
@@ -186,7 +197,8 @@ function mergeExps(day: string, rows: ExpOut[]): void {
   D.exps = [...out, ...D.exps.filter((r) => r.id == null && r.day === day), ...D.exps.filter((r) => r.day !== day)];
 }
 
-/** 하루 보기 받기. 내 저장이 오가는 사이에 받은 응답은 옛 값일 수 있어 버리고 저장이 끝난 뒤 다시 받는다(syncGuard) */
+/** 하루 보기 받기. 내 저장이 오가는 사이에 받은 응답은 옛 값일 수 있어 버리고 저장이 끝난 뒤 다시 받는다(syncGuard).
+ *  다른 날로 막 옮겨 아직 보이는 표가 없고 받는 사이 그날에 보낸 내 저장이 없으면 먼저 보인다(앞날의 답이 늦으면 그동안 '불러오는 중'에 머물던 것) — 저장이 끝나면 전처럼 다시 받는다 */
 export async function loadDay(app: App, day = D.day): Promise<void> {
   if (D.day !== day || D.ws !== app.ws) {
     // 다른 날로 옮겨도 아직 서버가 받지 않은 내 고침이 있는 줄은 남긴다(돌아오면 그대로 보이고 이어서 고침 · 끊겨 보관 중이면 연결되면 들어감)
@@ -195,15 +207,16 @@ export async function loadDay(app: App, day = D.day): Promise<void> {
     D.data = null; D.undo = null; D.showDeleted = D.showClosed = false;
   }
   D.day = day; D.ws = app.ws; D.err = ""; D.loading = true;
-  const g = guard.begin();
+  const g = guard.begin(), my = ++loads, mine = sentOf(day), n0 = mine.n;
   try {
     const r = await api<DayResp>("dailyDay", { day });
     const f = g.fresh(true);
-    if (f === "stale" || D.day !== day) return;
-    if (f === "later") { void loadDay(app, day); return; }
+    if (D.day !== day) return;
+    if (f !== "use" && (my !== loads || D.data || mine.on || mine.n !== n0)) { if (f === "later") void loadDay(app, day); return; }
     mergeRows(day, r.rows); mergeExps(day, r.expenses);
     D.data = r;
     if (r.can.edit && !D.help) void loadHelp("");
+    if (f === "later") void loadDay(app, day);
   } catch (e) {
     if (D.day === day) D.err = errMsg(e);
   } finally {

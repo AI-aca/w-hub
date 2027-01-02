@@ -30,6 +30,12 @@ export const R = {
   sort: { sort: "", desc: false },
 };
 let seq = 0;
+/** 가장 나중에 시작한 받기 */
+let latest: Promise<void> = Promise.resolve();
+/** 받는 중이면 끝날 때까지(그사이 또 받기 시작하면 그것까지) */
+export async function rangeReady(): Promise<void> {
+  for (let p: Promise<void> | null = null; p !== latest;) { p = latest; await p; }
+}
 
 /** 주·달 보고 받기. 화면에 들어올 때마다(force) 다시 받아 일별에서 고친 것이 바로 보인다. 늦게 온 응답은 버림 */
 export function ensureRange(app: App, scr: "week" | "month", day: string, force: boolean): void {
@@ -39,7 +45,8 @@ export function ensureRange(app: App, scr: "week" | "month", day: string, force:
   R.key = key;
   void loadRange(app, scr, day);
 }
-export async function loadRange(app: App, scr: "week" | "month", day: string): Promise<void> {
+export const loadRange = (app: App, scr: "week" | "month", day: string): Promise<void> => (latest = fetchRange(app, scr, day));
+async function fetchRange(app: App, scr: "week" | "month", day: string): Promise<void> {
   const my = ++seq;
   R.err = "";
   try {
