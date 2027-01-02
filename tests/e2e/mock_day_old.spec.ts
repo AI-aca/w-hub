@@ -40,16 +40,17 @@ const val = (page: Page, lab: string) => dlg(page).getByLabel(lab, { exact: true
 const who = (page: Page) => dlg(page).getByLabel(/^면접관/);
 
 test.beforeAll(() => resetDb());
-test.afterAll(() => db.end());
-
-test("준비: 두 작업공간에 가상 학생 둘씩", async ({ request }) => {
+/** 앞 시험이 지면 새 일꾼이 이어 받아 기억한 값이 비므로, 시험마다 스스로 로그인하고 학생을 (없으면) 넣는다 */
+test.beforeEach(async ({ request }) => {
   await db`update core.workspace_areas set ready = true where workspace_id = any(${["weiz", "yonsei"]}) and area = 'admission'`;
   S.owner = await token(request, "owner@test.kr", "원장");
   for (const ws of ["weiz", "yonsei"] as const) for (const n of ["가상날가", "가상날나"]) {
-    S[`${ws} ${n}`] = (await call(request, ws, "studentSave", { name: n, school_name: "가상중학교" })).id;
-    await call(request, ws, "studentTrackSave", { student_id: S[`${ws} ${n}`], school_year: YR });
+    const had = (await db`select id::text as id from people.students where workspace_id = ${ws} and name = ${n}`)[0]?.id;
+    S[`${ws} ${n}`] = had ?? (await call(request, ws, "studentSave", { name: n, school_name: "가상중학교" })).id;
+    if (!had) await call(request, ws, "studentTrackSave", { student_id: S[`${ws} ${n}`], school_year: YR });
   }
 });
+test.afterAll(() => db.end());
 
 test("작업공간 B 새 날짜: 처음 값은 외고 · 17:00~22:00 · 20분이고, 구분은 단추로 고르고 직접 쓸 수도 있음", async ({ page }) => {
   await open(page, "yonsei"); await add(page);
