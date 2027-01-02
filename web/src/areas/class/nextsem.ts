@@ -99,9 +99,10 @@ async function load(app: App, key: string, next: number): Promise<void> {
 }
 
 const SEEN = newSeen();
-/** 다시 들어왔을 때: 보이던 표를 둔 채 새로 받는다. 받는 사이 반을 골랐거나 저장했으면 받은 것을 버린다 — 새 지문을 쥐면 못 본 배정을 말없이 덮는다(옛 지문이면 서버가 알려 준다) */
+/** 다시 들어왔을 때: 보이던 표를 둔 채 새로 받는다. 받는 사이 반을 골랐거나 저장했으면 받은 것을 버린다 — 새 지문을 쥐면 못 본 배정을 말없이 덮는다(옛 지문이면 서버가 알려 준다)
+ *  차례 번호는 올리지 않는다: 저장 뒤 다시 받는 중(load)에 나갔다 오면 그 답이 버려져 저장하기 전 반이 남았다 */
 async function freshBoard(app: App, key: string, next: number): Promise<void> {
-  const my = ++N.seq, was = N.data;
+  const my = N.seq, was = N.data;
   const d = await behind(() => api<Board>("classBoard", { term_id: Number(key.split(":")[0]), view: "next", next_term_id: next }), () => N.seq === my && N.data === was && !N.edit.size && !N.busy);
   if (d) { N.data = d; app.redraw(); }
 }
