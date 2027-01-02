@@ -26,7 +26,7 @@ import { cellSave, classLogButton, heldInv, heldRaw, isCode, keptNote, saveOnce,
 
 type Cat = "수학" | "과학";
 /** 보기는 수학 · 과학이 같이 쓰고, 고른 과목 · 반은 따로 기억한다 */
-const V = { mode: "subject" as "subject" | "class", pick: { 수학: 0, 과학: 0 } as Record<Cat, number> };
+const V = { mode: "subject" as "subject" | "class", pick: { 수학: 0, 과학: 0 } as Record<Cat, number>, /** 고른 과정 · 보던 과목과 반의 이름(사라진 뒤 알림에 씀) */ course: 0, names: new Map<string, string>() };
 const D = drafts(); // 고치는 중인 칸의 글(shared/ui/drafts.ts)
 
 const key = (w: number, s: number, c: number) => `${w}:${s}:${c}`;
@@ -129,11 +129,15 @@ function datesOf(cat: Cat, mode: "subject" | "class", pick: number): Map<string,
 
 export function planMain(app: App, cat: Cat): TemplateResult {
   const ed = can(app, "class", "editor");
+  if (V.course !== S.courseId) { V.course = S.courseId; V.pick = { 수학: 0, 과학: 0 }; }
   const v = { mode: V.mode, pick: V.pick[cat] };
   const subs = subjects(cat).filter((s) => s.active);
   const cls = classes();
   const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: s.name })) : cls.map((c) => ({ id: c.id, name: c.name }));
-  if (!opts.some((o) => o.id === v.pick)) v.pick = V.pick[cat] = opts[0]?.id ?? 0;
+  if (!v.pick) v.pick = V.pick[cat] = opts[0]?.id ?? 0;
+  for (const o of opts) V.names.set(`${v.mode}:${o.id}`, o.name);
+  // 보던 과목 · 반을 다른 분이 삭제하거나 껐으면(다시 들어와 새로 받은 뒤) 첫 것으로 넘어가지 않고 보던 표를 잠근 채 알린다 — 넘어가면 이어서 친 진도가 다른 과목 · 반에 들어간다
+  const gone = !!v.pick && !opts.some((o) => o.id === v.pick);
   // 과목별 보기는 네 과목을 한 고르기에 다 넣는다(수학/과학을 따로 고르지 않음). 반별 보기는 주차가 수학 · 과학 따로라 [수학/과학]이 남는다
   const all = v.mode === "subject" ? (["수학", "과학"] as const).flatMap((c) => subjects(c).filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, cat: c as Cat }))) : opts.map((o) => ({ ...o, cat }));
   const toCat = (c: Cat) => { if (c === cat) app.redraw(); else location.hash = href(app.ws, "class", String(S.termId), c === "수학" ? "math" : "science"); };
@@ -159,7 +163,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
       ${v.mode === "class" ? html`<select class="sel" style=${SEL_W} aria-label="수학/과학" @change=${(e: Event) => { const c = (e.target as HTMLSelectElement).value as Cat; V.pick[c] = v.pick; toCat(c); }}>
         ${(["수학", "과학"] as const).map((c) => html`<option value=${c} .selected=${live(c === cat)}>${c}</option>`)}</select>` : nothing}
       ${all.length ? html`<select class="sel fit" style=${SEL_FIT} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { const o = all.find((x) => String(x.id) === (e.target as HTMLSelectElement).value); if (o) { V.pick[o.cat] = o.id; toCat(o.cat); } }}>
-        ${opts.length ? nothing : html`<option value="" .selected=${live(true)}>${unit} 고르기</option>`}${all.map((o) => html`<option value=${String(o.id)} .selected=${live(o.id === v.pick)}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
+        ${opts.length && !gone ? nothing : html`<option value="" .selected=${live(true)}>${gone ? `${josa(unit, "을")} 고르세요` : `${unit} 고르기`}</option>`}${all.map((o) => html`<option value=${String(o.id)} .selected=${live(o.id === v.pick)}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
   });
   // 담당 선생님은 맡은 반·과목 칸만(주간 기록과 같음): 남의 칸은 처음부터 잠근다. 머리의 담당 선생님 이름은 모든 계정에 보인다(옛 사이트처럼 — 총괄 결정 2027-01-01)
   const mine = ed ? myCells(app) : null;
@@ -188,7 +192,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan", ed),
     // 과목 · 반이 없어 본문이 안내뿐이면 주차를 넣어도 칸이 없다 — 단추를 흐리게(총괄 12-23)
-    primary: ed ? html`<button class="btn pri" ?disabled=${!cols.length || !opts.length} title=${!cols.length || !opts.length ? `${cat} 과목 · 반을 먼저 넣으세요` : ""} @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
+    primary: ed && !gone ? html`<button class="btn pri" ?disabled=${!cols.length || !opts.length} title=${!cols.length || !opts.length ? `${cat} 과목 · 반을 먼저 넣으세요` : ""} @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
     actions: classLogButton(app, "plan", () => loadTerm(app, S.termId)) })}
-  <div class="content">${mine && weeks.length ? html`<div class="note" role="note" data-testid="plan-own" style="margin:0 0 8px"><b>담당하신 반·과목의 칸만 고칠 수 있습니다.</b> 다른 칸은 그 칸 담당 선생님이 넣습니다.</div>` : nothing}${weeks.length && cols.length && lost.length ? html`<div class="note" role="note" data-testid="plan-lost" style="margin:0 0 8px"><b>시간표에는 있는데 이 표에 없는 주차 이름:</b> ${lost.slice(0, 5).map(([k, d]) => `${k || "주차 없음"}(${d.slice(0, 3).map(mdw).join(" · ")}${d.length > 3 ? ` 외 ${d.length - 3}일` : ""})`).join(", ")}${lost.length > 5 ? ` 외 ${lost.length - 5}개` : ""}. 두 곳의 주차 이름을 같게 적으면 수업 날짜가 나옵니다.</div>` : nothing}${grid}</div>`;
+  <div class="content">${mine && weeks.length ? html`<div class="note" role="note" data-testid="plan-own" style="margin:0 0 8px"><b>담당하신 반·과목의 칸만 고칠 수 있습니다.</b> 다른 칸은 그 칸 담당 선생님이 넣습니다.</div>` : nothing}${weeks.length && cols.length && lost.length ? html`<div class="note" role="note" data-testid="plan-lost" style="margin:0 0 8px"><b>시간표에는 있는데 이 표에 없는 주차 이름:</b> ${lost.slice(0, 5).map(([k, d]) => `${k || "주차 없음"}(${d.slice(0, 3).map(mdw).join(" · ")}${d.length > 3 ? ` 외 ${d.length - 3}일` : ""})`).join(", ")}${lost.length > 5 ? ` 외 ${lost.length - 5}개` : ""}. 두 곳의 주차 이름을 같게 적으면 수업 날짜가 나옵니다.</div>` : nothing}${gone ? html`<div class="callout al-in" role="alert" data-testid="pick-gone" style="margin-bottom:var(--sp-3)">보던 ${unit}(${V.names.get(`${v.mode}:${v.pick}`) ?? ""})이 삭제되었거나 꺼졌습니다. 다시 골라 주세요.</div><div inert>${grid}</div>` : grid}</div>`;
 }

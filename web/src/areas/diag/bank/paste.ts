@@ -82,7 +82,7 @@ export function pasteDialog(app: App, paperId: number): void {
         const b = body(), sig = [paperId, b], now = JSON.stringify(sig);
         if (unsure && unsure.sig !== now && !(await ask("앞서 보낸 문항", `앞서 보낸 ${unsure.n}문항이 들어갔는지 답을 받지 못했습니다. 이미 들어갔다면 지금 추가하는 문항과 겹쳐 두 번 들어갑니다. [취소]를 누르고 창을 닫은 뒤 [다시 불러오기]로 문항 목록을 먼저 확인하세요. 그래도 추가할까요?`, "그래도 추가"))) return;
         try {
-          const r = await withTaking((taking) => sv.run(redraw, async () => api<Parts & { added: number }>("bankQuestionBulk", { paper_id: paperId, client_key: KEYS.of(sig), taking, ...b })));
+          const r = await withTaking((taking) => sv.run(redraw, async () => api<Parts & { added: number }>("bankQuestionBulk", { paper_id: paperId, client_key: KEYS.of(sig), taking, ...b })), paperId);
           if (!r) return;
           KEYS.done(sig);
           setParts(paperId, r);
