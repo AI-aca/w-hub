@@ -24,7 +24,7 @@ test.beforeAll(async () => {
   }
 });
 test.beforeEach(async () => {
-  await db`delete from admission.exemplars`; await db`delete from admission.exemplar_files`; await db`update admission.profiles set diag_hidden = false`;
+  await db`delete from admission.exemplars`; await db`delete from admission.exemplar_files`; await db`update admission.profiles set diag_hidden_at = null`;
   for (const t of [ONE, TWO]) await db`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content, created_by) values ('weiz', null, 'sci_research', 'text', '', ${t}, ${OWNER})`;
   S.f = (await db`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_path, file_size, parse_status, parsed_text, created_by) values ('weiz', 'sci_final', '가상합격처음', '가상처음중', ${`ex/${crypto.randomUUID()}.pdf`}, 1000, 'done', '가상 글', ${OWNER}) returning id::int as id`)[0].id;
 });

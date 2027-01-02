@@ -51,7 +51,7 @@ const dlg = (page: Page) => page.getByRole("dialog", { name: "지원학교 · �
 const open = async (page: Page, ws: Ws) => { await openAs(page, OWNER, `/#/${ws}/apply`, 60_000); if (ws === "weiz") await page.getByRole("tab", { name: "과학고", exact: true }).click(); await expect(row(page, "가상걸음갑")).toHaveCount(1); };
 const rowOf = async (ws: Ws, n: string) => (await list(ws)).find((r) => r.track_id === S[`${ws} ${n}`])!;
 /** 다른 분이 한 저장 */
-const prof = async (ws: Ws, n: string, b: J) => { const r = await rowOf(ws, n); await call(ws, "admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, ...b }); };
+const prof = async (ws: Ws, n: string, b: J) => { const r = await rowOf(ws, n); await call(ws, "admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: r.target_school, ...b }); }; // 화면처럼 지원학교를 늘 함께 보냄(빼면 서버가 미정으로 저장)
 const pass = async (ws: Ws, n: string, value: string) => { const r = await rowOf(ws, n); await call(ws, "admPassSave", { track_id: r.track_id, key: "result_1st", value, ver: r.ver }); };
 const who = (ws: Ws) => (ws === "weiz" ? { l: "수학 선생님", k: "math_teacher" } : { l: "담당 선생님", k: "teacher_name" }), sel = (page: Page, n: string) => row(page, n).locator("select").first(); // 첫 합불 칸 = 과학고 1차 · 서류 전형
 const late = (page: Page) => page.waitForTimeout(1200), put = (page: Page) => dlg(page).getByRole("button", { name: "저장", exact: true }).click();
@@ -83,14 +83,14 @@ for (const ws of BOTH) {
     const r = (await list(ws)).find((x) => x.student_id === id)!; await call(ws, "admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: W.s1 });
     try {
       await sel(page, "가상걸음갑").selectOption("합"); await btn(page, "가상걸음병", "지원학교 · 담당 고치기").click(); await dlg(page).getByLabel(w.l, { exact: true }).fill("새쌤"); await put(page); await expect(dlg(page)).toHaveCount(0); // 저장 뒤 목록을 새로 받음
-      await sel(page, "가상걸음을").selectOption("불"); await late(page); await shot(page, `${ws}_4_끼어듦`); expect((await list(ws)).filter((x) => x.track_id === r.track_id || KIDS.includes(x.name)).map((x) => [x.name, x.result_1st, x[w.k]]).sort()).toEqual([["가상가끼움", "대기", ""], ["가상걸음갑", "합", "처음쌤"], ["가상걸음병", "대기", "새쌤"], ["가상걸음을", "불", "처음쌤"]].sort());
+      await sel(page, "가상걸음을").selectOption("불"); await late(page); await shot(page, `${ws}_4_끼어듦`); expect((await list(ws)).filter((x) => x.track_id === r.track_id || KIDS.includes(x.name)).map((x) => [x.name, x.result_1st ?? "", x[w.k]]).sort()).toEqual([["가상가끼움", "", ""], ["가상걸음갑", "합", "처음쌤"], ["가상걸음병", "대기", "새쌤"], ["가상걸음을", "불", "처음쌤"]].sort());
       console.log(`[${ws}] 줄 수 ${n} → ${await page.locator(".adm-list tbody tr").count()}`);
     } finally { await db`update people.student_tracks set status = 'done' where id = ${r.track_id}`; }
   });
 
-  test(`${W.name} 다른 분이 입시를 끝낸 학생의 담당을 저장함: 말없이 저장되지 않고 까닭을 알림`, async ({ page }) => {
+  test(`${W.name} 다른 분이 입시를 끝낸 학생의 담당을 저장함: 친 값은 그 학생에게만 들어가고, 줄이 빠졌다고 알림`, async ({ page }) => {
     await open(page, ws); await btn(page, "가상걸음갑", "지원학교 · 담당 고치기").click(); const r = await rowOf(ws, "가상걸음갑"); await call(ws, "admHide", { track_id: r.track_id, hidden: true, track_ver: r.track_ver });
-    await dlg(page).getByLabel(w.l, { exact: true }).fill("내가친쌤"); await put(page); await late(page); await shot(page, `${ws}_5_끝낸학생`); expect((await now(ws, w.k)).가상걸음갑).toBe("처음쌤"); await expect(page.locator("body")).toContainText(/끝낸|끝냈|다른 분|그사이/);
+    await dlg(page).getByLabel(w.l, { exact: true }).fill("내가친쌤"); await put(page); await late(page); await shot(page, `${ws}_5_끝낸학생`); expect(await now(ws, w.k)).toMatchObject({ 가상걸음갑: "내가친쌤", 가상걸음을: "처음쌤", 가상걸음병: "처음쌤" }); await expect(row(page, "가상걸음갑")).toHaveCount(0); await expect(toasts(page)).toContainText("지금 고른 조건에서는 보이지 않습니다");
   });
 }
 
@@ -108,7 +108,7 @@ for (const ws of BOTH) {
 
   test(`${W.name} 입학요강: 창을 연 사이 다른 분이 파일 이름을 고침 → 나는 학교만 바꿔 저장: 다른 분이 고친 이름이 되돌아가지 않음`, async ({ page }) => {
     const [a] = await mats(ws); await openAs(page, OWNER, `/#/${ws}/apply/materials`, 60_000); await mbtn(page, F[0], "고치기").click(); await call(ws, "admMatSave", { id: a, file_name: "2027 가상다른분이고침.pdf", school: W.s1 });
-    await fd(page).getByLabel("자료 학교").selectOption(W.s2); await fd(page).getByRole("button", { name: "저장", exact: true }).click(); await late(page); await shot(page, `${ws}_6_요강_이름덮음`); expect((await files(ws))[0][0], "다른 분이 고친 이름").toBe("2027 가상다른분이고침.pdf");
+    await fd(page).getByLabel("자료 학교").selectOption(ws === "weiz" ? "한성과고" : W.s2); await fd(page).getByRole("button", { name: "저장", exact: true }).click(); await late(page); await shot(page, `${ws}_6_요강_이름덮음`); expect((await files(ws))[0][0], "다른 분이 고친 이름").toBe("2027 가상다른분이고침.pdf");
   });
 
   test(`${W.name} 입학요강: 창을 연 사이 다른 분이 학교를 바꿈 → 나는 이름만 고쳐 저장: 바꾼 학교가 되돌아가지 않고, 알린 뒤 다시 저장하면 둘 다 들어감`, async ({ page }) => {

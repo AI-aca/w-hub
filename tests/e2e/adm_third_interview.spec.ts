@@ -31,6 +31,7 @@ test.beforeAll(async () => {
       const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.student_id === id)!, t = S[`${ws} ${n} 등록`] = r.track_id, sch = k === 2 ? WS[ws].s2 : WS[ws].s1;
       await call(ws, "admProfileSave", { track_id: t, ver: r.ver, track_ver: r.track_ver, target_school: sch });
       await db`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${t}, ${sch}, '가상 문항', '가상 자소서 글', '학생')`;
+      await db`update admission.profiles set essay_status = '최종제출' where track_id = ${t}`; // 자소서로 만든 질문은 최종 제출 뒤에만 다시 만든다
     }
   }
   for (const y of [2028, 2029]) for (const [k, q] of [["전체", `가상 공통 ${y}`], [WS.yonsei.s1, `가상 학교 ${y}`]]) await db`insert into admission.common_interview_questions (workspace_id, school_year, school_name, question, sort_order) values ('yonsei', ${y}, ${k}, ${q}, 1)`;
@@ -99,15 +100,15 @@ for (const ws of BOTH) {
   async function noKey(run: () => Promise<void>) { const k = await db`delete from core.settings where key = 'gemini_key' returning value`; try { await run(); } finally { for (const x of k) await db`insert into core.settings (key, value) values ('gemini_key', ${db.json(x.value as never)})`; } }
 
   test(`${W.name} 예상질문 [다시 만들기]: 다른 분이 방금 새로 만든 질문을 모르고 누름: 만들지 않고 알리고 새 질문이 보임`, async ({ page: p }) => {
-    await openAs(p, OWNER, `/${at(ws, A)}`, 60_000); await expect(p.locator(".iq-list")).toContainText(`${A}에게`); await renew();
+    await openAs(p, OWNER, `/${at(ws, A)}`, 60_000); await expect(p.locator(".iq-grid")).toContainText(`${A}에게`); await renew();
     await noKey(async () => { await p.getByRole("button", { name: "다시 만들기", exact: true }).click(); await sure(p, "다시 만들기").click(); await late(p); });
-    await shot(p, `${ws}_7_다시만들기`); await expect(toasts(p)).toContainText(/다른 분/); await expect(p.locator(".iq-list")).toContainText("방금새로만든에게"); expect(await now()).toEqual({ q: "방금새로만든에게 묻는 가상 질문 1", n: 0 });
+    await shot(p, `${ws}_7_다시만들기`); await expect(toasts(p)).toContainText(/다른 분/); await expect(p.locator(".iq-grid")).toContainText("방금새로만든에게"); expect(await now()).toEqual({ q: "방금새로만든에게 묻는 가상 질문 1", n: 0 });
   });
 
   test(`${W.name} 예상질문 [삭제]: 다른 분이 방금 새로 만든 질문을 모르고 누름: 지우지 않고 알리고 새 질문이 보임`, async ({ page: p }) => {
-    await openAs(p, OWNER, `/${at(ws, A)}`, 60_000); await expect(p.locator(".iq-list")).toContainText(`${A}에게`); await renew();
+    await openAs(p, OWNER, `/${at(ws, A)}`, 60_000); await expect(p.locator(".iq-grid")).toContainText(`${A}에게`); await renew();
     await p.locator("[data-act=iq-reset]").click(); await sure(p, "삭제").click(); await late(p); await shot(p, `${ws}_8_삭제`);
-    expect((await now())?.q, "방금 만든 질문이 남음").toBe("방금새로만든에게 묻는 가상 질문 1"); await expect(toasts(p)).toContainText(/다른 분/); await expect(p.locator(".iq-list")).toContainText("방금새로만든에게");
+    expect((await now())?.q, "방금 만든 질문이 남음").toBe("방금새로만든에게 묻는 가상 질문 1"); await expect(toasts(p)).toContainText(/다른 분/); await expect(p.locator(".iq-grid")).toContainText("방금새로만든에게");
   });
 }
 
