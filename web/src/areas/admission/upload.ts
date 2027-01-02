@@ -21,6 +21,8 @@ import { ownerOk, whyText } from "./owner";
 import { askShort, fileShortTerms } from "./termcheck";
 
 let uploading = false;
+/** 파일 크기(MB, 소수 한 자리). 한도를 넘은 파일은 올림 — 조금 넘은 파일이 이름 옆에는 '20.0MB', 안내에는 '지금 20.1MB'로 나오지 않게 */
+const mbOf = (n: number): string => (n > REC_MAX ? Math.ceil(n / 1024 / 1024 * 10) / 10 : n / 1024 / 1024).toFixed(1);
 /** 저장소에 올렸는데 등록 응답을 못 받은 파일(항목 128 L11): 같은 파일을 다시 올리면 새로 올리지 않고 같은 위치로 다시 등록한다.
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
 let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
@@ -63,7 +65,7 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
         ${last ? html`<small class="note" data-testid="last-stage">앞서 올린 생기부: ${TERM_UP[last.stage]} · ${ymd(last.uploaded_at)}</small>` : nothing}</label>
       <div class="fld"><span>올릴 생기부 PDF</span>
         <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
-          hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+          hint: u.file ? `${u.file.name} (${mbOf(u.file.size)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     </div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
@@ -81,7 +83,7 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
   return html`<div style=${bare ? "" : "padding-bottom:12px;border-bottom:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
       <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
-        hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+        hint: u.file ? `${u.file.name} (${mbOf(u.file.size)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
@@ -98,7 +100,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   u.err = "";
   if (!fo && !u.stage) { u.err = "올릴 생기부의 학기를 고르세요."; app.redraw(); return; }
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
-  if (u.file.size > REC_MAX) { u.err = `파일이 20MB를 넘습니다(지금 ${(Math.ceil(u.file.size / 1024 / 1024 * 10) / 10).toFixed(1)}MB). 용량을 줄여 주세요.`; app.redraw(); return; }
+  if (u.file.size > REC_MAX) { u.err = `파일이 20MB를 넘습니다(지금 ${mbOf(u.file.size)}MB). 용량을 줄여 주세요.`; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
   const stage = fo ? "ALL" : u.stage as Stage, file = u.file;
   if (diagnose && !fo) { // 고른 반영 학기보다 PDF 의 학기가 모자라면 올리기 전에 한 번 묻는다(막지 않음)
