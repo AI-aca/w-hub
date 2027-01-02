@@ -200,6 +200,9 @@ export async function save(): Promise<void> {
   } catch (e) { noteLost(e, body.items); P.st = "failed"; P.stMsg = lockMsg(e); saveFailed("essay", P.stMsg); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
+/** 못 본 글이 있어 제출하지 않았을 때의 말. got = 새 글을 불러왔는지 */
+const lateMsg = (writer: string, got: boolean): string => `제출하지 않았습니다. 이 화면을 연 뒤에 ${writer === "학생" ? "다른 기기에서" : "선생님이"} 자소서를 고쳐 저장했습니다. ${got
+  ? "고친 글을 불러왔으니 읽어 본 뒤" : "고친 글을 불러오지 못했으니 이 화면을 닫고 다시 열어 읽어 본 뒤"} [모든 문항을 최종본으로 제출하기]를 다시 눌러 주세요.`;
 /** 모든 문항을 최종본으로 제출하기(원본 #btn-submit-ps-final) */
 export async function submit(): Promise<void> {
   // 영재학교·과학고 둘 다 지원했으면 지금 보고 있는 학교의 문항만 검사·제출(서버도 같은 학교로 검사 — school)
@@ -217,7 +220,10 @@ export async function submit(): Promise<void> {
   const body = { base: P.base, school: sch, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
-    const r = await send("stuEssaySubmit", body, `${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출");
+    // 여기서 쓰던 글이 없으면 물어보고 밀어붙이지 않는다: 그사이 고쳐진 글을 불러와 읽어 본 뒤 다시 누르게 한다(틀353)
+    const clean = !items().some((i) => P.texts[i.key] !== undefined), r0 = clean ? await sapi<SaveResp>("stuEssaySubmit", body) : null;
+    if (r0 && !r0.ok) { P.st = ""; await load(); saveFailed("submit", lateMsg(r0.conflict?.writer ?? "", P.base >= (r0.conflict?.last ?? 0))); return; }
+    const r = r0 ?? await send("stuEssaySubmit", body, `${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출");
     if (!r) return;
     P.just = { ...P.just, ...putOf(body.items) }; for (const i of items()) delete P.texts[i.key];
     P.st = "saved"; saveDone("essay", "submit");

@@ -234,6 +234,23 @@ Deno.test({ name: "⑤-3 학생 저장 상한(PR #58 검수 낮음 2): 글 2만 
   ok200(await W(T.ad, "admEssaySave", { track_id: b.track, base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 선생님 저장" }] }));
 }});
 
+Deno.test({ name: "⑤-4 최종 제출(틀353): 학생이 화면을 연 뒤 선생님이 고쳐 저장한 글이 있으면 제출하지 않음 — 새 글을 받은 뒤 다시 누르면 제출 · 본 글 번호를 안 보내는 화면은 전처럼", ...opts, fn: async () => {
+  const open = async (link: string) => ok200(await P("stuEssayGet", link)).base as number, write = (link: string, base: number) => P("stuEssaySave", link, { base, items: [{ school: SCH, label: Q1, content: "가상 학생 글 하나" }, { school: SCH, label: Q2, content: "가상 학생 글 둘" }] });
+  const state = async (track: number) => (await sql`select essay_status as s from admission.profiles where track_id = ${track}`)[0].s as string, teach = async (track: number, content: string) => ok200(await W(T.ad, "admEssaySave", { track_id: track, base: 0, force: true, items: [{ school: SCH, label: Q2, content }] }));
+  const a = await freshLink("가상제출가"); ok200(await write(a.link, 0)); const seen = await open(a.link); await teach(a.track, "가상 선생님이 고친 글 둘");
+  // 고친 글 없이 제출 · 고쳤다가 되돌린(지금과 같은) 글을 함께 보낸 제출
+  for (const items of [[], [{ school: SCH, label: Q1, content: "가상 학생 글 하나" }]]) {
+    const r = await P("stuEssaySubmit", a.link, { base: seen, school: SCH, items });
+    eq([r.status, r.json.ok, r.json.conflict?.writer, await state(a.track)], [200, false, "선생님", "작성중"], `보낸 글 ${items.length}개`);
+    ok(!JSON.stringify(r.json).includes("@") && r.json.conflict.by_name === undefined, "학생에게 선생님 이름 · 메일을 보내지 않음");
+  }
+  const now = await open(a.link); ok(now > seen, "새로 받으면 선생님 글까지 본 것"); eq(ok200(await P("stuEssaySubmit", a.link, { base: now, school: SCH, items: [] })).status, "최종제출"); eq(await state(a.track), "최종제출");
+  // 먼저 온 저장이 내 것이면(답을 못 받은 앞 저장) 막지 않음 · base 를 안 보내는 화면은 전처럼
+  const b = await freshLink("가상제출나"), first = await open(b.link); ok200(await write(b.link, first));
+  eq(ok200(await P("stuEssaySubmit", b.link, { base: first, school: SCH, items: [{ school: SCH, label: Q1, content: "가상 학생 글 하나" }, { school: SCH, label: Q2, content: "가상 학생 글 둘" }] })).status, "최종제출");
+  const c = await freshLink("가상제출다"); ok200(await write(c.link, 0)); await teach(c.track, "가상 선생님이 고친 글"); eq(ok200(await P("stuEssaySubmit", c.link, { school: SCH, items: [] })).status, "최종제출");
+}});
+
 Deno.test({ name: "⑤-2 예상질문 답: lib saveAnswers 그대로(지금 질문만·바뀐 것만) · 다른 줄 번호를 넣어도 링크 줄에만", ...opts, fn: async () => {
   const g = ok200(await P("stuIqGet", L.A, { track_id: K.A }));
   eq([g.sets.length, g.sets[0].questions[0].title, g.sets[0].questions[0].intention], [1, QT, "가상 출제 의도"]);
