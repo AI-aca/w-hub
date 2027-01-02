@@ -28,7 +28,7 @@ import { MORE, moreNote, typedMore } from "../../shared/ui/typed_more";
 import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
-import { admWide, wideNote } from "./wide";
+import { admWide, targetAdd, wideNote } from "./wide";
 import { kstStamp } from "../../shared/core/kst";
 import { josa } from "../../shared/core/josa";
 
@@ -274,6 +274,7 @@ function elsewhereCard(app: App): TemplateResult {
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       ${row("센터 목록", orgGo(app, "고칩니다", "센터 목록 고치기를"))}
       ${row("명단에서 뺀 학생·끝낸 학생", st ? html`<a href=${href(app.ws, "students")}>학생</a> 목록` : html`학생 목록`)}
+      ${fo ? row("지원학교 고르기 목록", targetAdd(app)) : nothing}
       ${row(`자소서 문항·자소서 AI 지시문`, html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>`)}
       ${row(`예상질문 AI 지시문${fo ? "·공통면접질문" : ""}`, html`<a href=${href(app.ws, "interview", "settings")}>면접 설정</a>`)}
       ${row("엑셀로 내보내기·학생에게 보낼 문자 글", html`<a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>`)}
