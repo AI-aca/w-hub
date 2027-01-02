@@ -80,6 +80,7 @@ test("표 아래 세 묶음 · 고르기 글의 잡힌 일정 · 같은 시간 �
   await expect(round(page, d2, "09:30", I1)).toHaveValue("2");
   await expect(q).toHaveCount(0);
   await expect(box(page, "아직 안 잡힌 학생")).toContainText("1차만 있음 0명");
+  await expect(page.locator(".head .chip", { hasText: "잡힌 학생" }), "한 명이 두 칸에 들어도 1명(칸 수가 아니라 사람 수)").toHaveText("잡힌 학생 1명");
   // 손으로 1차로: 이미 1차가 있어 물음 → [취소]면 2차 그대로 → [그대로 저장]이면 1차 · 확인 필요
   await round(page, d2, "09:30", I1).selectOption("1");
   await expect(q).toContainText(`이미 1차가 잡혀 있습니다(${d1} 09:00 ${I1}).`);
