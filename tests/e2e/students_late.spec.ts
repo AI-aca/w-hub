@@ -14,8 +14,11 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me));
-  for (const name of [IN, OUT]) S[name] = (await call(request, owner, "studentSave", { name, center_id: S.cA, school_name: "가상중" }, S.wsA)).id;
-  await call(request, owner, "studentArchive", { id: S[OUT], archived: true }, S.wsA);
+  for (const [ws, c, b] of [[S.wsA, S.cA, ""], [S.wsB, S.cB, "비"]]) { // 작업공간 B 의 학생은 이름 끝에 '비'
+    const add = (name: string) => call(request, owner, "studentSave", { name: name + b, center_id: c, school_name: "가상중" }, ws);
+    await add(IN);
+    await call(request, owner, "studentArchive", { id: (await add(OUT)).id, archived: true }, ws);
+  }
 });
 
 /** 고른 명단 요청의 답을 붙들어 둔다. free() 하면 그때 보낸다. seen = 지금까지 나간 명단 요청 */
@@ -41,24 +44,27 @@ async function enter(page: Page, path: string): Promise<void> {
 }
 const kid = (page: Page, name: string) => page.locator(".main tbody").getByText(name, { exact: true });
 
-test("[명단에서 뺀 학생도 보기]를 켰다가 답이 오기 전에 끄면, 늦게 온 답의 뺀 학생이 섞이지 않음", async ({ page }) => {
-  await enter(page, `${S.wsA}/students?y=all`);
-  await expect(kid(page, IN)).toBeVisible();
-  const h = await hold(page, (b) => b.include_archived === true), box = page.getByRole("checkbox", { name: "명단에서 뺀 학생도 보기" });
-  await box.check();
-  await expect.poll(() => h.seen.length).toBe(1);
-  const off = page.waitForResponse((x) => (x.request().postData() ?? "").includes('"include_archived":false'));
-  await box.uncheck();
-  await (await off).finished(); // '끔'의 답을 먼저 받은 뒤에 '켬'의 답을 푼다
-  expect(h.seen.map((b) => b.include_archived)).toEqual([true, false]);
-  await h.late();
-  await expect(box).not.toBeChecked();
-  await expect(kid(page, IN)).toBeVisible();
-  await prPhoto(page, 0, "1_뺀학생_끔_1707"); await prPhoto(page, 0, "1_뺀학생_끔_1280", 1280);
-  await expect(kid(page, OUT)).toHaveCount(0);
-  await box.check(); // 켠 채로 두면 전처럼 보임
-  await expect(kid(page, OUT)).toBeVisible();
-});
+for (const k of ["A", "B"]) {
+  test(`작업공간 ${k} [명단에서 뺀 학생도 보기]를 켰다가 답이 오기 전에 끄면, 늦게 온 답의 뺀 학생이 섞이지 않음`, async ({ page }) => {
+    const [IN_K, OUT_K] = [IN, OUT].map((n) => k === "A" ? n : `${n}비`);
+    await enter(page, `${S[`ws${k}`]}/students?y=all`);
+    await expect(kid(page, IN_K)).toBeVisible();
+    const h = await hold(page, (b) => b.include_archived === true), box = page.getByRole("checkbox", { name: "명단에서 뺀 학생도 보기" });
+    await box.check();
+    await expect.poll(() => h.seen.length).toBe(1);
+    const off = page.waitForResponse((x) => (x.request().postData() ?? "").includes('"include_archived":false'));
+    await box.uncheck();
+    await (await off).finished(); // '끔'의 답을 먼저 받은 뒤에 '켬'의 답을 푼다
+    expect(h.seen.map((b) => b.include_archived)).toEqual([true, false]);
+    await h.late();
+    await expect(box).not.toBeChecked();
+    await expect(kid(page, IN_K)).toBeVisible();
+    await prPhoto(page, 0, `1_뺀학생_끔_${k}_1707`); await prPhoto(page, 0, `1_뺀학생_끔_${k}_1280`, 1280);
+    await expect(kid(page, OUT_K)).toHaveCount(0);
+    await box.check(); // 켠 채로 두면 전처럼 보임
+    await expect(kid(page, OUT_K)).toBeVisible();
+  });
+}
 
 test("명단이 뜨기 전에 작업공간을 바꾸면, 새 작업공간의 명단을 부르고 앞 작업공간 학생은 들어가지 않음", async ({ page }) => {
   await enter(page, `${S.wsA}/home`);
