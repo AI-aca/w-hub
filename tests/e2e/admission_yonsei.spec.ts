@@ -648,7 +648,7 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   const cell = page.getByLabel(/09:00 가상면접관1 학생$/);
   await cell.selectOption({ label: `가상외가 · ${SCH1}` });
   await expect.poll(async () => (await db`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.F1}`)[0].n).toBe(1);
-  await expect(page.locator(".content .chip", { hasText: "첫 번째" }).first()).toBeVisible();
+  await expect(page.getByLabel(/09:00 가상면접관1 차수$/)).toHaveValue("1");
   await expect(page.getByLabel("실제 면접일", { exact: true })).toContainText(SCH1);
   // 실제 면접일이 모의면접 날과 같으면(10/5) 확인 필요에 나옴
   // 날짜 칸(117 2절 표 21): 고른 날짜는 서버 확인 필요 셈이 읽는 'M/D' 글자로 저장
@@ -749,7 +749,7 @@ test("모의면접 일정 칸 저장 중 서버 오류(500)·연결 끊김: 오�
   const pick = `가상외다 · ${SCH2}`;
   const saved = async () => (await db`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.F3}`)[0].n;
   const st = page.locator(".head .savest");
-  const rounds = page.locator(".content td .chip", { hasText: "번째" });
+  const rounds = page.getByLabel(/ 차수$/);
   await expect(rounds, "앞 시험에서 넣은 칸 하나").toHaveCount(1);
   // ① 서버 오류(500, 본문 없음)
   await failOnly(page, "admMockSlotSave", "500");
@@ -994,6 +994,11 @@ test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(i
   await expect(c).toContainText("1/2 답함");
   await c.locator("summary").click();
   await expect(c).toContainText("가상 학생 공통과제 답");
+  // [공통과제 답 PDF로 저장](옛 외고 사이트 script.js 5716~5726): 학생 링크와 같은 표(과제 | 답) 한 장, 이름 '[공통과제] 이름.pdf'. 열람도 받음
+  for (const [width, height] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width, height }); await shot(page, `24b_선생님_공통과제답_${width}`, false); }
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }), c.getByRole("button", { name: "공통과제 답 PDF로 저장" }).click()]);
+  expect(dl.suggestedFilename()).toBe("[공통과제] 가상외가.pdf");
+  await dl.saveAs(`${OUT}/공통과제_선생님.pdf`);
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부로 만든/ }).click();
   await expect(page.getByLabel("첨삭 메모")).toContainText("가상 첨삭 메모");
   await widths(page, "선생님 예상질문", "24_선생님_예상질문");

@@ -1,7 +1,7 @@
 // 입시 › 공통과제 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-6, 원본 옛 외고 사이트 common_assignments).
 //   ① 입시 › 면접 › 왼쪽 '공통과제' 줄(관리, #/<ws>/interview/assign — 날마다 하는 일이라 설정 화면이 아닌 면접 메뉴에 둔다, 뼈대 8절·#163 검수 D1): 학년도마다 과제 묶음(이름 1~40자·내용 5,000자, 20개까지) → [공통과제 저장] 한 번에(묶음 지문 sig — 그사이 남이 고쳤으면 409, 덮어쓰지 않음).
 //      과제를 빼도 학생이 쓴 답은 지우지 않는다(서버). 이름을 바꾸면 다른 과제가 되므로 저장 전에 알린다.
-//   ② 선생님 › 학생 한 명 › 예상질문 탭 위 '공통과제 답' 카드(열람 이상, 읽기만). 그 학년도 과제가 없으면 '미생성'.
+//   ② 선생님 › 학생 한 명 › 예상질문 탭 위 '공통과제 답' 카드(열람 이상, 읽기만 · [PDF로 저장] = 학생 링크와 같은 표 한 장 — 옛 외고 사이트 76b8f32 script.js 5716~5726). 그 학년도 과제가 없으면 '미생성'.
 //   ③ 학생 링크 › [과제 및 예상질문 연습] › 공통과제 연습: 과제마다 답 쓰기 → [답 저장하기](바뀐 답만, 과제마다 ver — 다른 창에서 먼저 저장했으면 409 안내, 쓰던 글은 그대로).
 //      학년도가 바뀌었으면(등록 학년도와 다름) 서버가 거절 → 새로 불러오라고 안내. [인쇄] · [PDF로 저장]은 과제와 내 답 한 장.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -20,6 +20,7 @@ import { head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
 import { stuButtons, type StuJob, stuJob, stuWho } from "./stupaper";
 import { menuPrint } from "../../shared/ui/paper";
+import { savePdf } from "../../shared/ui/paper_pdf";
 import type { Home } from "./studentpage";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
@@ -142,7 +143,8 @@ const cardOpen = (tid: number) => ref((el) => {
 });
 /** 예상질문 화면을 다시 열 때(iqview.ts): 그사이 학생이 답을 썼을 수 있어 새로 읽는다 */
 export const asgAgain = (): void => { T.tid = 0; };
-export function asgTeacherCard(app: App, tid: number): TemplateResult {
+/** paper = 선생님 종이 틀(머리 글은 예상질문 종이와 같게 — iqview.ts) */
+export function asgTeacherCard(app: App, tid: number, paper: (info: string, body: TemplateResult) => StuJob): TemplateResult {
   if (T.tid !== tid) {
     Object.assign(T, { tid, data: null, err: "" });
     void api<Answers>("admAsgAnswers", { track_id: tid }).then((d) => { if (T.tid === tid) T.data = d; }, (e) => { if (T.tid === tid) T.err = errMsg(e); }).then(() => app.redraw());
@@ -151,7 +153,9 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
   // 읽기 실패는 접힌 카드 밖(위)에 까닭 + [다시 시도](항목 117) — 접혀 있으면 안에 둔 단추가 보이지 않는다
   return html`${T.err ? html`<div style="margin-bottom:8px">${failHere(T.err, () => { T.tid = 0; app.redraw(); })}</div>` : nothing}<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ${cardOpen(tid)}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
       <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 아직 없음` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length} 답함`}</span></summary>
-    ${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">${d.items.map((x) => html`<div><b>${x.label}</b>
+    ${d && !d.generated ? html`<div class="cb note">공통과제가 아직 없어 PDF로 저장할 것이 없습니다.</div>` : nothing}${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">
+      <div><button class="btn sm" data-act="asg-pdf" @click=${() => void savePdf(paper(`${d.school_year}학년도`, asgTable(d, "학생 답", (x) => x.answer.trim() ? x.answer : "아직 답이 없습니다.")))}>공통과제 답 PDF로 저장</button></div>
+      ${d.items.map((x) => html`<div><b>${x.label}</b>
       <div class="note" style="white-space:pre-wrap;margin:4px 0">${x.content}</div>
       <div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px">${x.answer || html`<span class="note">아직 답이 없습니다.</span>`}</div>
       ${x.updated_at ? html`<div class="note">${ymd(x.updated_at)} 저장</div>` : nothing}</div>`)}</div>` : nothing}</details>`;
@@ -189,11 +193,13 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
       <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}`;
 }
+/** 종이의 표: 과제 | 답(학생 링크와 선생님 카드가 같이 씀) */
+const asgTable = (d: Answers, col: string, answer: (x: Item) => string): TemplateResult => html`<div class="tbox"><table class="sp-t"><thead><tr><th>과제</th><th>${col}</th></tr></thead><tbody>
+    ${d.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${answer(x)}</td></tr>`)}</tbody></table></div>`;
 /** 학생 [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것): 과제 | 내 답(저장 전 고친 답도 그대로) */
 function asgJob(h: Home): StuJob {
   const d = P.data!;
-  return stuJob(h, "공통과제", [stuWho(h), `${d.school_year}학년도`].join(" · "), html`<div class="tbox"><table class="sp-t"><thead><tr><th>과제</th><th>내 답</th></tr></thead><tbody>
-    ${d.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${draftOf(x)}</td></tr>`)}</tbody></table></div>`, `[공통과제] ${h.student.name}`);
+  return stuJob(h, "공통과제", [stuWho(h), `${d.school_year}학년도`].join(" · "), asgTable(d, "내 답", draftOf), `[공통과제] ${h.student.name}`);
 }
 async function stuLoad(sapi: Sapi, redraw: () => void, drop: boolean): Promise<void> {
   try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; P.lost = {}; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); P.again = retryable(e); }
