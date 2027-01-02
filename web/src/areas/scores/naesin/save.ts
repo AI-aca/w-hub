@@ -15,12 +15,11 @@ import { refused, saveState } from "../../../shared/ui/save_state";
 import { askCell } from "../../../shared/ui/conflict";
 import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui"; import { saidAs } from "../../../shared/ui/net_lost";
 import { type App, can } from "../../../shell/app";
-import { askOther, fillRow } from "./new_ask"; import { askKid, kidLeft, kidOpened, kidTyped, kidWas } from "./hold_cell";
-import { seenPick, seePick } from "../../../shared/ui/pick_seen";
+import { askOther, fillRow } from "./new_ask"; import { askKid, kidLeft, kidTyped, kidWas } from "./hold_cell";
 import { leftName } from "./pick";
 import { goBad, tellHidden } from "./hidden";
 import { cellAt, rowSel, stayed, stayVal, unstay, whole } from "./stay";
-import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving } from "./state";
+import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving, schoolName } from "./state";
 import { josa } from "../../../shared/core/josa";
 
 export const D = drafts();
@@ -105,10 +104,6 @@ export function naesinSave(app: App) {
   { detail: UI.saved, retry: RQ.size ? () => void retryNow(app) : undefined, auto: can(app, "scores_naesin", "editor") });
 }
 
-/** 고르기 칸을 펼침: 그때 보이던 값과 그 줄의 학생을 적어 둔다 — 펼쳐 둔 사이 다른 분이 바꾼 것을 묻지 않고 덮거나, 바뀐 학생에게 넣지 않게(틀359) */
-export function pickOpen(e: Event, r: Row, f: Field, val: string): void { const k = cellKey(r.id, f); seePick(e, k, val, 0); if (!RQ.current(cellKey(r.id, "student_id"))) kidOpened(e, k, r, nameOf(r)); }
-/** 고르기 칸의 @input: 펼칠 때 본 값을 '고치기 전 값'으로 */
-export const pickInput = (key: string) => (e: Event): void => { const o = seenPick(key); if (o && D.from(key) === undefined) D.value(key, o.val); D.input(key)(e); };
 /** 이 줄의 학생(내가 바꾼 이름의 답을 기다리는 중이면 고른 학생) */
 export const kidNow = (r: Row): string => RQ.current(cellKey(r.id, "student_id"))?.raw ?? r.student_id ?? "";
 
@@ -130,7 +125,6 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string, was
   if (RQ.skip(key, v === shown(r, f), (raw) => raw === v, D)) { app.redraw(); return; }
   await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad, kept, was));
 }
-const schoolName = (id: string): string => N.boot?.schools.find((s) => String(s.id) === id)?.name ?? "내가 고른 학교";
 export const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());
 /** 고치기 전 값 = 머문 칸에 이어 친 글이면 마지막으로 저장된 내 값(stay.ts), 아니면 쓰기 시작할 때 이 칸에 보이던 값(쓰는 동안 다른 분이 바꿔 새로 실려 온 값이 아니라). 틀린 점수라 안 저장된 칸이면 그때 저장돼 있던 값 */
 function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string }): string | number | null {
