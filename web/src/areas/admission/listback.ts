@@ -8,7 +8,6 @@ import { behind } from "../../shared/ui/behind";
 import { EL, type ERowL } from "./essaylist";
 import { E } from "./essaystate";
 import { AL, type AsgRow } from "./foreign_list";
-import { type Contact, INFO } from "./infolist";
 import { IL, type IqRowL } from "./iqlist";
 import { Q } from "./iqstate";
 import { L, type ListResp } from "./state";
@@ -32,6 +31,5 @@ export function listBack(app: App, sel: string): void {
   if (L.view === "essay" && had(EL)) { EL.seen = E.loads; swap<{ rows: ERowL[] }>(EL, "admEssayList", { include_done: done }, (d) => { EL.data = byTrack(d.rows); EL.err = ""; }); }
   if (L.view === "iq" && had(IL)) { IL.seen = Q.loads; swap<{ rows: IqRowL[] }>(IL, "admIqList", { include_done: done }, (d) => { IL.data = byTrack(d.rows); IL.err = ""; }); }
   if (L.view === "iq" && had(AL)) { AL.seen = Q.loads; swap<{ rows: AsgRow[] }>(AL, "admAsgList", {}, (d) => { AL.data = byTrack(d.rows); AL.err = ""; }); }
-  // 연락처 표를 보고 있지 않으면 비워 두었다가 그 표를 열 때 받는다(infolist.ts)
-  if (L.view === "sci" && had(INFO)) { if (INFO.on) swap<{ rows: Contact[] }>(INFO, "admContacts", { include_done: done }, (d) => { INFO.data = byTrack(d.rows); INFO.err = ""; }); else INFO.data = null; }
+  // 지원·합격의 연락처는 infolist.ts 가 스스로 새로 받는다
 }
