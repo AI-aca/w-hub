@@ -7,7 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { EV } from "../../shared/core/class_words";
-import { go, href } from "../../shared/core/route";
+import { go, href, onlyHere } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
@@ -114,7 +114,8 @@ async function save(app: App, key: string, next: number): Promise<void> {
     done(!x.conflict);
     // 같은 배정을 다시 저장하면 거두는 알림(다시 읽기 전에 이어 둔다). 고친 학생 줄만 보내는 저장이라 대상 칸(of)은 적지 않음 — 다른 학생이 저장됐다고 걷히면 안 된다
     const said = x.conflict && left ? saidAs("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.") : "";
-    await load(app, key, next);
+    // 기다리는 사이 다른 학기 표로 옮겼으면 앞 학기 표를 다시 받지 않는다(보던 표가 비었다가 또 받아짐). 넣을 학기가 같으면 그 표의 예정도 달라졌으므로 보고 있는 표를 다시 받는다(고르던 것은 그대로)
+    if (N.key.endsWith(`:${next}`)) await load(app, N.key, next);
     if (said) toast(said, "bad", { away: true });
     else if (x.conflict) {
       // 다른 분이 먼저 저장함: 새로 받은 배정 위에 내가 고친 것은 그대로 두고, 둘이 같이 고친 학생을 알린다. 한 번 더 [저장]하면 내 것으로
@@ -122,7 +123,7 @@ async function save(app: App, key: string, next: number): Promise<void> {
       const both = (N.data?.rows ?? []).filter((r) => mine.has(r.student.id) && !samePlan(saved(r), mine.get(r.student.id)!) && (old.get(r.student.id)?.cls !== r.next_class || old.get(r.student.id)?.paused !== r.next_paused || old.get(r.student.id)?.sci !== (r.next_sci_class ?? null)));
       N.late = `다른 분이 먼저 저장해 다시 불러왔습니다. 고친 것은 아직 저장되지 않았습니다.${both.length ? ` 두 분이 같이 고친 학생: ${both.map((r) => `${nameOf(r)}(다른 분: ${r.next_class ? names(r.next_class, r.next_sci_class) : "미배정"})`).join(" · ")}.` : ""} 확인하고 [임시 저장]을 다시 눌러 주세요.`;
     } else toast(x.warnings?.length ? "저장했습니다. 정원을 넘은 반이 있습니다." : "저장했습니다.", "ok");
-  } catch (e) { LOST.lost(body, refused(e)); if (!refused(e)) for (const r of body.rows) SENT.add(r.student_id); toast(errMsg(e), "bad", { away: true }); }
+  } catch (e) { LOST.lost(body, refused(e)); if (!refused(e) && N.key === key) for (const r of body.rows) SENT.add(r.student_id); toast(errMsg(e), "bad", { away: true }); }
   done(false); N.busy = false; app.redraw();
 }
 
@@ -135,9 +136,11 @@ function unplannedBox(L: Unplanned[], what: TemplateResult, todo: string, id: Un
 
 /** [새 학기에 넣기] 창: 무엇이 바뀌는지 → [적용]. 시작일 전이면 [적용]을 잠그고 까닭을 적는다 */
 async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
-  const from = S.termId, now2 = splitOn(); // 누른 때의 학기: 미리 보기가 뜨기 전에 학기를 바꿔도 미리 본 것과 [적용]이 같은 학기다(틀296)
+  const from = S.termId, now2 = splitOn(); // 누른 때의 학기: 미리 본 것과 [적용]이 같은 학기다(틀296)
+  const here = onlyHere(); // 기다리는 사이 학기 · 화면을 옮겼으면 다른 표 위에 앞 학기의 창을 열지 않는다
   let p: Preview;
-  try { p = await api<Preview>("nextPreview", { term_id: from, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  try { p = await api<Preview>("nextPreview", { term_id: from, next_term_id: nt.id }); } catch (e) { if (here()) toast(errMsg(e), "bad"); return; }
+  if (!here()) return;
   // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
   const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));
   const show = (x: Preview) => { p = x; p.changes.sort(byName); p.unplanned?.sort(byName); };
