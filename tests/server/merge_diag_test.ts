@@ -223,16 +223,16 @@ Deno.test({ name: "이은 응시의 이름을 다른 사람으로 고침: 묻고
   const save = async (k: string, values: J, link?: string) => await O("diagAttemptSave", { id: A[k], ver: (await att(k)).ver, values, ...(link ? { link } : {}) });
   const seen = async (k: string) => { const x = await att(k); return [x.n, x.sid]; };
   const v0 = (await att("ha1")).ver, q = ok200(await save("ha1", { taker_name: "가상딴이" }, "ask"));
-  eq([q.ask_link, await seen("ha1"), (await att("ha1")).ver], [{ name: "하람", name_no: 0 }, ["하람", S.ha], v0], "묻는 동안은 그대로");
+  eq([q.ask_link, q.need_ack, await seen("ha1"), (await att("ha1")).ver], [{ name: "하람", name_no: 0 }, true, ["하람", S.ha], v0], "묻는 동안은 그대로 · 저장 안 됨 표시(need_ack)");
   eq((await save("ha1", { taker_name: "가상딴이" })).status, 409, "물을 줄 모르는 옛 화면은 막음");
   eq(await seen("ha1"), ["하람", S.ha]);
   // 묻지 않는 것: 띄어쓰기 · 학급만
-  for (const v of [{ taker_name: "하 람" }, { class_name: "가상나반" }]) eq(ok200(await save("ha1", v, "ask")).ask_link, undefined, JSON.stringify(v));
+  for (const v of [{ taker_name: "하 람" }, { class_name: "가상나반" }]) { const r = ok200(await save("ha1", v, "ask")); eq([r.ask_link, r.need_ack], [undefined, undefined], JSON.stringify(v)); }
   // 그대로 두기(오타) → 다시 이은 학생의 이름으로 고칠 때는 묻지 않음
   eq(ok200(await save("ha2", { taker_name: "하란" }, "keep")).ask_link, undefined); eq(await seen("ha2"), ["하란", S.ha]);
   eq(ok200(await save("ha2", { taker_name: "하람" }, "ask")).ask_link, undefined); eq(await seen("ha2"), ["하람", S.ha]);
   // 풀기: 앞 학생 화면에서 빠지고, 남은 둘은 그대로 되돌릴 수 있음
-  ok200(await save("ha1", { taker_name: "가상딴이" }, "cut"));
+  eq(ok200(await save("ha1", { taker_name: "가상딴이" }, "cut")).need_ack, undefined, "고르고 저장됨");
   eq([await seen("ha1"), ok200(await O("studentScores", { id: S.ha })).diag.rows.length], [["가상딴이", null], 2]);
   eq((await item("하람", true)).map((x) => x.exams), [2], "고른 것에서도 빠짐");
   eq((await sql`select detail from core.audit_log where action = '진단 응시 이음 풀기'`).map((r) => r.detail), [{ id: A.ha1, was: S.ha }]);
@@ -241,8 +241,8 @@ Deno.test({ name: "이은 응시의 이름을 다른 사람으로 고침: 묻고
   // 점수 직접 넣기의 [고치기]도 같음
   await sql`update assess.attempts set source = 'manual', student_id = ${S.hb}::uuid, taker_name = '하람' where id = ${A.ha3}`;
   const man = async (link: string) => ok200(await O("diagManualSave", { id: A.ha3, ver: (await att("ha3")).ver, link, values: { taker_name: "가상셋째", grade: "중1", mode: "sections", sections: {} } }));
-  eq([(await man("ask")).ask_link, await seen("ha3")], [{ name: "하람", name_no: 1 }, ["하람", S.hb]]);
-  await man("cut"); eq(await seen("ha3"), ["가상셋째", null]);
+  const m = await man("ask"); eq([m.ask_link, m.need_ack, await seen("ha3")], [{ name: "하람", name_no: 1 }, true, ["하람", S.hb]]);
+  eq((await man("cut")).need_ack, undefined); eq(await seen("ha3"), ["가상셋째", null]);
 }});
 
 Deno.test({ name: "많은 건: 묶음 400건을 한 번에 불러오고 잇는 데 각각 3초 안", ...opts, fn: async () => {

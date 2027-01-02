@@ -27,16 +27,23 @@ import { josa } from "../../shared/core/josa";
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
 /** 보기 창 상태: 학생마다 고른 학급 · 받은 성적표 · 고치던 코멘트(열쇠 = 응시 id|kind|section) · AI 제안(아직 안 들어간 글) · 펼친 바뀐 내역 */
-export const R = { cls: new Map<string, string>(), cache: new Map<string, Rep>(), edit: new Map<string, string>(), sug: new Map<string, Sug>(), hist: new Map<string, Hist[] | null>(), err: new Map<string, string>(), aiing: "", busy: false };
+export const R = { cls: new Map<string, string>(), cache: new Map<string, Rep>(), edit: new Map<string, string>(), /** 그 칸을 고치기 시작할 때의 판 — 다른 칸을 저장한 답으로 새 판이 실려 와도 이것을 보낸다(목록 98) */ seen: new Map<string, number>(), sug: new Map<string, Sug>(), hist: new Map<string, Hist[] | null>(), err: new Map<string, string>(), aiing: "", busy: false };
 /** R.err·R.aiing 의 열쇠: [AI 로 … 모두 만들기] (칸 열쇠는 응시 id|kind|section) */
 const AI_ALL = "*all";
-/** 학생을 옮기거나 창을 닫을 때 비움(제안은 서버에 없음 — 다시 만들면 됨) */
-export const clearBelow = (): void => { R.edit.clear(); R.sug.clear(); R.hist.clear(); R.err.clear(); };
+/** [저장]으로 보내고 답을 기다리는 글(열쇠는 R.edit 과 같음) */
+const sending = new Map<string, string>();
+/** 고치던 글을 지움(저장됨 · 버림) */
+const drop = (k: string): void => { R.edit.delete(k); R.seen.delete(k); };
+/** 지금 보이는 학생(옮기거나 닫으면 빈 글 → 다음 그리기에서 새 학생) */
+let shown = "";
+/** 학생을 옮기거나 창을 닫을 때 비움(제안은 서버에 없음 — 다시 만들면 됨). 떠나는 학생의 글만 지우고, 보내는 중인 글은 둔다 — 거절되면 그 학생을 다시 열었을 때 남아 있게 */
+export const clearBelow = (): void => { for (const [k, v] of [...R.edit]) if (k.split("|")[0] === shown && sending.get(k) !== v) drop(k); shown = ""; R.sug.clear(); R.hist.clear(); R.err.clear(); };
 /** 등록 학급을 저장했을 때 목록 줄도 바꾸게(report.ts 가 넣음) */
 export const hooks = { classSaved: (_id: number, _cls: string, _ver: number): void => {} };
 
-/** 보기 창 아래에서 고치고 저장하지 않은 코멘트가 있는지 */
-export const commentDirty = (): boolean => [...R.edit].some(([k, v]) => {
+/** 보기 창 아래에서 고치고 저장하지 않은 코멘트가 있는지(지금 보이는 학생). leaving = 학생을 옮기거나 창을 닫을 때: 이미 보낸 글은 빼고 본다(저장은 끝까지 간다) */
+export const commentDirty = (leaving = false): boolean => [...R.edit].some(([k, v]) => {
+  if (k.split("|")[0] !== shown || (leaving && sending.get(k) === v)) return false;
   const [id, kind, section] = k.split("|"), r = R.cache.get(id);
   return v !== ((r && commentOf(r, kind, section)?.body) ?? "");
 });
@@ -45,6 +52,7 @@ const MODES: { k: AvgMode; label: string }[] = [{ k: "all", label: "모두" }, {
 
 export function below(app: App, key: string): TemplateResult {
   const r = R.cache.get(key);
+  shown = key;
   if (!r) return html``;
   const ed = can(app, "scores_diag", "editor"), a = r.attempt;
   const picked = R.cls.get(key) ?? r.chosen;
@@ -94,6 +102,9 @@ async function toggleHist(kk: string, kind: string, section: string): Promise<vo
 function comments(app: App, key: string, r: Rep): TemplateResult {
   const kinds = [{ kind: "overall", section: "", label: OVERALL_KO }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s, none: !r.sections.some((x) => x.key === s && (x.m > 0 || x.s > 0)) })), { kind: "note", section: "", label: NOTE_KO }] as { kind: string; section: string; label: string; none?: boolean }[]; // none = 시험지에 문항이 없는 영역
   const k = (kind: string, section: string) => `${key}|${kind}|${section}`;
+  const verOf = (kind: string, section: string) => commentOf(r, kind, section)?.ver ?? 0;
+  /** 칸에 글을 씀: 처음이면 지금 보이는 글의 판을 적어 둔다 */
+  const write = (kk: string, v: string, ver: number) => { if (!R.edit.has(kk)) R.seen.set(kk, ver); R.edit.set(kk, v); redrawViewer(); };
   /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기.
    *  실패·충돌은 그 칸 [저장] 바로 아래 글로 알린다(빨강 알림 없음) — 성적표 창의 알림은 창 아래 오른쪽에 떠 아래쪽 칸(선생님 한마디)의 [저장]을 덮어,
    *  다시 누르려면 알림을 먼저 닫아야 했다(저장 걷기 CI). 창 맨 위 오류 줄과 겹쳐 같은 글이 두 번 보이던 것도 없앰.
@@ -101,15 +112,23 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
    *  '저장됐는지 모름'(시간 넘김)은 칸 아래 글 자체가 "저장됐을 수 있으니 새로 고침해 확인"이라 알린다(api.ts) */
   const saveOne = async (kind: string, section: string, sug?: Sug) => {
     if (R.busy) return;
-    const cur = commentOf(r, kind, section), kk = k(kind, section), was = R.edit.get(kk);
+    const kk = k(kind, section), was = R.edit.get(kk), ver = (was !== undefined ? R.seen.get(kk) : undefined) ?? verOf(kind, section);
     R.busy = true; redrawViewer();
+    if (!sug) sending.set(kk, was ?? "");
+    /** 저장되지 않음: 그 칸 아래 글로. 그사이 다른 학생으로 옮겼으면 그 글이 안 보이므로 누구의 것인지 알림도 */
+    const fail = (why: string) => { R.err.set(kk, why); if (shown !== key) toast(`‘${r.attempt.taker_name}’ 코멘트가 저장되지 않았습니다: ${why} 쓴 글은 그 학생 성적표에 남아 있습니다.`, "bad"); };
     try {
-      const x = await quietly(() => api<{ comments: Comment[]; conflict?: boolean }>("diagCommentSave", { attempt_id: Number(key), kind, section, body: sug ? sug.body : R.edit.get(kk) ?? "", ver: cur?.ver ?? 0, ...(sug ? { from_ai: true } : {}) }));
+      const x = await quietly(() => api<{ comments: Comment[]; conflict?: boolean }>("diagCommentSave", { attempt_id: Number(key), kind, section, body: sug ? sug.body : R.edit.get(kk) ?? "", ver, ...(sug ? { from_ai: true } : {}) }));
       r.comments = x.comments; R.hist.delete(kk);
-      if (x.conflict) R.err.set(kk, "그사이 다른 분이 이 코멘트를 고쳤습니다. 새 글을 보고 다시 해 주세요.");
-      else { const more = R.edit.has(kk) && R.edit.get(kk) !== was; R.err.delete(kk); if (!more) R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(more ? MORE : sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", more ? "warn" : "ok"); }
+      if (x.conflict) {
+        const now = commentOf(r, kind, section)?.body ?? "", my = R.edit.get(kk);
+        if (my === now) drop(kk); // 다른 분이 똑같은 글을 먼저 저장함 — 고를 것이 없다
+        if (my === now && !sug) { R.err.delete(kk); toast("다른 분이 이미 같은 글을 저장했습니다.", "ok"); }
+        else fail(`그사이 다른 분이 이 코멘트를 고쳤습니다. ${my === undefined || my === now ? "칸에 보이는 그 글을 읽고 다시 눌러 주세요." : "아래에 보이는 그 글을 읽고 골라 주세요."}`);
+      }
+      else { const more = R.edit.has(kk) && R.edit.get(kk) !== was; R.err.delete(kk); if (more) R.seen.set(kk, verOf(kind, section)); else drop(kk); if (sug) R.sug.delete(kk); toast(more ? MORE : sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", more ? "warn" : "ok"); }
       reloadViewer();
-    } catch (e) { R.err.set(kk, errMsg(e)); } finally { R.busy = false; redrawViewer(); }
+    } catch (e) { fail(errMsg(e)); } finally { sending.delete(kk); R.busy = false; redrawViewer(); }
   };
   /** only = "" 모두 · "overall" · 영역 이름 */
   const ai = async (only: string) => {
@@ -122,14 +141,18 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
     //   조용히 보내므로 8초 '오래 걸림' 안내가 없다 — 누른 단추가 '만드는 중…'으로 기다림을 보인다
     const at = only ? want[0] : AI_ALL;
     R.err.delete(at); R.busy = true; R.aiing = at; redrawViewer();
-    const was = new Map(R.edit); // 만드는 동안 더 쓴 글은 버리지 않는다
+    const was = new Map(R.edit), ver = new Map(want.map((w) => [w, verOf(w.split("|")[1], w.split("|")[2])])); // 만드는 동안 더 쓴 글은 버리지 않는다
     try {
       const x = await quietly(() => api<{ comments: Comment[]; warn?: string; suggest?: Sug[] }>("diagCommentAi", { attempt_id: Number(key), cls, ...(only ? { only } : {}) }));
       r.comments = x.comments;
       for (const w of want) { R.sug.delete(w); R.hist.delete(w); }
       const sg = x.suggest ?? [];
       for (const g of sg) { const w = k(g.kind, g.section); R.sug.set(w, g); }
-      for (const w of want) if (!R.sug.has(w) && R.edit.get(w) === was.get(w)) R.edit.delete(w); // 바로 들어간 칸만 고치던 글을 버림(제안 칸은 고치던 글 그대로)
+      for (const w of want) { // 바로 들어간 칸만 고치던 글을 버림(제안 칸 · 만들지 못한 칸은 고치던 글 그대로). 만드는 동안 더 쓴 글은 그 AI 글 위에 쓴 것으로
+        const now = commentOf(r, w.split("|")[1], w.split("|")[2]);
+        if (R.sug.has(w) || !R.edit.has(w) || now?.source !== "ai" || now.ver === ver.get(w)) continue;
+        if (R.edit.get(w) === was.get(w)) drop(w); else R.seen.set(w, now.ver);
+      }
       if (x.warn) R.err.set(at, x.warn); // 일부만 읽었으면 못 만든 칸과 지시문 확인 까닭
       else toast(sg.length ? `AI 코멘트를 만들었습니다. 선생님이 쓴 글이 있거나 그사이 바뀐 ${sg.length}칸은 제안으로 보여 줍니다.` : "AI 코멘트를 만들었습니다.", "ok");
       reloadViewer();
@@ -142,20 +165,24 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
     ${R.err.has(AI_ALL) ? html`<div class="dr-err dr-err-all" role="alert" data-testid="diag-comment-err-all">${R.err.get(AI_ALL)}</div>` : nothing}
     ${kinds.map((c) => {
       const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
+      const taken = dirty && cur && (R.seen.get(kk) ?? cur.ver) !== cur.ver ? cur : null; // 내가 쓰기 시작한 뒤 다른 분이 고친 글
       const id = `${c.kind}${c.section ? `-${c.section}` : ""}`, sug = R.sug.get(kk), hist = R.hist.get(kk);
       return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
         <textarea ${grow()} class="ta-full" aria-label=${c.kind === "overall" ? c.label : `${c.label} 코멘트`} placeholder=${c.none ? "이 시험지에 문항이 없는 영역" : nothing} data-testid=${`diag-comment-${id}`} data-max="10000" .value=${live(v)}
-          @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
+          @input=${(e: Event) => write(kk, (e.target as HTMLTextAreaElement).value, cur?.ver ?? 0)}></textarea>
         <div class="dr-acts">${c.none && cur?.source === "ai" ? html`<span class="note" style="margin-right:auto">이 시험지에 문항이 없는 영역(AI 글은 인쇄하지 않음)</span>` : nothing}${c.kind !== "note" && !c.none ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noAi} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
           <button class="lnk" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button>
           <button class="btn sm pri" ?disabled=${R.busy || !dirty} @click=${() => void saveOne(c.kind, c.section)}>저장</button></div>
         ${R.err.has(kk) ? html`<div class="dr-err" role="alert" data-testid=${`diag-comment-err-${id}`}>${R.err.get(kk)}</div>` : nothing}
+        ${taken ? html`<div class="dr-sug" role="status" data-testid=${`diag-comment-theirs-${id}`}><b>그사이 다른 분이 쓴 글</b> <span class="note">위 칸은 내가 쓴 글이고 아직 저장하지 않았습니다.</span>
+          <p>${noPicText(taken.body) || "(비어 있음)"}</p><div class="diag-row"><button class="btn sm pri" ?disabled=${R.busy} @click=${() => { R.seen.set(kk, taken.ver); void saveOne(c.kind, c.section); }}>내 글로 바꾸기</button>
+          <button class="btn sm" ?disabled=${R.busy} @click=${() => { drop(kk); R.err.delete(kk); redrawViewer(); }}>다른 분 글로 두기</button></div></div>` : nothing}
         ${sug ? html`<div class="dr-sug" role="status" data-testid=${`diag-comment-sug-${id}`}><b>AI 제안</b> <span class="note">${sug.why === "teacher" ? "선생님이 쓴 글이 있어 바로 바꾸지 않았습니다." : "AI 를 기다리는 사이 다른 분이 이 칸을 고쳐 바로 바꾸지 않았습니다."}</span>
           <p>${noPicText(sug.body)}</p><div class="diag-row"><button class="btn sm pri" data-testid=${`diag-comment-take-${id}`} ?disabled=${R.busy} @click=${() => void saveOne(c.kind, c.section, sug)}>이 글로 바꾸기</button>
           <button class="btn sm" ?disabled=${R.busy} @click=${() => { R.sug.delete(kk); redrawViewer(); }}>제안 버리기</button></div></div>` : nothing}
         ${hist === undefined ? nothing : html`<div class="dr-hist" data-testid=${`diag-comment-hists-${id}`}>${hist === null ? html`<span class="note">불러오는 중…</span>` : hist.length ? hist.map((h) => html`<div class="dr-hrow">
             <span class="note">${ymdhm(h.replaced_at)}까지 · ${h.source === "ai" ? "AI 글" : h.source === "legacy" ? "옮겨 온 글" : "선생님 글"}</span><p>${noPicText(h.body)}</p>
-            <button class="btn sm" ?disabled=${R.busy} @click=${() => { R.edit.set(kk, h.body); redrawViewer(); toast("칸에 넣었습니다. [저장]을 누르면 이 글로 되돌립니다.", "ok"); }}>이 글을 칸에 넣기</button></div>`)
+            <button class="btn sm" ?disabled=${R.busy} @click=${() => { write(kk, h.body, cur?.ver ?? 0); toast("칸에 넣었습니다. [저장]을 누르면 이 글로 되돌립니다.", "ok"); }}>이 글을 칸에 넣기</button></div>`)
           : html`<span class="note">바뀐 내역이 없습니다.</span>`}</div>`}</div>`;
     })}`;
 }

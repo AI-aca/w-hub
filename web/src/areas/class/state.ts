@@ -20,7 +20,7 @@ export interface Slot { id: number; weekday: number; start_t: string; end_t: str
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string }
-export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[] }
+export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[]; /** 왼쪽 '바로가기' 주소(links.ts). 옛 서버면 없음 */ links?: { chat: string; files: string } }
 export interface TermHome { term_id: number; class_id: number; staff_id: string | null }
 /** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */
 export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
@@ -80,7 +80,7 @@ export async function loadMeta(app: App): Promise<void> {
   app.redraw();
 }
 export function setMeta(m: Meta): void {
-  S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, homerooms: m.homerooms ?? [], staff: m.staff };
+  S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, homerooms: m.homerooms ?? [], staff: m.staff, links: m.links };
   metaDirty.n++;
 }
 /** 설정(반 담임·이름·강사 등)이 바뀐 횟수 — 설정에서 받은 값을 들고 있는 다른 화면 자료(관리 대상의 담임 등)가 다시 받게 한다 */
