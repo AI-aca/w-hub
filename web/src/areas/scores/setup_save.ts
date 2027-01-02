@@ -15,7 +15,7 @@ import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { askCell } from "../../shared/ui/conflict"; import { pressEnd } from "../../shared/ui/leave_wait";
-import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, loadSheet, M, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
+import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, leftExam, loadSheet, M, movedFrom, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
 import { OTHER, saidOther } from "./said_other";
 import { type Over, OverMax, overMsg, type Turn, TurnGrade, turnMsg } from "./setup_ask";
@@ -271,9 +271,9 @@ export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir
 }
 export async function delCutoff(app: App, c: Cutoff): Promise<void> {
   if (c.id == null || SET_DEL.busy) return;
-  const id = c.id, exam = M.id;
+  const id = c.id, exam = M.id, left = leftExam(`커트라인 '${c.name}' 줄을 삭제하지 않았습니다`);
   await mySaves(() => UI.pend); // 방금 고친 이름 · 점수가 저장된 뒤의 줄로 묻는다(옛 줄로 견주면 혼자인데 '다른 분이 고쳤습니다' — 틀89)
-  if (M.id !== exam || SET_DEL.busy) return;
+  if (movedFrom(exam)) return left(); if (SET_DEL.busy) return;
   c = M.sheet?.cutoffs.find((x) => x.id === id) ?? c;
   const text = (x: Cutoff) => `'${x.name}'(수학 ${x.math ?? "-"} · 과학 ${x.sci ?? "-"})`;
   if (!(await ask("커트라인 삭제", `커트라인 ${text(c)} 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
@@ -349,9 +349,9 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return;
   e.preventDefault();
-  const id = M.id, ws = app.ws, was = idsOf(M.sheet, table, sb); // 붙여넣은 때의 시험과 줄 차례: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
+  const id = M.id, left = leftExam(`${table === "item" ? `${SUBJ_KO[sb]} 문항` : "커트라인"} 표를 붙여넣지 않았습니다`), ws = app.ws, was = idsOf(M.sheet, table, sb); // 붙여넣은 때의 시험과 줄 차례: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
   await mySaves(() => UI.pend + UI.re); // 삭제 · 옮기기는 표를 새로 받은 뒤의 줄과 견준다
-  if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
+  if (movedFrom(id)) return left(); // 기다리는 사이 다른 시험으로 옮김
   const s = M.sheet; if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
   const rows = sameRows(was, idsOf(s, table, sb), r0, lines.length); if (!rows) return toast(MOVED, "bad", { keep: true });

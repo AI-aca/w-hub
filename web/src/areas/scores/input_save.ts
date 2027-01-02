@@ -12,7 +12,7 @@ import { guardLeave } from "../../shared/ui/dialog";
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, openChoice, openDialog, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { busy, dropCalc, type Item, labelOf, layTakers, loadList, loadSheet, M, onHeld, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
+import { busy, dropCalc, type Item, labelOf, layTakers, leftExam, loadList, loadSheet, M, movedFrom, onHeld, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { setQ } from "./cond";
 import { askCell } from "../../shared/ui/conflict";
 import { OTHER, saidOther } from "./said_other";
@@ -260,10 +260,10 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
-  const id = M.id; // 붙여넣은 때의 시험
+  const id = M.id, left = leftExam("점수 표를 붙여넣지 않았습니다"); // 붙여넣은 때의 시험
   if (UI.pend) {
     await mySaves(() => UI.pend);
-    if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
+    if (movedFrom(id)) return left(); // 기다리는 사이 다른 시험으로 옮김
     rows = rows.map((t) => M.sheet?.takers.find((x) => x.id === t.id) ?? t);
   }
   const s = M.sheet;
@@ -346,9 +346,10 @@ const cellsOf = (s: Sheet, t: Taker) => (["math", "sci"] as const).flatMap((sb) 
 let delWait = false; // 저장을 기다리는 사이 [삭제]를 또 눌러 확인 창이 둘 뜨지 않게
 export async function removeTaker(app: App, t: Taker): Promise<void> {
   if (TAKER_DEL.busy || delWait) return;
-  const id = M.id;
+  const id = M.id, moved = leftExam(`${labelOf(t)} 학생을 응시자에서 삭제하지 않았습니다`);
   delWait = true; await mySaves(() => UI.pend); delWait = false; // 방금 넣은 점수가 저장된 뒤의 수로 묻는다(옛 수로 물으면 내 점수를 '다른 분이 고쳤습니다'라고 말한다 — 커트라인 삭제와 같게)
-  if (M.id !== id || TAKER_DEL.busy || !M.sheet) return;
+  if (movedFrom(id)) return moved();
+  if (TAKER_DEL.busy || !M.sheet) return;
   t = M.sheet.takers.find((x) => x.id === t.id) ?? t;
   let seen = cellsOf(M.sheet, t), n = seen.length;
   const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `${was === n ? "그사이 다른 분이 점수를 고쳤습니다. " : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}`}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(삭제한 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
@@ -357,7 +358,7 @@ export async function removeTaker(app: App, t: Taker): Promise<void> {
     try {
       for (;;) {
         const s = await api<Sheet>("mockGet", { id }), now = s.takers.find((x) => x.id === t.id);
-        if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김 — 지우지 않는다
+        if (M.id !== id) return moved(); // 기다리는 사이 다른 시험으로 옮김 — 지우지 않는다
         if (!now) { toast(`${labelOf(t)} 학생은 이미 응시자에서 삭제되어 있습니다.`); await loadSheet(app, M.id, true); return; }
         const was = n, sig = JSON.stringify(seen);
         seen = cellsOf(s, now); n = seen.length;
