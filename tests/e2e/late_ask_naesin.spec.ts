@@ -71,6 +71,15 @@ test.describe("내신 성적", () => {
     const now = (await w.rows(E)).find((r) => r.name === "가세나")!; expect([now.status, Number(now.score)]).toEqual([want, 82]); await expect(said(page)).not.toContainText(TOLD);
   });
 
+  test("[바뀐 내역]: 시험을 받는 중에 누르고 옮기면 옮긴 화면 위에 옆 창이 열리지 않고, 돌아와 다시 누르면 다 받은 뒤 열린다", async ({ page }) => {
+    const w = await walk({ [E]: { 가하나: 71 }, "1-기말": { 가하나: 72 } }), log = dlg(page, "바뀐 내역"), btn = page.getByRole("button", { name: "바뀐 내역", exact: true });
+    const press = async () => { const h = await hold(page, "naesinExamGet", (b) => b.period === "기말"); await hash(page, w.url("input", "1-기말")); await held(h); await btn.click(); await expect(said(page)).toContainText("다 불러오면 바뀐 내역을 엽니다"); return h; };
+    await w.open(page, "input", E); await expect(cellOf(page, "가하나")).toHaveValue("71");
+    const a = await press(); a.go(); await expect(log, "같은 화면이면 열림").toContainText("1학기 기말"); await page.keyboard.press("Escape"); await expect(log).toHaveCount(0);
+    await hash(page, w.url("input", E)); await expect(cellOf(page, "가하나")).toHaveValue("71"); const b = await press(); await leave(page); b.go(); await none(page);
+    await hash(page, w.url("input", E)); await expect(cellOf(page, "가하나")).toHaveValue("71"); const c = await press(); await leave(page); await hash(page, w.url("input", "1-기말")); await btn.click(); c.go(); await expect(log, "돌아와 다시 누른 것").toContainText("1학기 기말");
+  });
+
   test("붙여넣기: 내 칸 저장을 기다리는 사이 옮기면 '이미 값이 있는 칸' 물음이 뜨지 않고 아무것도 바꾸지 않는다", async ({ page }) => {
     const w = await walk({ [E]: { 가하나: 71, 가두리: 82, 가세나: 90 } }); await w.open(page, "input", E); await expect(cellOf(page, "가세나")).toHaveValue("90"); const ASK = "이미 값이 있는 칸을 바꿉니다";
     const press = async (v: string) => {
