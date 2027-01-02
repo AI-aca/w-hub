@@ -126,12 +126,12 @@ export function foEditDialog(app: App, r: Row): void {
     <button class="btn" @click=${cancel}>닫기</button>
     <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await askTarget(was(), f.target)) return;
-      const more = typedMore(() => [f.target, f.teacher, f.cls, f.ref, f.year]);
-      const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, teacher_name: f.teacher,
+      const more = typedMore(() => [f.target, f.teacher, f.cls, f.ref, f.year]), sent = { target_school: f.target };
+      const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, ...sent, teacher_name: f.teacher,
         class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
       regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
-      if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
+      if (f.kept) r = { ...r, ...sent, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호와 보낸 지원학교로 이어 저장(처음 학교로 되돌려도 묻게, 틀444)
       void reloadAfter(app, r.track_id, listed);
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });
