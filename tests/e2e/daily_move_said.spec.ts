@@ -51,6 +51,11 @@ test("이 달 마감: 앞 달 마감 여부를 받는 사이 지난달로 옮김
   await step(p, "지난달"); await expect(p).toHaveURL(/d=2026-03/, LOAD); await h.free(); await none(p, []); expect((await call("dailySettingsGet")).closed).toEqual([]);
   await expect(said(p)).toContainText("[월별 보고 2026년 4월] 다른 달을 고르셔서 마감하지 않았습니다."); await expect(head(p, "이 달 마감")).toBeEnabled(); await both(p, "4_마감_지난달로");
 });
+test("이 달 마감: 앞 달 마감 여부를 받는 사이 작업공간을 옮김 → 알림 · 마감되지 않음", async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/${WS}/daily/month?d=2026-04-20`, 45_000); await expect(head(p, "이 달 마감")).toBeEnabled(LOAD); const h = await holdAnswers(p, ["dailySettingsGet"]); await head(p, "이 달 마감").click(); await h.wait(1);
+  await p.locator("header.top").getByRole("tab").first().click(); await expect(p).toHaveURL(/#\/weiz\//, LOAD); await h.free(); await none(p, []); expect((await call("dailySettingsGet")).closed).toEqual([]);
+  await expect(said(p)).toContainText("[월별 보고 2026년 4월] 작업공간을 옮기셔서 마감하지 않았습니다."); await both(p, "5_마감_작업공간");
+});
 test("옮기지 않으면 알림 없이 그대로: 엑셀은 나가고 [이 달 마감]은 물음 → [취소]면 말없이 그대로", async ({ page: p }) => {
   const h = await typed(p, "2026-04-08", "가상둘", "month"), a = files(p); await head(p, "엑셀로 내보내기").click(); await h.free(); await expect.poll(() => a.length, LOAD).toBe(1);
   await head(p, "이 달 마감").click(); const d = p.getByRole("dialog", { name: "이 달 마감" }); await expect(d).toBeVisible(LOAD); await d.getByRole("button", { name: "취소" }).click(); await p.waitForTimeout(1000); await expect(said(p)).not.toContainText("셔서");
