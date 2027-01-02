@@ -99,7 +99,7 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     const body = a ? { track_id: tid, id: a.id, ver: a.ver, color, memo } : { track_id: tid, kind: k, basis, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
     try {
       const r = await api<{ id: number; ver: number }>("admIqAnnotSave", a ? body : { ...body, ...keys.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
-      if (!a) keys.done(body);
+      if (a) Object.assign(a, { ver: r.ver, color: body.color, memo: body.memo }); else keys.done(body); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
       kept = more(); A.st = kept ? "" : "saved";
       if (!kept) dlg.close();
       toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");

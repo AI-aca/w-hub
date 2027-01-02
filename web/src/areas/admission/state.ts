@@ -1,11 +1,12 @@
 // 입시(영역 admission) › 생기부 진단 — 화면 상태와 서버 응답 모양. 6-3.
 // 계산(채점·관문·구간)은 모두 서버가 하고, 화면은 받은 값만 그린다(학생 목록 통계·필터·정렬은 받은 줄을 세고 거르기만).
 import { api } from "../../shared/core/api";
-import { errMsg } from "../../shared/ui/ui";
+import { errMsg, toast } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
+import { parseRoute } from "../../shared/core/route";
 import type { App } from "../../shell/app";
-import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
+import { cameBack, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -103,20 +104,37 @@ export const D = {
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
 
-const LIST = newFresh();
-/** 학생 메뉴 등 다른 화면에서 저장하고 돌아왔는지(shell/fresh.ts) — 참이면 보이던 줄은 그대로 두고 뒤에서 새로 받는다(자소서 · 면접 · 공통과제 칸도) */
-export const staleList = (): boolean => !!L.data && cameBackStale(LIST);
 // 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
-  const my = ++L.seq, got = freshStart(LIST);
+  // 저장 답을 기다리는 사이 작업공간을 옮김: 지금 부르면 옮긴 작업공간의 학생이 앞 작업공간 자리에 실린다(틀299). 비워 두면 돌아올 때 새로 받는다
+  if (L.ws && L.ws !== app.ws) { L.data = null; return; }
+  const my = ++L.seq;
   L.loading = true;
   try {
     const d = await api<ListResp>("admList", { include_done: L.withDone });
     if (my !== L.seq) return;
-    L.data = d; L.err = ""; got();
+    L.data = d; L.err = "";
   } catch (e) { if (my !== L.seq) return; L.err = errMsg(e); }
   L.loading = false;
   app.redraw();
+}
+
+/** 답을 기다리는 사이에도 같은 학생(· 같은 화면)을 보고 있는지 — 늦은 답으로 창을 열기 전에 본다: const here = stayed(); … await …; if (!here()) return; */
+export function stayed(): () => boolean {
+  const k = () => { const r = parseRoute(); return [r.ws, r.menu, r.parts[0]].join("/"); }, was = k();
+  return () => k() === was;
+}
+
+/** 목록 표에 지금 보이는 줄의 등록 번호(view.ts 가 넣는다 — 조건 · 빠른 거름까지) */
+export const SHOWN = { ids: (): number[] => [] };
+export const GONE = "저장했습니다. 지금 고른 조건에서는 보이지 않습니다.";
+/** 줄 하나를 저장한 뒤 목록을 새로 받는다. 그 줄이 고른 조건에서 벗어났거나 그사이 다른 분이 입시를 끝내 빠졌으면 그렇다고 알린다(말없이 사라진 것으로 보이지 않게, 틀316).
+ *  was = 고치기 창을 열 때 보이던 줄인지: 저장하는 사이 더 고쳐 두 번 저장하면 줄은 첫 저장 때 이미 빠져 있다 */
+export async function reloadAfter(app: App, trackId: number, was: boolean): Promise<void> {
+  const here = stayed();
+  L.data = null; await loadList(app);
+  const d = L.data as ListResp | null;
+  if (was && here() && d && !SHOWN.ids().includes(trackId)) toast(GONE, "ok", { away: true });
 }
 
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·점수 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
@@ -145,7 +163,7 @@ export async function loadStudent(app: App, id: string, again = false): Promise<
     usedNo = my; D.data = d; D.err = "";
     const first = D.data.diagnoses[0]?.id ?? 0;
     if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
-    if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
+    if (D.diag && (again || D.diagData?.id !== D.diag)) void loadDiag(app, D.diag, again); // 돌아오면 결과 요약도 새로(그사이 다른 분이 만든 조언 · 총평)
   } catch (e) { if (D.id !== id || my < usedNo) return; if (!stillHere(id)) { D.id = ""; return; } if (!again || !D.data) D.err = errMsg(e); }
   app.redraw();
 }
@@ -158,12 +176,12 @@ export function regSaved(app: App, id: string, rows: (Partial<Reg> & { id: numbe
   if (askNo > usedNo) { void loadStudent(app, id, true); usedNo = askNo; }
 }
 
-export async function loadDiag(app: App, id: number): Promise<void> {
+export async function loadDiag(app: App, id: number, again = false): Promise<void> {
   D.diag = id; D.diagErr = "";
   try {
     const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
     if (D.diag === id) D.diagData = g;
-  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
+  } catch (e) { if (D.diag !== id || (again && D.diagData?.id === id)) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
   app.redraw();
 }
 

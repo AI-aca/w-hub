@@ -21,7 +21,7 @@ import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
-import { ACT_WORD, carPaper, f1, MOCK_OFF, testWord } from "./evaltext";
+import { ACT_WORD, carPaper, f1, MOCK_OFF, pvPaper, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
@@ -40,6 +40,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { E, extraAgain, extraLate, extraOk, extraReady, extraWhy, linesOf, loadExtra, madeSheets, PLAN_F, type PlanF, planOf } from "./report_extra";
 import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
+import { setsBack } from "./report_make";
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
 
@@ -53,7 +54,6 @@ async function load(app: App, key: string, classId: number, k: KP): Promise<void
 }
 /** 열린 [고치기] 옆 창의 총평: 앞 창(닫은 창)의 저장이 늦게 끝나도 지금 열린 창이 쥔 리포트를 고친다. fresh = 리포트를 새로 받으면 쓰는 중이 아닌 총평만 새 값으로 */
 let OPEN: { key: string; r: Rep; fresh: () => void } | null = null;
-
 /** 보기 창 ↔ 주소(?o=<학생>): 연 학생 · 이 화면에서 열었는지(닫을 때 뒤로 가기) · 닫은 뒤 돌아갈 줄 · 인쇄용으로 고른 학생 */
 const V = { open: "", /** 보낸 때 것을 보는 중(?was=1) */ was: false, wasPushed: false, pushed: false, after: "", pick: new Set<string>(), pickKey: "", sort: { by: "name", desc: false } as ColSort };
 /** 목록의 줄 차례(보기 창의 앞 · 다음 학생도 같은 차례). 리포트가 없는 학생은 늘 아래 */
@@ -85,7 +85,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
   if (R.data && R.key === key && hasK(R.data) && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
   if (R.data && R.key === key) extraLate(app, R.data.k);
@@ -296,7 +296,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp, was?: Was): TemplateRes
     ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차${ourPick(r, noCut)}</small></h3>
     ${admTable(r, noCut)}
-    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>` : nothing}
+    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. ${pvPaper(r.adm)}</p>` : nothing}
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
     <div class="rp-card fill">${frameBars(barsOf(r))}</div>
   `)}
@@ -333,7 +333,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (!kq) return html`${hd0()}<div class="content"><div class="card"><div class="empty" data-testid="rp-none">이 학기에 만든 리포트가 없습니다. <a href=${href(app.ws, "class", String(S.termId), "report")}>학생 리포트</a>에서 리포트를 만들면 보낸 날을 적을 수 있습니다.</div></div></div>`;
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));

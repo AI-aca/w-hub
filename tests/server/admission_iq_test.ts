@@ -399,6 +399,16 @@ Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관
   eq(await kept(), k0, "질문 · 답 그대로");
   eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
   eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: "가상" })).status, 400);
+  // 화면이 본 묶음(seen_at = 만든 때)이 아니면 지우기 · 다시 만들기 모두 409(목록 98번 — 다른 분이 방금 만든 질문을 모르고 지우거나 덮지 않게). 학생 화면 값 · 목록 값 둘 다 같은 묶음으로 봄
+  const at1 = (await get()).sets.find((x: J) => x.kind === "ps").created_at, at2 = ok200(await W(T.ad, "admIqList")).rows.find((x: J) => x.track_id === K.A).sets.ps.at;
+  for (const at of [at1, at2]) eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 0, seen_at: at })).json.code, "answers_grew", `같은 묶음: ${at}`);
+  const jobs = async () => (await sql`select count(*)::int as n from core.jobs where kind = 'iq_ps'`)[0].n, j0 = await jobs(), other = new Date(new Date(at1).getTime() - 1000).toISOString();
+  for (const [a, more] of [["admIqReset", { answers: 1 }], ["admIqAi", { redo: true }]] as [string, J][]) {
+    const x = await W(T.owner, a, { track_id: K.A, kind: "ps", ...more, seen_at: other });
+    eq([x.status, x.json.code], [409, "conflict"], `${a}: ${x.json.error}`);
+  }
+  eq([await kept(), await jobs()], [k0, j0], "질문 · 답 그대로, AI 작업도 안 만듦");
+  eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", seen_at: "가상" })).status, 400);
   eq((await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps", answers: 0 })).json.code, "has_answers", "관리는 전처럼 원장만");
   eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 1 })).deleted, { questions: 2, answers: 1 }, "빈칸 답은 세지 않음");
   // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0043 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)
@@ -440,6 +450,20 @@ Deno.test({ name: "채점 근거: 점수도 근거도 빈 옮겨 온 기록은 �
       }
     }
   } finally { await sql`delete from admission.diagnoses where id = any(${ids}::int[])`; }
+}});
+
+Deno.test({ name: "점수 근거 머리의 학생 연락처: 입력 이상(= [연락처] 표를 볼 수 있는 권한)에게만 · 맡지 않은 센터는 404 · 열람 응답에는 칸도 번호도 없음", ...opts, fn: async () => {
+  const [was] = await sql`select student_phone, parent_phone from people.students where id = ${S.A}`;
+  await sql`update people.students set student_phone = '010-0000-7777', parent_phone = '010-0000-8888' where id = ${S.A}`;
+  try {
+    for (const t of [T.vw, T.ed, T.sed, T.ad, T.owner]) {
+      const sees = (await W(t, "admContacts")).status === 200, r = ok200(await W(t, "admSciBasis", { student_id: S.A })), raw = JSON.stringify(r);
+      eq(["student_phone" in r, r.student_phone ?? "", raw.includes("010-0000-8888")], [sees, sees ? "010-0000-7777" : "", false], "표와 같은 판정 · 학부모 연락처는 보내지 않음");
+      if (!sees) ok(!raw.includes("010-0000"), "열람 응답에 번호 없음");
+    }
+    eq([(await W(T.vw, "admContacts")).status, (await W(T.ed, "admContacts")).status], [403, 200], "두 쪽을 다 봄");
+    eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 404, "맡지 않은 센터");
+  } finally { await sql`update people.students set student_phone = ${was.student_phone}, parent_phone = ${was.parent_phone} where id = ${S.A}`; }
 }});
 
 Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 점수 · 배점을 뺀 카드(새 진단도 같음) · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {

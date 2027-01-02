@@ -168,6 +168,8 @@ export default [
       const [h] = isForeign(ws) ? await tx`select value from core.settings where key = ${smsHeadKeyOf(ws)}` : [];
       await log(tx, me.email, renew ? "학생 새 링크" : "학생 링크 복사", { track_id: t.id, created: r!.created, sms: b.sms === true }, ws, AREA);
       return { ok: true, token: r!.token, expires_at: r!.expires_at, notice: typeof n?.value === "string" ? String(n.value).slice(0, SMS_NOTICE_MAX) : "",
+        // who = 문자 글에 적을 지금 이름 · 센터(틀394 — 목록을 연 사이 다른 분이 고쳤으면 화면의 것은 옛것)
+        ...(b.sms === true ? { who: (await tx`select name, center_id::int as center_id from people.students where id = ${t.student_id}`)[0] } : {}),
         ...(isForeign(ws) ? { sms_head: typeof h?.value === "string" ? String(h.value).slice(0, SMS_HEAD_MAX) : "" } : {}) };
     },
   }),

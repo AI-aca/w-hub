@@ -16,6 +16,8 @@ import type { App } from "../../shell/app";
 import { L, loadList } from "./state";
 import { admWide, wideNote } from "./wide";
 import { nextAdmYear } from "../../shared/core/grade";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 
 interface Group { school_name: string; questions: string[]; exclude_common: boolean; sig: string }
 interface Resp { school_year: number; groups: Group[]; for_school: { school_name: string; questions: { school_name: string; question: string }[] } | null; max: number; chars: number }
@@ -41,10 +43,19 @@ async function load(app: App, mine = false): Promise<void> {
   } catch (e) { if (C.year !== y || C.ws !== ws) return; C.err = errMsg(e); }
   app.redraw();
 }
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 질문은 둔 채 뒤에서 새로(그사이 다른 분이 고친 질문). 그사이 글을 치기 시작했거나 저장했으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const was = C.data, ws = C.ws, year = C.year;
+  const d = await behind(() => api<Resp>("admCiqGet", { ws, school_year: Number(year) }), () => C.data === was && C.ws === ws && C.year === year && !C.dirty && !C.busy);
+  if (d) { C.data = d; pick(d.groups.some((g) => g.school_name === C.school) ? C.school : ALL); app.redraw(); }
+}
 export function ciqSettingsTab(app: App): TemplateResult {
   // 처음 학년도는 입시 명단에서 정한다 — 명단이 오기 전에 정하면 '다음 학년도'가 골라져, 저장해 둔 질문이 0개로 보였다(틀135). 한 번 정한 뒤에는 명단을 다시 받아도 그대로
   if (C.ws !== app.ws && !L.data) return L.err ? failHere(L.err, () => { L.err = ""; void loadList(app); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`;
+  const back = cameBack(SEEN);
   if (C.ws !== app.ws) { clearMsg(); Object.assign(C, { ws: app.ws, year: defYear(), data: null, err: "", school: ALL }); void load(app); }
+  else if (back && C.data && !C.dirty && !C.busy) void again(app);
   if (C.err) return failHere(C.err, () => { C.err = ""; void load(app); });
   if (!C.data) return html`<div class="loading">불러오는 중…</div>`;
   const guard = async () => !C.dirty || await ask("다른 목록 열기", "저장하지 않은 질문이 있습니다. 다른 목록을 열면 고친 내용은 사라집니다. 계속할까요?");
@@ -54,7 +65,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
     <p class="note" style="margin:0">'모든 학교 질문'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능) · 학생 화면에는 보이지 않습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" ?disabled=${busy} .value=${live(C.year)} @change=${async (e: Event) => {
-        const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; clearMsg(); void load(app); }}>
+        const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; C.dirty = false; clearMsg(); void load(app); }}>
         ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
       <select class="sel" style="width:auto" aria-label="공통면접질문 학교" ?disabled=${busy} .value=${live(C.school)} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); clearMsg(); app.redraw(); }}>

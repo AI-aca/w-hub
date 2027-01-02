@@ -25,9 +25,11 @@ import { noPicText } from "./nopic";
 import { dgHead, dgStu } from "./dgframe";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { askNote } from "./owner";
+import { telLine } from "./tel";
 
 interface Card { title: string; range?: string; quote: unknown[]; /** 점수 · 배점은 입시 관리 권한에만 옴 */ max?: number; score?: number; desc?: string; remaining?: number }
 interface BasisResp {
+  /** 학생 연락처 — [연락처] 표를 볼 수 있는 권한에만 옴(없으면 머리에 적지 않음) */ student_phone?: string;
   list: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; created_at: string }[];
   basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; owner_ask?: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean; shortage?: string[]; /** 점수도 근거도 빈 옮겨 온 기록 — 카드 대신 한 줄 */ none?: boolean } | null;
 }
@@ -86,6 +88,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
         <div class="bs-tot"><b>${ptText(b.total)}</b>${b.missing_terms ? html` <span class="chip warn">성적 없는 학기 있음(만점으로 침)</span>` : nothing}
           ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
           ${b.recomputed && b.total != null ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div></div>
+      ${telLine(d.student_phone)}
       ${sel === nothing ? nothing : html`<div class="bs-pick">${sel}</div>`}</section>` : nothing;
   return box(html`<div class=${paper ? "bs-paper" : ""}>
     ${b.owner_ask ? askNote() : nothing}
@@ -95,7 +98,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       <h3 style="margin:0;font-size:var(--fs-l)">${s ? sch(s.school_name) || "학교 미입력" : ""} · 지원: ${target || "미정"}</h3><div class="sp"></div>
       ${sel}</div>
       <div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px"><span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
+      <div style="flex:1;min-width:220px">${telLine(d.student_phone)}<span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
       <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--p-me)">${ptText(b.total)}</b>${b.missing_terms ? html` <span class="chip warn">성적 없는 학기 있음(만점으로 침)</span>` : nothing}
         ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
         ${b.recomputed && b.total != null ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div>

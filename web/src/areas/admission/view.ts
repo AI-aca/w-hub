@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn, staleList, TERM_UP } from "./state";
+import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, SHOWN, shownIn, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportMain } from "./report"; import { lastLink, reportBig } from "./listreport";
@@ -30,7 +30,7 @@ import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exCasesMain, exemplarsMain, recLogMain } from "./excases"; // 생기부 › 합격 사례 묶음 세 화면(excases.ts 가 함께 내보냄 — view.ts 400줄)
 import { materialsMain } from "./materials";
-import { autoSciKind, giftedOnly, kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
+import { autoSciKind, giftedOnly, kindForOne, kindSeg, passSave, schoolOf, sciCols, STAY } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs"; import { chipsInSide, midChips, sideChips } from "./chipside"; // 생기부 진단의 빠른 거름 = 왼쪽 목록 안(요구 22)
@@ -44,6 +44,7 @@ import { IL, iqChips, iqCols, loadIqList, openSlice } from "./iqlist";
 import { Q } from "./iqstate";
 import { AL, asgChip, asgErr, classLine, foChips, foDiagCols, foIqCols, loadAsgList } from "./foreign_list";
 import { foSciCols } from "./foreign_pass";
+import { listBack } from "./listback";
 import { mockKind, mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
@@ -80,7 +81,7 @@ export function admissionView(app: App): View {
   if (sel !== "bulk") bulkForget();
   // 왼쪽 [생기부]·[자소서]·[면접](원장님 12-14): 입시 목록을 그 보기로 고정해 연다
   if (Object.hasOwn(LIST_PAGES, sel) && p.length === 1) {
-    L.view = LIST_PAGES[sel].view; if (staleList()) { EL.seen = IL.seen = AL.seen = -1; void loadList(app); }
+    L.view = LIST_PAGES[sel].view; listBack(app, sel); // 돌아올 때마다 뒤에서 새로(그사이 다른 분이 바꾼 것)
     enterSlice(sel, LIST_PAGES[sel], isFo(app.ws), app.route.q.kind); // 작업공간 A 자소서·면접 목록은 학교 구분 하나만(항목 170 — kindslice.ts)
     if (L.view === "essay") E.pref = SL.kind; // 이 목록에서 연 학생(줄·보기·첨삭·큰 창 앞뒤)은 그 학교 탭으로
     // 목록마다 칩이 다르다 — 다른 목록으로 옮기면 칩은 '전체'로(주소에 f 가 있으면 applyQ 가 다시 켬)
@@ -363,7 +364,10 @@ function listMain(app: App, only = ""): TemplateResult {
   //   [연락처·담당]은 학생 → 연락처 둘 → [입시 정보] 차례(그 표를 여는 까닭이 연락처)
   const narrow = info ? ["n", "pp", "sp", "m"] : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es ? ["n", "st", "todo", "go"] : iq ? ["n", "q", "qn", "an", "qa", "rec", "recn", "reca", "ps", "psn", "psa"] : ["n", "up", "r", "v", "p"];
   const chips = chipsOf(list);
-  const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
+  const rows = sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, hit = new Set(byChip(rows, chips, L.chip)), at = JSON.stringify([app.ws, L.view, L.kind, qOf()]);
+  if (STAY.at !== at) { STAY.at = at; STAY.ids.clear(); } // 조건을 바꿈
+  const shown = rows.filter((r) => hit.has(r) || STAY.ids.has(r.track_id)); // 방금 결과를 고른 줄은 조건에서 벗어나도 그 자리에(틀313)
+  SHOWN.ids = () => { const l = filtered(); return [...byChip(l, chipsOf(l), L.chip).map((r) => r.track_id), ...STAY.ids]; }; // 저장한 줄이 빠졌는지(틀316) — 자리에 남은 줄(틀313)은 빠진 것이 아님
   const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;
   const qc = chips.length && !chipsInSide() ? qchips(list, chips, L.chip, setChip(app)) : nothing; // 거름은 한 줄 한 곳 — 알약도 조건 줄 안. 건수가 알약 '전체'에 있으면 제목 옆엔 안 적음(같은 수 한 곳)
   return html`${head({ title: only, chips: chips.length ? undefined : html`<span class="hcount">${shown.length}명</span>`, cond: cond(app, qc, chips.find((c) => c.key === L.chip)?.label ?? ""), primary: regBtn(app, "btn pri"), tabs: sliceTabs(listHref(app), qOf()), tab: SL.kind, // 작업공간 A 면접 [영재학교 | 과학고]
@@ -381,8 +385,9 @@ function listMain(app: App, only = ""): TemplateResult {
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class=${`card adm-list${iq ? ` iqc-${SL.iq || "both"}` : ""}`}>
-        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowKey: sci ? (r) => r.track_id : undefined, dense: cols.some((c) => c.key === "ck" || c.key === "of"), rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
+        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowKey: (r) => r.track_id, dense: cols.some((c) => c.key === "ck" || c.key === "of"), rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!newRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 입시 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>
+      ${shown.length > hit.size ? html`<div class="note" role="status" data-testid="adm-stay" style="margin-top:8px">방금 결과를 고른 학생 ${shown.length - hit.size}명은 지금 고른 조건과 달라도, 조건을 바꿀 때까지 표에 그대로 둡니다.</div>` : nothing}
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }

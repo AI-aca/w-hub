@@ -3,12 +3,13 @@
 //   updateExemplar·deleteExemplar·listExemplarFiles·exemplarFileUrl·deleteExemplarFile + 화면(7f88baf index.html 925~) viewExemplars. 52번 4-3·4-7.
 // 흐름: ① admExUploadUrl(파일 위치·올릴 주소) → 브라우저가 비공개 저장소(exemplars)에 바로 올림 → admExAdd(파일 줄 + PDF 읽기 작업)
 //       → 학교 이름은 읽은 글에서 찾아 채움(못 찾으면 화면에서 넣음) ② admExExtractStart(뽑기 → 걸러서 바로 저장) ③ 저장된 사례 보기·고치기·삭제.
-// 합격자 이름은 DB 칸(display_name)에만 둔다. 파일 위치는 '시각_난수.pdf'(이름 없음), 원본 보기 주소에도 이름을 붙이지 않는다. 기록에는 번호·개수만.
+// 합격자 이름은 DB 칸(display_name)에만 둔다. 파일 위치는 '시각_난수.pdf'(이름 없음), 원본 보기 주소에도 이름을 붙이지 않는다([내려받기] 주소만 옛 사이트처럼 받는 파일 이름을 붙임). 기록에는 번호·개수만.
 // 진단지의 합격자 근거 창(report.ts admExemplars)과 조언 만들기(admission_job.ts advise)가 이 표(admission.exemplars)를 쓴다.
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { sameVer } from "../../lib/scope.ts";
+import { seenVals, seenVer } from "../../lib/seen.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
@@ -18,7 +19,7 @@ import { notPurging } from "../../lib/admission_purge.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET, isPurged } from "../../lib/admission_exemplar.ts";
-import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
+import { CAT_KO, EX_MAX, EX_MIN, exDisplayName, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
 import { josa } from "../../lib/josa.ts";
 import { withSame } from "../../lib/same_tag.ts";
 
@@ -45,11 +46,11 @@ const PATH_RE = /^\d{10,16}_[0-9a-f]{12}\.pdf$/;
 type AddPrep = { path: string; outcome: string; person: string; school: string; again?: { file_id: number; job_id: string | null } };
 
 /** 파일 한 줄(관리만, 같은 작업공간) */
-async function fileOf(tx: Tx, ws: string, id: unknown) {
+async function fileOf(tx: Tx, ws: string, id: unknown, lock = false) {
   // 자동 사례(항목 169)는 글자를 복사하지 않으므로 가리키는 학생 생기부의 글자 수
   const [f] = await tx`select f.id::int as id, f.outcome, f.display_name, f.school_name, f.storage_bucket, f.storage_path, f.status, f.parse_status, f.source,
       coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars
-    from admission.exemplar_files f left join admission.record_files r on r.id = f.record_file_id where f.id = ${idIn(id, "파일")} and f.workspace_id = ${ws}`;
+    from admission.exemplar_files f left join admission.record_files r on r.id = f.record_file_id where f.id = ${idIn(id, "파일")} and f.workspace_id = ${ws} ${lock ? tx`for update of f` : tx``}`;
   if (!f) fail("없는 합격생 생기부 파일입니다.", 404, "not_found");
   return f;
 }
@@ -160,16 +161,18 @@ export default [
 
   defineAction({
     // 보관 이름(합격자 이름)·학교·합격 구분 고치기(원본 exemplarRename + 학교 직접 넣기). 합격 구분을 바꾸면 이 파일에서 뽑은 사례의 구분도 같이
+    //   seen = 창을 연 때의 이름 · 학교 · 구분(보낸 때만 견줌). 다르면 409 — 안 고친 칸이 그사이 다른 분이 바꾼 값을 되돌리지 않게(목록 98번)
     name: "admExFileSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격생 생기부 문장");
-      const f = await fileOf(tx, ws, b.file_id);
+      const f = await fileOf(tx, ws, b.file_id, true);
       const person = personIn(b.person, f.display_name), school = schoolIn(b.school, f.school_name), outcome = outcomeIn(b.outcome);
+      if (person !== f.display_name || school !== f.school_name || outcome !== f.outcome) seenVals({ person: f.display_name, school: f.school_name, outcome: f.outcome }, b.seen, "그사이 다른 분이 이 파일의 이름 · 학교 · 합격 구분을 바꿨습니다. 저장하지 않았습니다.");
       await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
       if (outcome !== f.outcome) await tx`update admission.exemplars set outcome = ${outcome}, updated_at = now() where file_id = ${f.id}`;
       await log(tx, me.email, "합격 사례 파일 고치기", { file_id: f.id, outcome }, ws, AREA);
-      return { ok: true };
+      return { ok: true, person, school, outcome };
     },
   }),
 
@@ -215,7 +218,8 @@ export default [
   }),
 
   defineAction({
-    // 원본 PDF 보기: 10분 주소. 내려받는 이름에도 합격자 이름을 넣지 않는다(파일 번호만)
+    // 원본 PDF 보기: 10분 주소(이름 없음). download = 받는 파일 이름을 붙인 10분 주소 — 옛 생기부분석(7f88baf index.html 1162)과 같은 '[생기부] 이름 학교 합격 구분.pdf'
+    //   자동 사례는 이름 칸이 비어 있어 학생 이름을 쓴다(목록 admExView 와 같음). 센터 제한 관리에게는 목록에서 이름을 가리므로 받는 이름에서도 뺀다
     name: "admExFileUrl", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
@@ -225,12 +229,17 @@ export default [
       if (ids && f.source === "auto" && !(await tx`select 1 from admission.exemplar_files x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
           where x.id = ${f.id} and s.center_id = any(${ids}::int[])`).length) fail("맡은 센터 학생의 생기부가 아닙니다.", 403, "forbidden");
       notPurged(f);
-      await log(tx, me.email, "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
-      return { bucket: f.storage_bucket, path: f.storage_path };
+      const down = b.download === true;
+      await log(tx, me.email, down ? "합격 사례 원본 내려받기" : "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
+      if (!down) return { bucket: f.storage_bucket, path: f.storage_path, name: "" };
+      const [who] = ids ? [] : await tx`select coalesce(nullif(x.display_name, ''), s.name, '') as name from admission.exemplar_files x
+        left join people.student_tracks t on t.id = x.track_id left join people.students s on s.id = t.student_id where x.id = ${f.id}`;
+      const bare = String(who?.name ?? "").replace(/^(\s*\[[^\]]*\])+\s*/, ""); // 이름 칸에 [생기부] 가 이미 있으면 두 번 붙이지 않음
+      return { bucket: f.storage_bucket, path: f.storage_path, name: `[생기부] ${exDisplayName(bare, f.school_name as string, f.outcome as string)}.pdf` };
     },
     after: async (prep) => {
-      const p = prep as { bucket: string; path: string };
-      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS), seconds: VIEW_SECONDS };
+      const p = prep as { bucket: string; path: string; name: string };
+      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS, p.name), seconds: VIEW_SECONDS };
     },
   }),
 
@@ -301,13 +310,16 @@ export default [
 
   defineAction({
     // 사례 한 줄 삭제(원본 deleteExemplar 와 같이 아주 지움 — 화면에서 확인 뒤). 기록에는 번호·분류만
+    //   ver = 화면이 본 판(보낸 때만 견줌). 다른 분이 방금 고친 문장이면 지우지 않고 409
     name: "admExDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격생 생기부 문장");
       const id = idIn(b.id, "문장");
-      const [e] = await tx`delete from admission.exemplars where id = ${id} and workspace_id = ${ws} returning category`;
+      const [e] = await tx`select category, ver::int as ver from admission.exemplars where id = ${id} and workspace_id = ${ws} for update`;
       if (!e) fail("없는 문장입니다.", 404, "not_found");
+      seenVer(e.ver, b.ver, "그사이 다른 분이 이 문장을 고쳤습니다. 삭제하지 않았습니다. 새 문장을 확인한 뒤 다시 삭제하세요.");
+      await tx`delete from admission.exemplars where id = ${id}`;
       await log(tx, me.email, "합격 사례 삭제", { id, category: e.category }, ws, AREA);
       return { ok: true };
     },

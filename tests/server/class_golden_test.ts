@@ -167,8 +167,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
-    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, homerooms: undefined, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, email: _e, phone: _h, memo: _o, ...x }: J) => x) })], // 메일 · 전화 · 비고는 12-31 에 뺌(남의 연락처 — class_test 가 지킴)
-    // 강사 직함(0044, 항목 175)은 더한 칸 · homerooms(0057, 학기마다 반 담임)는 더한 목록
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, homerooms: undefined, links: undefined, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, email: _e, phone: _h, memo: _o, ...x }: J) => x) })], // 메일 · 전화 · 비고는 12-31 에 뺌(남의 연락처 — class_test 가 지킴)
+    // 강사 직함(0044, 항목 175)은 더한 칸 · homerooms(0057, 학기마다 반 담임)는 더한 목록 · links(왼쪽 바로가기 주소)는 더한 칸
     ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],

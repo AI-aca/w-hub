@@ -10,6 +10,7 @@ import { purgeRecord } from "./purge";
 import { D, type DiagRow, type FileRow, L, loadList, loadStudent, STAGE_KO, TERM_UP } from "./state";
 import { josa } from "../../shared/core/josa";
 import { isFo } from "./fowords";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 // ── 숨기기(원본 삭제 대신, 관리만). 숨긴 것은 '숨긴 생기부·진단' 카드에서 다시 보이게 할 수 있다 ──
 const H = { sid: "", open: false, data: null as null | { files: { id: number; stage: string; file_name: string; uploaded_at: string; diagnosed: number; /** 원본을 완전히 삭제함(진단이 있어 줄만 남음) */ purged?: boolean }[];
@@ -54,13 +55,15 @@ async function loadHidden(app: App): Promise<void> {
     const d = await api<NonNullable<typeof H.data>>("admHiddenList", { student_id: sid });
     if (my !== hSeq || H.sid !== sid) return;
     H.data = d; H.err = "";
-  } catch (e) { if (my !== hSeq || H.sid !== sid) return; H.err = errMsg(e); }
+  } catch (e) { if (my !== hSeq || H.sid !== sid) return; if (!H.data) H.err = errMsg(e); }
   app.redraw();
 }
+const SEEN = newSeen();
 /** 관리에게만, 숨긴 것이 있거나 펼쳐 둔 동안 */
 export function hiddenCard(app: App, sid: string, n: number): TemplateResult | typeof nothing {
   if (!can(app, "admission", "admin") || !(n || (H.open && H.sid === sid))) return nothing;
   if (H.sid !== sid) Object.assign(H, { sid, open: false, data: null, err: "" });
+  if (cameBack(SEEN) && H.open && H.data) void loadHidden(app); // 펼친 채 다른 화면에 다녀옴: 보이던 표는 둔 채 새로
   const toggle = () => { H.open = !H.open; if (H.open) void loadHidden(app); else app.redraw(); };
   return html`<div class="card" style="margin-bottom:12px" aria-label="숨긴 생기부·진단"><div class="ch"><h3>숨긴 생기부·진단</h3><div class="sp"></div>
       <button class="btn sm" aria-expanded=${H.open} @click=${toggle}>${H.open ? "접기" : `숨긴 것 보기 (${n})`}</button></div>
