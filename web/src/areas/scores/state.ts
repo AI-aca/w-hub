@@ -103,6 +103,7 @@ export async function loadList(app: App): Promise<void> {
   const r = await api<{ rows: ExamRow[] }>("mockList").catch((e: unknown) => errMsg(e));
   inList--;
   if (my === listNo) { if (typeof r === "string") { M.err = r; M.list = []; } else putList(r.rows); }
+  else if (!M.list) return; // 처음 받는 사이 또 부른 것이 있으면 그 답이 그린다 — 여기서 그리면 목록이 없어 또 받기를 불러, 서로 앞지르며 끝없이 '불러오는 중'이었다
   app.redraw();
 }
 /** 시험 하나가 아니라 여러 시험을 보는 화면 */
