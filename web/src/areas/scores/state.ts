@@ -5,9 +5,11 @@
 import { shownIn, withTag } from "../../shared/core/same_name";
 import { api, token } from "../../shared/core/api";
 import { calc, type Calc, fmax, type MockExam, type Num } from "../../shared/core/mock_calc";
-import { errMsg, every } from "../../shared/ui/ui";
+import { errMsg, every, toast } from "../../shared/ui/ui";
+import { behind } from "../../shared/ui/behind";
 import { mySaves, syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { parseRoute } from "../../shared/core/route";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
 
@@ -85,9 +87,40 @@ const VKEY = "whub.mock.view";
 function lastView(): Subj | "all" { try { const v = localStorage.getItem(VKEY); return v === "sci" || v === "all" ? v : "math"; } catch { return "math"; } }
 export function rememberView(v: Subj | "all"): void { try { localStorage.setItem(VKEY, v); } catch { /* 저장 불가 브라우저 */ } }
 
+/** 목록 받기 번호: 나중에 부른 것의 답만 쓴다(뒤에서 받기 listBack 과 저장 뒤 받기가 겹칠 때 앞 답이 새 목록을 덮지 않게) */
+let listNo = 0, inList = 0;
+/** 목록을 새로 받는 중인지: 주소의 시험이 목록에 없을 때 '없는 시험'이라고 하기 전에 기다린다 */
+export const listing = (): boolean => inList > 0;
+/** 받았던 목록의 시험 이름: 새 목록에서 빠진 시험을 '보던 시험(…)'으로 말할 때 쓴다 */
+const names = new Map<number, string>();
+const putList = (rows: ExamRow[]): void => { for (const e of M.list ?? []) names.set(e.id, `${e.round}차 · ${e.title}`); M.list = rows; M.err = ""; };
+/** 보던 시험이 새 목록에 없을 때의 글. 다른 시험으로 넘기지 않고 그 자리에 머문다(할 일 목록 143번) */
+export const goneText = (id: number, what = "보던 시험"): string => `${what}${names.has(id) ? `(${names.get(id)})` : ""}이 삭제되었거나 목록에 없습니다. 다시 골라 주세요.`;
+/** 열어 둔 시험 한 장을 내려놓는다(그 시험이 없어짐): 표와 5초 확인을 멈춘다 */
+export function dropSheet(): void { M.stop?.(); Object.assign(M, { stop: null, watchId: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "" }); }
 export async function loadList(app: App): Promise<void> {
-  try { M.list = (await api<{ rows: ExamRow[] }>("mockList")).rows; M.err = ""; } catch (e) { M.err = errMsg(e); M.list = []; }
+  const my = ++listNo; inList++;
+  const r = await api<{ rows: ExamRow[] }>("mockList").catch((e: unknown) => errMsg(e));
+  inList--;
+  if (my === listNo) { if (typeof r === "string") { M.err = r; M.list = []; } else putList(r.rows); }
+  else if (!M.list) return; // 처음 받는 사이 또 부른 것이 있으면 그 답이 그린다 — 여기서 그리면 목록이 없어 또 받기를 불러, 서로 앞지르며 끝없이 '불러오는 중'이었다
   app.redraw();
+}
+/** 시험 하나가 아니라 여러 시험을 보는 화면 */
+export const WHOLE = new Set(["manage", "trend"]);
+const SEEN = newSeen();
+/** 다른 메뉴에 다녀왔거나 모의고사 안에서 화면(tab)을 옮겼으면, 보이던 목록을 둔 채 뒤에서 새로 받는다 — 전에는 한 번만 받아 다른 분이 만든 시험 · 고친 이름 · 응시 수가 안 보였다.
+ *  보던 시험(id)이 그사이 삭제됐으면 그 화면에 머물며 없다고 알린다(view.ts goneExam). 시험 하나를 보는 화면이 아닌 시험 목록 · 성적 추이에서는 알림 글로 */
+export function listBack(app: App, tab: string, id: number): void {
+  if (!cameBack(SEEN, tab) || !M.list) return;
+  const my = ++listNo, ws = app.ws;
+  void behind(() => api<{ rows: ExamRow[] }>("mockList", { ws }), () => my === listNo && M.ws === ws).then((r) => {
+    if (!r) return;
+    const was = M.list?.find((x) => x.id === id), at = parseRoute();
+    putList(r.rows);
+    if (was && at.menu === "mock" && Number(at.parts[0]) === id && WHOLE.has(at.parts[1] ?? "") && !r.rows.some((x) => x.id === id)) toast(`${was.round}차 · ${was.title} 시험이 그사이 삭제되어 목록에서 빠졌습니다.`, "bad");
+    app.redraw();
+  });
 }
 
 /** 지금 연 시험을 새로 받았거나 내가 고쳤으면 목록의 그 줄도 같은 판으로 — 내가 고친 것을 '그사이 다른 분이 고침'으로 막지 않게 */

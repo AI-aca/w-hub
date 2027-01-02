@@ -16,7 +16,7 @@ import { centerPick, cf, condBar, head } from "../../shell/layout";
 import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy } from "./ailock";
-import { OUT_KO } from "./exwords";
+import { OUT_KO, seenDone } from "./exwords";
 import { label, stayed } from "./state";
 import { fillNarrow } from "./narrowfill";
 import { purgeCase } from "./purge";
@@ -27,7 +27,7 @@ export { recLogMain } from "./reclog";
 type Src = "legacy" | "manual" | "auto";
 interface CFile {
   id: number; source: Src; outcome: string; status: string; school_name: string; created_at: string; parse_status: string;
-  school_year: number | null; name: string; name_no: number | null; same_tag?: string; chars: number; cases: number; extracted: boolean; /** 마지막 문장 모으기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
+  school_year: number | null; name: string; name_no: number | null; same_tag?: string; chars: number; cases: number; extracted: boolean; /** 마지막으로 마친 문장 모으기(서버 함수 배포 전이면 없음) */ done_job?: string | null; /** 마지막 문장 모으기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
   /** 원본을 완전히 삭제함(저장한 사례만 남음) · 학생 생기부 파일을 같이 씀(자동 등록) */ purged?: boolean; shared?: boolean;
 }
 interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; same_tag?: string; has_record: boolean; has_file?: boolean; name_ask?: boolean }
@@ -97,7 +97,10 @@ async function openOriginal(app: App, f: CFile): Promise<void> {
 async function extract(app: App, f: CFile): Promise<void> {
   if (C.busy || !await ask("문장 모으기 시작", "이 학생 생기부에서 예시 문장·활동 이름을 AI 로 찾아 바로 저장합니다(AI 요금이 듭니다). 이미 있는 문장과 겹치는 문장은 저장하지 않습니다. 시작할까요?", "문장 모으기 시작")) return;
   C.busy = f.id; app.redraw();
-  try { await api("admExExtractStart", { file_id: f.id, ...(f.failed ? { redo: true } : {}) }); toast("문장 모으기를 시작했습니다. 이 화면에서 진행을 이어 봅니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
+  try {
+    const r = await api<{ running?: boolean }>("admExExtractStart", { file_id: f.id, ...(f.failed ? { redo: true, seen_done: seenDone(f) } : {}) });
+    toast(r.running ? "이미 문장을 모으는 중입니다. 새로 시작하지 않고 이 화면에서 진행을 이어 봅니다." : "문장 모으기를 시작했습니다. 이 화면에서 진행을 이어 봅니다.", "ok");
+  } catch (e) { toast(errMsg(e), "bad"); }
   C.busy = 0;
   await load(app);
 }
@@ -113,7 +116,7 @@ async function fill(app: App): Promise<void> {
     if (!await ask("합격한 학생 목록에 넣기", `최종 합격인데 이 목록에 없는 학생 ${d.can}명을 합격한 학생 목록에 등록합니다.${d.missing ? ` 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : ""} 문장 모으기(AI)는 하지 않습니다 — 목록의 [문장 모으기 시작]으로 하나씩 합니다.`, "등록")) return;
     C.busy = -1; app.redraw();
     const r = await api<{ added: number }>("admExAutoFill");
-    toast(`${r.added}명을 합격한 학생 목록에 등록했습니다.`, "ok");
+    toast(r.added ? `${r.added}명을 합격한 학생 목록에 등록했습니다.` : "새로 등록한 학생이 없습니다. 그사이 다른 분이 먼저 등록했습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   C.busy = 0;
   await load(app);
