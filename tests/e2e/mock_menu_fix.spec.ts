@@ -123,7 +123,7 @@ test("같은 문항번호 · 같은 이름 커트라인 · 만점보다 큰 커�
   await no.fill("2"); await no.press("Tab");
   await expect(say).toContainText("수학 문항번호 2가 겹칩니다(2 · 3번째 줄)", LOAD); await expect(no).toHaveValue("3", LOAD);
   await cut("수학").fill("9999"); await cut("수학").press("Tab");
-  await expect(say).toContainText("환산 만점 200점보다 큽니다", LOAD); await expect(cut("수학")).toHaveValue("", LOAD);
+  await expect(say).toContainText("환산 만점 72점보다 큽니다", LOAD); await expect(cut("수학")).toHaveValue("", LOAD);
   const second = (await get()).cutoffs[1].name;
   await cut("이름").fill(second); await cut("이름").press("Tab");
   await expect(say).toContainText("겹칩니다(1 · 2번째 줄)", LOAD);
@@ -132,7 +132,7 @@ test("같은 문항번호 · 같은 이름 커트라인 · 만점보다 큰 커�
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update assess.items set no = '2' where assessment_id = ${S.id} and no = '3'; update assess.cutoffs set math = 9999 where assessment_id = ${S.id} and sort = 1`], { stdio: "inherit" });
   await p.reload();
   await expect(p.getByTestId("dup-math")).toContainText("수학 문항번호 2가 겹칩니다(2 · 3번째 줄)", LOAD);
-  await expect(p.getByTestId("bad-cut")).toContainText("환산 만점 200점보다 큽니다");
+  await expect(p.getByTestId("bad-cut")).toContainText("환산 만점 72점보다 큽니다");
   await expect(p.locator("#toasts > *")).toHaveCount(0, LOAD);
   for (const w of [1707, 1280] as const) { await p.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 }); await p.getByTestId("bad-cut").evaluate((e) => e.scrollIntoView({ block: "center" })); await prPhoto(p, PR, `bad_setup_${w}`, w); }
   await p.setViewportSize({ width: 1707, height: 897 });

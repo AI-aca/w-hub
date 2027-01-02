@@ -40,7 +40,7 @@ const mock = (w: string) => `/#/weiz/mock/${S[`m_${w}`]}/settings`;
 const CASES: Case[] = [
   { name: "모의고사 설정 문항 배점", action: "mockSetupPaste", path: mock, cell: (p, i) => p.getByLabel(`수학 ${i}번 배점`, { exact: true }), vals: ["6", "7", "8"], typed: "9",
     now: async (rq, w) => ((await sheet(rq, w)).items.math as J[]).map((x) => String(x.max)) },
-  { name: "모의고사 설정 커트라인 점수", action: "mockSetupPaste", path: mock, cell: (p, i) => p.getByLabel(`커트라인 ${i} 수학`, { exact: true }), vals: ["31", "32", "33"], typed: "40",
+  { name: "모의고사 설정 커트라인 점수", action: "mockSetupPaste", path: mock, cell: (p, i) => p.getByLabel(`커트라인 ${i} 수학`, { exact: true }), vals: ["11", "12", "13"], typed: "14",
     now: async (rq, w) => ((await sheet(rq, w)).cutoffs as J[]).slice(0, 3).map((x) => String(x.math)) },
   { name: "기출 문항 표 세부 내용", action: "anaCells", path: (w) => anaUrl(GRADE[w]), cell: (p, i) => p.getByLabel(`${i}번째 줄 세부 내용`), vals: ["붙인 하나", "붙인 둘", "붙인 셋"], typed: "친 글",
     now: async (rq, w) => ((await call(rq, "anaSheet", anaKey(GRADE[w]))).questions as J[]).map((q) => q.content) },
@@ -61,7 +61,7 @@ test.beforeAll(async ({ playwright }) => {
     const id = S[`m_${w}`] = (await call(rq, "mockCreate", { school_year: 2052, round: i + 1, title: `가상 설정 ${i + 1}차` })).id;
     const area = (await call(rq, "mockGet", { id })).exam.areas.math[0];
     await call(rq, "mockItemAdd", { id, subject: "math", items: [1, 2, 3].map((n) => ({ no: String(n), area, max: 5 })), client_key: `ptm-i-${w}` });
-    await call(rq, "mockCutoffAdd", { id, rows: ["가", "나", "다"].map((n) => ({ name: `가상${n}고`, math: 20, sci: 10 })), client_key: `ptm-c-${w}` });
+    await call(rq, "mockCutoffAdd", { id, rows: ["가", "나", "다"].map((n) => ({ name: `가상${n}고`, math: 10, sci: 10 })), client_key: `ptm-c-${w}` });
     const paper = S[`a_${w}`] = (await call(rq, "anaEnsure", anaKey(GRADE[w]))).id;
     for (const n of [1, 2, 3]) await call(rq, "anaRowAdd", { id: paper, values: { no: String(n), content: `앞 글 ${n}` }, client_key: `ptm-${w}-${n}` });
   }

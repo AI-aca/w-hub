@@ -103,8 +103,8 @@ test("7 요일별 시간표 아래: 수업 시각 · 담당 선생님(맡은 회
   await expect(per).toBeVisible(LOAD);
   for (const t of ["1교시", "10:00~12:00", "쉬는 시간", "12:00~13:00", "2교시", "13:00~15:00", "수업 합계", "240"]) await expect(per).toContainText(t);
   const tea = page.getByTestId("tt-teachers");
-  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사갑 · 수업 3번");
-  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사을 · 수업 3번");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" }).filter({ hasText: "가상강사갑" }).locator("td").last()).toHaveText("3번");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" }).filter({ hasText: "가상강사을" }).locator("td").last()).toHaveText("3번");
   const wk = page.getByTestId("tt-weekkinds");
   await expect(wk).toContainText("보통 주 시간표 1주차 · 3주차", LOAD);
   await expect(wk).toContainText("모의고사 보는 주 시간표 2주차");
