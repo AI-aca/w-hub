@@ -122,3 +122,10 @@ test("리포트 범위를 고쳐 저장한 바로 뒤 다시 [범위 고치기]:
   await p.getByRole("button", { name: /^(다시 열|방금 고친) 가상 리포트 범위 고치기$/ }).click(); await shot(p, "121_범위_다시_열기"); await expect.soft(name).toHaveValue("방금 고친 가상 리포트"); await name.fill("두 번 고친 가상 리포트"); await put(); await expect(d).toHaveCount(0); h.free(); await late(p);
   await expect(toasts(p), "내 앞 저장을 다른 분 것으로 알리지 않음").not.toContainText("다른 분"); const all = ((await call(S.rq, "reportSets", { term_id: S.t1 })).sets as J[]).map((s) => s.name); expect(all).toContain("두 번 고친 가상 리포트"); expect(all).not.toContain("방금 고친 가상 리포트");
 });
+
+// 할 일 목록 116 · 118번과 같은 꼴: 다른 메뉴에 다녀와도 만든 리포트 목록을 새로 받지 않던 것
+test("만든 리포트 목록을 두고 다른 메뉴에 다녀옴: 그사이 다른 분이 만든 리포트가 보이고, 받는 동안 보이던 목록이 비지 않음", async ({ page: p }) => {
+  const tbl = p.getByRole("table", { name: "만든 리포트 목록" }); await open(p, `#/weiz/class/${S.t1}/report`); await expect(tbl).toContainText("t1 가상 리포트"); await go(p, "#/weiz/students"); await expect(p.locator("main.main")).toContainText(KIDS[0]);
+  await make("t1", "다른 분이 만든 가상 리포트"); const h = await holdNext(p, "reportSets"); await go(p, `#/weiz/class/${S.t1}/report`); await expect(tbl).toContainText("t1 가상 리포트"); await shot(p, "116_목록_받는중"); h.free();
+  await expect(tbl).toContainText("다른 분이 만든 가상 리포트"); await shot(p, "116_목록_받은뒤"); expect(h.held(), "돌아와서 새로 받음").toBe(true);
+});
