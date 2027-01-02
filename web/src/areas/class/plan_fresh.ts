@@ -15,11 +15,12 @@ export function planBack(place: string): boolean {
   return cameBack(s);
 }
 /** 내 저장이 끝난 뒤의 답만 쓴다: 저장이 오가는 중에 읽은 답은 고치기 전 글이라, 그대로 넣으면 방금 저장한 글이 옛 글로 돌아간다 */
-export async function afterSaves<T>(read: () => Promise<T>): Promise<T> {
+//   shown = 보이는 글이 있음. 없으면(학기를 옮김 · 처음 엶) 앞 저장을 기다리지 않고 바로 읽고, 읽는 사이 끝난 저장이 있을 때만 한 번 더 읽는다
+export async function afterSaves<T>(read: () => Promise<T>, shown: boolean): Promise<T> {
   for (;;) {
-    await mySaves(() => (saving() ? 1 : 0));
+    if (shown) await mySaves(() => (saving() ? 1 : 0));
     const n = saveCount(), r = await read();
-    if (!saving() && n === saveCount()) return r;
+    if (!(shown && saving()) && n === saveCount()) return r;
   }
 }
 export const notNew = (e: unknown): void => toast(`계획서 · 안내장 글을 새로 받지 못했습니다(${errMsg(e)}). 보이는 글은 그대로 둡니다.`, "bad");

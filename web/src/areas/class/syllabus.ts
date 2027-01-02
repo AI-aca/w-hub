@@ -62,7 +62,7 @@ async function load(app: App): Promise<void> {
   const tid = S.termId, was = Y.data, here = () => S.termId === tid && Y.data === was; // 받는 사이 내보내기(letter_fresh.ts)가 더 새것을 넣었으면 둔다
   Y.loading = tid;
   try {
-    const r = await afterSaves(() => api<Resp>("syllabusList", { term_id: tid }));
+    const r = await afterSaves(() => api<Resp>("syllabusList", { term_id: tid }), !!was);
     if (here()) { Y.data = r; Y.err = ""; Y.term = tid; }
   } catch (e) { if (here()) { if (was && Y.term === tid) notNew(e); else { Y.err = errMsg(e); Y.term = tid; } } }
   finally { if (Y.loading === tid) Y.loading = 0; app.redraw(); }
