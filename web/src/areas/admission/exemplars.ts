@@ -22,12 +22,14 @@ import { admWide, wideNote } from "./wide"; import { takeNew } from "./seen_fiel
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy, blockOf } from "./ailock";
-import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, kindOf, OUT_KO, OUTCOMES } from "./exwords";
+import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, kindOf, OUT_KO, OUTCOMES, seenDone } from "./exwords";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 export interface ExFile {
   id: number; outcome: string; display_name: string; school_name: string; file_size: number; parse_status: "" | "parsing" | "done" | "failed"; status: string;
   created_at: string; chars: number; by_name: string; cases: number; job_id: string | null; job_kind: string | null;
   /** 추출을 끝까지 마친 적이 있음(저장 0건이어도 AI 요금은 들었음) */
-  extracted: boolean; /** 원본을 완전히 삭제함 · 학생 생기부 파일을 같이 씀 */ purged?: boolean; shared?: boolean;
+  extracted: boolean; /** 마지막으로 마친 문장 모으기(서버 함수 배포 전이면 없음) */ done_job?: string | null; /** 원본을 완전히 삭제함 · 학생 생기부 파일을 같이 씀 */ purged?: boolean; shared?: boolean;
 }
 /** 이미 추출한 파일(사례가 있거나 추출을 마친 적이 있음) — 다시 하려면 요금 확인 창(PR #54 검수 낮음) */
 const didExtract = (f: ExFile) => f.cases > 0 || f.extracted;
@@ -56,8 +58,13 @@ function ticker(): void {
   if (loopAlive(tick)) return;
   tick = every(1000, () => { if (busy()) { flow.redraw(); return true; } tick = null; return false; });
 }
+const getFiles = () => Promise.all([api<{ files: ExFile[]; ready?: typeof X.ready }>("admExFiles", { ws: W }), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { ws: W, archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
+let filesSeq = 0; // 뒤에 부른 것이 있으면 앞 답은 버린다
 async function loadFiles(): Promise<void> {
-  const [a, h] = await Promise.all([api<{ files: ExFile[]; ready?: typeof X.ready }>("admExFiles", { ws: W }), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { ws: W, archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
+  const my = ++filesSeq, got = await getFiles();
+  if (my === filesSeq) putFiles(got);
+}
+function putFiles([a, h]: Awaited<ReturnType<typeof getFiles>>): void {
   X.files = a.files; X.hidden = h.files; X.ready = a.ready; X.loaded = true; X.loadErr = ""; // 받았으면 앞 실패 글을 지움(#161 두 번째 확인 검수 낮음 4)
   // 창을 닫았다 다시 연 경우: 끝나지 않은 작업(PDF 읽기·추출)은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
   for (const f of X.files) if (f.job_id && !X.watching.has(f.id) && !X.st[f.id]) void resume(f);
@@ -65,13 +72,25 @@ async function loadFiles(): Promise<void> {
 }
 /** 저장된 사례 목록 받기 순번: 거르기·검색을 빠르게 바꾸면 앞 요청의 응답이 늦게 와 새 결과를 덮을 수 있어 가장 나중 요청의 응답만 쓴다 */
 let savedSeq = 0;
+const getSaved = (offset: number) => api<{ rows: ExRow[]; more: boolean; total: number; counts: Record<string, number> }>("admExList", { ws: W, category: X.f.cat, outcome: X.f.out, q: X.f.q, offset });
 async function loadSaved(append = false): Promise<void> {
   const my = ++savedSeq;
-  const r = await api<{ rows: ExRow[]; more: boolean; total: number; counts: Record<string, number> }>("admExList",
-    { ws: W, category: X.f.cat, outcome: X.f.out, q: X.f.q, offset: append ? X.rows.length : 0 });
+  const r = await getSaved(append ? X.rows.length : 0);
   if (my !== savedSeq) return; // 뒤에 보낸 요청이 있음 → 이 응답은 옛 조건의 것(PR #80 고침 확인 검수 5절 흔들림 원인)
   X.rows = append ? [...X.rows, ...r.rows] : r.rows; X.more = r.more; X.total = r.total; X.counts = r.counts; X.sLoaded = true; X.sErr = "";
   flow.redraw();
+}
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 표는 둔 채 뒤에서 새로(그사이 다른 분이 고치거나 넣은 문장 · 파일). [더 보기]로 펼친 만큼 이어 받는다 */
+async function again(): Promise<void> {
+  const fs = filesSeq, ss = savedSeq, n = X.rows.length, redraw = () => flow.redraw();
+  void behind(getFiles, () => fs === filesSeq).then((d) => { if (d) putFiles(d); });
+  const r = await behind(async () => {
+    const d = await getSaved(0);
+    while (d.more && d.rows.length < n) { const x = await getSaved(d.rows.length); d.rows = [...d.rows, ...x.rows]; d.more = x.more && x.rows.length > 0; }
+    return d;
+  }, () => ss === savedSeq);
+  if (r) { X.rows = r.rows; X.more = r.more; X.total = r.total; X.counts = r.counts; redraw(); }
 }
 const reloadAll = () => Promise.all([loadFiles().catch((e) => { X.loadErr = errMsg(e); }), loadSaved().catch((e) => { X.sErr = errMsg(e); })]);
 export function exemplarsMain(app: App): TemplateResult {
@@ -80,6 +99,11 @@ export function exemplarsMain(app: App): TemplateResult {
   if (busy()) ticker();
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격생 생기부 문장’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   const tabs = head({ title: "합격생 생기부 문장", save: saveState(X.sv, { detail: X.svMsg }) });
+  if (cameBack(SEEN)) {
+    if (!X.loaded) X.loadErr = "";
+    if (!X.sLoaded) X.sErr = "";
+    if (X.loaded && X.sLoaded && !busy()) void again(); // 문장을 모으는 중이면 끝난 뒤 스스로 받는다
+  }
   if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
   if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });
   // 저장된 사례를 보러 온 분은 ① 카드를 지나야 해서(찾기 시험 390 '밀어야 보임', 총괄 결정 12-17) 맨 위에 ② 로 가는 링크 한 줄. 0건이어도 둔다(0건인지 ② 까지 밀어 봐야 알던 것 — 찾기 시험 390 흠 4)
@@ -149,7 +173,7 @@ async function exOne(f: ExFile): Promise<void> {
   try {
     addLog(X.logsX, `${tag} 문장 모으기 시작 (몇 분 걸릴 수 있습니다)`);
     let r: { job_id: string; running?: boolean };
-    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { ws: W, file_id: f.id, ...(didExtract(f) ? { redo: true } : {}) }), tag + " 문장 모으기", X.logsX); } catch (e) {
+    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { ws: W, file_id: f.id, ...(didExtract(f) ? { redo: true, seen_done: seenDone(f) } : {}) }), tag + " 문장 모으기", X.logsX); } catch (e) {
       if (!(e instanceof ApiError && e.code === "already_extracted")) throw e;
       tEnd(X.st[f.id]!); X.sel.delete(f.id); S({ state: "done", msg: "이미 모음" }); addLog(X.logsX, `${tag} 이미 문장을 모은 파일이라 다시 하지 않았습니다`, "w");
       return;

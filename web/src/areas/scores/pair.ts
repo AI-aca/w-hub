@@ -20,7 +20,7 @@ import { UI } from "./input_save";
 import { gradeAt, gradeTag, nameLink } from "./results";
 import { putXls } from "./xls_btn";
 import { type Sort, sortBy, sortTh } from "../../shared/ui/sort_rows";
-import { isPast, labelOf, loadList, M, maxText, nameIn, qOf, type Sheet, shown, toCalc } from "./state";
+import { goneText, isPast, labelOf, loadList, M, maxText, nameIn, qOf, type Sheet, shown, toCalc } from "./state";
 
 const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new WeakMap<Sheet, Calc>(), /** 지켜보는 견줄 시험(watch) */ at: 0, stop: null as null | (() => void) };
 // 이 보기를 떠나면 받은 것을 버린다: 견줄 시험의 점수를 고치고 돌아와도 고른 시험은 그대로라 다시 받지 않아, 앞 점수로 더한 합계가 화면과 엑셀에 남았다
@@ -30,10 +30,13 @@ const T = { sort: null as Sort | null };
 const kOf = (s: Sheet): Calc => { let k = P.calc.get(s); if (!k) { k = calc(toCalc(s)); P.calc.set(s, k); } return k; };
 /** 견줄 수 있는 시험: 같은 학년도의 다른 시험(차수 차례) */
 const others = (s: Sheet) => (M.list ?? []).filter((e) => e.school_year === s.exam.school_year && e.id !== s.exam.id).sort((a, b) => a.round - b.round);
-/** 견줄 시험: 주소(b)에 있으면 그것, 없으면 응시자가 있는 바로 앞 차수, 앞이 없으면 바로 뒤 차수(응시자가 있는 시험이 없으면 빈 시험에서 같은 차례로) */
+/** 사람이 고른 견줄 시험이 새로 받은 목록에 없음(그사이 삭제). 다른 학년도의 시험이면 아님 */
+const pairGone = (): boolean => !!M.pairId && !!M.list && !M.list.some((e) => e.id === M.pairId);
+/** 견줄 시험: 주소(b)에 있으면 그것(그 시험이 없어졌으면 0 — 다른 시험으로 넘기지 않음), 없으면 응시자가 있는 바로 앞 차수, 앞이 없으면 바로 뒤 차수(응시자가 있는 시험이 없으면 빈 시험에서 같은 차례로) */
 export function partnerOf(s: Sheet): number {
   const o = others(s);
   if (o.some((e) => e.id === M.pairId)) return M.pairId;
+  if (pairGone()) return 0;
   const near = (l: typeof o) => [...l].reverse().find((e) => e.round < s.exam.round) ?? l.find((e) => e.round >= s.exam.round);
   return (near(o.filter((e) => e.takers > 0)) ?? near(o))?.id ?? 0;
 }
@@ -47,7 +50,7 @@ export function pairTabs(app: App, id: number): { tabs: Tab[]; on: string } {
 export function pairCond(app: App, s: Sheet): TemplateResult {
   const o = others(s), cur = partnerOf(s);
   return html`<span class="note" aria-hidden="true">함께 볼 시험</span><select class="sel" aria-label="함께 볼 시험" ?disabled=${!o.length} @change=${(e: Event) => setQ(app, () => { M.pairId = Number((e.target as HTMLSelectElement).value); })}>
-    ${o.length ? o.map((e) => html`<option value=${String(e.id)} .selected=${live(e.id === cur)}>${e.round}차 · ${e.title}</option>`) : html`<option>없음</option>`}</select>`;
+    ${o.length && !cur ? html`<option value="" disabled .selected=${live(true)}>시험 고르기</option>` : nothing}${o.length ? o.map((e) => html`<option value=${String(e.id)} .selected=${live(e.id === cur)}>${e.round}차 · ${e.title}</option>`) : html`<option>없음</option>`}</select>`;
 }
 
 /** quiet: 보이는 표를 둔 채 새로 받는다(견줄 시험이 바뀜). 못 받으면 표를 그대로 두고 다음 확인 때 다시 */
@@ -92,6 +95,7 @@ const mean = (l: (number | null)[]): number | null => { const v = l.filter((x): 
 
 export function pairMain(app: App, s: Sheet): TemplateResult {
   const bid = partnerOf(s);
+  if (!bid && pairGone() && others(s).length) return html`<div class="content"><div class="card"><div class="empty" role="alert" data-testid="pair-gone">${goneText(M.pairId, "함께 보던 시험")}</div></div></div>`;
   if (!bid) return html`<div class="content"><div class="card"><div class="empty">같은 학년도에 시험이 하나뿐입니다. 두 시험 합산 · 비교는 같은 학년도의 두 시험을 봅니다.</div></div></div>`;
   // 고른 시험이 바뀌거나(다른 분 입력 포함) 견줄 시험이 바뀌면 다시 받는다
   const key = `${s.exam.school_year}:${s.exam.id}:${s.exam.ver}:${s.exam.revs.math}:${s.exam.revs.sci}:${M.people ?? ""}:${bid}`; // M.people = 응시자 명부 번호: 이름을 고치면 표의 이름도 새로

@@ -22,6 +22,7 @@ import { classLogButton } from "./log";
 import { className, dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
 import { oddBanner } from "./ratio_bad";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 interface Pt { term_id: number; on: string; week: string }
 type Target = "all" | "class" | "student";
@@ -45,6 +46,8 @@ async function load(app: App): Promise<void> {
   L.busy = false; app.redraw();
 }
 export const setsAgain = (): void => { L.dirty = -1; };
+/** 다른 화면에 다녀옴: 지금 받는 중이 아니면 다시 그릴 때 새로 받는다(보이던 목록은 그대로) */
+export const setsBack = (): void => { if (!L.busy) setsAgain(); };
 /** 목록(없으면 받는다). 받는 중이면 null. 못 받은 까닭은 그 학기에만 보인다 — 다른 학기로 옮기면 새로 받는다 */
 export function setsOf(app: App): SetsResp | null {
   if (!L.busy && (L.term !== S.termId || (!L.err && L.dirty !== weeklyDirty.n))) void load(app);
@@ -71,7 +74,9 @@ function oldLine(app: App, d: SetsResp): TemplateResult | typeof nothing {
   return html`<p class="note" data-testid="rp-old" style="margin:var(--sp-2) 0 0">전에 정해 둔 리포트: ${d.old.map((o, i) => html`${i ? ", " : ""}<a class="lnk" href=${href(app.ws, "class", String(S.termId), "report", String(d.classes[0].id), o.no ? String(o.no) : "nov")}>${o.name}</a>(${EV} ${mocksText(d, o.mock_ids)})`)}</p>`;
 }
 
+const SEEN = newSeen();
 export function reportListMain(app: App): TemplateResult {
+  if (cameBack(SEEN)) setsBack(); // 다른 화면에 다녀오면 보이던 목록은 둔 채 새로(그사이 다른 분이 만들거나 고치거나 삭제한 리포트)
   const ad = can(app, "scores_weekly", "editor"), d = setsOf(app), err = setsErr(app);
   const make = html`<button class="btn pri" ?disabled=${!d} @click=${() => d && makeDialog(app, d)}>리포트 만들기</button>`;
   // 단추마다 칸 하나(원장님: "단추가 2개씩 같은 열에 들어가지 않게")

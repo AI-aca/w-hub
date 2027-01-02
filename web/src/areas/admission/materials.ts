@@ -19,6 +19,8 @@ import { GONE } from "./state";
 import { takeNew } from "./seen_fields";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 
 const MAX = 20 * 1024 * 1024 /* 서버 lib/admission_mat.ts MAT_BUCKET 과 같게 */, NAME_MAX = 200;
 /** 올릴 수 없는 까닭("" = 올림). 이름이 길면 서버가 잘라 넣지 않고 거절하므로, 파일을 다 보낸 뒤가 아니라 고를 때 알린다(틀96) */
@@ -51,17 +53,28 @@ const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 const schoolOf = (m: Mat) => m.school_name || findSchool(m.file_name) || "기타";
 
 // 요청 번호: 자료 종류·숨긴 파일 보기를 바꾸면 새로 부르고, 늦게 온 앞 종류 응답은 버린다(검수 Es150 과 같은 꼴 — 예전에는 앞 종류 목록이 새 종류 탭 아래 들어올 수 있었음)
+interface ListRes { rows: Mat[]; schools?: string[]; gifted?: string[] }
 async function load(app: App): Promise<void> {
   if (M.ws !== app.ws) { M.rows = null; return; } // 답을 기다리는 사이 작업공간을 옮김: 돌아오면 새로 받는다(옮긴 작업공간의 파일을 앞 자리에 싣지 않음, 틀299)
   const my = ++M.seq;
   M.loading = true; app.redraw();
   try {
-    const r = await api<{ rows: Mat[]; schools?: string[]; gifted?: string[] }>("admMatList", { kind: M.kind, archived: M.archived });
+    const r = await api<ListRes>("admMatList", { kind: M.kind, archived: M.archived });
     if (my !== M.seq) return;
-    // 작업공간 B: 이미 올린 자료의 학교도 고르기에(설정의 학교만 넣어 표에 있는 학교가 고르기에 없던 것 — 찾기 시험 여덟째). 작업공간 A 는 서버가 gifted 에 넣어 준다
-    M.rows = r.rows; M.schools = r.schools ? [...new Set([...r.schools, ...r.rows.map((m) => m.school_name.trim()).filter((n) => n && n !== "기타")])] : null; M.gifted = r.gifted ?? []; M.err = "";
+    put(r);
   } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); }
   M.loading = false; app.redraw();
+}
+function put(r: ListRes): void {
+  // 작업공간 B: 이미 올린 자료의 학교도 고르기에(설정의 학교만 넣어 표에 있는 학교가 고르기에 없던 것 — 찾기 시험 여덟째). 작업공간 A 는 서버가 gifted 에 넣어 준다
+  M.rows = r.rows; M.schools = r.schools ? [...new Set([...r.schools, ...r.rows.map((m) => m.school_name.trim()).filter((n) => n && n !== "기타")])] : null; M.gifted = r.gifted ?? []; M.err = "";
+}
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 표는 둔 채 뒤에서 새로(그사이 다른 분이 올리거나 숨긴 파일) */
+async function again(app: App): Promise<void> {
+  const seq = M.seq, ws = M.ws;
+  const r = await behind(() => api<ListRes>("admMatList", { ws, kind: M.kind, archived: M.archived }), () => M.seq === seq && M.ws === ws && !!M.rows);
+  if (r) { put(r); app.redraw(); }
 }
 const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void load(app); };
 
@@ -72,13 +85,16 @@ export function materialsMain(app: App): TemplateResult {
   const hd = head({ title: fo ? "입학요강" : "입학요강·지난 입학시험" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
   // 작업공간을 바꾸면 앞 작업공간 요청은 버리고(번호 올림) 바로 새로 부른다
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false, kind: "guide", schools: null, gifted: [], loading: false, seq: M.seq + 1 });
+  const back = cameBack(SEEN);
+  if (back && M.err) M.err = "";
   if (!M.rows && !M.loading && !M.err) void load(app);
+  else if (back && M.rows && !M.loading) void again(app);
   // wide = 올리기·고치기·숨기기까지(센터 제한 관리는 숨긴 파일 보기까지만 — 모든 센터가 같이 쓰는 자료, 서버 admWideOnly)
   const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor"), wide = admin && admWide(app);
   const kinds = html`<div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
     html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; if (!M.busy) M.ups = M.ups.filter((u) => u.state === "fail"); reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div></div>`;
   const all = M.rows ?? [];
-  const years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
+  const years = [...new Set([...all.map((m) => matYearOf(m.file_name)), M.year].filter(Boolean))].sort().reverse(); // 고른 연도 · 학교는 새 목록에 없어도 고르기에 남긴다(칸이 비어 보이면 무엇으로 거른 표인지 알 수 없음)
   const th = sortTh(MS, app.redraw), list = sortRows(all.filter(inCond),
     [{ key: "n", label: "", value: (m) => m.file_name }, { key: "s", label: "", value: (m) => schoolOf(m) || null }, { key: "z", label: "", value: (m) => m.file_size }, { key: "at", label: "", value: (m) => m.created_at }, { key: "by", label: "", value: (m) => m.by_name || null }], MS);
   return html`${hd}<div class="content">
@@ -87,9 +103,9 @@ export function materialsMain(app: App): TemplateResult {
     <div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 목록`}><div class="cb">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-          <option value="">모든 연도</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
+          <option value="">모든 연도</option>${years.map((y) => html`<option value=${y} ?selected=${M.year === y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" style="width:auto" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-          <option value="">전체 학교</option>${schoolOpts(M.school)}<option value="기타">기타</option></select>
+          <option value="">전체 학교</option>${schoolOpts(M.school)}${M.school && M.school !== "기타" && !schoolList().includes(M.school) ? html`<option value=${M.school} selected>${M.school}</option>` : nothing}<option value="기타" ?selected=${M.school === "기타"}>기타</option></select>
         <span class="note">${M.archived ? "숨긴 파일" : "파일"} ${list.length}개</span>
         <div class="sp" style="flex:1"></div>
         ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}

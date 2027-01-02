@@ -24,8 +24,7 @@ import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸�
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { stuBack } from "./stutabs";
-import { cameBackStale } from "../../shell/fresh";
-import { byCenter, centerName, defaultPicks, dropList, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, shownIn, staleOne, toList, toOne, toTab } from "./state";
+import { byCenter, centerName, defaultPicks, dropList, inYearRows, label, leaveDetail, listBack, loadDetail, loadList, openOne, qOf, refreshSummary, type Row, S, shownIn, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, specialParts, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { qtip } from "../../shared/ui/qtip";
@@ -61,10 +60,10 @@ export function studentsView(app: App): View {
     Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", once: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
-  else if (!app.route.parts[0] && app.route.menu === "students" && cameBackStale(LIST) && S.loaded && !S.loading) void loadList(app); // 다른 메뉴에서 바꾸고 돌아옴
   stuSlot.changed = (id) => { if (id === S.detailId) void refreshSummary(app, id); };
   const sel = app.route.parts[0] ?? "";
-  if (sel && sel !== "new" && (sel !== S.detailId || staleOne())) void loadDetail(app, sel);
+  if (sel && sel !== "new") openOne(app, sel);
+  else if (app.route.menu === "students") listBack(app);
   if ((!sel || sel === "new") && S.detailId) leaveDetail();
   // 옛 등록 주소(students/new · students/new/many): 목록 위에 [학생 등록] 창을 그 탭으로 연다(화면은 목록 — 뼈대 9절). 닫으면 목록 주소로
   if (sel === "new") openNewFromUrl(app); else regAt = "";
