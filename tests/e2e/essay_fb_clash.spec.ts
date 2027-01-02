@@ -125,13 +125,15 @@ test("저장하는 동안 더 쓴 피드백: 그사이 다른 분이 또 저장�
   // 둘째 바퀴의 "내 가상 글 1"은 화면이 마지막으로 받은 글과 같다 — 저장하는 동안 그 글로 되돌려 써도 버려지지 않아야 한다
   for (const both of [false, true]) {
     await fb(p).fill("내 가상 글 1");
+    let once = true; // { times: 1 } 은 화면이 스스로 보내는 다른 요청(me 등)에도 한 번을 써 버린다 — 저장 요청만 센다
     await p.route(API, async (r) => {
-      if (!(r.request().postData() ?? "").includes('"admEssaySave"')) return r.fallback();
+      if (!once || !(r.request().postData() ?? "").includes('"admEssaySave"')) return r.fallback();
+      once = false;
       const x = await r.fetch();
       await fb(p).fill("내 가상 글 1 이어 씀");
       if (both) await other(request, "남이 그사이 쓴 가상 글");
       await r.fulfill({ response: x });
-    }, { times: 1 });
+    });
     const back = p.waitForResponse((r) => (r.request().postData() ?? "").includes('"admEssayGet"'));
     await save(p); await back;
     await expect(p.locator(".head").getByRole("button", { name: "저장", exact: true })).toBeEnabled();
