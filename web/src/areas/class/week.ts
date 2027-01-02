@@ -22,27 +22,30 @@ import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, noneHere, S, subjName } from "./state";
-import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, SHEET, sheetKey, staffNames, STAT, status, type Status, statusKey, termStaff, toHref, UI, type View, VIEWS, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
+import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, refreshStatus, RQ, SHEET, sheetKey, staffNames, STAT, status, type Status, statusKey, termStaff, toHref, UI, type View, VIEWS, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
 import { outReady } from "./out_ready";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
+import { freshWeek, goneOf, goneSession } from "./week_gone";
 import { nowView } from "./week_now";
 import { nextWaitLine } from "./next_wait";
 import { SEL_FIT, SEL_LONG } from "./syllabus";
 
 export { clearWeekQueue } from "./week_state";
 
-const SEEN = newSeen();
+const SEEN = newSeen(), AWAY = newSeen();
 export function weekMain(app: App, parts: string[]): TemplateResult {
   // 떠났다가 다시 열거나 보기를 바꾸면 새로 받는다: 한 항목씩에서 고친 값 · 되돌린 값 · 다른 화면에서 옮긴 반이 한 주씩에 옛 표로 남아 있고, 그 칸을 고치면 '다른 분이 바꿨다'고 묻던 것(전수조사 26번)
   const back = cameBack(SEEN, parts[0] ?? "now");
   if (back) { W.key = ""; W.gkey = ""; }
+  const away = cameBack(AWAY); // 다른 화면에 다녀옴(보기를 바꾼 것은 빼고)
   if (W.skey !== statusKey(S.termId)) void loadStatus(app, S.termId);
   // 입력 현황은 칸 수(n/m)를 보이므로, 받은 뒤 칸을 저장했으면(weeklyDirty — 다른 보기 · 다른 창에서 넣은 것 포함) 들어올 때 새로 받는다(보이는 표는 둔 채).
   //   다른 보기(주간 입력 · 항목별)는 주차 목록만 쓰므로 저장마다 다시 받지 않는다(걷기 12-23 — 출석을 넣고 입력 현황에 와도 0/3 그대로였다)
   else if (parts[0] === "fill" && [back, cameBackStale(STAT), W.sdirty !== weeklyDirty.n].some(Boolean) && W.st) void loadStatus(app, S.termId, true);
-  // 주소에 주가 없으면(왼쪽 메뉴로 들어옴) 기록이 있는 주를 보고 열 주를 정하므로, 그사이 저장한 것이 있으면 먼저 새로 받는다
-  else if ((parts[0] ?? "now") === "now" && !parts[3] && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId);
+  // 주소에 주가 없으면(왼쪽 메뉴로 들어옴) 기록이 있는 주를 보고 열 주를 정하므로, 그사이 저장한 것이 있거나 다른 화면에 다녀왔으면(다른 분이 넣었을 수 있음) 먼저 새로 받는다
+  else if ((parts[0] ?? "now") === "now" && !parts[3] && W.st && (away || W.sdirty !== weeklyDirty.n)) void loadStatus(app, S.termId);
+  else if (away && W.st) void refreshStatus(app);
   const st = W.st;
   // 쓰면 바로 저장 글(auto)은 고칠 수 있는 분에게만 — 열람 계정에는 숨김(총괄 12-21)
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
@@ -62,6 +65,9 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   // 주소 읽기 · 빈 칸 채우기(바꾸면 주소를 고쳐 쓴다 — 새로 고쳐도 같은 표)
   const [v0, c0, s0, x0] = parts;
   const view: View = VIEWS.some(([k]) => k === v0) ? v0 as View : "now";
+  // 주소에 적힌 반 · 과목 · 주 · 항목이 목록에서 빠졌으면 다른 것으로 넘어가지 않고 알린다(입력 현황은 모든 반을 보이고 칠 칸이 없다)
+  const gone = view === "fill" ? null : goneOf(app, st, view, c0, s0, x0 ?? "");
+  if (gone) return shell(gone);
   const fc = firstCol(st)!;
   let cls = Number(c0) || 0, sub = Number(s0) || 0;
   if (!st.cols.some((c) => c.class_id === cls)) { cls = fc.class_id; sub = fc.subject_id; }
@@ -78,7 +84,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
   else x = x === "all" || x === "mine" ? x : st.cols.some((c) => myCol(st, c)) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
-  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { if (parts.length < 4) settle(app, toHref(app, p)); else replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
+  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { if (!x0) freshWeek(); if (parts.length < 4) settle(app, toHref(app, p)); else replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
 
   // 보기 탭(이번 주 · 항목별 · 입력 현황): 조건 줄 맨 앞(lead). 반 · 과목은 보기를 바꿔도 그대로
   const vt = html`<div class="seg" role="tablist" aria-label="보기">${VIEWS.map(([k, l]) => html`<button role="tab" class=${k === view ? "on" : ""} aria-selected=${k === view ? "true" : "false"}
@@ -103,6 +109,8 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     if (W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true); // 주 고르기의 '기록 있음'도 방금 저장한 것까지
   }
   const sh = W.key === sheetKey(cls, sub, wk, sid) ? W.sheet : null;
+  const moved = sh && !W.err ? goneSession(app, sh, p, wk, sid) : null;
+  if (moved) return shell(moved, { cond });
   const ed = !!sh?.can_edit;
   return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
     { cond,

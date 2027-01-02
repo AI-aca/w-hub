@@ -30,7 +30,8 @@ async function list(tx: Tx, ws: string, c: Cond) {
   const rows = await tx`select count(*) over()::int as n, a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.submitted_at, a.test_date, a.is_overtime,
       a.total_score::float8 as total, a.max_score::float8 as max, a.grade_status, a.source, a.ver,
       (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null) as pending,
-      (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null and s.ai_failed) as ai_failed
+      (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null and s.ai_failed) as ai_failed,
+      (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.answer ~ '[^[:space:]]') as answered, (select count(*)::int from assess.item_scores s where s.attempt_id = a.id) as items
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
       cross join lateral (select coalesce(a.test_date, (coalesce(a.submitted_at, a.started_at) at time zone 'Asia/Seoul')::date) as day) d
     where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null
@@ -39,10 +40,11 @@ async function list(tx: Tx, ws: string, c: Cond) {
     order by coalesce(a.submitted_at, a.test_date::timestamptz) desc nulls last, a.id desc limit ${c.want}`;
   return { ...cut(rows), years: (h.years as string[]).sort().reverse(), recent };
 }
-/** 문항마다 학생이 본 질문과 그때의 정답(시작할 때의 시험지). key_now = 뒤에 고친 지금 정답 — 그때와 다를 때만 */
+/** 문항마다 학생이 본 질문과 그때의 정답(시작할 때의 시험지). key_now = 뒤에 고친 지금 정답 — 그때와 다를 때만.
+ *  ai_last = 지금 점수를 마지막으로 매긴 것이 AI(ai_graded 는 선생님이 고친 뒤에도 남는 '풀이가 있음' 표시) */
 async function detail(tx: Tx, attemptId: number) {
   const rows = await tx`select s.item_id::int as item_id, i.bank_question_id::int as question_id, i.no, i.area as section, i.difficulty, i.max::float8 as max, s.answer, s.score::float8 as score, s.correct,
-      s.ai_graded, s.ai_failed, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer,
+      s.ai_graded, s.ai_failed, (s.score is not null and s.updated_by = 'ai') as ai_last, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer,
       case when n.qtype = q.qtype and btrim(n.answer) <> btrim(q.answer) then n.answer end as key_now
     from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)} left join bank.questions n on n.id = i.bank_question_id
     where s.attempt_id = ${attemptId} order by i.sort, i.id`;
@@ -51,7 +53,7 @@ async function detail(tx: Tx, attemptId: number) {
 
 export default [
   /** 채점 목록: { paper_id?, status?('ungraded'|'graded'|'confirmed'), year?('2026'), since?(이날 뒤 응시만), auto?, want?(줄 수) }
-   *  → rows(점수 빈 문항 수 · AI 실패 수) · total(조건에 맞는 전체 수 — rows 보다 많으면 잘린 것) · years(연도 · 기간을 거르기 전의 응시 연도들) · recent(기간을 걸렀는지) */
+   *  → rows(점수 빈 문항 수 · AI 실패 수 · 답을 쓴 문항 수 answered / 모든 문항 수 items) · total(조건에 맞는 전체 수 — rows 보다 많으면 잘린 것) · years(연도 · 기간을 거르기 전의 응시 연도들) · recent(기간을 걸렀는지) */
   defineAction({
     name: "diagGradeList", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, body }) => {
