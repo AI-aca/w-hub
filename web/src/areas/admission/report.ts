@@ -6,12 +6,12 @@
 //   상자(조언·카드·칸·문단 등) 경계에서 자르고 제목 바로 뒤에서는 자르지 않음, 3배 해상도, JPEG 92%.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { numText as nt } from "../../shared/core/numtext";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { pct0 } from "../../shared/core/round1";
 import { brandSettled } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
-import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui"; import { saidAs } from "../../shared/ui/net_lost";
 import { marginBoxes } from "../../shared/ui/paper";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
@@ -51,7 +51,7 @@ interface Rep {
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; center?: string; school_name: string };
-  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; owner_ask?: boolean; no_terms?: string[] };
+  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; /** 보고 있는 조언의 표시(서버 함수 배포 전이면 없음) */ advice_sum?: string; owner_ask?: boolean; no_terms?: string[] };
   report: Rep;
 }
 
@@ -117,7 +117,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
-      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
+      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id, a.advice_sum)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
       ${par ? html`<button class="btn pri" @click=${() => printIt(fname)}>인쇄</button>
         <button class="btn" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
     </div>
@@ -358,7 +358,7 @@ async function pdfBytes(): Promise<Uint8Array> {
 }
 
 /** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단 결과표를 새로 읽음 */
-async function redo(app: App, did: number): Promise<void> {
+async function redo(app: App, did: number, seen?: string): Promise<void> {
   if (R.busy) return;
   if (!(await ask("조언 다시 만들기", "조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.", "다시 만들기"))) return;
   if (R.busy) return;
@@ -367,7 +367,7 @@ async function redo(app: App, did: number): Promise<void> {
   R.busy = "만드는 중… (몇 분 걸릴 수 있습니다)"; app.redraw();
   let started = false;
   try {
-    const { job_id } = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: did });
+    const { job_id } = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: did, seen });
     if (R.key !== key) return; // 그사이 다른 결과표로 옮김(바쁨은 load 가 이미 비움)
     started = true;
     R.stop = every(3000, async () => {
@@ -382,7 +382,13 @@ async function redo(app: App, did: number): Promise<void> {
       }
       return true;
     });
-  } catch (e) { toast(errMsg(e), "bad"); } finally {
+  } catch (e) {
+    // 그사이 다른 분이 새로 만듦: 시작하지 않고 그 조언을 보인다. 읽어 보고 다시 누르면 전처럼 묻고 만든다
+    if (e instanceof ApiError && e.code === "advice_changed" && R.key === key) {
+      const say = saidAs("그사이 다른 분이 이 조언을 새로 만들어, 다시 만들지 않고 새 조언을 불러왔습니다. 읽어 본 뒤에도 다시 만들려면 한 번 더 누르세요.", { why: errMsg(e) }), [d, m] = key.split("/");
+      await load(app, Number(d), m as Mode); toast(say, "bad");
+    } else toast(errMsg(e), "bad");
+  } finally {
     if (!started && R.key === key) { R.busy = ""; app.redraw(); }
   }
 }

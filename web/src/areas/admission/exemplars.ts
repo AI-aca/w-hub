@@ -22,12 +22,12 @@ import { admWide, wideNote } from "./wide"; import { takeNew } from "./seen_fiel
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy, blockOf } from "./ailock";
-import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, kindOf, OUT_KO, OUTCOMES } from "./exwords";
+import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, kindOf, OUT_KO, OUTCOMES, seenDone } from "./exwords";
 export interface ExFile {
   id: number; outcome: string; display_name: string; school_name: string; file_size: number; parse_status: "" | "parsing" | "done" | "failed"; status: string;
   created_at: string; chars: number; by_name: string; cases: number; job_id: string | null; job_kind: string | null;
   /** 추출을 끝까지 마친 적이 있음(저장 0건이어도 AI 요금은 들었음) */
-  extracted: boolean; /** 원본을 완전히 삭제함 · 학생 생기부 파일을 같이 씀 */ purged?: boolean; shared?: boolean;
+  extracted: boolean; /** 마지막으로 마친 문장 모으기(서버 함수 배포 전이면 없음) */ done_job?: string | null; /** 원본을 완전히 삭제함 · 학생 생기부 파일을 같이 씀 */ purged?: boolean; shared?: boolean;
 }
 /** 이미 추출한 파일(사례가 있거나 추출을 마친 적이 있음) — 다시 하려면 요금 확인 창(PR #54 검수 낮음) */
 const didExtract = (f: ExFile) => f.cases > 0 || f.extracted;
@@ -149,7 +149,7 @@ async function exOne(f: ExFile): Promise<void> {
   try {
     addLog(X.logsX, `${tag} 문장 모으기 시작 (몇 분 걸릴 수 있습니다)`);
     let r: { job_id: string; running?: boolean };
-    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { ws: W, file_id: f.id, ...(didExtract(f) ? { redo: true } : {}) }), tag + " 문장 모으기", X.logsX); } catch (e) {
+    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { ws: W, file_id: f.id, ...(didExtract(f) ? { redo: true, seen_done: seenDone(f) } : {}) }), tag + " 문장 모으기", X.logsX); } catch (e) {
       if (!(e instanceof ApiError && e.code === "already_extracted")) throw e;
       tEnd(X.st[f.id]!); X.sel.delete(f.id); S({ state: "done", msg: "이미 모음" }); addLog(X.logsX, `${tag} 이미 문장을 모은 파일이라 다시 하지 않았습니다`, "w");
       return;
