@@ -7,8 +7,10 @@ import * as n from "../../web/src/shared/ui/net_lost";
 class Box { gone = false; dataset: Record<string, string>; constructor(msg: string) { this.dataset = { msg, at: String(Date.now()), kind: "bad" }; } querySelector(): null { return null; } }
 let boxes: Box[] = [];
 const G = globalThis as unknown as Record<string, unknown>;
-G.location ??= { hash: "#/b/diag" };
-G.document = { querySelectorAll: () => boxes.filter((b) => !b.gone) };
+// 가짜 창 값은 이 파일의 시험 동안만 둔다 — 남기면 같은 묶음에서 뒤에 읽히는 시험이 lit 을 읽다 진다(createTreeWalker is not a function)
+const FAKE: Record<string, unknown> = { location: { hash: "#/b/diag" }, document: { querySelectorAll: () => boxes.filter((b) => !b.gone) } };
+test.beforeAll(() => { Object.assign(G, FAKE); });
+test.afterAll(() => { for (const k of Object.keys(FAKE)) delete G[k]; });
 type Body = Record<string, unknown>;
 type Call = [action: string, body: Body];
 const key = ([action, body]: Call) => JSON.stringify([action, "b", body]);

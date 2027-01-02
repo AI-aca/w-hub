@@ -92,7 +92,7 @@ export function rankMain(app: App, part?: string): TemplateResult {
   const key = `${S.termId}:${g.key}:${evalOn()}`;
   if (R.key !== key || R.dirty !== ver()) void load(app, key, g);
   const d = R.key === key ? R.data : null;
-  const xlsx = async () => { if (await outReady("내보내기", () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "rank", R, () => R.dirty !== ver()) && R.data) exportRank(R.data, g); };
+  const xlsx = async () => { if (await outReady("내보내기", () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "rank", R, () => R.dirty !== ver()) && R.data) exportRank(R.data, rankGroups(classes()).find((x) => x.key === g.key) ?? g); }; // 반 이름은 새로 받은 것
   const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="같이 석차 낼 반"
     @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
     ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "같이 석차 낼 반")}${evalOnPick(app)}`) });
