@@ -149,7 +149,7 @@ export function saidAs(text: string, { why = DECLINED, of }: { why?: string; of?
   return text;
 }
 /** 보낼 때마다 바뀌는 칸을 뺀 내용: 막힌 것을 그대로 다시 누른 저장은 이것이 같다. 무작위 열쇠 · 화면이 본 판이나 앞 값(from) · 옮길 때 화면이 본 옆 줄(over) · 물어 보고 확인했다는 표시 */
-const SEND_KEYS = new Set(["client_key", "was_keys", "req", "ver", "draft_ver", "from_ver", "stamp", "base", "base_at", "from", "over", "dup_ok", "memo_ok", "force", "acks", "avg_seen", "seen", "check", "ask_grade"]);
+const SEND_KEYS = new Set(["client_key", "was_keys", "req", "ver", "draft_ver", "from_ver", "stamp", "base", "base_at", "from", "over", "dup_ok", "memo_ok", "force", "acks", "avg_seen", "took", "took_seen", "seen", "check", "ask_grade"]);
 const bare = (id: string): string => JSON.stringify(JSON.parse(id), (k, v: unknown) => SEND_KEYS.has(k) ? undefined : v);
 /** 대상이 같은 저장: 동작 · 작업공간과 자리가 적은 대상 칸(of)들이 모두 같음 — 값은 보지 않는다 */
 function sameTarget(old: string, now: string, of: string[] = []): boolean {

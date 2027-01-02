@@ -112,7 +112,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
 export function foPart(app: App, id: string): StuPart {
   const back = cameBack(SEEN, id); // 떠났다가 다시 열면 새로 받는다(다른 분이 새로 넣은 점수 대신 앞서 본 점수가 남아 있었다). 고치던 칸이 있으면 그대로 둔다
   if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false, ids: "", seen: null }); void load(app, id); }
-  else if (back && B.data && !B.dirty && !B.busy) void load(app, id, 0, true);
+  else if (back && B.data && !B.dirty && (!B.busy || !B.form)) void load(app, id, 0, true); // 저장 중이라도 버리고 돌아와 칸이 없으면 받는다(칸이 사라진 채로 있었다)
   // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽는다. 채점 입력 칸은 고친 것이 없으면 AI 가 뽑은 값으로 바꾸고, 있으면 그대로 두고 알린다
   if (D.job?.kind === "record_fo" && D.job.status === "done" && B.doneJob !== D.job.id) {
     B.doneJob = D.job.id;
@@ -233,29 +233,41 @@ async function save(app: App, id: string): Promise<void> {
   const f = B.form!;
   // 기다리는 사이 다른 학생으로 옮겼으면 새 학생 화면(입력 칸·저장 표시)을 건드리지 않는다(#161 세 번째 확인 검수 L3)
   const gone = () => B.sid !== id;
+  // 같은 학생이라도 칸 묶음이 바뀌었으면 고친 것을 버리고 떠났다가 돌아온 것이다(또는 [불러오기]) — 지금 칸은 저장하려던 글이 아니다(틀442)
+  const dropped = () => B.sid === id && B.form !== f;
+  const stop = (): boolean => {
+    if (!gone() && !dropped()) return false;
+    if (dropped()) B.st = "";
+    toast(gone() ? "다른 학생으로 옮겨 앞 학생의 점수는 저장하지 않았습니다." : "고친 것을 버려 점수를 저장하지 않았습니다.", "bad"); return true;
+  };
   let more = () => false;
   B.busy = true; B.st = "saving"; B.msg = ""; app.redraw();
   try {
     // 열어 둔 사이 다른 선생님이 새로 채점했는지 먼저 본다(이력은 쌓이지만, 모르고 다른 값으로 바꾸지 않게)
     const now = await api<Resp>("admForeignGet", { student_id: id });
     const top = now.list[0];
-    if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 점수는 저장하지 않았습니다.", "bad"); return; }
+    if (stop()) return;
     if (top && newer(top, B.seen) && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${josa(top?.by_name || "다른 분", "이")} 새로 점수를 넣었습니다(${top ? scoreSay(top.total, top.tb_string, top.alert) : ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
       if (!gone()) B.st = "";
       return;
     }
-    if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 점수는 저장하지 않았습니다.", "bad"); return; }
+    if (stop()) return;
     const basis = { ...Object.fromEntries(SUBJ.map(([k]) => [k, f.g[k]])), attendance: Object.fromEntries(ATT.map(([k]) => [k, f.att[k] === "" ? 0 : Number(f.att[k])])), schoolViolence: f.sv };
     const b = { student_id: id, basis, report: f.report };
     more = typedMore(() => [f.g, f.att, f.sv, f.report]);
     const r = await api<{ id: number; created_at: string; total: number; tb_string: string; alert: boolean }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
     KEYS.done(b);
     if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`, "ok"); if (L.data) void loadList(app); return; }
+    if (dropped()) { // 버리고 돌아옴: 저장한 점수를 칸까지 새로 받는다. 돌아와 새로 고친 것이 있으면 칸도 본 판(seen)도 그대로 — 저장할 때 '다른 점수 기록이 있습니다'를 묻는다
+      toast(`점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`, "ok"); if (L.data) void loadList(app);
+      B.st = ""; B.msg = ""; if (!B.dirty) await load(app, id, 0, true);
+      return;
+    }
     B.seen = { id: r.id, created_at: r.created_at };
     B.st = "saved"; B.msg = `점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`; toast(`점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = more(); B.fresh = false; // 칸의 값 = 방금 저장한 값(저장하는 동안 더 고쳤으면 아직 저장 전)
     if (B.dirty) { B.st = ""; B.msg = MORE; toast(MORE, "warn"); }
     await load(app, id);
-  } catch (e) { const m = errMsg(e); if (!gone()) { B.st = "failed"; B.msg = m; } toast(m, "bad"); } finally { B.busy = false; app.redraw(); }
+  } catch (e) { const m = errMsg(e); if (dropped()) B.st = ""; else if (!gone()) { B.st = "failed"; B.msg = m; } toast(m, "bad"); } finally { B.busy = false; app.redraw(); }
 }

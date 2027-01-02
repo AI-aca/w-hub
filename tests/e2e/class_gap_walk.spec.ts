@@ -178,7 +178,7 @@ test("299 경보 기준 네 칸: 저장 → 새로 고쳐도 그대로 · 관리
   await page.goto(url("care"));
   await page.getByTestId("care-rule").locator("summary").click();
   const rule = page.getByTestId("care-rule");
-  for (const t of ["지난번보다 22점 넘게", "반 평균보다 33점 넘게", "3번 이어서", "9일 안에"]) await expect(rule).toContainText(t);
+  for (const t of ["지난번보다 22점 이상", "반 평균보다 33점 이상", "3번 이어서", "9일 안에"]) await expect(rule).toContainText(t);
   await expect(page.locator(".kpi", { hasText: "경보 뒤 9일 안에 조치한 비율" })).toBeVisible();
 });
 

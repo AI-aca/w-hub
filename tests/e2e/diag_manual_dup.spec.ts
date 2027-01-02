@@ -21,7 +21,9 @@ let count: (n: string) => Promise<number>;
 test.beforeEach(async ({ request, page }) => { await page.setViewportSize({ width: 1707, height: 897 }); count = async (n) => ((await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.owner, WS)).rows as J[]).filter((r) => r.taker_name === n).length; });
 const enter = async (p: Page) => { await openAs(p, "md-dm@test.kr", `/#/${WS}/diag/manual?p=${S.p.pid}`, 45_000); await expect(p.getByTestId("diag-man-list")).toContainText("가상하나", LOAD); await listen(p); await p.getByTestId("diag-man-sections").click(); };
 const nm = (p: Page) => p.getByTestId("diag-man-name"), pt = (p: Page) => p.getByLabel("독해 점수", { exact: true }), go = (p: Page) => p.getByTestId("diag-man-save");
-const fill = async (p: Page, n: string, s = "1", day = DAY) => { await nm(p).fill(n); await p.getByTestId("diag-man-grade").selectOption("중3"); await p.locator('.diag input[type="date"]').fill(day); await pt(p).fill(s); };
+/** 학년 중3: 이 시험지의 대상 학년(중2)과 달라 한 번 묻는다. 넣은 뒤에는 중3 이 남아 있어 묻지 않는다 */
+const third = async (p: Page) => { const g = p.locator("select[data-testid=diag-man-grade]"); await expect(g).toHaveValue(/중[23]/, LOAD); if (await g.inputValue() === "중3") return; await g.selectOption("중3"); await p.getByRole("dialog", { name: "학년 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(g).toHaveValue("중3"); };
+const fill = async (p: Page, n: string, s = "1", day = DAY) => { await nm(p).fill(n); await third(p); await p.locator('.diag input[type="date"]').fill(day); await pt(p).fill(s); };
 const asked = (p: Page) => p.getByRole("dialog", { name: "같은 기록이 이미 있습니다" });
 const both = async (p: Page, name: string) => { for (const [width, height] of [[1280, 800], [1707, 897]]) { await p.setViewportSize({ width, height }); await shot(p, `${name}_${width}`); } };
 
