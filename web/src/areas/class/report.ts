@@ -34,12 +34,13 @@ import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repClass, repName, type Resp } from "./report_paper";
-import { rangeText, reportListMain, type RSet, setAt, setsBack, setsErr, setsOf } from "./report_make";
+import { rangeText, reportListMain, type RSet, setAt, setsErr, setsOf } from "./report_make";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { E, extraAgain, extraLate, extraOk, extraReady, extraWhy, linesOf, loadExtra, madeSheets, PLAN_F, type PlanF, planOf } from "./report_extra";
 import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
+import { setsBack } from "./report_make";
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
 

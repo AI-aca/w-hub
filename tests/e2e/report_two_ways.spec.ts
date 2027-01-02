@@ -136,6 +136,6 @@ for (const [name, menu, read] of [["석차", "rank", "evalResult"], ["관리 대
   for (const i of KIDS.keys()) await mark(i, "hw", "D");
   await open(p, at); await expect(tbl).toContainText(KIDS[0]); await p.waitForTimeout(600); const was = await text(), here = await p.evaluate(() => location.hash);
   await go(p, "#/weiz/students"); await expect(p.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "학생", exact: true })).toHaveAttribute("aria-current", "page"); await expect(p.locator("main.main")).toContainText(KIDS[0]);
-  await mark(0, "hw", "A+"); const h = await holdNext(p, read); await go(p, here); await expect.poll(text, "받는 동안 보이던 표").toBe(was); await shot(p, `127_${menu}_받는중`); h.free();
+  await mark(0, "hw", "A"); const h = await holdNext(p, read); await go(p, here); await expect.poll(text, "받는 동안 보이던 표").toBe(was); await shot(p, `127_${menu}_받는중`); h.free();
   await expect.poll(text, "다른 분이 넣은 점수").not.toBe(was); await shot(p, `127_${menu}_받은뒤`); expect(h.held(), "돌아와서 새로 받음").toBe(true);
 });
