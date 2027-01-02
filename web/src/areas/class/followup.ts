@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { lostKeys, type LostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { lostOr } from "./rowbase";
 import { longCells } from "../../shared/ui/long_cells";
@@ -95,21 +95,25 @@ function outText(w: FormOpt["win"], d: string): string {
   return `이 기록은 ${w.from < "1000" ? "" : `학기 처음(${md(w.from)}) ~ `}오늘까지의 기록이 아니라 이 목록에는 안 보${w.logs ? "입니다." : "이고 ‘조치 전’으로 남습니다."}`;
 }
 /** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 선생님·내용. 저장되면 done().
- *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 묻지 않고 닫힌 것(고친 것 없음)은 남겨 같은 학생·과목·경보로 다시 열면 그대로(F.key).
+ *  글과 다시 보내기 열쇠는 창마다 제 것(할 일 목록 164번: 하나를 같이 쓰면 저장 중에 닫고 다시 연 창에 앞 글이 들어 있고, 앞 저장의 답이 새 창의 '고친 것'을 지웠다).
+ *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 닫은 뒤에 저장이 실패한 글만 KEPT 에 남겨, 같은 학생·과목·경보로 다시 열면 그대로 보인다.
  *  저장 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다(savingLeave). 저장은 창을 연 그 학생(o.student_id)으로만 간다 */
-const F = { key: "", on_date: "", kind: KINDS[0], staff_id: "", body: "" };
+interface Draft { on_date: string; kind: string; staff_id: string; body: string }
+/** 창을 닫은 뒤에 저장이 실패한 글(새것이 앞). 답만 잃은 것일 수 있어 열쇠도 같이 둔다 — 다시 열어 고쳐 보내도 기록이 둘이 되지 않게 */
+interface Kept { key: string; f: Draft; keys: LostKeys }
+const KEPT: Kept[] = [];
 /** 다시 보내기 열쇠(항목 128): 응답을 못 받아 [저장]을 다시 눌러도 같은 내용이면 같은 열쇠 — 서버가 두 번 남기지 않는다 */
 const KEYS = sendKeys();
 export function openFu(app: App, o: FormOpt, done: () => void): void {
-  const key = `${o.student_id}:${o.subject_id}:${o.alert_key ?? ""}`;
-  if (F.key !== key) { const t = today(); Object.assign(F, { key, on_date: o.from && t < o.from ? o.from : t, kind: KINDS[0], staff_id: o.staff_id ?? "", body: "" }); }
-  const f = F;
+  const key = `${hereAt().term}:${o.student_id}:${o.subject_id}:${o.alert_key ?? ""}`, was = KEPT.find((x) => x.key === key), t = today();
+  const f: Draft = was ? { ...was.f } : { on_date: o.from && t < o.from ? o.from : t, kind: KINDS[0], staff_id: o.staff_id ?? "", body: "" };
+  const drop = () => { const i = was ? KEPT.indexOf(was) : -1; if (i >= 0) KEPT.splice(i, 1); }; // 이 창이 이어 쓴 남긴 글(저장했거나 버림)
   const staff = (S.meta?.staff ?? []).filter((s) => s.active || s.id === o.staff_id);
-  const st = { busy: false }, keys = lostKeys(KEYS);
+  const st = { busy: false, shut: false }, keys = was?.keys ?? lostKeys(KEYS);
   const L = longCells("followup", { body: ["내용은", 500] });
   L.input("body", f.body, () => {}); // 앞서 쓰다 남긴 글
-  const b0 = { ...F }; // 연 때의 값 — 이것과 달라야 고친 것
-  const dirty = () => F.key === key && (f.on_date !== b0.on_date || f.kind !== b0.kind || f.staff_id !== b0.staff_id || f.body !== b0.body);
+  const b0 = { ...f }; // 연 때의 값 — 이것과 달라야 고친 것
+  const dirty = () => f.on_date !== b0.on_date || f.kind !== b0.kind || f.staff_id !== b0.staff_id || f.body !== b0.body;
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     if (!f.on_date || !f.body.trim()) { document.querySelector<HTMLInputElement>("dialog[open] .fu-body")?.focus(); toast("날짜와 내용을 넣어 주세요.", "bad"); return; }
@@ -126,14 +130,18 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
       fresh = Number(r.id) || 0;
       keys.done(body);
       fuDirty.n++;
-      toast("기록했습니다.", "ok");
-      if (F.key === key) F.key = ""; // 답을 기다리는 사이 다른 학생 창을 열어 쓰고 있으면 그 글은 그대로(닫을 때 묻게)
+      drop();
+      if (st.shut) toast(`${o.name} 학생의 조치를 기록했습니다.`, "ok", { away: true }); else toast("기록했습니다.", "ok"); // 닫은 뒤면 지금 열린 창은 다른 창 — 누구 것인지 적고 그 창의 '고친 것'은 그대로
       fuBack.key = o.back ?? ""; fuBack.at = Date.now(); // 다시 받은 자료로 표를 다시 그린 뒤에도 이 줄 단추로(fuRefocus)
       st.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
-      close();
+      if (!st.shut) close();
       done();
       return;
-    } catch (e) { if (sent) lostOr(keys, sent, e); toast(errMsg(e), "bad"); }
+    } catch (e) {
+      if (sent) lostOr(keys, sent, e);
+      if (st.shut) { drop(); KEPT.unshift({ key, f: { ...f }, keys }); toast(`${o.name} 학생의 조치 기록에 쓴 글은 남아 있습니다. 같은 줄의 [조치 기록 쓰기]를 다시 누르면 보입니다. ${errMsg(e)}`, "bad", { away: true }); }
+      else toast(errMsg(e), "bad");
+    }
     st.busy = false; redraw();
   };
   openDialog(`조치 기록 — ${o.name}`, (close, redraw, cancel) => { const out = outText(o.win, f.on_date); return html`<div class="db"><div class="form">
@@ -147,8 +155,8 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
   </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>취소</button>
     <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`; },
   { dirty, leave: savingLeave(() => st.busy), lock: () => st.busy, onClose: () => {
-    L.clear();
-    if (!st.busy && dirty()) F.key = ""; // 고친 채 닫힘 = [버리고 닫기]를 고른 것
+    L.clear(); st.shut = true;
+    if (st.busy || dirty()) drop(); // 보내는 중(실패하면 그때 다시 남긴다) · 고친 채 닫힘 = [버리고 닫기]를 고른 것
     // 연 단추가 다시 그려져 없어졌으면 같은 줄의 새 단추로(창은 연 단추가 화면에 있을 때만 커서를 돌려준다)
     if (o.back) document.querySelector<HTMLElement>(`[data-fu="${CSS.escape(o.back)}"]`)?.focus({ preventScroll: true });
   } });

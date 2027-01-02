@@ -34,13 +34,15 @@ const SW = saveWait();
 guardLeave({ dirty: () => C.dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0], discard: () => { pick(C.school); clearMsg(); SW.drop(); }, saving: SW.now,
   msg: "저장하지 않은 공통면접질문이 있습니다. 옮기면 고친 내용이 없어집니다." });
 /** 학년도를 빨리 바꾸면 늦게 온 앞 학년도 응답은 버린다(받을 때 잡은 학년도와 지금 학년도 대조 — 누름 점검 항목 117 같은 꼴: 앞 학년도 질문이 지금 학년도 칸에 보였음).
- *  mine = 저장하는 동안 더 고친 것이 있음: 칸은 그대로 두고 판(sig)만 새로 받는다 */
-async function load(app: App, mine = false): Promise<void> {
+ *  고친 것(저장하는 동안 또는 이 목록을 기다리는 사이 — 할 일 목록 163번)이 있으면 칸은 그대로 두고, 그 학교의 바탕(질문 · 판 sig)도 내가 본 것으로 둔다:
+ *  그사이 다른 분이 저장했으면 다음 [저장]이 막혀 알린다(모르고 덮지 않게) */
+async function load(app: App): Promise<void> {
   const y = C.year, ws = C.ws;
   try {
     const d = await api<Resp>("admCiqGet", { ws, school_year: Number(y) });
     if (C.year !== y || C.ws !== ws) return;
-    C.data = d; C.err = ""; if (!mine) pick(C.school);
+    const mine = C.dirty && !!C.data, base = mine ? C.data!.groups.find((x) => x.school_name === C.school) : undefined; // C.data 가 비었으면 학년도를 막 바꾼 것 — 앞 학년도의 글을 새 학년도에 두지 않는다
+    C.data = base ? { ...d, groups: d.groups.map((x) => x.school_name === C.school ? base : x) } : d; C.err = ""; if (!mine) pick(C.school);
   } catch (e) { if (C.year !== y || C.ws !== ws) return; C.err = errMsg(e); }
   app.redraw();
 }
@@ -66,7 +68,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
     <p class="note" style="margin:0">'모든 학교 질문'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능) · 학생 화면에는 보이지 않습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" ?disabled=${busy && !gone} .value=${live(C.year)} @change=${async (e: Event) => {
-        const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; C.dirty = false; clearMsg(); void load(app); }}>
+        const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; C.dirty = false; clearMsg(); void load(app); app.redraw(); }}>
         ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
       <select class="sel" style="width:auto" aria-label="공통면접질문 학교" ?disabled=${busy && !gone} .value=${live(C.school)} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); clearMsg(); app.redraw(); }}>
@@ -97,12 +99,13 @@ async function save(app: App): Promise<void> {
   C.busy = true; clearMsg(); app.redraw();
   const done = SW.start(), wait = SW.now(), left = () => SW.now() !== wait; // left = 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다(done 을 부르기 전에 봄)
   try {
-    await api("admCiqSave", { ws: to.ws, school_year: Number(to.year), school_name: to.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
+    const r = await api<Group>("admCiqSave", { ws: to.ws, school_year: Number(to.year), school_name: to.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
     // 저장하는 동안 더 고친 질문을 새로 받은 글로 덮지 않는다(그사이 다른 학교로 옮겼으면 그 학교에서 고친 것)
     //   떠났으면 칸에는 버리고 남은 앞 글이 있다 — '더 고친 것'이 아니다(틀438). 돌아와 새로 고친 것이 있을 때만 남긴다
     const more = at === here() && !left() ? now() !== sent : C.dirty;
     C.msg = more ? "저장했습니다. 저장하는 동안 더 고친 내용은 아직 저장 전입니다." : "저장했습니다."; C.bad = false; C.more = more; toast(more ? C.msg : "공통면접질문을 저장했습니다.", more ? "warn" : "ok"); C.dirty = more; done(true);
-    await load(app, more);
+    if (at === here() && C.data) C.data = { ...C.data, groups: C.data.groups.map((x) => x.school_name === to.school ? { school_name: to.school, questions: r.questions, exclude_common: r.exclude_common, sig: r.sig } : x) }; // 저장된 것이 새 바탕
+    await load(app);
   } catch (e) {
     const gone = left() && !C.dirty;
     done(false); C.bad = true; C.stale = e instanceof ApiError && e.status === 409;
