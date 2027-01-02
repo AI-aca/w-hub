@@ -276,6 +276,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
         const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, ...keys.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
         if (!at) keys.done(nb);
         M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more(); if (f.kept) { M.st = ""; M.msg = ""; }
+        if (x) Object.assign(x, { ver: r.ver, day_date: b.day_date, category: b.category, start_time: b.start_time, end_time: b.end_time, slot_minutes: b.slot_minutes, breaks: b.breaks, interviewers: b.interviewers }); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         at = { id: Number(r.id), ver: r.ver }; if (!f.kept) close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
         await load(app);
       } catch (e) { if (!at) keys.lost(nb, refused(e)); f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
