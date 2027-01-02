@@ -31,6 +31,8 @@ import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
 import { admWide, targetAdd, wideNote } from "./wide";
 import { kstStamp } from "../../shared/core/kst";
 import { josa } from "../../shared/core/josa";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -59,7 +61,8 @@ guardLeave({ dirty, leaves: (old, now) => pathOf(old) !== pathOf(now), discard: 
   msg: "저장하지 않은 AI 지시문이 있습니다. 옮기면 고친 내용이 없어집니다." });
 // 목표 점수 · 구간 기준도 같은 물음(보내는 중이면 답을 기다린다)
 const SW = saveWait();
-guardLeave({ dirty: () => !!S.data?.scoring && JSON.stringify([S.target, S.cuts]) !== JSON.stringify(cellsOf(S.data.scoring)), leaves: (old, now) => pathOf(old) !== pathOf(now),
+const typing = (): boolean => !!S.data?.scoring && JSON.stringify([S.target, S.cuts]) !== JSON.stringify(cellsOf(S.data.scoring));
+guardLeave({ dirty: typing, leaves: (old, now) => pathOf(old) !== pathOf(now),
   discard: () => { if (S.data?.scoring) putScoring(S.data.scoring); SW.drop(); }, saving: SW.now, msg: "저장하지 않은 목표 점수 · 구간 기준이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 /** 늦게 온 답은 버린다: 기다리는 사이 작업공간을 바꿔 다른 요청이 나갔으면 번호가 다르다(입시 목록 state.ts loadList 와 같은 꼴) */
@@ -79,6 +82,13 @@ async function load(app: App): Promise<void> {
   if (my !== S.seq) return;
   S.loading = false;
   app.redraw();
+}
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 것은 둔 채 뒤에서 새로(그사이 다른 분이 고친 목표 점수 · 지시문). 쓰던 점수 · 구간이 있으면 쓰지 않는다. 지시문 글은 [고치기] 창이 열 때마다 새로 받는다 */
+async function again(app: App): Promise<void> {
+  const seq = S.seq, ws = S.ws, was = S.data;
+  const d = await behind(() => api<SettingsResp>("admSettings", { ws }), () => S.seq === seq && S.ws === ws && S.data === was && !typing() && !S.sBusy && !S.pBusy);
+  if (d) { S.data = d; if (d.scoring) putScoring(d.scoring); app.redraw(); }
 }
 /** 서버 기준 → 칸(문자열) */
 function cellsOf(v: Scoring): [string, { min: string; label: string }[]] { return [String(v.target), v.cutoffs.map((c) => ({ min: c.min == null ? "" : String(c.min), label: c.label }))]; }
@@ -178,7 +188,10 @@ export function settingsMain(app: App): TemplateResult {
   }
   S.nextTab = "";
   const hd = head({ title, chips: html`<span class="hfacts">관리 권한</span>`, save: setSaveState() });
+  const back = cameBack(SEEN, part);
+  if (back && !S.data) S.err = "";
   if (!S.data && !S.loading && !S.err) void load(app);
+  else if (back && S.data && !S.loading) void again(app);
   if (S.err) return html`${hd}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const fo = app.ws === "yonsei", prompts = myPrompts().length ? promptCard(app) : nothing;

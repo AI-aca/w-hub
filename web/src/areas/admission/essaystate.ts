@@ -236,6 +236,9 @@ export async function save(app: App): Promise<boolean> {
     E.st = "saved";
     toast("저장했습니다.", "ok");
     await load(app, d.track_id, { texts: its.map((i) => i.key), fbs: Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) });
+    // 연 뒤에 지원학교 · 문항이 바뀌었으면 쓰던 글이 화면에서 사라진 것처럼 보인다 — 어디에 저장됐는지 알림
+    const went = here() ? [...its, ...fbs].filter((i) => !i.old && !items().some((x) => x.key === i.key && !x.old)) : [];
+    if (went.length) toast(`그사이 지원학교나 문항이 바뀌었습니다. 쓰던 글은 ${[...new Set(went.map((i) => `[${i.school}] ${i.label}`))].join(", ")} 문항에 저장했습니다. 문항 고르는 칸의 '앞 지원학교' 줄에서 볼 수 있습니다.`, "warn");
     return true;
   } catch (e) {
     if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장하지 못했습니다. ${errMsg(e)}`, "bad", { away: true }); return false; } // 지금 보는 학생의 저장 표시 · 글은 건드리지 않음
