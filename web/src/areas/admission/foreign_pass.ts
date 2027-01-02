@@ -14,7 +14,7 @@ import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, loadList, regSaved, reloadAfter, type Row, sch, SHOWN, shownIn } from "./state";
-import { askSwap, copyLink, copySms, copyRenewed, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, savePass } from "./scilist";
+import { askSwap, copyLink, copySms, copyRenewed, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, pickPass, seePass } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
 import { targetAdd } from "./wide";
 import { classCell, targetCell } from "./foreign_list";
@@ -23,6 +23,7 @@ import { refPick } from "../../shared/ui/ref_student";
 import { josa } from "../../shared/core/josa";
 import { copyTurn } from "../../shared/core/copyturn";
 import { passWord } from "../../shared/ui/adm_school";
+import { leftPick } from "../../shared/ui/pick_seen";
 
 type Key = "result_1st" | "result_final";
 const KO: Record<Key, string> = { result_1st: "서류 전형", result_final: "최종 합격" };
@@ -37,7 +38,7 @@ function passCell(app: App, r: Row, k: Key): TemplateResult {
   const v = locked(r, k) ? "불" : picked(r, k) ?? shown(r, k);
   if (!can(app, "admission", "editor")) return html`<span class=${CLS[v] ?? "chip"}>${passWord(v)}</span>`;
   return html`<select class="sel pass" style="width:96px;margin-inline:auto;text-align-last:center" aria-label=${`${label(r)} ${KO[k]} 합불`} ?disabled=${locked(r, k)} @click=${stop}
-    @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
+    @mousedown=${(e: Event) => seePass(e, r, k)} @keydown=${(e: Event) => seePass(e, r, k)} @blur=${leftPick} @change=${(e: Event) => pickPass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${passWord(o)}</option>`)}</select>`;
 }
 
