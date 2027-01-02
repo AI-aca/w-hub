@@ -3,6 +3,7 @@
 // 커트라인 = 모의고사 쪽 assess.cutoffs 하나(총괄 결정 12-19). 그 줄 이름(예: "서울, 경기, KSA")은 시험마다 묶음이 달라(같은 도시가 회마다 다른 묶음에 듦)
 //   묶음 번호로 잇지 않고 **학교 단위**로 잇는다: 학교마다 그 회 커트라인 줄 가운데 이름에 그 학교 글자(SCHOOL_WORDS — 이 파일 한 곳)가 든 줄 하나의 값.
 //   맞는 줄이 없거나 둘 이상이면 값을 지어내지 않는다(null = 커트라인 없음, 그 회는 판단에서 빠짐). 실전특강 class.cutlines(옛 4묶음 GROUPS)는 지우지 않되 셈이 읽지 않는다.
+import { FULL, spanAt } from "./mock_full.ts";
 import { mean, type Trend } from "./weekly_eval.ts";
 
 /** 영재학교와 커트라인 그룹(원본 상수 그대로). [학교, 그룹 번호] */
@@ -53,16 +54,19 @@ export function cutBySchool(rows: { name: string; math: number | null; sci: numb
 /** 커트라인 표: 모의 회차 → 그룹 번호 → 값(빈 칸 null). 회차 키가 있으면 '그 회차에 커트라인 줄이 있음'(원본 cut[회차]). */
 export type Cut = Record<number, Record<number, number | null>>;
 
-/** 안전선과의 차이(점) → 판단. 0 이상 안전 · −10 이상 근접 · −20 이상 소신 · 그 아래 도전 */
+/** 안전선과의 차이(점) → 판단. 0 이상 안전 · −10 이상 근접 · −20 이상 소신 · 그 아래 도전.
+ *  10 · 20점은 200점 만점일 때의 폭(만점의 5% · 10%)이라, 판단에 쓴 회의 만점(여러 회면 평균)이 다르면 같은 비율로 늘이고 줄인다(만점 240 이면 12 · 24점). 차이 숫자는 그대로 */
 const PVL: readonly (readonly [number, string])[] = [[0, "안전"], [-10, "근접"], [-20, "소신"], [-1e9, "도전"]];
-export const pvOf = (m: number | null): string | null => m == null ? null : PVL.find((p) => m >= p[0])![1];
+export const pvOf = (m: number | null, full = FULL): string | null => m == null ? null : PVL.find((p) => m >= spanAt(p[0], full))![1];
 
 /** 학생 평균 − 안전선 평균. 손셈으로 딱 0 · −10 · −20 인 차이가 소수 계산 오차(−0.00000000000003)로 한 칸 아래 판단이 되지 않게 경계 값으로 맞춘다
  *  (전에는 안전선과 딱 같은 학생 열에 하나쯤이 '안전' 대신 '근접' — 12-25 경계값 확인). 경계가 아닌 값은 그대로 */
-export const gapOf = (stu: number, cut: number): number => { const m = stu - cut; return PVL.find(([b]) => Math.abs(m - b) < 1e-9)?.[0] ?? m; };
+export const gapOf = (stu: number, cut: number, full = FULL): number => { const m = stu - cut; return PVL.map(([b]) => spanAt(b, full)).find((b) => Math.abs(m - b) < 1e-9) ?? m; };
 
 /** part: 판단에 쓴 회차 중 '일부 과목'(안 본 과목을 0점으로 센) 회차 — 화면이 표시한다(검수 M-2) */
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[]; /** 판단에 쓴 회의 환산 만점 평균(200 이 아닐 때만) */ full?: number }
+/** 판단에 쓴 회들의 환산 만점 평균 */
+export const fullMean = (ts: Trend[]): number => mean(ts.map((t) => t.full ?? FULL)) ?? FULL;
 
 /** 학생의 모의 종합 추이에서 커트라인이 있는 최근 3회를 골라 그룹마다 비교 */
 export function admission(trend: Trend[], cut: Cut, names: readonly string[] = GROUPS): Adm[] {
@@ -70,9 +74,9 @@ export function admission(trend: Trend[], cut: Cut, names: readonly string[] = G
   return names.map((gname, gi) => {
     const rs = rounds.filter((t) => cut[t.round][gi] != null);
     if (!rs.length) return { gi, gname, cut: null, stu: null, m: null, pv: null };
-    const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, m = gapOf(s, c);
+    const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, full = fullMean(rs), m = gapOf(s, c, full);
     const part = rs.filter((t) => t.part).map((t) => t.round);
-    return { gi, gname, cut: c, stu: s, m, pv: pvOf(m), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}) };
+    return { gi, gname, cut: c, stu: s, m, pv: pvOf(m, full), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}), ...(full === FULL ? {} : { full }) };
   });
 }
 

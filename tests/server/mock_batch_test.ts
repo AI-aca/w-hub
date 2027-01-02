@@ -210,6 +210,29 @@ Deno.test({ name: "③ mockTakerAdd 한 번에 넣기: 줄 차례 · 바뀐 내�
   eq((await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${id}`)[0].n, n0, "이미 있는 학생만이면 내역 없음");
 }});
 
+Deno.test({ name: "④ mockTakerAdd 501명: 자르지 않고 까닭을 달아 거절(아무도 넣지 않음) · 500명은 들어감 · added 는 실제로 들어간 수 · 학생 목록은 500명에서 잘리지 않음", ...opts, fn: async () => {
+  const many = (await sql`insert into people.students (workspace_id, name, center_id) select 'weiz', '가상많음' || lpad(g::text, 4, '0'), ${C.A} from generate_series(1, 501) g returning id::text as id`).map((r) => r.id as string);
+  const id = ok200(await W("owner", "mockCreate", { school_year: 2071, round: 1, title: "가상 많은 학생" })).id as number;
+  const count = async () => (await sql`select count(*)::int as n from assess.attempts where assessment_id = ${id}`)[0].n as number;
+  const list = ok200(await W("owner", "mockStudents", { id, q: "가상많음" }));
+  eq([list.rows.length, list.more], [501, false], "고를 목록에 모두 나옴");
+  const no = await W("owner", "mockTakerAdd", { id, student_ids: many });
+  eq([no.status, await count()], [400, 0]); ok(/500명까지.*지금 501명/.test(no.json.error), no.json.error);
+  // 같은 학생을 두 번 적어도 한 명으로 센다(501줄 · 500명)
+  const t0 = Date.now(), a = ok200(await W("owner", "mockTakerAdd", { id, student_ids: [...many.slice(0, 500), many[0]] }));
+  console.log(`500명 넣기 ${Date.now() - t0}ms`);
+  eq([a.added, a.takers.length, await count()], [500, 500, 500]);
+  // 다시 보내도 두 번 들어가지 않고, 수는 새로 들어간 한 명
+  const b = ok200(await W("owner", "mockTakerAdd", { id, student_ids: many.slice(1) }));
+  eq([b.added, await count()], [1, 501]);
+  eq(ok200(await W("owner", "mockTakerAdd", { id, student_ids: many.slice(1) })).added, 0);
+  // 명부에서 읽는 한도(2,000명)를 넘으면 more
+  await sql`insert into people.students (workspace_id, name, center_id) select 'weiz', '가상넘침' || lpad(g::text, 4, '0'), ${C.A} from generate_series(1, 2001) g`;
+  const big = ok200(await W("owner", "mockStudents", { id, q: "가상넘침" }));
+  eq(big.more, true); ok(big.rows.length >= 2000);
+  await sql`delete from people.students where name like '가상넘침%'`;
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => {
   await sql.end();
   await jwks.shutdown();

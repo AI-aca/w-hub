@@ -161,9 +161,9 @@ export async function run(o: Opts): Promise<Report> {
     if (!S.track) throw new StepErr("입시 등록 줄이 보이지 않음", 200, "no_track");
     return `AI ${r.ai ? "켜짐" : "꺼짐"}`;
   });
-  await step("18MB 넘는 PDF 거절", async () => {
+  await step("20MB 넘는 PDF 거절", async () => {
     need(S.track, "입시 등록이 없음");
-    try { await call("admUploadUrl", { student_id: S.sid, stage: "B", size: 19 * 1024 * 1024 }); } catch (e) {
+    try { await call("admUploadUrl", { student_id: S.sid, stage: "B", size: 20 * 1024 * 1024 + 1 }); } catch (e) {
       if (e instanceof StepErr && e.status === 400) return "응답 400(거절)";
       throw e;
     }

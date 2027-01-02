@@ -31,10 +31,13 @@ export const pendingCount = (): number | "" => S.users?.users.filter((u) => u.st
 export const ensureUsers = (app: App): void => { if (!S.users && !S.loading && !S.err) void loadUsers(app); };
 
 /** 목록을 새로 받음. 받았으면 true(실패면 알림 뒤 false — 부른 쪽이 창을 닫을지 가른다, 검수 R-6) */
-const loadUsers = async (app: App): Promise<boolean> => {
+//   잇달아 저장하면 목록도 겹쳐 받는다. 늦게 온 앞 답은 버리고 뒤의 것을 기다린다 — 뒤에 저장한 줄이 고치기 전 모습으로 돌아갔다(걷기 01-02)
+let no = 0, job: Promise<boolean> = Promise.resolve(false);
+const loadUsers = (app: App): Promise<boolean> => job = readUsers(app, ++no);
+const readUsers = async (app: App, n: number): Promise<boolean> => {
   let ok = false;
   S.loading = true;
-  try { S.users = await api<Users>("userList"); S.err = ""; ok = true; } catch (e) { if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  try { const d = await api<Users>("userList"); if (n !== no) return job; S.users = d; S.err = ""; ok = true; } catch (e) { if (n !== no) return job; if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
   return ok;
@@ -119,7 +122,7 @@ function editUser(app: App, u: User | null): void {
   // 편집 창을 연 때의 계정 지문: 저장할 때 같이 보내, 그사이 다른 창·다른 분이 바꿨으면 서버가 덮지 않고 거절한다(품질 97 재검수 6-1)
   const stamp = u?.stamp ?? "";
   const guard = ownerGuard(app, u, d.users);
-  let busy = false, changed = "", err: FormErr | null = null;
+  let busy = false, changed = "", err: FormErr | null = null, lastAt = ""; // lastAt = 마지막 센터를 끄려던 영역(그 줄 아래에 까닭)
   // 승인 대기 계정은 상태가 '승인'으로 골라진 채 열린다 — 아직 승인 전이라는 것과 저장해야 승인된다는 것을 단추 · 상태 칸에(찾기 시험 A46)
   const wait = u?.status === "pending";
   const dlg = u ? "계정 고치기" : "계정 추가";
@@ -130,14 +133,18 @@ function editUser(app: App, u: User | null): void {
       if (!r) f.mem.delete(k); else f.mem.set(k, { workspace_id: a.workspace_id, area: a.area, role: r, center_ids: m?.center_ids ?? null });
       redraw();
     };
-    const cens = d.centers.filter((c) => c.workspace_id === a.workspace_id && c.active && c.kind !== "past"); // 과거 자료용 센터는 권한 범위로 못 고름
+    // 닫은 센터 · 과거 자료용 센터는 새로 못 고르지만, 이 계정에 이미 골라져 있던 것은 보여 끌 수 있게 한다(안 보이는 채 저장에 들어가지 않게)
+    const had = u?.memberships.find((x) => x.workspace_id === a.workspace_id && x.area === a.area)?.center_ids ?? [];
+    const cens = d.centers.filter((c) => c.workspace_id === a.workspace_id && ((c.active && c.kind !== "past") || had.includes(c.id)));
+    const cenKo = (c: (typeof cens)[number]) => `${c.name}${c.kind === "past" ? "(과거 자료)" : c.active ? "" : "(닫음)"}`;
     const togC = (id: number | null) => {
       if (!m) return;
+      lastAt = "";
       if (id == null) m.center_ids = null;
       else {
         const s = new Set(m.center_ids ?? []);
         if (s.has(id)) s.delete(id); else s.add(id);
-        m.center_ids = s.size ? [...s] : null;
+        if (s.size) m.center_ids = [...s]; else lastAt = k; // 마지막 하나는 꺼지지 않는다 — 끄면 모든 센터를 보게 되므로 [전체 센터]는 직접 눌러야 켜진다
       }
       redraw();
     };
@@ -146,7 +153,7 @@ function editUser(app: App, u: User | null): void {
       <div class="seg" role="group" aria-label=${areaKo(a.area, a.name) + " 권한"}>${(a.area === PUSH_AREA ? ["", "admin"] as const : ["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${!r ? "없음" : a.area === PUSH_AREA ? "보낼 수 있음" : ROLE_KO[r]}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
-        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${c.name}</button>`)}` : nothing}</div>
+        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${cenKo(c)}</button>`)}${lastAt === k && m.center_ids ? html`<span class="note bad" role="alert" data-testid="last-center">센터는 하나 이상 골라야 합니다. 모든 센터를 보게 하려면 [전체 센터]를 누르세요.</span>` : nothing}` : nothing}</div>
     </div>`;
   };
   // 계정 추가의 답만 끊긴 이메일들: 들어갔을 수 있다. 주소를 고쳐 다시 넣으면 앞 주소의 계정이 권한을 가진 채 남으므로 알린다(지우는 것은 사람이)

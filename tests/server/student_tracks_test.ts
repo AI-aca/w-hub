@@ -322,7 +322,7 @@ Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1
   const moved = rows.find((x) => x.name === "옮김")!.id;
   // 모의고사 학년도 주기(원장님 12-30): N학년도 시험은 N−2년 9월 ~ N−1년 7월. 그 시험만 본 학생이 드는 해
   for (const [i, [date, want, why]] of ([["2026-11-07", [2026, 2027], "26년 11월 · 2028학년도 → 2026 · 2027 둘 다"], ["2026-09-01", [2026, 2027], "주기의 첫 달"], ["2026-12-31", [2026, 2027], "해가 바뀌기 전날"],
-    ["2027-03-06", [2027], "27년 3월 → 2027 만"], ["2027-07-31", [2027], "주기의 마지막 달"], ["2026-08-15", [2026, 2027], "8월은 새 학년도 쪽"]] as [string, number[], string][]).entries()) {
+    ["2027-03-06", [2027], "27년 3월 → 2027 만"], ["2027-07-31", [2027], "주기의 마지막 달"], ["2026-08-15", [2026, 2027], "8월은 새 학년도 쪽"], ["2026-08-01", [2026, 2027], "8월 첫날"], ["2026-08-31", [2026, 2027], "8월 마지막 날"], ["2027-08-01", [2027, 2028], "다음 학년도로 넘어간 날"]] as [string, number[], string][]).entries()) {
     const [one] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, date) values ('weiz', 'mock', 2028, ${30 + i}, ${date}) returning id`;
     await sql`insert into assess.attempts (assessment_id, student_id) values (${one.id}, ${moved})`;
     eq((await W(T.vw, "studentGet", { id: moved })).json.years, ym(...want.map((y): [number, string] => [y, ""])), why);
