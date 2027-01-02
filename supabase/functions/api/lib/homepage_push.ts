@@ -11,7 +11,8 @@ import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, publicContent, type Question, reportView } from "./paper_calc.ts";
 import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
 import { josa } from "./josa.ts";
-import { checkNames, detailOf, type QuestionRow } from "./homepage_detail.ts";
+import { checkComment, checkNames, detailOf, foldRest, type QuestionRow } from "./homepage_detail.ts";
+import { ko, placeKo, type Placed } from "./homepage_place.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
@@ -75,7 +76,7 @@ export function assertNoPii(payload: unknown): void {
   const skip = (path: string, k: string) => k === "idempotency_key" && path === "";
   const walk = (v: unknown, path: string): void => {
     if (typeof v === "string") {
-      for (const [what, re] of PII) if (re.test(v)) fail(`보낼 내용(${path})에 ${what}로 보이는 글자가 있어 보내지 않았습니다. 그 글자를 빼고 다시 보내 주세요.`, 400, "pii_detected");
+      for (const [what, re] of PII) if (re.test(v)) fail(`보낼 내용(${placeKo(path, payload as Placed)})에 ${what}로 보이는 글자가 있어 보내지 않았습니다. 그 글자를 빼고 다시 보내 주세요.`, 400, "pii_detected");
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
     else if (v && typeof v === "object") {
       for (const [k, x] of Object.entries(v)) if (!skip(path, k)) walk(x, path ? `${path}.${k}` : k);
@@ -140,19 +141,23 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
   const rv = reportView(qs, a.layout, a.school.level, e.year, a.paper.grade, a.codes);
   const comment = publicContent(String(a.paper.comment ?? "")); // '[메모]' 줄부터는 내부 글 — 세부 내용과 같은 규칙(총괄 결정 01-01). 남는 글이 없으면 아래 기본 글
   checkNames(qs, comment, a.names, a.codes, a.detail === true);
+  checkComment(comment);
   const units = new Map<string, number>();
   for (const [u, c] of countBy(qs, "unit")) if (u !== "(미입력)") { const k = cleanUnit(u); units.set(k, (units.get(k) ?? 0) + c); }
+  const all = countBy(qs, "form").filter(([k]) => k !== "(미입력)"), forms = foldRest(all.sort((x, y) => y[1] - x[1]), 10);
+  const formTxt = all.length > forms.length ? forms.map(([k, c]) => `${k} ${c}`).join(" · ") : rv.formTxt; // 형태가 아주 많으면 글도 나눔 줄대로(받는 쪽 2000자)
+  const trend = [rv.curTxt && `${rv.curTxt} 시험입니다.`, rv.kinds || forms.length ? [rv.kinds ? `출제 단원은 ${rv.kinds}개` : "", forms.length ? `문항 형태는 ${forms.map(([k, c]) => `${k} ${c}문항`).join(" · ")}` : ""].filter(Boolean).join("이고 ") + "입니다." : ""];
   const body = {
     kind: "exam_analysis" as const, center_id: a.centerCode, school_name: a.school.name, grade, year: e.year, semester, exam_name, subject: e.subject, title,
     summary: [...(comment.split(/\r?\n/)[0] ?? "")].slice(0, 140).join("") || `총 ${n}문항, 상위 난이도 ${rv.pct}%`,
     analysis: {
       total_questions: n,
-      overview: comment || `${title} 결과입니다. 총 ${n}문항 중 ${rv.formTxt} 구성이며 상위 난이도 비율은 ${rv.pct}%입니다.`,
+      overview: comment || `${title} 결과입니다. 총 ${n}문항 중 ${formTxt} 구성이며 상위 난이도 비율은 ${rv.pct}%입니다.`,
       difficulty: `상위 난이도 ${rv.pct}% (${rv.hard}문항 / 총 ${rv.n}문항)`,
-      trend: `${rv.curTxt ? rv.curTxt + " · " : ""}출제 단원 ${rv.kinds}개, 문항 형태 ${rv.formTxt}`,
-      unit_weights: [...units].sort((x, y) => y[1] - x[1]).map(([unit, c]) => ({ unit, weight: r1(c * 100 / n), note: `${c}문항` })),
-      form_dist: countBy(qs, "form").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([form, count]) => ({ form, count, ratio: r1(count * 100 / n) })),
-      difficulty_dist: countBy(qs, "difficulty").filter(([k]) => k !== "(미입력)").sort((x, y) => diffRank(x[0], rv.dOrder) - diffRank(y[0], rv.dOrder))
+      trend: trend.filter(Boolean).join(" ") || `총 ${n}문항입니다.`,
+      unit_weights: foldRest([...units].sort((x, y) => y[1] - x[1]), 30).map(([unit, c]) => ({ unit, weight: r1(c * 100 / n), note: `${c}문항` })),
+      form_dist: forms.map(([form, count]) => ({ form, count, ratio: r1(count * 100 / n) })),
+      difficulty_dist: foldRest(countBy(qs, "difficulty").filter(([k]) => k !== "(미입력)").sort((x, y) => diffRank(x[0], rv.dOrder) - diffRank(y[0], rv.dOrder)), 10)
         .map(([level, count]) => ({ level, count, ratio: r1(count * 100 / n) })),
       ...(a.detail ? detailOf(qs) : {}),
     },
@@ -272,12 +277,6 @@ const safeCode = (v: unknown): string | null => (typeof v === "string" && /^[a-z
 /** 받는 쪽 칸 자리(field)는 정해진 꼴만: 소문자 칸 이름 + [번호], 점으로 4단까지(예: groups[1].rows[37].score) — 걸린 값·자유 글은 받지 않는다 */
 const safeField = (v: unknown): string | null =>
   typeof v === "string" && v.length <= 80 && /^[a-z_]{1,40}(?:\[\d{1,3}\])?(?:\.[a-z_]{1,40}(?:\[\d{1,3}\])?){0,3}$/.test(v) ? v : null;
-/** 칸 이름 → 쉬운 말(받는 쪽 규격 2·3·6절의 칸). 모르는 칸은 칸 이름 그대로 */
-const FIELD_KO: Record<string, string> = {
-  title: "제목", summary: "요약", caption: "설명", criteria: "기준", body: "본문", school_name: "학교", grade: "학년", exam_name: "시험 이름", year: "학년도",
-  semester: "학기", subject: "과목", center_id: "센터", analysis: "분석 내용", kind: "글 종류", consent_checked: "동의 확인", idempotency_key: "보내기 번호",
-  groups: "명단 전체", name: "이름", school: "학교", score: "점수", label: "묶음 이름", rows: "명단 줄",
-};
 /** 막은 까닭(422 rule · 400 error · 401 code 등) → 쉬운 말(받는 쪽 규격 2 · 3 · 5-3 · 6-3절의 코드 모두). 모르는 코드는 까닭 없이 기본 안내(ASK_KO) */
 const WHY_KO: Record<string, string> = {
   // 6-3 요청 모양 · 서명 · 다시 보내기 · 크기 · 받는 쪽 사정
@@ -311,6 +310,7 @@ const FIX_KO = "해당 내용을 고친 뒤 다시 보내 주세요.";
 const ASK_KO = "잠시 뒤 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요.";
 const SETUP_KO = "홈페이지 연결 설정 문제일 수 있으니 관리자에게 알려 주세요.";
 const AGAIN_KO = "설명을 조금 바꿔 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요.";
+const AGAIN_ANA_KO = AGAIN_KO.replace("설명", "총평"); // 기출 분석 창에는 설명 칸이 없다
 const TODO_KO: Record<string, string> = {
   bad_json: ASK_KO, bad_body: ASK_KO, timestamp_expired: ASK_KO, log_failed: ASK_KO, post_insert_failed: ASK_KO, storage_upload_failed: ASK_KO,
   unauthorized: SETUP_KO, missing_signature: SETUP_KO, bad_signature: SETUP_KO, bad_timestamp: SETUP_KO, method_not_allowed: SETUP_KO,
@@ -319,20 +319,6 @@ const TODO_KO: Record<string, string> = {
   body_too_large: "보낼 묶음을 줄여 나눠 보내 주세요.", image_too_large: "그림을 줄여 다시 보내 주세요.",
   ingest_disabled: "홈페이지 쪽에서 받기를 다시 켜야 하니 관리자에게 알려 주세요.", consent_required: "동의를 확인해 표시한 뒤 다시 보내 주세요.",
 };
-/** 표에서 자기 칸만 읽는다(constructor·__proto__ 처럼 물려받은 이름이 코드로 와도 표 밖 값이 글에 섞이지 않게) */
-const ko = (t: Record<string, string>, k: string): string | undefined => (Object.hasOwn(t, k) ? t[k] : undefined);
-/** 칸 자리 → 쉬운 말. 명단 자리는 보낸 본문의 묶음 이름·줄 번호로(받는 쪽 4절: 번호는 보낸 순서). 줄의 값(이름·학교)은 읽지 않는다 */
-function placeKo(f: string, p: HomepagePayload): string {
-  const m = /^groups\[(\d+)\](?:\.(label|rows)(?:\[(\d+)\](?:\.([a-z_]+))?)?)?$/.exec(f);
-  if (!m) return ko(FIELD_KO, f) ?? f;
-  const i = Number(m[1]), label = p.kind === "exam_honors_list" ? p.groups[i]?.label : undefined;
-  const grp = `${label ?? `${i + 1}번째`} 묶음`;
-  if (m[2] === "label") return `${grp} 이름`;
-  if (m[2] === "rows" && m[3] == null) return `${grp} 명단`;
-  if (m[3] == null) return grp;
-  const row = `${grp} ${Number(m[3]) + 1}번째 줄`;
-  return m[4] ? `${row} ${ko(FIELD_KO, m[4]) ?? m[4]}` : row;
-}
 /** 거절 안내. 받는 쪽 실패 꼴(규격 6절): 400 `{ error, field }` · 422 `{ error: guard_blocked, field, rule, blocks }` · 401 `{ error, code }`.
  *  걸린 칸(field)·까닭(rule, 없으면 400 의 error)을 쉬운 말로 보여 주어 고친 뒤 같은 키로 다시 보낼 수 있게 한다(정해진 꼴만, 같은 것은 한 번, 최대 10개).
  *  칸 자리만 읽고 걸린 값은 읽지 않으므로 학생 이름·학교 값이 안내에 들어가지 않는다 */
@@ -349,7 +335,7 @@ function rejectFail(status: number, b: Record<string, unknown>, p: HomepagePaylo
   const tag = code ? ` (${code})` : "", where = hits.length ? ` 걸린 곳: ${hits.join(" / ")}.` : "";
   if (code === "guard_blocked") return new PushFail(`홈페이지 검사에 걸려 받지 않았습니다${tag}.${where} ${FIX_KO}`, 502, "homepage_rejected", status);
   // 코드는 문의용 꼬리표로만 두고, 아는 코드는 쉬운 까닭과 할 일을, 모르는 코드·코드 없음은 할 일이 있는 기본 안내를 붙인다(검수 Rv137 참고 3)
-  const known = code && ko(WHY_KO, code) ? code : null, todo = known ? ko(TODO_KO, known) ?? FIX_KO : ASK_KO;
+  const known = code && ko(WHY_KO, code) ? code : null, say = known ? ko(TODO_KO, known) ?? FIX_KO : ASK_KO, todo = say === AGAIN_KO && p.kind === "exam_analysis" ? AGAIN_ANA_KO : say;
   if (hits.length) return new PushFail(`홈페이지가 받지 않았습니다${tag}.${where} ${known ? todo : FIX_KO}`, 502, "homepage_rejected", status);
   const why = known ? ` 까닭: ${ko(WHY_KO, known)}.` : "";
   return new PushFail(`홈페이지가 받지 않았습니다${tag}.${why} ${todo}`, 502, "homepage_rejected", status);
