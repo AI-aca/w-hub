@@ -51,10 +51,11 @@ test("늦은 목록 답이 그사이 내가 만든 시험을 지우지 않음", 
 });
 
 test("목록을 처음 받는 사이 화면을 여러 번 다시 그려도(주소의 조건이 바뀜) 답이 오면 바로 열리고, 목록을 거듭 받지 않음", async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/${WS}/students`, 45_000); const go = (q: string) => p.evaluate((h) => { location.hash = h; }, `#/${WS}/mock/${S.e[1]}/input${q}`);
   let open = () => {}, n = 0; const gate = new Promise<void>((ok) => { open = ok; });
   await p.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action !== "mockList") return r.fallback(); n++; await gate; return r.fallback(); });
-  await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/input`, 45_000); await expect.poll(() => n).toBeGreaterThan(0); const before = n;
-  for (const q of ["?p=1", "?p=2", "?p=1"]) { await p.evaluate((h) => { location.hash = h; }, `#/${WS}/mock/${S.e[1]}/input${q}`); await p.waitForTimeout(150); }
+  await go(""); await expect.poll(() => n).toBeGreaterThan(0); const before = n;
+  for (const q of ["?p=1", "?p=2", "?p=1"]) { await go(q); await p.waitForTimeout(150); }
   open(); await expect(exam(p)).toHaveValue(String(S.e[1]), { timeout: 10_000 }); await p.waitForTimeout(1500); expect(n - before, "다시 그린 만큼만(세 번까지)").toBeLessThanOrEqual(3);
 });
 
