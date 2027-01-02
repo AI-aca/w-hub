@@ -117,7 +117,7 @@ test("작업공간 A 학생 화면의 결과 요약: 보던 진단을 다른 분
   const sum = p.getByLabel("결과 요약", { exact: true }), rows = p.getByLabel("진단 기록", { exact: true }).locator("tbody tr"), at = `#/weiz/record/${S[`weiz ${A}`]}`;
   try {
     await openAs(p, OWNER, `/${at}`, 60_000); await expect(rows).toHaveCount(2); await rows.nth(1).locator("[data-act='diag-summary']").click(); await expect(rows.nth(1)).toHaveClass(/on/); await expect(sum).toContainText("현재 점수");
-    await away(p, "weiz"); await call("weiz", "admDiagHide", { diagnosis_id: id, hidden: true }); const h = await holdNext(p, "admStudent"); await go(p, at); await expect.poll(h.held).toBe(true); h.free(); await expect(rows).toHaveCount(1); await p.waitForTimeout(1200); await shot(p, "weiz_진단숨김");
+    await away(p, "weiz"); await call("weiz", "admDiagHide", { diagnosis_id: id, hidden: true }); const h = await holdNext(p, "admStudent"); await go(p, at); await expect.poll(h.held).toBe(true); h.free(); await expect(rows).toHaveCount(1); await p.waitForTimeout(1200); await sum.scrollIntoViewIfNeeded(); await shot(p, "weiz_진단숨김");
     await expect(p.getByTestId("diag-gone")).toContainText(/보던 진단\(.+\)이 삭제되었거나 숨겨졌습니다\. 위 진단 기록에서 다시 골라 주세요\./); await expect(sum, "다른 진단의 점수가 보이지 않음").not.toContainText("현재 점수");
     await rows.first().locator("[data-act='diag-summary']").click(); await expect(p.getByTestId("diag-gone")).toHaveCount(0); await expect(sum).toContainText("현재 점수");
   } finally { await db`update admission.diagnoses set status = 'archived' where id = ${id}`; }

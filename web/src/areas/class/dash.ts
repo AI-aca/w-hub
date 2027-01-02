@@ -77,7 +77,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const want = Number(cPart ?? EVC.cls), lost = EVC.all || cls.some((c) => c.id === want) ? null : lostClass(want);
   if (lost) {
     SH.sid = ""; queueMicrotask(sheetSync);
-    return html`${head({ cond: classCond(app, { summary: lost.name, lead: evalTabs(app, "dash"), body: condRow(clsSelect([{ id: 0, name: "전체" }, ...cls], lost, (id) => go(app.ws, "class", String(S.termId), "dash", String(id || "all")))) }), title: "평가 기록 대시보드" })}<div class="content">${lostNote(lost, "off")}</div>`;
+    return html`${head({ cond: classCond(app, { summary: lost.name, lead: evalTabs(app, "dash"), body: condRow(clsSelect([{ id: 0, name: "전체" }, ...cls], lost, (id) => go(app.ws, "class", String(S.termId), "dash", String(id || "all")), "반")) }), title: "평가 기록 대시보드" })}<div class="content">${lostNote(lost, "off")}</div>`;
   }
   if (!EVC.all) { EVC.cls = one.id; seeClass(one); }
   const k: { id: number | "all"; name: string } = EVC.all ? { id: "all", name: "전체" } : one;

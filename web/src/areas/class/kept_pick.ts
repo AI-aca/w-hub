@@ -44,5 +44,5 @@ export const lostNote = (c: { name: string }, why: keyof typeof NOTE): TemplateR
 /** 반 고르기에 보던 반을 남긴다: 없으면 브라우저가 첫 반 이름을 보여, 그 반을 보는 것으로 읽힌다 */
 export const withLost = (list: One[], c: One): One[] => list.some((x) => x.id === c.id) ? list : [...list, { id: c.id, name: c.name || "없는 반" }];
 /** 반 고르기(조건 줄 — 보기 탭과 모양이 겹치지 않게 고르기) */
-export const clsSelect = (list: One[], c: One, on: (id: number) => void): TemplateResult => cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
-    ${withLost(list, c).map((x) => html`<option value=${String(x.id)} .selected=${live(x.id === c.id)}>${x.name}</option>`)}</select>`);
+export const clsSelect = (list: One[], c: One, on: (id: number) => void, label?: string): TemplateResult => cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
+    ${withLost(list, c).map((x) => html`<option value=${String(x.id)} .selected=${live(x.id === c.id)}>${x.name}</option>`)}</select>`, label);
