@@ -11,7 +11,7 @@ import * as E from "../../supabase/functions/api/lib/admission_essay.ts";
 import { advicePrep } from "../../supabase/functions/api/lib/admission_advice.ts";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
 import { sayAi, sayTo } from "../../supabase/functions/api/lib/admission_pub.ts";
-import { mergeExtract, unknownTerms } from "../../supabase/functions/api/lib/admission_termtag.ts";
+import { mergeExtract, stageNote, unknownTerms } from "../../supabase/functions/api/lib/admission_termtag.ts";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 // deno-lint-ignore no-explicit-any
 const S: any = S0;
@@ -234,6 +234,30 @@ Deno.test({ name: "적힌 학기 표시: 고른 학기 뒤의 수상 · 탐구 �
   deepStrictEqual([of(bad, "A").slice(0, 2), unknownTerms(bad, W.STAGES.A), unknownTerms(tag, W.STAGES.A), unknownTerms(bad, W.STAGES.ALL)], [[6, 4], 4, 0, 0]);
   ok(C.recordBasis(bad, W.scoreByStage(bad, "A"), null, "A", 1, false).missing.some((m) => m.includes("알 수 없는 기록 4건")));
   deepStrictEqual(mergeExtract([{ a: 1, itemTerms: { x: ["1-1"] }, _think_scratchpad: "가상" }, null, { b: 2, itemTerms: { y: ["2"] } }]), { a: 1, b: 2, itemTerms: { x: ["1-1"], y: ["2"] } });
+}});
+
+Deno.test({ name: "봉사활동 시간 충족도(26번)는 해마다 더함(원장님 2027-01-03): 새 진단은 학년마다 한 번씩, 이미 저장된 진단은 예전 셈 그대로", ...opts, fn: () => {
+  // 새 진단 = 근거 뽑기 AI 의 답(a)을 합친 것(mergeExtract). old = 학년별 칸이 없는, 이미 저장된 진단
+  const item = (d: unknown, st: W.Stage) => { const i = W.scoreByStage(d, st).items.find((x) => x.no === 26)!; return [i.current, i.remaining]; }, fresh = (a: unknown) => mergeExtract([{ mathGrades: ["2-2학기 A"] }, {}, a, {}]);
+  const by = (o: unknown, list: unknown[] = Object.values(o as object)) => fresh({ volunteerHoursExtracted: list, volunteerHoursByYear: o }), one = (d: unknown, st: W.Stage = "ALL") => item(d, st)[0];
+  deepStrictEqual([by({ 1: 30, 2: 30 }), by({ 1: 20, 2: 20 }), by({ 1: 30, 2: 31 }), by({ 1: 30 }), by({ 2: "30시간" }), by({ "1학년": 10, "2학년": 10 })].map((d) => one(d)), [10, 6, 10, 5, 5, 2], "학년별 칸");
+  deepStrictEqual([one(by({ 1: 30 }, [30, 30])), one(by({ 1: 30, 2: 30, 3: 30 }))], [5, 10], "같은 해를 두 번 뽑아도 한 해만 · 최대 10점");
+  const tag = (list: unknown[], t: string[]) => fresh({ volunteerHoursExtracted: list, itemTerms: { volunteerHoursExtracted: t } });
+  deepStrictEqual([one(tag([30, 30], ["1", "2"]), "C"), one(tag([30, 30], ["1", "1"]), "C"), one(tag([12, 31], ["1-1", "1학년"]), "C"), one(tag([30, 30], ["1", "2"]), "A")], [10, 5, 5, 5], "학년별 칸이 빠지면 학년 표시로(같은 학년은 큰 값 하나)");
+  deepStrictEqual([[30, 30], [20, 20], [30], [30, 30, 30], [10, 10, 30], [], [0]].map((l) => one(fresh({ volunteerHoursExtracted: l }))), [10, 6, 5, 10, 2, 0, 1], "학년 표시도 없으면 뽑은 차례대로 앞의 둘까지");
+  deepStrictEqual([one(by({ 1: 30, 2: 0 }, [30])), one(by({ 1: 30, 2: 0 }, [30, 0]))], [5, 6], "기록이 없는 학년을 0으로 채운 것은 세지 않음(0시간이라고 뽑았으면 예전처럼 1점)");
+  deepStrictEqual((["A", "B", "C", "ALL"] as W.Stage[]).map((st) => item(by({ 1: 30, 2: 30 }), st)), [[5, 5], [5, 5], [10, 0], [10, 0]], "고른 학기 뒤의 해는 빼고, 남은 학년만큼 더 오를 수 있음");
+  for (const st of ["A", "B", "C", "ALL"] as W.Stage[]) { const d = by({ 1: 30, 2: 30 }); deepStrictEqual(W.scoreByStage(W.withinStage(d, st), st), W.scoreByStage(d, st), "두 번 걸러도 같음"); }
+  deepStrictEqual([[30, 30], [20, 20], [30, 31], [30]].map((l) => one({ volunteerHoursExtracted: l })), [5, 3, 10, 5], "이미 저장된 진단: 예전 셈 그대로");
+  deepStrictEqual(unknownTerms({ ...by({ 1: 30, 2: 30 }), itemTerms: {}, allGrades: [{ term: "3-1", grade: "A" }] }, W.STAGES.C), 0, "학년별 칸이 있으면 '학기를 알 수 없는 기록'이 아님");
+  // 점수 근거 카드: 해마다 적고 채점 기준에도 해마다 더한다고 적음. 옮겨 온 진단(학년별 칸 없음)은 글 · 점수 모두 예전 그대로
+  const card = (d: unknown, st: W.Stage = "ALL") => C.sciCards(W.withinStage(d, st), W.toSciShape(W.scoreByStage(d, st)).scores, st)[25];
+  deepStrictEqual(card(by({ 1: 30, 2: 30 })), { title: "26. 봉사활동 시간 충족도", max: 10, score: 10, desc: "학년마다 30시간 이상 5점, 20시간 이상 3점, 그외 1점을 더함", quote: ["1학년 30시간", "2학년 30시간"] });
+  deepStrictEqual([card(by({ 1: 30, 2: 30 }), "A").quote, card(fresh({ volunteerHoursExtracted: [30, 30] })).quote], [["1학년 30시간"], ["30시간", "30시간"]]);
+  deepStrictEqual([card({ volunteerHoursExtracted: [30, 30] }).desc, card({ volunteerHoursExtracted: [30, 30] }).score, card({ volunteerHoursExtracted: [30, 30] }).quote], ["30시간 이상 5점, 20시간 이상 3점, 그외 1점", 5, ["30시간"]]);
+  // 지시문 뒤에 붙는 글: 3-1까지 진단에서도 청하고, 영역 3에만
+  const note = (k: "area1" | "area3" | "gate", st: "C" | "ALL") => stageNote(W.STAGES[st], k, st === "ALL").includes("volunteerHoursByYear");
+  deepStrictEqual([note("area3", "ALL"), note("area3", "C"), note("area1", "ALL"), note("gate", "C")], [true, true, false, false]);
 }});
 
 Deno.test({ name: "반영할 성적이 한 과목도 없으면 관문을 '안정적'이라 하지 않음(셈은 원본대로 통과): 점수 근거 글 · 조언 AI 에 보내는 값. 한 과목이라도 있으면 그대로", ...opts, fn: () => {

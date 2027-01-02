@@ -14,6 +14,7 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score.ts";
+import { mergeExtract } from "../../supabase/functions/api/lib/admission_termtag.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -62,7 +63,7 @@ async function waitJob(token: string, id: string): Promise<J> {
 }
 
 // ---- 가짜 AI(지어낸 응답) ----
-const FULL = makeExtract(rng(63), true); // 가상 근거(6-2 무작위 자료 만들기)
+const FULL = mergeExtract([makeExtract(rng(63), true)]); // 진단이 저장하는 꼴(봉사활동 학년별 칸을 채움) // 가상 근거(6-2 무작위 자료 만들기)
 const keys = Object.keys(FULL), part = (i: number) => Object.fromEntries(keys.filter((_, k) => k % 4 === i).map((k) => [k, FULL[k]]));
 const AI = { mode: "ok" as "ok" | "err" | "adviceErr", calls: [] as { kind: string; key: string | null; cfg: J; text: string }[], gate: null as Promise<void> | null };
 const real = globalThis.fetch;

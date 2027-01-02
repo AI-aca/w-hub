@@ -17,16 +17,20 @@ export const TERM_ARRAYS: Record<"area1" | "area2" | "area3", readonly string[]>
 };
 const ATT = ["unexcusedAbsences", "unexcusedLates", "unexcusedEarlyLeaves", "otherAbsences"] as const;
 
+/** 봉사활동 시간을 학년별로 따로 청하는 글(원장님 2027-01-03 "해마다 더함"): 뽑는 칸(volunteerHoursExtracted)에는 학년이 없어 두 해의 시간이 같은지, 같은 해를 두 번 뽑았는지 가를 수 없다 */
+const VOL = "volunteerHoursExtracted", VOL_BY = "volunteerHoursByYear";
+const VOL_NOTE = `\n\n[봉사활동 학년별 시간] 위 JSON 에 "${VOL_BY}" 칸을 하나 더 넣으십시오. ${VOL} 에 담은 시간을 학년마다 합계 하나씩, 시간 숫자만 적습니다(봉사활동 기록이 있는 학년만). 이 칸 때문에 다른 칸의 내용이나 개수를 바꾸지 마십시오.\n모양: "${VOL_BY}": { "1": 0, "2": 0 }`;
+
 /** 근거 뽑기 지시문 뒤에 붙이는 글(W-HUB 글). all = 3-1까지(거를 것이 없음) */
 export function stageNote(st: StageSpan, k: "area1" | "area2" | "area3" | "gate", all: boolean): string {
   const terms = st.terms.join(", ");
-  if (all || k === "gate") return `\n\n[진단 시점] 이 생기부는 "${st.label}" 시점까지 쓰였습니다(쓰인 학기: ${terms}). 아직 쓰이지 않은 학기는 비워 두십시오.`;
+  if (all || k === "gate") return `\n\n[진단 시점] 이 생기부는 "${st.label}" 시점까지 쓰였습니다(쓰인 학기: ${terms}). 아직 쓰이지 않은 학기는 비워 두십시오.${k === "area3" ? VOL_NOTE : ""}`;
   const list = TERM_ARRAYS[k], sample = list.slice(0, 1).map((x) => `"${x}": ["1-1", "2"]`).join("");
   return `\n\n[진단 시점] 점수에는 "${st.label}"까지의 기록만 씁니다(${terms}). 그 뒤에 적힌 기록을 빼는 일은 서버가 하므로, 글에 있는 기록은 위 기준대로 뽑고 언제 기록인지만 아래처럼 표시하십시오. 글에 없는 학기는 비워 두십시오.`
     + `\n[기록 학기 표시] 위 JSON 에 "itemTerms" 칸을 하나 더 넣으십시오. 아래 배열마다 담은 항목과 같은 차례 · 같은 개수로, 그 기록이 적힌 학기를 적습니다. 학기를 알면 "2-1"처럼, 학년만 알면 "2"처럼, 모르면 ""로 적습니다.`
     + ` 수상은 수상 날짜로 학기를 정합니다(3~8월 = 1학기, 9월~이듬해 2월 = 2학기). 이 표시 때문에 다른 칸의 내용이나 개수를 바꾸지 마십시오.`
     + `\n표시할 배열: ${list.join(", ")}\n모양: "itemTerms": { ${sample} }`
-    + (k === "area3" ? `\n출결은 합계(attendanceExtracted)와 함께 학년별 숫자를 "attendanceByYear": { "1": { ${ATT.map((x) => `"${x}": 0`).join(", ")} }, "2": { … }, "3": { … } } 로도 적으십시오(생기부에 줄이 있는 학년만).` : "");
+    + (k === "area3" ? `\n출결은 합계(attendanceExtracted)와 함께 학년별 숫자를 "attendanceByYear": { "1": { ${ATT.map((x) => `"${x}": 0`).join(", ")} }, "2": { … }, "3": { … } } 로도 적으십시오(생기부에 줄이 있는 학년만).${VOL_NOTE}` : "");
 }
 
 /** 영역마다 따로 온 답 합치기: itemTerms 는 덮어쓰지 않고 모은다 */
@@ -35,8 +39,21 @@ export function mergeExtract(list: unknown[]): Obj {
   for (const r of list) { const o = obj(r); Object.assign(terms, obj(o.itemTerms)); Object.assign(out, o); }
   delete out.itemTerms; delete out._think_scratchpad;
   if (Object.keys(terms).length) out.itemTerms = terms;
+  const vol = volByYear(out);
+  if (vol) out[VOL_BY] = vol; else delete out[VOL_BY];
   return out;
 }
+/** 새 진단의 봉사활동 시간을 해마다 하나로: ① AI 가 적은 학년별 칸 ② 빠졌으면 '적힌 학기' 표시의 학년(같은 학년은 큰 값 하나) ③ 학년을 전혀 모르면 뽑은 차례대로 앞의 둘(학년 없는 목록으로 둠).
+ *  0시간은 기록이 없는 학년을 채운 것일 수 있어, 뽑은 목록에도 0이 있을 때만 센다. 이 칸이 있는 진단만 해마다 더한다 — 이미 저장된 진단(칸 없음)은 예전 셈 그대로(admission_score.ts 26번) */
+function volByYear(d: Obj): Record<string, number> | number[] | null {
+  const list = arr(d[VOL]).map(hours), by: Record<string, number> = {}, put = (y: string | undefined, h: number) => { if (y) by[y] = Math.max(by[y] ?? 0, h); };
+  for (const [k, v] of Object.entries(obj(d[VOL_BY]))) { const h = hours(v); if (h > 0 || (h === 0 && list.includes(0))) put(k.match(/[1-3]/)?.[0], h); }
+  if (Object.keys(by).length) return by;
+  const years = arr(obj(d.itemTerms)[VOL]).map((t) => { const r = read(t); return r.terms[0]?.[0] ?? r.years[0]; });
+  if (list.length && years.length === list.length && years.every(Boolean)) { list.forEach((h, i) => put(years[i], h)); return by; }
+  return list.length ? list.slice(0, 2) : null;
+}
+const hours = (v: unknown): number => Number(String(v ?? "").match(/\d+(?:\.\d+)?/)?.[0] ?? 0);
 
 const get = (d: Obj, path: string): unknown => path.split(".").reduce<unknown>((v, k) => obj(v)[k], d);
 /** 표시 하나 → 학기("2-1")들과 학년("2")들. 모르는 모양이면 둘 다 빔 */
@@ -56,7 +73,7 @@ function past(d: Obj, st: StageSpan): boolean {
  *  학기를 모르거나 표시 개수가 배열과 다르면 빼지 않고 그대로 센다(unknownTerms 가 그 수를 알린다) */
 export function withoutLater(d0: unknown, st: StageSpan): unknown {
   const d = obj(d0);
-  if (!st.years || (!d.itemTerms && !d.attendanceByYear)) return d0;
+  if (!st.years || (!d.itemTerms && !d.attendanceByYear && !d[VOL_BY])) return d0;
   const years = [...st.years];
   if (st.terms.includes("2-1") && !years.includes("2") && !past(d, st)) years.push("2");
   const keep = (tag: unknown) => { const r = read(tag); return r.terms.length ? r.terms.some((t) => st.terms.includes(t)) : r.years.length ? r.years.some((y) => years.includes(y)) : true; };
@@ -69,6 +86,7 @@ export function withoutLater(d0: unknown, st: StageSpan): unknown {
     newTags[path] = t.filter((_, i) => on[i]);
   }
   if (d.itemTerms) out.itemTerms = newTags;
+  if (Object.keys(obj(d[VOL_BY])).length) out[VOL_BY] = Object.fromEntries(Object.entries(obj(d[VOL_BY])).filter(([y]) => years.includes(y)));
   const all = Object.entries(obj(d.attendanceByYear)), by = all.filter(([y]) => years.includes(y));
   if (all.length) {
     out.attendanceByYear = Object.fromEntries(by);
@@ -83,6 +101,7 @@ export function unknownTerms(d0: unknown, st: StageSpan): number {
   if (!st.years || !d.itemTerms || !past(d, st)) return 0;
   let n = 0;
   for (const path of Object.values(TERM_ARRAYS).flat()) {
+    if (path === VOL && Object.keys(obj(d[VOL_BY])).length) continue; // 학년별 칸으로 가려 셈
     const a = arr(get(d, path)), t = arr(tags[path] ?? get(tags, path));
     n += a.length !== t.length ? a.length : t.filter((x) => { const r = read(x); return !r.terms.length && !r.years.length; }).length;
   }

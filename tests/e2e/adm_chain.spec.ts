@@ -10,6 +10,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score";
+import { mergeExtract } from "../../supabase/functions/api/lib/admission_termtag";
 import { makeExtract, rng } from "../server/wadmission/gen";
 
 test.describe.configure({ mode: "serial" });
@@ -20,7 +21,7 @@ type J = Record<string, unknown>;
 const S: Record<string, string | number> = {};
 const SCH = "가상줄기과학고", GIFT = "가상줄기영재학교";
 /** 가짜 AI 가 내는 근거(fake_ai.ts 와 같은 씨앗) — 점수는 6-2 계산으로 미리 구해 화면과 맞춘다 */
-const FULL = makeExtract(rng(63), true);
+const FULL = mergeExtract([makeExtract(rng(63), true)]); // 진단이 저장하는 꼴(봉사활동 학년별 칸을 채움)
 /** fake_ai.ts FAKE_PROMPTS 와 같은 표지(화면 시험은 Deno 파일을 가져오지 않아 같은 글을 여기 둔다) */
 const PROMPTS: Record<string, string> = { pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}" };
 const AI_CALLS = SIGN.replace(/\/sign$/, "/ai-calls");

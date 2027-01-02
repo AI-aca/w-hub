@@ -11,6 +11,7 @@ import { highFirst } from "./high_first";
 import { prShot } from "./pr_shot";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
+import { mergeExtract } from "../../supabase/functions/api/lib/admission_termtag";
 import { makeExtract, rng } from "../server/wadmission/gen";
 
 test.describe.configure({ mode: "serial" });
@@ -27,7 +28,7 @@ const ME = "가민준", WRONG = "가빈준", OLD = "나서연", FO = "다하람"
 /** 이름은 맞고 학교만 다른 학생: TWIN = 작업공간 A · TWB = 작업공간 B(등록 학교 숲속중학교, 글에는 가상중학교) */
 const TWIN = "라온유", TWB = "마루솔", NOSCH = "학생 학교 숲속중 — 생기부 글에 없음";
 const PROMPTS: Record<string, string> = { pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}" };
-const FULL = makeExtract(rng(63), true);
+const FULL = mergeExtract([makeExtract(rng(63), true)]); // 진단이 저장하는 꼴(봉사활동 학년별 칸을 채움)
 const WANT = String(scoreByStage(FULL, "A", DEFAULT_SCORING).currentTotal);
 
 async function call(rq: APIRequestContext, action: string, body: J = {}, ws = "weiz"): Promise<J> {
