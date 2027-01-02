@@ -200,6 +200,11 @@ Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고,
     const twice = await push(k);
     code(twice, 400, "question_no_twice"); ok(/1 — 1 · 2번째 줄/.test(twice.json.error), twice.json.error);
     eq(fake.received.length, n0 + 3, "보내지 않음");
+    // 세부 내용 300자(할 일 140번): 저장은 2,000자까지 되지만 받는 쪽이 글 전체를 거절하므로 미리 보기에서 어느 문항이 몇 자인지 알리고 막음
+    ok200(await save("가".repeat(412)));
+    const note = await push(k);
+    code(note, 400, "too_long"); ok(note.json.error.includes("문항 1의 세부 내용이 300자를 넘습니다(지금 412자)"), note.json.error);
+    eq(fake.received.length, n0 + 3, "보내지 않음");
     ok200(await nos("서술형 1-2번".padEnd(12, "가")));
     ok200(await push(k));
     // 총평의 학생 이름은 문항별 표를 꺼도 막는다
