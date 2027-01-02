@@ -204,8 +204,9 @@ test("성적 통계: 처음 받는 답이 늦은 사이 성적 입력에서 점�
   await nav.getByRole("link", { name: "성적 통계" }).click(); await held(h); // 서버는 고치기 전 점수로 이미 답했다
   await nav.getByRole("link", { name: "성적 입력" }).click(); await score(page, "다하나").fill("15"); await score(page, "다하나").blur(); await idle(page);
   await expect.poll(async () => (await scores("2-기말")).다하나).toBe(15);
-  await nav.getByRole("link", { name: "성적 통계" }).click(); await idle(page);
-  const main = page.locator(".content"), want = (await main.textContent())!; // 받는 중에는 빈 안내가 가려져 innerText 로는 달라 보인다
+  const main = page.locator(".content");
+  await nav.getByRole("link", { name: "성적 통계" }).click(); await expect(main, "통계 화면으로 바뀐 뒤에 잰다(입력 화면에도 같은 평균이 있다)").toContainText("점수대별 학생 수"); await idle(page);
+  const want = (await main.textContent())!; // 받는 중에는 빈 안내가 가려져 innerText 로는 달라 보인다
   expect(want, "새 평균(91 · 92 · 93 · 94 · 15)").toContain("77");
   h.go(); await page.waitForTimeout(800);
   expect(await main.textContent(), "늦게 온 옛 답 뒤").toBe(want);
