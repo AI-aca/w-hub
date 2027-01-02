@@ -325,6 +325,8 @@ async function closeAsk(app: App, m: string): Promise<boolean> {
   const ws = app.ws;
   let s: SetupResp | null = null;
   try { s = await api<SetupResp>("dailySettingsGet", {}); } catch { /* 앞 달을 못 봐도 마감은 할 수 있다 — 창에 그렇게 적는다 */ }
+  const moved = app.ws !== ws ? "작업공간을 옮기셔서" : D.day.slice(0, 7) !== m ? "다른 달을 고르셔서" : "";
+  if (moved) toast(`[월별 보고 ${mko(m)}] ${moved} 마감하지 않았습니다.`, "warn", { away: true }); // 누른 것이 말없이 없던 일이 되지 않게(할 일 174번)
   if (app.ws !== ws || D.day.slice(0, 7) !== m) return false; // 받는 사이 작업공간이나 달을 옮김
   const left = monthLeft(m, s?.today ?? nowDay());
   const from = (s?.baselines ?? []).map((b) => b.day).sort()[0];
