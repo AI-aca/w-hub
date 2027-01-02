@@ -59,6 +59,12 @@ export function qRows(app: App, all: boolean): QRow[] | null {
   }
   return Q.rows;
 }
+/** 내보내기 바로 앞에 고른 학년도의 원자료를 새로 받는다(틀322). null = 그사이 센터 · 과목 · 학년도를 바꿈. 못 받으면 던진다 */
+export async function freshRows(): Promise<QRow[] | null> {
+  const key = `${N.center}|${N.subject}|${N.year}`, r = await api<{ rows: QRow[] }>("naesinQuery", { center_id: N.center, subject: N.subject, school_year: N.year });
+  if (Q.key !== key) return null;
+  Q.rows = r.rows; Q.err = ""; return r.rows;
+}
 export const centerName = (): string => { const c = N.boot?.centers.find((x) => x.id === N.center); return (c?.display_name || c?.name || "").trim(); };
 const schoolName = (): string => schoolsOf(N.center).find((s) => s.id === N.school)?.name ?? "";
 const pick = () => ({ sem: N.sem, period: N.period, school: N.school, grade: N.grade, level: N.level });
