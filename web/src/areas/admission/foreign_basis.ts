@@ -29,6 +29,7 @@ import { D, L, label, loadList, sch } from "./state";
 import { foPt, foTie, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
+import { telLine } from "./tel";
 import { hideBtn } from "./diaghidden";
 import { hideDiag } from "./hiddencard";
 import { FO_FILL } from "./nograde";
@@ -43,7 +44,7 @@ interface Card { key: string; range: string; title: string; quote: string[]; max
 interface Hist { id: number; total: number | null; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean; owner_ask?: boolean }
 type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
-interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number | null; tb_string: string; alert: boolean; missing_terms?: boolean; owner_ask?: boolean; cards: Card[]; input?: Input; report: string } }
+interface Resp { list: Hist[]; admin?: boolean; /** 학생 연락처 — [연락처] 표를 볼 수 있는 권한에만 옴 */ student_phone?: string; basis: null | { id: number; created_at: string; total: number | null; tb_string: string; alert: boolean; missing_terms?: boolean; owner_ask?: boolean; cards: Card[]; input?: Input; report: string } }
 
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
@@ -135,7 +136,8 @@ export function foPart(app: App, id: string): StuPart {
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
         <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`${cur.total == null ? html`생기부 <b>${NO_PT}</b>` : html`생기부 점수 <b>${foPt(cur.total)}</b>`}${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT} <span class="note" style="font-weight:400">${ALERT_WHY}</span>` : nothing}` : "아직 점수 기록이 없습니다"}
-          <span class="note" style="font-weight:400"> · 160점 만점 · 2~3학년 네 학기 성적${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록${cur.tb_string ? html` · ${TIE} <span class="nw" title=${tieTitle(cur.tb_string)}>${foTie(cur.tb_string)}</span>` : nothing}` : nothing}</span></h2></div></div>
+          <span class="note" style="font-weight:400"> · 160점 만점 · 2~3학년 네 학기 성적${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록${cur.tb_string ? html` · ${TIE} <span class="nw" title=${tieTitle(cur.tb_string)}>${foTie(cur.tb_string)}</span>` : nothing}` : nothing}</span></h2>
+        ${cur ? telLine(B.data.student_phone) : nothing}</div></div>
       ${cur?.owner_ask ? askNote() : nothing}
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}

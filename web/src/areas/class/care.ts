@@ -13,6 +13,7 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { cf, head } from "../../shell/layout";
 import { f1 } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
@@ -163,10 +164,12 @@ const ruleLines = (c: Cfg): string[] => [...FOCUS_RULE,
 const NONE = html`<small>아직 없음</small>`;
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
 
+const SEEN = newSeen();
 export function careMain(app: App, parts: string[]): TemplateResult {
   // 이 화면으로 들어오거나 고르기를 바꿀 때마다(주소가 바뀔 때) 한 번 다시 받는다 — 왼쪽 [평가 기록 대시보드] 숫자가 다른 화면에서 미리 받아 둔 자료가
   //   그사이 다른 분이 넣은 성적·기록(경보)을 모른 채 남지 않게. 받는 동안은 받아 둔 표를 그대로 보인다
-  if (C.at !== location.hash) { C.at = location.hash; C.dirty = ""; }
+  //   다른 메뉴에 갔다가 같은 주소로 돌아와도 새로(전에는 주소가 같으면 앞 표가 남았다)
+  if ([cameBack(SEEN), C.at !== location.hash].some(Boolean)) { C.at = location.hash; C.dirty = ""; }
   const d = careData(app);
   const p = readPick(d, parts);
   const to = (q: Partial<typeof p>) => { const n = { ...p, ...q }; location.hash = careHref(app, n.by, n.pick, n.f, n.s); };

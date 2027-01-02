@@ -192,7 +192,9 @@ Deno.test({ name: "붙여넣기: 전부 아니면 없음 — 틀린 칸·남이 
   eq(okp.rows.map((r: J) => [r.score, r.status]), rows.map((_, i) => [70 + i, "기타"]));
   const big5000 = Array.from({ length: 5000 }, (_, i) => ({ attempt_id: rows[i % rows.length].id, field: "memo", value: "m", from: "" }));
   eq(ok200(await W(T.ed, "naesinPaste", { id: E, cells: big5000 })).changed, rows.length, "5,000칸은 받음(같은 칸 겹침은 한 번)");
-  const del = ok200(await W(T.ed, "naesinRowDelete", { id: E, attempt_id: rows[0].id }));
+  const old = ok200(await W(T.ed, "naesinRowDelete", { id: E, attempt_id: rows[0].id, ver: rows[0].ver })); // 묻는 사이(붙여넣기로) 줄이 바뀜
+  eq([old.conflict, old.row.id, old.row.memo, old.rev, (await rowsNow()).some((r) => r.id === rows[0].id)], [true, rows[0].id, "m", undefined, true], "내가 본 뒤 바뀐 줄은 삭제하지 않고 지금 줄을 돌려줌");
+  const del = ok200(await W(T.ed, "naesinRowDelete", { id: E, attempt_id: rows[0].id, ver: old.row.ver }));
   ok(del.rev > r0);
   const dz = await W(T.ed, "naesinPaste", { id: E, cells: [{ attempt_id: rows[0].id, field: "memo", value: "z", from: "m" }] });
   eq([dz.status, dz.json.code], [409, "cell_conflict"], "삭제된 줄");
