@@ -42,6 +42,23 @@ async function sameScores(tx: Tx, attemptId: number, v: Vals): Promise<boolean> 
   return !rows.length && b?.mode === "sections" && SECTIONS.every((k) => same(v.sections[k], Number(b.sections?.[k]?.s ?? 0)));
 }
 
+/** 보낸 점수의 총점(넣기 전에 셈). 점수 꼴과 만점 확인은 writeScores 와 같음 */
+async function totalOf(tx: Tx, paperId: number, v: Vals): Promise<number> {
+  if (v.mode === "items") {
+    const qs = await tx`select id::int as id, no, score::float8 as max from bank.questions where paper_id = ${paperId} order by no, id`;
+    return qs.reduce((a, q) => a + (scoreIn(v.items[String(q.id)], q.max as number, `${q.no}번 점수`) ?? 0), 0);
+  }
+  const mx = new Map((await tx`select section, sum(score)::float8 as m from bank.questions where paper_id = ${paperId} group by section`).map((r) => [r.section as string, r.m as number]));
+  return SECTIONS.reduce((a, k) => a + (scoreIn(v.sections[k], mx.get(k) ?? 0, `${k} 점수`) ?? 0), 0);
+}
+/** 이 시험지에 이름 · 응시일 · 총점이 모두 같은 살아 있는 기록: 마지막에 넣은 것과 건수(없으면 null). 이름이 같은 다른 학생이 같은 점수일 수 있어 막지 않고 묻는다 */
+async function sameRecord(tx: Tx, p: { id: number; assessment_id: number }, v: Vals): Promise<{ grade: string; class_name: string; at: string; n: number } | null> {
+  const [r] = await tx`select coalesce(grade_at, '') as grade, class_name, coalesce(submitted_at, created_at) as at, count(*) over ()::int as n from assess.attempts
+    where assessment_id = ${p.assessment_id} and deleted_at is null and taker_name = ${v.taker_name} and test_date is not distinct from ${v.test_date}::date
+      and total_score = ${await totalOf(tx, p.id, v)} order by 3 desc, id desc limit 1`;
+  return r ? { grade: r.grade as string, class_name: r.class_name as string, at: (r.at as Date).toISOString(), n: r.n as number } : null;
+}
+
 /** 점수 쓰기(문항별: 문항 줄마다 · 영역별: 합계 칸) */
 async function writeScores(tx: Tx, attemptId: number, paper: { id: number; assessment_id: number }, v: Vals, by: string): Promise<void> {
   if (v.mode === "items") {
@@ -78,7 +95,7 @@ async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessmen
 
 export default [
   /** 아래 need_ack = 저장하지 않고 되물음(화면 api.ts notSaved 가 저장 안 됨으로 셈 — 앞서 안 된 저장의 붉은 알림을 거두지 않게). 응시 기록 고치기 · 학급 목록 저장의 물음도 같음
-   *  새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values, link? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
+   *  새로 만들기 { client_key, was_keys?, same_student?, dup_ok?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · { ask_dup }(dup_ok: false 를 보냈고 이름 · 응시일 · 총점이 같은 기록이 이미 있음 — 그래도 넣으면 같은 열쇠로 dup_ok: true. 보내지 않는 옛 화면은 물음을 모르므로 묻지 않음) · 고치기 { id, ver, values, link? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
   defineAction({
     name: "diagManualSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -93,6 +110,8 @@ export default [
         else if ((await tx`select deleted_at from bank.papers where id = ${p.id}`)[0].deleted_at) fail("삭제한 시험지에는 점수를 새로 넣을 수 없습니다."); // 입장 코드 발급과 같은 규칙. 이미 넣은 기록 고치기는 됨
         // 이름은 같은데 학년 · 학급이 다르면 이름이 같은 다른 학생일 수 있다 — 고치지 않고 화면이 묻게 한다(같은 학생이면 same_student 로 다시 보냄)
         if (old && body.same_student !== true && ((old.grade_at ?? "") !== v.grade || old.class_name !== v.class_name)) return { ok: true, need_ack: true, ask_same: true, had: { grade: old.grade_at ?? "", class_name: old.class_name, total: old.total } };
+        const ask_dup = !old && body.dup_ok === false ? await sameRecord(tx, p, v) : null;
+        if (ask_dup) return { ok: true, need_ack: true, ask_dup };
         const [a] = old ? await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
           updated_by = ${me.email}, updated_at = now() where id = ${Number(rs.had)} returning id::int as id` : await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
           values (${p.assessment_id}, ${v.taker_name}, ${v.grade || null}, ${v.class_name}, 'submitted', 'manual', ${v.test_date}::date, now(), 'confirmed', ${me.email}, ${me.email})

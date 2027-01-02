@@ -154,11 +154,13 @@ test("9 오늘(1월): 응시일은 오늘 · 글자판으로 해를 쳐도 되�
   const years = [...new Set([S.today, ago(20), ago(62), `${y - 1}-11-15`].map((x) => x.slice(0, 4)))].sort().reverse(); expect(await page.getByLabel("응시 연도").locator("option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean))).toEqual(years); await shot(page, "9_성적표");
 });
 
-test("10 같은 이름 둘을 잇달아 넣음(답 1.2초 늦음): 둘 다 들어가고 새로 고쳐도 그대로 · 넣는 사이 친 다음 이름이 남음", async ({ page }) => {
+test("10 같은 이름 둘을 잇달아 넣음(답 1.2초 늦음): 한 번 묻고 둘 다 들어가고 새로 고쳐도 그대로 · 넣는 사이 친 다음 이름이 남음", async ({ page }) => {
   await open(page, "manual", S.b.pid); await slow(page, (b) => b.action === "diagManualSave", 1200); await box(page, "diag-man-sections").click();
   await box(page, "diag-man-name").fill("가상같은이름"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await box(page, "diag-man-name").fill("가상다음학생"); await page.getByLabel("독해 점수").fill("2");
   await expect(row(page, "diag-man-list", "가상같은이름")).toHaveCount(1, LOAD); await expect(box(page, "diag-man-name")).toHaveValue("가상다음학생"); await expect(page.getByLabel("독해 점수")).toHaveValue("2"); await box(page, "diag-man-save").click(); await expect(row(page, "diag-man-list", "가상다음학생")).toHaveCount(1, LOAD);
-  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상같은이름"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await expect(row(page, "diag-man-list", "가상같은이름")).toHaveCount(2, LOAD);
+  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상같은이름"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "하나 더 넣기" }).click(LOAD); // 같은 기록이 이미 있으면 한 번 묻는다(목록 90번)
+  await expect(row(page, "diag-man-list", "가상같은이름")).toHaveCount(2, LOAD);
   await page.reload(); await expect(row(page, "diag-man-list", "가상같은이름")).toHaveCount(2, LOAD); await expect(row(page, "diag-man-list", "가상다음학생")).toContainText("2 / 10"); await shot(page, "10_새로고침");
 });
 

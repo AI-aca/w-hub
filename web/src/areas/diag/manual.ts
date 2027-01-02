@@ -16,7 +16,7 @@ import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { refused } from "../../shared/ui/save_state";
 import { saidAs } from "../../shared/ui/net_lost";
-import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import { type LinkAsk, sendRename } from "./link_ask";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -162,6 +162,13 @@ function sameKid(v: { taker_name: string; grade: string; class_name: string }, h
       <button class="btn pri" data-testid="diag-man-same" @click=${pick(true)}>같은 학생(앞 기록 고치기)</button></div>`; }, { leave: null, onClose: () => done(null) }));
 }
 
+interface Dup { grade: string; class_name: string; at: string; /** 같은 기록의 건수 */ n: number }
+/** 이 시험지에 이름 · 응시일 · 총점이 같은 기록이 이미 있음: 하나 더 넣을지(목록 90번). 이름이 같은 다른 학생일 수 있어 막지 않는다 */
+const addMore = (v: { taker_name: string }, d: Dup): Promise<boolean> =>
+  ask("같은 기록이 이미 있습니다", html`이 시험지에 이름 · 응시일 · 총점이 같은 기록이 이미 있습니다.<br>
+    이미 있는 기록: <b>${v.taker_name}</b> · ${d.grade || "학년 없음"} · ${d.class_name || "학급 없음"} · <span style="white-space:nowrap">${ymdhm(d.at)}에 넣음</span>${d.n > 1 ? ` (같은 기록 ${d.n}건 가운데 마지막)` : ""}<br>
+    이름이 같은 다른 학생이면 하나 더 넣으세요.`, "하나 더 넣기", "취소");
+
 async function save(app: App): Promise<void> {
   const done = SW.start();
   let ok = false;
@@ -178,14 +185,18 @@ async function put(app: App): Promise<boolean> {
   const pid = S.pid, who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
   let keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
-    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: pid, ...keys.of(sig), values };
-    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had; ask_link?: LinkAsk }>("diagManualSave", b));
+    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: pid, ...keys.of(sig), values, dup_ok: false };
+    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had; ask_dup?: Dup; ask_link?: LinkAsk }>("diagManualSave", b));
     let r = f.id ? await sendRename(values.taker_name, (link) => send({ ...body, link })) : await send(body);
     if (r?.ask_same && r.had) {
       const same = await sameKid(values, r.had);
       if (same === null) return false; // 쓴 값은 칸에 그대로
       if (!same) { lost = null; keys = lostKeys(KEYS); } // 앞 기록은 두고 새로 넣는다
-      r = await send({ paper_id: pid, ...keys.of(sig), values, ...(same ? { same_student: true } : {}) });
+      r = await send({ paper_id: pid, ...keys.of(sig), values, ...(same ? { same_student: true } : { dup_ok: true }) }); // 다른 학생이라고 답했으면 같은 기록인지 또 묻지 않음
+    }
+    if (r?.ask_dup) {
+      if (!(await addMore(values, r.ask_dup))) return false; // 쓴 값은 칸에 그대로
+      r = await send({ ...body, dup_ok: true });
     }
     if (!r) return false;
     if (r.conflict) { toast(saidAs("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", { of: ["id"] }), "bad"); return false; }
