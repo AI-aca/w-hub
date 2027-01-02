@@ -13,7 +13,7 @@ import { log } from "../../lib/audit.ts";
 import { signView } from "../../lib/storage.ts";
 import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
-import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal, wasItems } from "../../lib/admission_essaysave.ts";
+import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal, unseenFinal, wasItems } from "../../lib/admission_essaysave.ts";
 import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitOf } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { iqAnnotsFor } from "./iq_annots.ts";
@@ -125,6 +125,9 @@ export default [
         if (!r.ok) return r;
         saved = r.saved;
       }
+      // 고친 글 없이 제출해도 본 글(base)과 견준다: 그사이 선생님이 고친 글을 못 본 채 최종본으로 잠그지 않게(틀353). base 를 안 보내면 전처럼
+      const late = b.base == null || b.force === true || saved ? null : await unseenFinal(tx, c, Number(b.base) || 0, [...items, ...wasItems(b.was)]);
+      if (late) return noName(late);
       await submitFinal(tx, c, BY);
       return { saved, status: "최종제출" };
     },

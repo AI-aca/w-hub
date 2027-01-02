@@ -34,14 +34,14 @@ export default [
       if (diagnose && b.check === true && rec.has_text && !isForeign(ws)) {
         const [t] = await tx`select parsed_text from admission.record_files where id = ${rec.id}`;
         const short = shortTerms(String(t?.parsed_text ?? ""), rec.stage as Stage);
-        if (short.length) return { short_terms: short, stage: rec.stage };
+        if (short.length) return { need_ack: true, short_terms: short, stage: rec.stage }; // need_ack = 시작하지 않고 되물음(화면 api.ts notSaved 가 저장 안 됨으로 셈 — 앞서 안 된 저장의 붉은 알림을 거두지 않게)
       }
       // 같은 파일 두 번 진단 막기(newJob): 진행 중이면 그 작업을 돌려주고(running), 진단이 이미 있으면 redo(한 명 화면의 확인 뒤) 없이는 막음
       return await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text, b.redo === true);
     },
     // 첫 단계는 트랜잭션이 끝난(작업 줄이 저장된) 뒤에 돌린다
     after: (j) => {
-      if ("short_terms" in (j as object)) return Promise.resolve({ ok: true, ...(j as { short_terms: string[]; stage: string }) });
+      if ("short_terms" in (j as object)) return Promise.resolve({ ok: true, ...(j as { need_ack: true; short_terms: string[]; stage: string }) });
       const { id, claim, running } = j as { id: string; claim: Claim | null; running?: boolean };
       void startStep(claim);
       return Promise.resolve({ ok: true, job_id: id, running: !!running });
