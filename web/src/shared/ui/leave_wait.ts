@@ -2,7 +2,7 @@
 //   고친 것이 있다고 묻지 않고 답을 기다린다("저장하는 중입니다…"). 저장되면 그대로 옮기고, 거절 · 끊김이면 머무른다(까닭은 그 카드가 알린다).
 //   15초가 넘으면 그때 묻는다. 화면은 saveWait() 하나를 두고 보내기 앞에서 start(), 답을 받자마자 done(됐는가)을 부르고 guardLeave 의 saving 에 now 를 넘긴다.
 import { html, type TemplateResult } from "lit-html";
-import { after } from "./ui";
+import { after, toast } from "./ui";
 
 /** 물음 글은 화면을 옮길 때의 말로 적는다. 로그아웃(now 없음)이면 여기 한 곳에서 로그아웃 말로 바꾼다. 글 앞쪽에는 사람이 쓴 값이 섞일 수 있어 마지막 '옮기면 · 옮겨도'만 */
 export const wordsFor = (now: string | undefined, s: string): string => now !== undefined ? s
@@ -84,5 +84,33 @@ export async function leaveOk(open: Open, gs: () => Held[], left: () => boolean,
   }
   if (!await question()) return false;
   for (const g of gs()) g.discard(now);
+  return true;
+}
+
+// ── 누른 화면을 떠났는가(할 일 142번): 단추를 누르거나 표에 붙여넣고 서버의 답을 기다리는 사이 화면을 옮기면, 늦게 온 답이 옮겨 간 화면 위에 확인 창을 띄웠다 ──
+//   net.ts 가 누름 · 요청 · 답을 알려 주고, 확인 창(dialog.ts ask)이 묻기 전에 본다. 다른 창(openDialog · openChoice · 종이)은 여는 쪽이 leftScreen 한 줄로 고른다. 아는 것은 '누름을 처리하는 동안'과 '그 누름의 답을 받은 코드가 같은 차례 안에 하는 일'뿐이다
+//   — 떠날 때 묻는 창 · 타이머 · 칸 저장처럼 누름에서 이어지지 않은 곳은 모르는 것으로 두고 막지 않는다.
+/** at = 그 요청을 보낸 화면(? 뒤 조건은 빼고) · left = 기다리는 사이 떠남 · told = 묻지 않았다고 알림(실패 띠가 같은 일을 또 알리지 않게) */
+export interface Press { at: string; left: boolean; told?: boolean }
+let press: Press | null = null;
+const pathNow = (): string => location.hash.split("?")[0];
+const during = (p: Press | null): Press | null => { press = p; if (p) after(0, () => { if (press === p) press = null; }); return p; };
+/** 사람이 눌렀다(붙여넣기도) */
+export const pressOpen = (): void => { during({ at: pathNow(), left: false }); };
+/** 다음 입력 · 화면 옮김이 왔다: 앞 누름에서 이어지는 일이 아니다. 막지 말아야 할 물음(사람이 넣은 값을 두고 묻는 것 — 막으면 그 값이 말없이 버려진다)은 ask() 앞에 이 한 줄을 부른다 */
+export const pressEnd = (): void => { press = null; };
+/** 요청을 보낸다: 누름에서 이어졌으면 지금 화면을 적어 둔다(누름의 처리가 스스로 화면을 옮긴 것은 떠난 것이 아니다) */
+export const pressSent = (): Press | null => press && { at: pathNow(), left: press.left };
+/** 그 답이 왔다 */
+export const pressBack = (p: Press | null | undefined): Press | null => during(p ? { at: pathNow(), left: p.left || p.at !== pathNow() } : null);
+/** 내 칸 저장이 끝나기를 기다린 뒤(cell_queue.ts mySaves) 앞 누름을 잇는다. 그 순간 다른 누름이 적혀 있어도 덮는다 — 옮겨 간 화면이 새로 받은 목록의 답이 '이 화면에서 누름'을 적어 두어, 떠난 화면의 확인 창이 떴다.
+ *  덮인 누름의 물음은 막히지 않는다: 제 차례에 이미 끝났거나, 제 답이 올 때 다시 적는다 */
+export const pressAgain = (p: Press | null): void => { if (p) pressBack(p); };
+/** 답을 기다린 뒤 창을 열기 바로 앞에 한 줄: if (leftScreen("save")) return; — 누른 화면을 떠났으면 true(창을 열지 않는다).
+ *  "view" = 보기만 하는 창: 말없이 · "save" = 저장 · 삭제 · 보내기를 묻는 창: 하지 않았다고 알린다. 저장되지 않은 것이나 새로 만든 것을 알리는 창에는 쓰지 않는다(막으면 모르고 지나간다).
+ *  답을 받은 코드가 이어서(타이머 없이) 부를 때만 안다 — 모르면 false 라 전처럼 열린다. ask() 는 안에서 이미 본다 */
+export function leftScreen(kind: "view" | "save"): boolean {
+  if (!press?.left) return false;
+  if (kind === "save") { press.told = true; toast("화면을 옮기셔서 묻지 않았습니다. 하려던 일은 하지 않았습니다.", "warn", { away: true }); }
   return true;
 }
