@@ -2,6 +2,8 @@
 import { currentWs } from "./ws";
 import { timeoutSignal } from "../ui/ui";
 import { begin, done, fail, isReadAction } from "../ui/net";
+import type { Left } from "../ui/net_lost";
+import { pressBack, pressSent } from "../ui/leave_wait";
 import type { MeResp } from "./types";
 const API_URL = import.meta.env.VITE_API_URL;
 const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
@@ -91,7 +93,11 @@ export function api<T = Record<string, unknown>>(action: string, body: Record<st
   try { if (!EACH.test(action)) key = JSON.stringify([action, ws, rest]); } catch { /* 글로 못 바꾸는 값(파일 등)은 합치지 않는다 */ }
   const same = key ? inFlight.get(key) : undefined;
   // '저장이 끝난 뒤에는 합치지 않음'은 읽기에만 — 같은 내용의 저장 둘은 그사이 다른 저장이 끝났어도 합친다(#161 세 번째 확인 검수 L5: 입력 칸 Enter 처럼 누름으로 잡히지 않는 저장이 두 번 나가지 않게)
-  if (same && (same.gen === savesDone || !isReadAction(action))) return same.p as Promise<T>;
+  if (same && (same.gen === savesDone || !isReadAction(action))) {
+    // 함께 쓰는 답에는 먼저 보낸 쪽의 누름만 적혀 있다(net.ts done). 이번에도 누름에서 이어졌으면 그 답 뒤에 이 누름을 되살린다 — 떠나지 않았는데 묻지 않거나, 떠났는데 확인 창이 뜨지 않게(할 일 142번)
+    const mine = pressSent(), p = same.p as Promise<T>;
+    return mine ? p.then((v) => { pressBack(mine); return v; }, (e: unknown) => { pressBack(mine); throw e; }) : p;
+  }
   const p = send<T>(action, body, key);
   // 저장이면 끝날 때 센다 — 부른 쪽의 await 뒤 코드(다시 읽기)보다 먼저 돌도록 여기서 먼저 붙인다
   if (!isReadAction(action)) { const n = () => { savesDone++; }; void p.then(n, n); }
@@ -110,7 +116,7 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
   const net = begin(() => stop.abort(), action, false, key), at = performance.now();
   try {
     const r = await call<T>(action, body, stop);
-    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>), { id: key, at });
+    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>), { id: key, at, left: (r ?? {}) as Left });
     return r;
   } catch (e) {
     fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);
