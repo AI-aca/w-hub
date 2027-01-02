@@ -166,7 +166,7 @@ export async function loadStudent(app: App, id: string, again = false): Promise<
     usedNo = my; D.data = d; D.err = "";
     const first = D.data.diagnoses[0]?.id ?? 0;
     if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
-    if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
+    if (D.diag && (again || D.diagData?.id !== D.diag)) void loadDiag(app, D.diag, again); // 돌아오면 결과 요약도 새로(그사이 다른 분이 만든 조언 · 총평)
   } catch (e) { if (D.id !== id || my < usedNo) return; if (!stillHere(id)) { D.id = ""; return; } if (!again || !D.data) D.err = errMsg(e); }
   app.redraw();
 }
@@ -179,12 +179,12 @@ export function regSaved(app: App, id: string, rows: (Partial<Reg> & { id: numbe
   if (askNo > usedNo) { void loadStudent(app, id, true); usedNo = askNo; }
 }
 
-export async function loadDiag(app: App, id: number): Promise<void> {
+export async function loadDiag(app: App, id: number, again = false): Promise<void> {
   D.diag = id; D.diagErr = "";
   try {
     const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
     if (D.diag === id) D.diagData = g;
-  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
+  } catch (e) { if (D.diag !== id || (again && D.diagData?.id === id)) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
   app.redraw();
 }
 

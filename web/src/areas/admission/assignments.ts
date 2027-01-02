@@ -26,6 +26,8 @@ import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
 import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "./behind";
 import "./iq.css";
 
 interface Item { label: string; content: string; answer: string; ver: number; updated_at: string | null }
@@ -58,6 +60,14 @@ async function loadSettings(app: App, keep = ""): Promise<void> {
   app.redraw();
 }
 
+const SEEN = newSeen();
+/** 다른 화면에 갔다가 돌아옴: 보이던 과제는 둔 채 뒤에서 새로(그사이 다른 분이 고친 과제). 그사이 글을 치기 시작했거나 저장했으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const was = A.data, ws = A.ws;
+  const d = await behind(() => api<Settings>("admAsgSettings", { ws }), () => A.data === was && A.ws === ws && !A.dirty && !A.busy);
+  if (d) { A.data = d; pickYear(A.year); app.redraw(); }
+}
+
 /** 입시 설정 › [공통과제] 탭 */
 /** 면접 › 공통과제 화면(작업공간 B, 관리). 작업공간 A 와 관리 권한이 없으면 공용 안내 */
 export function asgMain(app: App): TemplateResult {
@@ -71,7 +81,9 @@ export function asgMain(app: App): TemplateResult {
 }
 /** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
 export function asgSettingsTab(app: App): TemplateResult {
+  const back = cameBack(SEEN);
   if (A.ws !== app.ws) { Object.assign(A, { ws: app.ws, data: null, err: "" }); void loadSettings(app); }
+  else if (back && A.data && !A.dirty && !A.busy) void again(app);
   if (A.err) return failHere(A.err, () => { A.err = ""; void loadSettings(app); });
   if (!A.data) return html`<div class="loading">불러오는 중…</div>`;
   // 왼쪽 학년도가 바뀌었으면 그 해 과제로(고친 것이 있으면 왼쪽 고르기가 먼저 물었다). 저장 중에는 그대로

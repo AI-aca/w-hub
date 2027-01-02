@@ -23,6 +23,8 @@ import { grow } from "../../shared/ui/textbox";
 import { bodyOf, type Edit, editOf, formOf, goneOf, limitHit, type Resp, type School } from "./sciset_form";
 import { openAll } from "./sciset_all";
 import { admWide, wideNote } from "./wide";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "./behind";
 
 
 /** 작업공간 B(외고·국제고, 7단계)는 학교 낱말이 '학교', 문자 머리말 칸(sms_head)이 더 있다 */
@@ -38,7 +40,8 @@ export function qSetupGo(app: App): TemplateResult {
 const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, seq: 0, year: "all", edit: null as Edit | null, busy: false, more: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
 // 고친 학생에게 보낼 문자 글(앞글 포함)을 두고 다른 화면 · 다른 작업공간 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
 const SW = saveWait();
-guardLeave({ dirty: () => !!Q.data && (Q.notice !== Q.data.sms_notice || Q.head !== (Q.data.sms_head ?? "")), leaves: (old, now) => old.split("?")[0] !== now.split("?")[0],
+const typing = (): boolean => !!Q.data && (Q.notice !== Q.data.sms_notice || Q.head !== (Q.data.sms_head ?? ""));
+guardLeave({ dirty: typing, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0],
   discard: () => { Q.notice = Q.data?.sms_notice ?? ""; Q.head = Q.data?.sms_head ?? ""; SW.drop(); }, saving: SW.now, msg: "저장하지 않은 학생에게 보낼 문자 글이 있습니다. 옮기면 고친 내용이 없어집니다." });
 /** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
 export const SV = { st: "" as SaveSt, msg: "" };
@@ -60,16 +63,27 @@ async function loadIn(app: App, list: boolean): Promise<void> {
   try {
     const d = await api<Resp>("admSciSettings");
     if (my !== Q.seq) return;
+    const keep = list && typing(); // 쓰던 글이 없으면 다른 분이 고친 문자 글도 함께 — 앞 글을 남기면 쓰지 않은 글을 두고 '저장하지 않은 글이 있다'고 물었다
     Q.data = d; Q.err = "";
-    if (!list) { Q.notice = d.sms_notice; Q.head = d.sms_head ?? ""; }
+    if (!keep) { Q.notice = d.sms_notice; Q.head = d.sms_head ?? ""; }
   } catch (e) { if (my !== Q.seq) return; Q.err = errMsg(e); }
   Q.loading = false; app.redraw();
+}
+const SEEN = newSeen();
+/** 다른 화면(다른 설정 포함)에 갔다가 돌아옴: 보이던 것은 둔 채 뒤에서 새로(그사이 다른 분이 고친 문항 · 문자 글). 쓰던 문자 글이 있으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const seq = Q.seq, ws = Q.ws, was = Q.data;
+  const d = await behind(() => api<Resp>("admSciSettings", { ws }), () => Q.seq === seq && Q.ws === ws && Q.data === was && !typing() && !Q.nBusy && !Q.busy);
+  if (d) { Q.data = d; Q.notice = d.sms_notice; Q.head = d.sms_head ?? ""; app.redraw(); }
 }
 /** 6-5 설정 화면이 부른다(관리만) */
 //   항목 117 PR 3: 설정을 일마다 나눠 ① 은 '자소서 설정', ② 는 '지원·합격 설정'에 붙는다(which).
 export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
   if (Q.ws !== app.ws) { Object.assign(Q, { ws: app.ws, data: null, err: "", edit: null, loading: false }); Q.seq++; }
+  const back = cameBack(SEEN, which);
+  if (back && !Q.data) Q.err = "";
   if (!Q.data && !Q.loading && !Q.err) void load(app);
+  else if (back && Q.data && !Q.loading) void again(app);
   if (Q.err) return failHere(Q.err, () => { Q.err = ""; app.redraw(); });
   if (!Q.data) return html`<div class="loading">불러오는 중…</div>`;
   return which === "essay" ? essayCard(app) : smsCard(app);

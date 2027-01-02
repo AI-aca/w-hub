@@ -34,7 +34,7 @@ import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repClass, repName, type Resp } from "./report_paper";
-import { rangeText, reportListMain, type RSet, setAt, setsErr, setsOf } from "./report_make";
+import { rangeText, reportListMain, type RSet, setAt, setsBack, setsErr, setsOf } from "./report_make";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
@@ -85,7 +85,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
   if (R.data && R.key === key && hasK(R.data) && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
   if (R.data && R.key === key) extraLate(app, R.data.k);
@@ -333,7 +333,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (!kq) return html`${hd0()}<div class="content"><div class="card"><div class="empty" data-testid="rp-none">이 학기에 만든 리포트가 없습니다. <a href=${href(app.ws, "class", String(S.termId), "report")}>학생 리포트</a>에서 리포트를 만들면 보낸 날을 적을 수 있습니다.</div></div></div>`;
   EVC.cls = c.id;
   const key = `${S.termId}:${c.id}:${kq}`;
-  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
+  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = "", setsBack(); // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));
