@@ -121,10 +121,11 @@ async function edit(app: App, r0: AttemptRow): Promise<void> {
   // 쓰던 칸에 저장하지 않은 것이 있으면 덮기 전에 묻는다([머무르기]면 쓰던 값 그대로)
   const sure = async () => !manualDirty() || await ask("고칠 기록 불러오기", `직접 넣던 점수를 아직 저장하지 않았습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기");
   if (!(await sure())) return;
-  const on = editTurn(), was = snap(C.f);
+  const turnOn = editTurn(), was = snap(C.f), pid = S.pid, on = () => turnOn() && S.pid === pid; // 기다리는 사이 다른 줄의 [고치기]를 누르거나 시험지를 바꾸면 열지도 알리지도 않는다
   try {
     const g = await api<{ attempt: { ver: number }; items: { question_id: number | null; score: number | null }[] }>("diagGradeGet", { attempt_id: r.id });
     // 목록을 받은 뒤 다른 분이 고쳤으면(판이 다름) 이름 · 학년 · 학급 · 응시일도 새 목록에서 — 옛 줄의 값에 새 판을 붙이면 저장할 때 그분이 고친 것을 말없이 되돌린다
+    if (!on()) return;
     if (g.attempt.ver !== r.ver) { await loadRows(app); r = C.rows?.find((x) => x.id === r0.id) ?? r; if (r.ver !== g.attempt.ver) throw new Error("그사이 다른 분이 이 기록을 고치고 있습니다. 다시 [고치기]를 눌러 주세요."); }
     const f: Form = { ...blank(), auto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
     if (g.items.length) {
@@ -135,7 +136,7 @@ async function edit(app: App, r0: AttemptRow): Promise<void> {
       const rep = await api<{ sections: { key: string; s: number }[] }>("diagReport", { attempt_id: r.id });
       for (const s of rep.sections) f.sections[s.key] = String(s.s);
     }
-    if (!on() || (snap(C.f) !== was && !(await sure()))) return; // 기다리는 사이 다른 줄의 [고치기]를 눌렀거나 칸을 새로 쳤으면
+    if (!on() || (snap(C.f) !== was && !(await sure()))) return; // 칸을 새로 쳤으면 묻는다
     setF(f); C.err = "";
   } catch (e) { if (on()) toast(errMsg(e), "bad"); }
   app.redraw();
@@ -186,7 +187,7 @@ async function put(app: App): Promise<boolean> {
   const pid = S.pid, who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
   let keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
-    const seen = seenOf(f.mode), body = f.id ? { id: f.id, ver: f.ver, values, seen } : { paper_id: pid, ...keys.of(sig), values, seen, dup_ok: false };
+    const seen = seenOf(f.mode), body = f.id ? { id: f.id, ver: f.ver, paper_id: pid, values, seen } : { paper_id: pid, ...keys.of(sig), values, seen, dup_ok: false };
     const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had; ask_dup?: Dup; ask_link?: LinkAsk; ask_items?: boolean }>("diagManualSave", b));
     let r = f.id ? await sendRename(values.taker_name, (link) => send({ ...body, link })) : await send(body);
     if (r?.ask_same && r.had) {

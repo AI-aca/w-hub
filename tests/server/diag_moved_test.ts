@@ -52,6 +52,15 @@ Deno.test({ name: "점수 직접 넣기: 보던 문항이 더해지거나 빠지
   eq(typeof (await put({}, { taker_name: "가상옛화면" })).id, "number"); no(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, seen: [1], values: { taker_name: "가상", mode: "items", items: {}, test_date: null } }), 400, "꼴");
 }});
 
+Deno.test({ name: "점수 직접 넣기 고치기: 다른 시험지를 보며 보낸 저장은 막음(그 기록은 그대로) · 같은 시험지면 됨 · 시험지 번호를 안 보내는 옛 화면은 전처럼", ...opts, fn: async () => {
+  const one = await paper("가상 고침 하나"), two = await paper("가상 고침 둘"), SEC = (taker_name: string, s: number): J => ({ taker_name, grade: "중2", class_name: "", test_date: "2026-12-01", mode: "sections", items: {}, sections: { Reading: s } });
+  const a = ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: one.pid, values: SEC("가상앞학생", 1) })).id as number, at = async () => (await sql`select taker_name as n, total_score::float8 as t, ver from assess.attempts where id = ${a}`)[0];
+  const save = async (v: J, o: J = {}) => await W("de", "diagManualSave", { id: a, ver: (await at()).ver, values: v, ...o }), now = async () => { const r = await at(); return [r.n, r.t]; };
+  eq(no(await save(SEC("가상새학생", 2), { paper_id: two.pid }), 409).code, "other_paper"); eq(await now(), ["가상앞학생", 1], "다른 시험지");
+  ok200(await save(SEC("가상앞학생", 2), { paper_id: one.pid })); eq(await now(), ["가상앞학생", 2], "같은 시험지");
+  ok200(await save(SEC("가상앞학생", 3))); eq(await now(), ["가상앞학생", 3], "옛 화면");
+}});
+
 Deno.test({ name: "문항 옮기기: 번호가 밀려도 보던 이웃과 바꿈 · 이웃이 빠졌으면 알리고 그대로 · 끌어 옮기기(먼 자리) · 차례만 바꾼 문항의 글은 그대로 저장됨 · 옛 화면(to)", ...opts, fn: async () => {
   const p = await paper("가상 차례 시험지"), [a, b, c, d] = p.q as number[], all = async () => ok200(await W("owner", "bankQuestions", { paper_id: p.pid })).questions as J[], at = async (id: number) => (await all()).find((q) => q.id === id)!, ids = (r: J) => (r.questions as J[]).map((q) => q.id);
   const mv = async (id: number, over: number, dir: string, o: J = {}) => ok200(await W("owner", "bankQuestionMove", { id, ver: (await at(id)).ver, over, dir, ...o }));
