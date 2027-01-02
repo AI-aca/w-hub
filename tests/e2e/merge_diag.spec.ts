@@ -123,11 +123,11 @@ test("하나씩: 후보가 여럿이면 골라 잇고, 다른 사람은 응시�
   await expect(card).toContainText("이름·학년이 같은 학생 여럿");
   await expect(card.locator("[data-same]")).toHaveCount(2);
   await card.locator("[data-same]").nth(1).click();
-  await expect(slotT(page)).toContainText("라온 — 명부 학생과 이음");
+  await expect(slotT(page)).toContainText(/라온 · [초중고]\d — 명부 학생과 이음/);
   await expect(card.locator("h3")).toHaveText("마루"); // 다음 건
   await expect(card.locator("td.ne")).toContainText("다름");
   await card.getByRole("button", { name: /^다른 학생으로 두기/ }).click();
-  await expect(slotT(page)).toContainText("마루 — 다른 사람으로 둠");
+  await expect(slotT(page)).toContainText(/마루 · [초중고]\d — 다른 사람으로 둠/);
   expect([await linked("라온"), await linked("마루")]).toEqual([1, 0]);
   expect((await db`select count(*)::int as n from people.students`)[0].n).toBe(n0);
   await page.getByRole("button", { name: "같은 이름 검색" }).click();
