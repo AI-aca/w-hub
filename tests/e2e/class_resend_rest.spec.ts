@@ -164,7 +164,7 @@ test("붙여넣기: 답만 잃었으면 '아무것도 넣지 않았습니다'라
   const d = page.getByRole("dialog", { name: "엑셀에서 붙여넣기" }), put = d.getByRole("button", { name: "넣기", exact: true });
   await d.getByLabel("붙여넣을 내용").fill(`${KIDS[0]}\tB`); await lose(page, "recordsPaste", put);
   await expect(d).toContainText("붙여넣은 값이 저장됐는지 알 수 없습니다. 연결되면 [넣기]를 다시 눌러 주세요", LOAD); await expect(d).not.toContainText("아무것도 넣지 않았습니다."); await shot(page, "붙여넣기_답을잃음");
-  await sent(page, "recordsPaste", () => put.click(LOAD)); await expect(d).toContainText("1명에게 넣었습니다", LOAD); await expect(other(page)).toHaveCount(0); // 다시 보낼 때 앞 값(was)을 덧붙이므로 공통 붉은 줄은 남는다(공개 뒤 목록)
+  await sent(page, "recordsPaste", () => put.click(LOAD)); await expect(d).toContainText("1명에게 넣었습니다", LOAD); await expect(other(page)).toHaveCount(0); await expect(page.locator("#net .net-band"), "다 들어갔으면 붉은 띠도 걷힘").toHaveCount(0);
 });
 
 // 늦게 닿은 저장 · 다른 분이 바꾼 것을 덮지 않게 화면이 보던 순서 · 이름을 같이 보냄(2027-01-01)
