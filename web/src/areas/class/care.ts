@@ -26,6 +26,7 @@ import { outReady } from "./out_ready";
 import { type Alert, isOpen, stChip, stText } from "./alerts";
 import { EV } from "../../shared/core/class_words";
 import { SEL_FIT } from "./syllabus";
+import { alertLines } from "./rule_words";
 
 interface Item { student_id: string; name: string; sci_class_id?: number | null; score: number; avg: number | null; weak?: number | null; weakScore?: number | null; cause?: string; hope1?: string; h1pv?: string | null; h1part?: number[] | null }
 interface Win { k: number; upto: number; from: string; to: string; label: string }
@@ -157,9 +158,7 @@ async function copy(text: string): Promise<void> {
 /** '어떤 학생이 여기 나오나요?' — 조건마다 한 줄 */
 const ruleLines = (c: Cfg): string[] => [...FOCUS_RULE,
   "점수는 [반별 성적]과 같은 점수(학기 처음부터 오늘까지의 기록)로 보고, 조치도 학기 처음부터 오늘까지 쓴 것을 셉니다.",
-  `경보: ${EV} 점수가 반 평균과 견주어 지난번보다 ${c.drop}점 넘게 내려간 학생`, `경보: ${EV} 점수가 반 평균보다 ${c.gap}점 넘게 낮은 학생`,
-  `경보: 테스트 점수가 ${c.rep}번 이어서 내려갔거나, 과제 C · D 나 노트 미흡이 ${c.rep}번 이어진 학생`, `경보: 최근 수업 3번 가운데 ${c.rep}번 결석하거나 지각한 학생`,
-  `경보가 뜨면 ${c.days}일 안에 조치 기록을 씁니다.`];
+  ...alertLines(EV, c)];
 /** 아직 셀 것이 없는 카드(단위만 남기지 않음) */
 const NONE = html`<small>아직 없음</small>`;
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;

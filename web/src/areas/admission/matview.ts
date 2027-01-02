@@ -7,15 +7,15 @@ import { pdfView } from "../../shared/ui/pdf_view";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 
 let asking = 0;
-/** name = 파일 이름, url = 10분 주소를 받아 오는 일(선생님 · 학생 링크가 부르는 길이 다름) */
-export async function openMat(name: string, url: () => Promise<string>): Promise<void> {
-  const my = ++asking; // 주소를 기다리는 사이 다른 파일을 눌렀으면 나중에 누른 것만 연다
+/** name = 파일 이름, url = 10분 주소를 받아 오는 일(선생님 · 학생 링크가 부르는 길이 다름) · gone = 주소가 그대로인 화면(학생 링크)에서 메뉴를 옮겼는지 */
+export async function openMat(name: string, url: () => Promise<string>, gone = (): boolean => false): Promise<void> {
+  const my = ++asking, here = onlyHere(), late = () => my !== asking || !here() || gone(); // 주소를 기다리는 사이 다른 파일을 눌렀으면 나중에 누른 것만 열고, 화면을 옮겼으면 열지 않는다(할 일 142번)
   try {
     const u = await url();
-    if (my !== asking) return;
+    if (late()) return;
     openDialog(name, () => html`<div class="db">${pdfView(u, name)}</div>`,
       { size: "l", leave: null, tools: () => html`<button class="btn sm" @click=${() => void openMatTab(url)}>새 창으로 열기</button>` });
-  } catch (e) { if (my === asking) toast(errMsg(e), "bad"); }
+  } catch (e) { if (!late()) toast(errMsg(e), "bad"); }
 }
 /** 새 창(탭)은 누르는 순간 먼저 연다 — 주소를 받은 뒤에 열면 브라우저가 막는다. 그래도 막혔으면 아직 이 화면일 때만 이 창에서 연다 */
 async function openMatTab(url: () => Promise<string>): Promise<void> {
