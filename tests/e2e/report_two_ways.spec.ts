@@ -97,7 +97,7 @@ test("보낸 날 저장 답이 오기 전에 다른 반 · 다른 학기의 발�
 test("리포트 삭제 답이 오기 전에 다른 학기의 목록으로: 누른 것만 삭제되고, 두 학기의 목록이 저마다 맞음", async ({ page: p }) => {
   await make("t1", "지울 가상 리포트"); await open(p, `#/weiz/class/${S.t1}/report`); const made = p.getByRole("table", { name: "만든 리포트 목록" }); const h = await hold(p, "reportSetDelete");
   await p.getByRole("button", { name: "지울 가상 리포트 삭제" }).click(); await p.getByRole("dialog", { name: "리포트를 삭제할까요?" }).getByRole("button", { name: "삭제", exact: true }).click(); await expect.poll(h.sent).toBe(1);
-  await go(p, `#/weiz/class/${S.t2}/report`); await expect(made).toContainText("t2 가상 리포트"); h.free(); await expect(toasts(p)).toContainText("삭제했습니다"); await late(p); await shot(p, "7_삭제_다른학기"); await expect(made).toContainText("t2 가상 리포트"); await expect(made).not.toContainText("t1 가상 리포트");
+  await go(p, `#/weiz/class/${S.t2}/report`); await expect(made).toContainText("t2 가상 리포트"); h.free(); await expect(toasts(p)).toContainText("삭제했습니다"); await late(p); await shot(p, "7_삭제_다른학기"); await expect(made).toContainText("t2 가상 리포트"); await expect(made, "목록은 이 과정의 모든 학기 것").toContainText("t1 가상 리포트"); await expect(made).not.toContainText("지울 가상 리포트");
   await go(p, `#/weiz/class/${S.t1}/report`); await expect(made).toContainText("t1 가상 리포트"); await expect(made).not.toContainText("지울 가상 리포트"); expect([(await sets("t1")).length, (await sets("t2")).length]).toEqual([1, 1]);
 });
 test("한 학기의 목록을 못 받은 채 다른 학기로: 앞 학기의 오류가 남지 않고 그 학기의 목록이 보임", async ({ page: p }) => {
@@ -108,7 +108,7 @@ test("한 학기의 목록을 못 받은 채 다른 학기로: 앞 학기의 오
 test("학생을 반 · 이름으로 추린 채 골라 리포트를 만듦: 창에 적힌 수 = 고른 수(안 보이는 학생 포함) = 만든 명단", async ({ page: p }) => {
   await open(p, `#/weiz/class/${S.t1}/report`); await p.getByRole("button", { name: "리포트 만들기" }).click(); const d = p.getByRole("dialog", { name: "리포트 만들기" }), ok = d.getByRole("button", { name: "만들기", exact: true });
   await d.getByLabel("리포트 이름").fill("추려 만든 가상 리포트"); await d.getByRole("radio", { name: "학생" }).check(); await d.getByLabel("학생 이름 검색").fill(KIDS[0]); await expect(d.locator(".picks.kids label")).toHaveCount(1); await d.locator(".picks.kids input").check();
-  await d.getByLabel("학생 이름 검색").fill(""); await d.getByLabel("반으로 추리기").selectOption({ label: "가상나반" }); await expect(d.locator(".picks.kids label")).toHaveCount(2); await d.locator(".picks.kids input").first().check();
+  await d.getByLabel("학생 이름 검색").fill(""); await d.getByLabel("반으로 추리기").selectOption({ label: "가상나반" }); await expect(d.locator(".picks.kids label"), "이미 고른 학생은 추려도 맨 위에 남음").toHaveCount(3); await d.locator(".picks.kids input").nth(1).check();
   await shot(p, "9_추린채_만들기"); await expect(d.locator("fieldset").filter({ hasText: "누구 것" }).locator("legend")).toContainText("2명");
   const h = await hold(p, "reportSetSave"); await ok.click(); await expect.poll(h.sent).toBe(1); await expect(d.getByRole("button", { name: "취소" }), "저장 중에는 닫지 못함").toBeVisible(); h.free(); await expect(d).toHaveCount(0);
   const made = (await sets("t1")).find((s) => s.name === "추려 만든 가상 리포트")!; expect([made.n, (made.student_ids as string[]).length]).toEqual([2, 2]); expect(made.student_ids).toContain(S.stu[0]);
