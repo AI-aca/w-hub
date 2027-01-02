@@ -179,12 +179,12 @@ Deno.test({ name: "교착이 나도 답 저장은 다시 해서 성공 · 답이
 
 // 시험지 비우기(문항 줄 지우기)와 응시 시작(문항 줄 맞추기 = 문항 줄 외래 키 잠금)이 같은 순간 — 둘 다 문항 번호 차례로 잡는다(lib/diag_locks.ts 8).
 //   옳은 답은 누가 문항 줄을 먼저 잡았는지에 따라 둘이다.
-//     비우기가 먼저 → 둘 다 200. 시험지는 비었고 학생은 빈 시험지로 시작(비운 뒤에 시작한 것과 같음 — 지워지는 문항이 반만 섞이지 않음).
+//     비우기가 먼저 → 비우기 200, 시작은 409 no_questions(빈 시험지로는 시작하지 않음). 응시 줄이 생기지 않고 코드도 그대로.
 //     시작이 먼저 → 비우기는 409 taking(풀고 있는 학생이 있다고 알림, lib/diag_taking.ts). 시험지도 학생이 받은 문항도 그대로.
 const startClear = async (name: string) => {
   const P = await paper(name);
   const c = ok200(await W("owner", "diagSessionIssue", { client_key: key(), paper_id: P.pid, taker_name: "가상시작학생", grade: "중2", class_name: "" }));
-  return { P, ver: await verOf(P.pid), start: () => call({ action: "diagStart", code: c.code as string, name: "가상시작학생" }, "10.9.9.8") };
+  return { P, ver: await verOf(P.pid), sid: c.id as number, start: () => call({ action: "diagStart", code: c.code as string, name: "가상시작학생" }, "10.9.9.8") };
 };
 type StartClear = Awaited<ReturnType<typeof startClear>>;
 const clearIt = (x: StartClear, more: J = {}) => W("owner", "bankPaperClear", { id: x.P.pid, ver: x.ver, ...more });
@@ -192,12 +192,14 @@ const leftOf = async (x: StartClear) => (await sql`select id::int as id from ban
 const seenOf = async (start: Res) => (ok200(await call({ action: "diagLoad", session: start.json.session })).questions as J[]).map((q) => q.id as number);
 /** 두 답과 끝난 뒤의 자료가 그 차례에 맞는지. 돌려줌 = 먼저 된 쪽 */
 async function startClearDone([s, c]: Res[], x: StartClear): Promise<"start" | "clear"> {
-  eq([s.status, s.json.ok], [200, true], `시작: ${JSON.stringify(s.json).slice(0, 300)}`);
   if (c.status === 200) {
     eq([c.json.conflict, c.json.taking], [undefined, undefined], "비우기가 됨");
-    eq([await leftOf(x), await seenOf(s), await verOf(x.P.pid)], [[], [], x.ver + 1], "비우기가 먼저: 시험지도 학생의 시험지도 빔");
+    eq([s.status, s.json.code], [409, "no_questions"], `시작: ${JSON.stringify(s.json).slice(0, 300)}`);
+    const [d] = await sql`select status, attempt_id, started_at from assess.diag_sessions where id = ${x.sid}`;
+    eq([await leftOf(x), await verOf(x.P.pid), d.status, d.attempt_id, d.started_at], [[], x.ver + 1, "open", null, null], "비우기가 먼저: 시험지는 비었고 시작한 응시는 없음");
     return "clear";
   }
+  eq([s.status, s.json.ok], [200, true], `시작: ${JSON.stringify(s.json).slice(0, 300)}`);
   eq([c.status, c.json.code], [409, "taking"], `비우기: ${JSON.stringify(c.json).slice(0, 300)}`);
   eq([await leftOf(x), await seenOf(s), await verOf(x.P.pid)], [x.P.q, x.P.q, x.ver], "시작이 먼저: 시험지 · 학생의 문항 · 판이 그대로");
   return "start";
@@ -211,7 +213,7 @@ Deno.test({ name: "동시: 응시 시작 ↔ 시험지 비우기(문항 줄 잠�
   });
 }});
 for (const first of ["start", "clear"] as const) {
-  Deno.test({ name: `응시 시작 ↔ 시험지 비우기: ${first === "start" ? "시작이 먼저 문항 줄을 기다리면 비우기는 409 taking · 알고 비우면 학생은 시작할 때의 시험지로 이어 풂" : "비우기가 먼저 기다리면 둘 다 됨 · 학생은 빈 시험지"}`, ...opts, fn: async () => {
+  Deno.test({ name: `응시 시작 ↔ 시험지 비우기: ${first === "start" ? "시작이 먼저 문항 줄을 기다리면 비우기는 409 taking · 알고 비우면 학생은 시작할 때의 시험지로 이어 풂" : "비우기가 먼저 기다리면 비워지고 시작은 409 no_questions"}`, ...opts, fn: async () => {
     const x = await startClear(`가상 차례 ${first}`), start = () => x.start(), clear = () => clearIt(x);
     const two = await overlap((tx) => tx`select id from bank.questions where paper_id = ${x.P.pid} order by no, id for update`, first === "start" ? start : clear, first === "start" ? clear : start);
     const [s, c] = first === "start" ? two : [two[1], two[0]];

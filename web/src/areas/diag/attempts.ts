@@ -61,6 +61,11 @@ function got(app: App, x: Resp, at: string, ids: number[]): void {
   for (const id of ids) C.sel.delete(id);
   if (at === keyNow()) { take(x); keepSel(); } else void load(app);
 }
+/** 고쳐 저장한 기록이 지금 고른 해 · 학년에서 벗어나 표에 없으면 저장 알림 뒤에 붙이는 말(틀316 — 말없이 사라지면 저장이 안 된 줄 안다) */
+function unseen(r: AttemptRow | undefined): string {
+  const why = r ? [C.year && diagYear(r) !== C.year ? `${C.year}년` : "", C.grade && normGrade(r.grade_at) !== C.grade ? C.grade : ""].filter(Boolean) : [];
+  return why.length ? ` 지금은 ${why.join(" · ")}만 보고 있어 표에 없습니다.` : "";
+}
 /** 학생 기록 비우기 묶음을 다룰 권한(서버 recordsAdmin 과 같음) */
 const recordsOk = (app: App) => can(app, "bank", "admin") && can(app, "scores_diag", "admin");
 
@@ -70,8 +75,9 @@ export function attemptsMain(app: App): TemplateResult {
   const ed = can(app, "scores_diag", "editor");
   if (ed) void loadClasses(app.ws, app.redraw);
   const all = C.rows;
-  const years = diagYears(all ?? []);
-  const grades = [...new Set((all ?? []).map((r) => normGrade(r.grade_at)).filter((g) => g))].sort((a, b) => a.localeCompare(b, "ko"));
+  // 고른 해 · 학년은 그 기록이 하나도 남지 않아도 목록에 둔다(빠지면 거름이 걸린 채 칸만 비어 보임)
+  const years = [...new Set([...diagYears(all ?? []), ...(C.year ? [C.year] : [])])].sort((a, b) => b.localeCompare(a));
+  const grades = [...new Set([...(all ?? []).map((r) => normGrade(r.grade_at)), C.grade].filter((g) => g))].sort((a, b) => a.localeCompare(b, "ko"));
   const fit = (r: AttemptRow) => (!C.year || diagYear(r) === C.year) && (!C.grade || normGrade(r.grade_at) === C.grade);
   // 삭제한 기록: 묶음에 든 줄은 묶음 카드에서(펼치면 낱낱), 표에는 하나씩 지운 줄만
   const rows = all ? all.filter((r) => fit(r) && !(C.deleted && r.batch != null && C.batches.some((b) => b.id === r.batch))) : null;
@@ -209,7 +215,7 @@ function editDialog(app: App, r: AttemptRow): void {
   const took = (x: Resp, msg: string, close: () => void) => {
     got(app, x, from, [r.id]);
     app.redraw();
-    if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(msg, "ok");
+    if (x.conflict) toast(saidAs(CONFLICT), "bad"); else toast(msg + (gone ? "" : unseen(x.rows.find((y) => y.id === r.id))), "ok");
     close();
   };
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string) => {

@@ -61,7 +61,7 @@ export default [
         return { ok: true, ...(same ? { again: true } : { conflict: true }), ...(await list(tx, ws, null, false)) };
       }
       const ask_link = await renameLink(tx, { ws, id: a.id, was: a.taker_name, now: name, link: body.link, by: me.email });
-      if (ask_link) return { ok: true, ask_link, ...(await list(tx, ws, null, false)) };
+      if (ask_link) return { ok: true, need_ack: true, ask_link, ...(await list(tx, ws, null, false)) };
       await tx`update assess.attempts set taker_name = ${name}, grade_at = ${grade}, class_name = ${cls},
                test_date = case when ${v.test_date === undefined} then test_date else ${testDateIn(v.test_date)}::date end,
                ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;

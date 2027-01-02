@@ -1,5 +1,6 @@
 // [생기부 보기] 큰 창(목록 위, bigview.ts): 그 학생이 올린 생기부 원본 PDF 를 창 안에 바로 보인다. 올린 원본이 없으면 '원본 없음'.
 //   파일 = 학생 한 명 자료(admStudent)의 올린 생기부 가운데 가장 최근 것(원본 파일이 남아 있는 것). 주소는 서버가 10분짜리로 만든다(열람 기록은 서버가 남김 — report.ts openOriginal 과 같은 길).
+//   [내려받기]는 누를 때 주소를 새로 받고, 받는 이름은 옛 외고 사이트처럼 '[생기부] 이름(학교).pdf'(서버 admRecordUrl download).
 //   여러 번 올린 학생의 다른 파일은 학생 한 명 › 생기부 진단 탭의 '올린 생기부' 표에서 연다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -7,6 +8,7 @@ import { errMsg } from "../../shared/ui/ui";
 import { pdfView } from "../../shared/ui/pdf_view";
 import type { App } from "../../shell/app";
 import { fixLink } from "./bigview";
+import { down } from "./exorig";
 import { D, label, openStudent, TERM_UP } from "./state";
 
 const RV = { fid: 0, url: "", err: "", seq: 0 };
@@ -31,7 +33,7 @@ export function recordDialog(app: App, sid: string, editHref: string): { title: 
   if (RV.fid !== f.id) void loadUrl(app, f.id);
   if (RV.err) return { title, actions, body: html`<div class="card"><div class="empty" role="alert">${RV.err}<div style="margin-top:12px">${retry}</div></div></div>` };
   if (!RV.url) return { title, actions, body: html`<div class="loading" role="status" aria-live="polite">원본 여는 중…</div>` };
-  return { title, actions: html`<a class="btn sm" href=${RV.url} target="_blank" rel="noopener">새 창으로 열기</a>${actions}`,
+  return { title, actions: html`<button class="btn sm" data-act="record-down" @click=${() => void down(async () => (await api<{ url: string }>("admRecordUrl", { record_file_id: f.id, download: true })).url)}>내려받기</button><a class="btn sm" href=${RV.url} target="_blank" rel="noopener">새 창으로 열기</a>${actions}`,
     // 원본 PDF 를 창 안에 그린다(shared/ui/pdf_view — 브라우저 PDF 보기 설정·저장소 응답 머리와 상관없이). 그리지 못하면 까닭 + [새 창으로 열기]
     body: pdfView(RV.url, `${label(s.student)} 생기부 원본`) };
 }

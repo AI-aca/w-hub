@@ -3,7 +3,7 @@
 // 자료는 모두 가상(날짜는 돌리는 날에 맞춤). 사진은 SHOTS_DIR 아래 class_rank_next/(왼쪽 위에 번호).
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
@@ -194,6 +194,22 @@ test("다른 과정의 이미 시작한 학기: 적용하면 수강 등록이 �
   await expect(out.locator(".chip")).toHaveText(NAMES.filter((_, i) => i !== 1));
   await expect(dlg(page).getByTestId("next-drop")).toHaveCount(0);
   await shot(page, 8, "적용창_바뀌는학생");
+  // 창을 연 뒤 다른 분이 예정을 바꾸면 적용하지 않고 새 미리 보기(할 일 65번의 같은 꼴) — 다시 되돌려 놓으면 또 묻고, 그대로면 적용된다
+  const other = async (class_id: number | null) => { const b = await call(request, "classBoard", { term_id: S.t1, view: "next", next_term_id: S.t3 }); await call(request, "nextPlace", { term_id: S.t1, next_term_id: S.t3, from: b.from, rows: [{ student_id: S.ids[2], class_id }] }); };
+  const stale = dlg(page).getByTestId("next-stale"), go = dlg(page).getByRole("button", { name: "적용", exact: true });
+  await expect(stale).toHaveCount(0);
+  await other(S.kx);
+  await go.click();
+  await expect(stale).toHaveText("미리 본 뒤에 반 예정이나 지금 반이 달라져 적용하지 않았습니다. 아래는 지금 값으로 다시 만든 미리 보기입니다. 확인하고 다시 적용하세요.", LOAD);
+  await expect(stale).toBeInViewport();
+  await expect(dlg(page).getByTestId("next-sum")).toContainText("새로 등록 2명");
+  await expect(dlg(page).getByRole("table", { name: "적용하면 바뀌는 것" }).locator("tbody tr")).toHaveCount(2);
+  expect((await call(request, "rosterList", { course_id: S.c2 })).rows, "아무도 들어가지 않음").toHaveLength(0);
+  await shot(page, 10, "적용창_그사이바뀜"); await shot(page, 10, "적용창_그사이바뀜", 1280);
+  await other(null);
+  await go.click();
+  await expect(dlg(page).getByTestId("next-sum")).toContainText("새로 등록 1명", LOAD);
+  expect((await call(request, "rosterList", { course_id: S.c2 })).rows).toHaveLength(0);
   await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await expect(page.locator("#toasts")).toContainText("새로 등록 1명 · 반 바꿈 0명 · 휴회 0명)");
@@ -361,10 +377,23 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await pickOf("가상남음").selectOption({ label: "나2반" }, LOAD); await pickOf("가상옮김").selectOption({ label: "나1반" });
   await page.getByRole("button", { name: "임시 저장 (2명)" }).click();
   await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
+  // 미리 보기가 늦게 오는 동안 다른 학기로 옮겨도, 창과 [적용]은 누른 때의 학기 그대로(틀296)
+  let go = () => {};
+  const held = new Promise<void>((ok) => { go = ok; }), slow = async (r: Route) => { if ((r.request().postData() ?? "").includes('"action":"nextPreview"')) await held; await r.fallback(); };
+  await page.route(API, slow);
+  const asked = page.waitForRequest((r) => (r.postData() ?? "").includes('"action":"nextPreview"'));
   await page.getByRole("button", { name: "새 학기에 넣기" }).click();
+  await asked;
+  await page.goto(`/#/weiz/class/${S.t1}/roster/next/${t2}`);
+  await expect(page.locator(`table[aria-label="새 학기 반 나누기 명단"] tr[data-sid="${S.ids[0]}"]`)).toBeVisible(LOAD);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  go();
   await expect(dlg(page).locator("table tbody tr")).toHaveText([/가상남음\s*반 바꿈\s*나1반\s*나2반\s*2차 기록 있음/, /가상옮김\s*반 바꿈\s*나2반\s*나1반\s*-/], LOAD);
   await shot(page, 19, "다시_적용"); await shot(page, 19, "다시_적용", 1280);
+  const body = page.waitForRequest((r) => (r.postData() ?? "").includes('"action":"nextApply"')).then((r) => JSON.parse(r.postData()!) as J);
   await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
+  expect([(await body).term_id, (await body).next_term_id]).toEqual([t1, t2]);
+  await page.unroute(API, slow);
   await expect(page.locator("#toasts")).toContainText("반 바꿈 2명", LOAD);
   await page.goto(`/#/weiz/class/${t1}/dash/${a1}`);
   for (const n of ["가상남음", "가상옮김"]) await expect(main.locator(`[data-sid="${K[n]}"]`).first(), `1차에는 ${n} 그대로 나1반`).toBeVisible(LOAD);
