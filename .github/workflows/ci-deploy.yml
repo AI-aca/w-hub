@@ -98,6 +98,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_add_cut_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_subject_ask_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_next_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_next_shape_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_sci_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_0044_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_scored_session_test.ts)
