@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { onlyHere } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
 import { leftScreen } from "../../shared/ui/leave_wait";
 import { saidAs } from "../../shared/ui/net_lost";
@@ -98,15 +99,18 @@ async function save(app: App): Promise<void> {
     if (!(await ask("학급 목록 바꾸기", `${C.grade} 학년 학급 목록을 바꾸면 이 학년 응시 ${cur()!.graded}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산됩니다. 지난 성적표도 새 목록으로 보입니다. 응시의 점수는 그대로입니다. 저장할까요?`, "저장"))) return;
   }
   C.busy = true; app.redraw();
-  const g = C.grade, more = typedMore(rowsNow), sent = new Map(rowsNow().map((x) => [x, x.name.trim()]));
+  const here = onlyHere(true), g = C.grade, more = typedMore(rowsNow), sent = new Map(rowsNow().map((x) => [x, x.name.trim()]));
   try {
     const stamp = cur()?.stamp ?? "0", send = () => api<Resp>("diagClassesSave", { grade: g, stamp, rows, ...said }), said = { avg_seen: "", took: "ask", took_seen: "" };
     let r = await send();
     // 서버가 저장하지 않고 되묻는 것 둘. 묻는 사이 평균 · 응시가 또 바뀌면 다시 묻는다
     //   ① 이름을 고친 학급의 새 이름에 전에 넣어 둔 평균이 있음 → 두 평균을 보임  ② 옛 이름으로 적힌 응시가 있음 → 배정 반도 바꿀지(took_ask.ts)
     while (r.avg_ask?.length || r.took_ask?.length) {
+      // 답을 기다리는 사이 옮김(할 일 142번): 고친 것은 옮길 때 버렸다 — 물으면 버린 이름이 저장될 수 있다. 다른 설정 탭은 주소의 ? 뒤만 바뀌어 leftScreen 이 모르므로 따로 본다
+      if (leftScreen("save")) return;
+      if (!here()) { toast("화면을 옮기셔서 묻지 않았습니다. 고친 학급 목록은 저장하지 않았습니다.", "warn", { away: true }); return; }
       if (r.avg_ask?.length) { if (!(await ask("학급 평균 확인", clashMsg(r.avg_ask), "저장"))) return; said.avg_seen = r.avg_sig ?? ""; }
-      else { if (leftScreen("save")) return; const how = await askTook(r.took_ask!, r.took_can === true); if (!how) return; said.took = how; said.took_seen = r.took_sig ?? ""; }
+      else { const how = await askTook(r.took_ask!, r.took_can === true); if (!how) return; said.took = how; said.took_seen = r.took_sig ?? ""; }
       r = await send();
     }
     turn();

@@ -54,6 +54,12 @@ test("① 응시의 배정 반 창(학급 이름을 고쳐 저장): 고친 것�
   await open(p, "diag/settings"); const h = await go(); await leave(p); await dlg(p, "화면을 옮길까요?").getByRole("button", { name: "버리고 옮기기" }).click(LOAD); await there(p); h.free(); await quiet(p, true); expect(await names()).toEqual(["가상갑반"]); await both(p, "1_배정반_옮김");
   await p.unrouteAll({ behavior: "ignoreErrors" }); await p.goBack(); const g = await go(); g.free(); await expect(d).toBeVisible(LOAD); await box(p, "diag-took-cancel").click(); expect(await names()).toEqual(["가상갑반"]);
 });
+test("① 응시의 배정 반 창: 고친 것을 버리고 옆 탭 [학급 평균]으로 옮겨도 묻지 않고 저장하지 않았다고 알림, 학급 이름은 그대로", async ({ page: p }) => {
+  const names = async () => ((await di("diagClasses")).grades as J[]).find((x) => x.grade === "중2")!.rows.map((x: J) => x.name), name = p.getByLabel("1번째 학급 이름"), tab = p.getByRole("tab", { name: "학급 평균" });
+  await open(p, "diag/settings"); await expect(name).toHaveValue("가상갑반", LOAD); await name.fill("가상병반"); const h = await holdNext(p, "diagClassesSave"); await box(p, "diag-classes-save").click(); await dlg(p, "학급 목록 바꾸기").getByRole("button", { name: "저장" }).click(LOAD); await expect.poll(h.held, LOAD).toBe(true);
+  await tab.click(); await dlg(p, "화면을 옮길까요?").getByRole("button", { name: "버리고 옮기기" }).click(LOAD); await expect(tab).toHaveAttribute("aria-selected", "true", LOAD); h.free();
+  await p.waitForTimeout(1500); await expect(p.locator("dialog[open]"), "옆 탭 위에 묻지 않음").toHaveCount(0); await expect(said(p)).toContainText("고친 학급 목록은 저장하지 않았습니다."); expect(await names()).toEqual(["가상갑반"]); await both(p, "1_배정반_옆탭");
+});
 test("① 아직 끝나지 않은 달의 [이 달 마감]: 답을 기다리는 사이 옮기면 묻지 않고 알림, 마감하지 않음. 옮기지 않으면 물음", async ({ page: p }) => {
   const shut = async () => ((await di("dailySettingsGet")).closed as J[]).length, b = p.locator(".head").getByRole("button", { name: "이 달 마감" }), was = await shut();
   await open(p, `daily/month?d=${day(0)}`); await expect(b).toBeEnabled(LOAD); const h = await holdNext(p, "dailySettingsGet"); await b.click(); await expect.poll(h.held, LOAD).toBe(true);
