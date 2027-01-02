@@ -111,5 +111,5 @@ test("학생을 반 · 이름으로 추린 채 골라 리포트를 만듦: 창�
   await d.getByLabel("학생 이름 검색").fill(""); await d.getByLabel("반으로 추리기").selectOption({ label: "가상나반" }); await expect(d.locator(".picks.kids label"), "이미 고른 학생은 추려도 맨 위에 남음").toHaveCount(3); await d.locator(".picks.kids input").nth(1).check();
   await shot(p, "9_추린채_만들기"); await expect(d.locator("fieldset").filter({ hasText: "누구 것" }).locator("legend")).toContainText("2명");
   const h = await hold(p, "reportSetSave"); await ok.click(); await expect.poll(h.sent).toBe(1); await expect(d.getByRole("button", { name: "취소" }), "저장 중에는 닫지 못함").toBeVisible(); h.free(); await expect(d).toHaveCount(0);
-  const made = (await sets("t1")).find((s) => s.name === "추려 만든 가상 리포트")!; expect([made.n, (made.student_ids as string[]).length]).toEqual([2, 2]); expect(made.student_ids).toContain(S.stu[0]);
+  const made = ((await call(S.rq, "reportSets", { term_id: S.t1 })).sets as J[]).find((s) => s.name === "추려 만든 가상 리포트")!; expect([made.n, (made.student_ids as string[]).length]).toEqual([2, 2]); expect(made.student_ids).toContain(S.stu[0]);
 });
