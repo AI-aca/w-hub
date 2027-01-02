@@ -10,7 +10,7 @@ import { backToRow, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import { errMsg, nw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { kidCol, schoolTd } from "./kid_name";
-import { freshTags } from "./out_ready";
+import { freshNames } from "./out_ready";
 import { E } from "./report_extra";
 import { dlabel, dupName, S } from "./state";
 import type { Rep, Resp } from "./report_paper";
@@ -40,7 +40,7 @@ export function wasSpec(V: View, app: App, k: number, draw: (r: Rep, cname: stri
   const paper = (x: Kept) => draw(x.paper.r, x.paper.cls, { wins: [], students: [], reports: [], groups: [], schools: [], mockCount: 0, k, win: null, ...x.paper.d } as Resp, x.paper);
   const job = (x: Kept) => ({ t: () => html`${paper(x)}`, name: `[학습 성취 분석 리포트] ${dupName(x.paper.r)}(${x.paper.cls}) ${x.sent_on} 보낸 때` });
   /** 파일 이름의 구별 글은 지금 것(종이는 보낸 때 그대로) */
-  const tags = async (what: string): Promise<boolean> => { try { await freshTags(); return true; } catch (e) { toast(`새 값을 받지 못해 ${what}하지 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`, "bad"); return false; } };
+  const tags = async (what: string): Promise<boolean> => { try { await freshNames(); return true; } catch (e) { toast(`새 값을 받지 못해 ${what}하지 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`, "bad"); return false; } };
   return {
     title: "보낸 때의 학생 리포트", ver: "", list: () => [{ key: wasKey(sid), label: now() ? dupName(now()!.paper.r) : "" }],
     load: async () => {

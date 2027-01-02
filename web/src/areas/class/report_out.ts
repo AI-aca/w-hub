@@ -4,29 +4,30 @@ import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { type PaperJob, printJob, printPapers } from "../../shared/ui/paper";
 import type { App } from "../../shell/app";
-import { type Kept, outReady } from "./out_ready";
+import { freshNames, type Kept, outReady } from "./out_ready";
 import { askRatio } from "./ratio_bad";
 import { extraLate, extraReady, extraWhy, madeSheets } from "./report_extra";
 import type { RSet } from "./report_make";
 import { hasK, type Rep, repClass, type Resp } from "./report_paper";
-import { dupName, S } from "./state";
+import { className, dupName, S } from "./state";
 
 /** 학생 하나의 종이 */
 export type Draw = (app: App, r: Rep, cname: string, d: Resp) => TemplateResult;
 /** 지금 반의 리포트: 받아 둔 것 · 앞것인지 · 아직 그 반을 보고 있는지 */
-export interface Now { kept: Kept & { data: Resp | null }; stale: () => boolean; here: () => boolean; cname: string; draw: Draw }
+export interface Now { kept: Kept & { data: Resp | null }; stale: () => boolean; here: () => boolean; /** 지금 반 이름(새로 받은 뒤에 부름) */ cname: () => string; draw: Draw }
 
 /** 고른 학생 리포트 종이(한 학생 3쪽)들. [인쇄]와 [PDF로 저장]이 같은 종이 · 같은 이름을 쓴다. 적어 둔 실행 계획을 받지 못했으면 내보내지 않는다 */
 export async function repJob(app: App, x: Now, ids: string[], what: "인쇄" | "저장"): Promise<(PaperJob & { name: string }) | null> {
   const term = S.termId;
   if (!(await outReady(what, x.here, x.kept, x.stale))) return null;
   const d = x.kept.data, reps = ids.flatMap((id) => d?.reports.find((r) => r.student_id === id) ?? []);
+  const cname = x.cname();
   if (!d || !reps.length) { toast(`${what === "인쇄" ? "인쇄" : "저장"}할 리포트가 없습니다.`, "bad"); return null; }
   extraLate(app, d.k);
   if (hasK(d) && !(await extraReady(app, d.k, term))) { toast(extraWhy(term, what), "bad"); return null; }
   if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }], what))) return null;
-  return { t: madeSheets(reps.map((r) => x.draw(app, r, x.cname, d))),
-    name: `[학습 성취 분석 리포트] ${reps.length === 1 ? `${dupName(reps[0])}(${repClass(reps[0], x.cname)})` : `${x.cname} ${reps.length}명`}` };
+  return { t: madeSheets(reps.map((r) => x.draw(app, r, cname, d))),
+    name: `[학습 성취 분석 리포트] ${reps.length === 1 ? `${dupName(reps[0])}(${repClass(reps[0], cname)})` : `${cname} ${reps.length}명`}` };
 }
 export const printReps = async (app: App, x: Now, ids: string[]): Promise<void> => { const j = await repJob(app, x, ids, "인쇄"); if (j) await printJob(j); };
 
@@ -39,7 +40,8 @@ export async function printAll(app: App, s: RSet, draw: Draw): Promise<void> {
   try {
     if (!(await outReady("인쇄", () => S.termId === term))) return;
     const ds: [Resp, string][] = [];
-    for (const c of s.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), c.name]);
+    await freshNames();
+    for (const c of s.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), className(c.id) || c.name]);
     extraLate(app, s.no);
     if (!(await extraReady(app, s.no, s.term_id))) { toast(extraWhy(s.term_id, "인쇄"), "bad"); return; }
     const n = ds.reduce((a, [d]) => a + d.reports.length, 0);

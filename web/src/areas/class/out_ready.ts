@@ -5,7 +5,7 @@ import { mySaves } from "../../shared/ui/cell_queue";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { saving } from "./busy";
 import { leftCells } from "./log";
-import { S, type TermData } from "./state";
+import { type Meta, metaDirty, S, setMeta, type TermData } from "./state";
 import { RQ } from "./week_state";
 
 export type OutWhat = "인쇄" | "저장" | "보기" | "내보내기" | "복사";
@@ -14,10 +14,15 @@ const WORD: Record<OutWhat, [string, string, string]> = { 인쇄: ["인쇄합니
 /** 화면이 받아 둔 자료. seq = 마지막으로 보낸 번호, got = 답(오류도)을 받은 번호, wait = 그 받기, again = 같은 것을 다시 받기 */
 export interface Kept { err: string; seq: number; got: number; wait: Promise<void>; again: () => Promise<void> }
 
-/** 학교 이름 · 같은 이름을 가르는 글을 새로 받는다(학기 자료에 실려 온다 — 그 둘만 갈아 끼우고 시간표는 건드리지 않음). 전에는 학생을 고친 뒤에도 엑셀의 학교 칸 · 복사한 글 · PDF 파일 이름에 옛것이 나갔다(틀393) */
-export async function freshTags(): Promise<void> {
-  const term = S.termId, d = await api<TermData>("classTerm", { term_id: term });
-  if (S.termId === term) Object.assign(S, { same: d.same ?? S.same, schools: d.schools ?? S.schools });
+const named = (m: Meta | null): string => JSON.stringify(m && [m.courses, m.terms, m.subjects, m.classes]);
+/** 학교 · 같은 이름을 가르는 글(학기 자료에 실려 온다 — 그 둘만 갈아 끼우고 시간표는 건드리지 않음)과 반 · 과목 이름(과정 자료)을 새로 받는다.
+ *  전에는 학생이나 반 이름을 고친 뒤에도 엑셀 · 복사한 글 · 리포트 종이 · PDF 파일 이름에 옛것이 나갔고, 새로 만든 반은 빈칸이었다(틀393 · 402) */
+export async function freshNames(): Promise<void> {
+  const term = S.termId, n = metaDirty.n, [d, m] = await Promise.all([api<TermData>("classTerm", { term_id: term }), api<Meta>("classMeta")]);
+  if (S.termId !== term) return;
+  if (metaDirty.n !== n) return freshNames(); // 받는 사이 이 창에서 바꾼 것이 답에 없을 수 있다
+  Object.assign(S, { same: d.same ?? S.same, schools: d.schools ?? S.schools });
+  if (named(m) !== named(S.meta)) setMeta(m); // 달라졌을 때만 — 갈아 끼우면 관리 대상 · 석차를 다시 받는다
 }
 
 let going = false;
@@ -31,8 +36,8 @@ export async function outReady(what: OutWhat, here: () => boolean, kept?: Kept, 
     if (!here()) return moved();
     const n = RQ.size + leftCells();
     if (n && !(await ask("저장하지 못한 칸", `저장하지 못한 칸 ${n}개가 있습니다(실전특강의 모든 반을 합친 수). 그대로 ${if1} 그 값은 빠집니다. 그 칸을 쓴 화면에서 먼저 저장해 주세요.`, `그대로 ${what}`))) return false;
-    if (kept) { // 학교 · 구별 글 먼저 — 관리 대상은 아래에서 받는 줄에 그 글을 붙여 둔다
-      try { await freshTags(); } catch (e) { return no(`새 값을 받지 못해 ${not} 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`); }
+    if (kept) { // 이름들 먼저 — 관리 대상은 아래에서 받는 줄에 그 글을 붙여 둔다
+      try { await freshNames(); } catch (e) { return no(`새 값을 받지 못해 ${not} 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`); }
       if (!here()) return moved();
     }
     let first = true; // 누를 때마다 한 번은 새로 받는다 — 화면을 열어 둔 사이 다른 선생님이 고친 값이 앞 값으로 나가지 않게

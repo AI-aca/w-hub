@@ -1,4 +1,4 @@
-// 실전특강에서 밖으로 나가는 것에 학생을 고친 뒤의 학교 · 이름 구별 글 · 연락처가 들어 있는지(틀393 · 395): 반별 성적 · 여러 반 석차의 엑셀, 관리 대상의 처리할 것 복사, 학생 리포트 PDF 파일 이름, 보낸 날 적기의 번호 복사 · 글 복사.
+// 실전특강에서 밖으로 나가는 것에 학생을 고친 뒤의 학교 · 이름 구별 글 · 연락처, 이름을 바꾼 반이 들어 있는지(틀393 · 395 · 402): 반별 성적 · 여러 반 석차의 엑셀, 관리 대상의 처리할 것 복사, 학생 리포트 PDF 파일 이름, 보낸 날 적기의 번호 복사 · 글 복사.
 //   두 길: 학생 메뉴에 다녀오는 사이 고침 · 화면을 열어 둔 사이 다른 분이 고침. 새로 받지 못하면 나가지 않고 알린다. 자료는 모두 가상.
 import { readFileSync } from "node:fs";
 import { expect as base, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -15,8 +15,11 @@ test.describe.configure({ timeout: 90_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 15_000, permissions: ["clipboard-read", "clipboard-write"] });
 
 const edit = async (i: number, v: J) => { await call("studentSave", { ...(await call("studentGet", { id: S.stu[i] })).student, ...v }); };
+/** 반 이름 바꾸기(설정) */
+const rename = async (value: string) => { const from = ((await call("classMeta")).classes as J[]).find((c) => c.id === S.cls)!.name; if (from !== value) await call("setupCell", { kind: "class", id: S.cls, field: "name", value, from }); };
+const CLS = "가상가반", CLS2 = "가상새반";
 /** 처음: 이름이 다른 두 학생, 학교는 둘 다 OLD */
-const first = async () => { await edit(1, { name: B, name_no: 0, school_name: OLD }); await edit(0, { name: A, name_no: 0, school_name: OLD, parent_phone: TEL[0] }); };
+const first = async () => { await rename(CLS); await edit(1, { name: B, name_no: 0, school_name: OLD }); await edit(0, { name: A, name_no: 0, school_name: OLD, parent_phone: TEL[0] }); };
 /** 다른 분이 고침: 갑의 학교가 바뀌고, 을이 갑과 같은 이름 · 같은 학교가 되어 번호로 가르게 됨 */
 const change = async () => { await edit(0, { school_name: NEW }); await edit(1, { name: A, name_no: 2, school_name: NEW }); };
 
@@ -26,8 +29,8 @@ test.beforeAll(async ({ playwright }) => {
   await call("classSetup", { kind: "course", name: "가상 나감과정" }); const course_id = (await call("classMeta")).courses[0].id;
   await call("classSetup", { kind: "term", course_id, name: "1차", starts_on: "2026-03-01", ends_on: "2026-03-31" });
   await call("classSetup", { kind: "subject", course_id, name: "대수", category: "수학" });
-  await call("classSetup", { kind: "class", course_id, name: "가상가반" });
-  const m = await call("classMeta"); S.t = m.terms[0].id; S.cls = m.classes[0].id; S.stu = [];
+  for (const name of [CLS, "가상빈반"]) await call("classSetup", { kind: "class", course_id, name });
+  const m = await call("classMeta"); S.course = course_id; S.sub = m.subjects[0].id; S.t = m.terms[0].id; [S.cls, S.empty] = [CLS, "가상빈반"].map((n) => (m.classes as J[]).find((c) => c.name === n)!.id); S.stu = [];
   for (const name of [A, B]) {
     const s = await call("studentSave", { name, school_name: OLD }); S.stu.push(s.id);
     await call("rosterAdd", { course_id, student_ids: [s.id] });
@@ -60,6 +63,10 @@ async function outs(p: Page): Promise<Out> {
 /** 갑의 줄에서 학교 칸 */
 const school = (rows: string[][]) => rows.slice(1).find((r) => r.some((c) => c.startsWith(A)))![rows[0].indexOf("학교")];
 const tagOf = async (): Promise<string> => (await call("classTerm", { term_id: S.t })).same[S.stu[0]] ?? "";
+
+/** 인쇄 창 대신 종이마다 이름 줄의 글을 모은다 */
+const printed = (p: Page) => p.evaluate(() => { const w = window as unknown as { __pr: string[] }; w.__pr = []; window.print = () => { w.__pr.push(...[...document.querySelectorAll<HTMLElement>("#paper-print .rp-id")].map((x) => x.innerText)); dispatchEvent(new Event("afterprint")); }; });
+const papers = (p: Page) => p.evaluate(() => (window as unknown as { __pr: string[] }).__pr);
 
 interface Kind { name: string; at: () => string; out: (p: Page) => Promise<void>; /** 나간 것에서 견줄 것 */ got: (o: Out) => Promise<string | undefined>; /** 고친 뒤에 나가야 할 것 */ want: () => Promise<string> }
 const press = (name: string | RegExp) => (p: Page) => p.getByRole("button", { name, exact: typeof name === "string" }).click();
@@ -123,4 +130,27 @@ test.describe("보낸 날 적기", () => {
     await box(p).fill(`${A} 학생 가상 치던 글`); await edit(0, { name: RE }); await guide(p);
     await expect.poll(o.text).toBe(`${A} 학생 가상 치던 글`); await expect(toasts(p)).toContainText("앞 이름이 남아 있습니다"); await shot(p, "7_앞이름_알림");
   });
+});
+
+// 틀402: 설정에서 반 이름을 바꾼 뒤
+const CLASS: { name: string; at: () => string; out: (p: Page) => Promise<void>; got: (o: Out) => Promise<string> }[] = [
+  { name: "반별 성적 엑셀의 반 칸", at: () => "dash/all", out: press("엑셀로 내보내기"), got: async (o) => o.files[0]?.rows[1][o.files[0].rows[0].indexOf("반")] ?? "" },
+  { name: "반별 성적 엑셀의 파일 이름", at: () => `dash/${S.cls}`, out: press("엑셀로 내보내기"), got: async (o) => o.files[0]?.name.split("_")[2] ?? "" },
+  { name: "여러 반 석차 엑셀의 반 칸", at: () => `rank/${S.cls}`, out: press("엑셀로 내보내기"), got: async (o) => o.files[0]?.rows[1][o.files[0].rows[0].indexOf("반")] ?? "" },
+  { name: "관리 대상 [처리할 것 복사]의 제목과 줄", at: () => `care/class/${S.cls}`, out: press("처리할 것 복사"), got: async (o) => [...new Set((await o.text()).match(new RegExp(`${CLS}|${CLS2}`, "g")) ?? [])].join(" · ") },
+  { name: "학생 리포트 PDF 파일 이름의 반", at: () => `report/${S.cls}/1`, out: KINDS[3].out, got: async (o) => o.files[0]?.name.match(/\(([^)]*)\)\.pdf$/)?.[1] ?? "" },
+];
+for (const k of CLASS) for (const away of [true, false]) test(`${k.name}: ${away ? "설정에 다녀오는 사이" : "화면을 열어 둔 사이"} 반 이름이 바뀌면 새 이름이 나감`, async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/weiz/class/${S.t}/${k.at()}`, 60_000); await expect(p.locator("main")).toContainText(A); const o = await outs(p);
+  if (away) { await go(p, `#/weiz/class/${S.t}/detail`); await expect(p.getByRole("button", { name: /날짜·시간 고치기$/ }).first()).toBeVisible(); }
+  await rename(CLS2);
+  if (away) { await go(p, `#/weiz/class/${S.t}/${k.at()}`); await expect(p.locator("main")).toContainText(A); }
+  await k.out(p); await expect.poll(async () => (await k.got(o)).replace("(복사 전)", ""), "나간 것").not.toBe(""); expect(await k.got(o)).toBe(CLS2);
+});
+test("리포트 전체 인쇄 · 안내 문구 [글 복사]: 열어 둔 사이 바뀐 반 이름이 나감", async ({ page: p }) => {
+  await call("guideTextSave", { course_id: S.course, term_id: S.t, value: "{이름} {반} 가상 안내", from: "" });
+  await openAs(p, OWNER, `/#/weiz/class/${S.t}/reportsend/${S.cls}/1`, 60_000); await expect(p.getByLabel(`${A} 안내 문구`, { exact: true })).toHaveValue(`${A} ${CLS} 가상 안내`); const o = await outs(p);
+  await rename(CLS2); await press(`${A} 안내 문구 글 복사`)(p); await expect.poll(o.text).toBe(`${A} ${CLS2} 가상 안내`);
+  await rename(CLS); await p.reload(); await go(p, `#/weiz/class/${S.t}/report/${S.cls}/1`); await expect(p.getByRole("button", { name: /^반 전체 인쇄/ })).toBeVisible();
+  await printed(p); await rename(CLS2); await press(/^리포트 전체 인쇄/)(p); await expect.poll(() => papers(p)).toHaveLength(2); for (const t of await papers(p)) expect(t).toContain(CLS2);
 });
