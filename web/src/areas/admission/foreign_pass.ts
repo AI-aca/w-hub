@@ -81,7 +81,8 @@ export function foEditDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin"), was = () => foTarget(r.target_school); // 막힌 뒤 새 줄로 바뀌므로 부를 때마다 읽는다
   const f = { ...editAt(r), busy: false, saving: false, err: "", kept: false }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.target !== was() || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
-  const schools = () => [...new Set([...(L.data?.schools ?? []), ...[was()].filter(Boolean)])];
+  let known: string[] = []; // 저장한 뒤 목록을 새로 받는 동안(L.data 없음)에도 고를 학교가 사라지지 않게 — 사라지면 칸이 고른 학교 대신 '미정'으로 보인다
+  const schools = () => [...new Set([...(known = L.data?.schools ?? known), ...[was(), f.target].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   // busy = 단추를 누른 뒤 끝날 때까지(확인 창에 답하는 동안 포함 — 두 번 누름 막기), saving = 서버에 보내는 동안만(send — 닫기·옮기기 물음)
   const run = async (fn: (send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<void>, redraw: () => void) => {
@@ -95,7 +96,7 @@ export function foEditDialog(app: App, r: Row): void {
     f.busy = false; redraw();
   };
   const sel = (lab: string, v: string, opts: [string, string][], set: (x: string) => void) => html`<label class="fld"><span>${lab}</span>
-    <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} ?selected=${v === val}>${t}</option>`)}</select></label>`;
+    <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} .selected=${live(v === val)}>${t}</option>`)}</select></label>`;
   openDialog("지원학교 · 담당", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => foEditDialog(app, x), f })}</div>
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools().map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}

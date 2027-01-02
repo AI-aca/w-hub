@@ -28,12 +28,12 @@ async function saving(p: Page): Promise<{ free: () => void }> {
   const h = await holdNext(p, "admProfileSave"); await save(p); await ask(p).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect.poll(school).toBe(Y); return h;
 }
 for (const [to, ko] of [[X, "처음 학교로 되돌려"], [Z, "또 다른 학교로 바꿔"]] as const) test(`저장하는 동안 ${ko} 이어 저장하면, 지금 학교에서 바꾼다고 묻고 [바꾸기]를 눌러야 바뀜`, async ({ page: p }) => {
-  const h = await saving(p); await sel(p).selectOption(to); h.free(); await expect(win(p).getByTestId("typed-more")).toBeVisible(); await expect.soft(win(p), "바꾸면 다시 셈한다는 안내").toContainText("지원학교를 바꾸면");
+  const h = await saving(p); await sel(p).selectOption(to); h.free(); await expect(win(p).getByTestId("typed-more")).toBeVisible(); await p.waitForTimeout(800); await expect.soft(sel(p), "목록을 새로 받은 뒤에도 칸은 고른 학교").toHaveValue(to, { timeout: 1000 }); await expect.soft(win(p), "바꾸면 다시 셈한다는 안내").toContainText("지원학교를 바꾸면");
   await save(p); await expect(ask(p).or(p.locator("#toasts").getByText("저장했습니다.").nth(1)).first()).toBeVisible(); await shot(p, to === X ? "되돌림" : "또바꿈"); await expect(ask(p)).toContainText(`'${Y}'에서 '${to}'`); expect(await school(), "답하기 전에는 그대로").toBe(Y);
   await ask(p).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(win(p)).toHaveCount(0); expect(await school()).toBe(to);
 });
 test("저장하는 동안 담당 선생님만 더 고쳐 이어 저장하면 학교는 묻지 않고 저장됨", async ({ page: p }) => {
-  const h = await saving(p); await win(p).getByLabel("담당 선생님").fill("가상담당"); h.free(); await expect(win(p).getByTestId("typed-more")).toBeVisible(); await save(p); await expect(win(p)).toHaveCount(0); await expect(ask(p)).toHaveCount(0);
+  const h = await saving(p); await win(p).getByLabel("담당 선생님").fill("가상담당"); h.free(); await expect(win(p).getByTestId("typed-more")).toBeVisible(); await p.waitForTimeout(800); await expect.soft(sel(p)).toHaveValue(Y, { timeout: 1000 }); await save(p); await expect(win(p)).toHaveCount(0); await expect(ask(p)).toHaveCount(0);
   const r = await line(); expect([r.target_school, r.teacher_name]).toEqual([Y, "가상담당"]);
 });
 test("더 고치지 않았으면 저장한 뒤 닫힘", async ({ page: p }) => { const h = await saving(p); h.free(); await expect(win(p)).toHaveCount(0); expect(await school()).toBe(Y); });
