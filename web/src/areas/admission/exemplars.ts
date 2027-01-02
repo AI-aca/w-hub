@@ -24,7 +24,7 @@ import { sortRows, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy, blockOf } from "./ailock";
 import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, kindOf, OUT_KO, OUTCOMES } from "./exwords";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 export interface ExFile {
   id: number; outcome: string; display_name: string; school_name: string; file_size: number; parse_status: "" | "parsing" | "done" | "failed"; status: string;
   created_at: string; chars: number; by_name: string; cases: number; job_id: string | null; job_kind: string | null;

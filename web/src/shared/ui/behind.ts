@@ -2,9 +2,9 @@
 //   돌아왔는지는 shell/fresh.ts cameBack 이 안다. 여기는 받은 답을 언제 갈아 끼울지만 정한다:
 //   · 창이 열려 있거나 저장이 도는 동안에는 기다린다(고르던 것 · 쓰던 글 밑에서 값이 바뀌지 않게)
 //   · 받는 사이 이 창에서 저장이 끝났으면 그 답은 저장 전의 것일 수 있다 — 버리고 다시 받는다(방금 저장한 값을 앞 값으로 덮지 않게)
-import { saveCount } from "../../shared/core/api";
-import { savesLive } from "../../shared/ui/net";
-import { every } from "../../shared/ui/ui";
+import { saveCount } from "../core/api";
+import { savesLive } from "./net";
+import { every } from "./ui";
 
 const held = (): boolean => savesLive() || !!document.querySelector("dialog[open]");
 

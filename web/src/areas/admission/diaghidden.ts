@@ -13,7 +13,7 @@ import { type App, can, centersOf } from "../../shell/app";
 import { D, L, label, type Reg, regSaved, sch, shownIn } from "./state";
 import { stuDrop } from "../../shell/stuslot";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 
 interface HRow { track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
 const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loading: false };

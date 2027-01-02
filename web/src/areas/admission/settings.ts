@@ -32,7 +32,7 @@ import { admWide, targetAdd, wideNote } from "./wide";
 import { kstStamp } from "../../shared/core/kst";
 import { josa } from "../../shared/core/josa";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }

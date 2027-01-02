@@ -4,7 +4,7 @@
 import { api } from "../../shared/core/api";
 import type { App } from "../../shell/app";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 import { EL, type ERowL } from "./essaylist";
 import { E } from "./essaystate";
 import { AL, type AsgRow } from "./foreign_list";

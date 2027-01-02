@@ -24,7 +24,7 @@ import { bodyOf, type Edit, editOf, formOf, goneOf, limitHit, type Resp, type Sc
 import { openAll } from "./sciset_all";
 import { admWide, wideNote } from "./wide";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 
 
 /** 작업공간 B(외고·국제고, 7단계)는 학교 낱말이 '학교', 문자 머리말 칸(sms_head)이 더 있다 */

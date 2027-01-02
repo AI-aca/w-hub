@@ -30,7 +30,7 @@ import { SL, type SliceKind } from "./kindslice";
 import { isManage } from "./work";
 import { KIND_KO } from "./essayschools";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 import { autoOf, type Day, gotBy, gotText, mockSummary, type Resp, type Slot, slotAlerts, type Stu, stuName } from "./mock_sum";
 
 

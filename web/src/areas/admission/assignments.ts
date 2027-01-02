@@ -27,7 +27,7 @@ import { oneYearAway } from "./emptyyear";
 import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 import "./iq.css";
 
 interface Item { label: string; content: string; answer: string; ver: number; updated_at: string | null }

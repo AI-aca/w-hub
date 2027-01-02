@@ -17,7 +17,7 @@ import { L, loadList } from "./state";
 import { admWide, wideNote } from "./wide";
 import { nextAdmYear } from "../../shared/core/grade";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { behind } from "./behind";
+import { behind } from "../../shared/ui/behind";
 
 interface Group { school_name: string; questions: string[]; exclude_common: boolean; sig: string }
 interface Resp { school_year: number; groups: Group[]; for_school: { school_name: string; questions: { school_name: string; question: string }[] } | null; max: number; chars: number }
