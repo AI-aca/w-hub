@@ -1,4 +1,4 @@
-// 종이 · 파일 · 글로 내보내기 전에(학생 리포트 인쇄 · PDF, 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀, 관리 대상의 요약 복사) 내가 친 값이 말없이 빠지지 않게 한다(목록 95번).
+// 종이 · 파일 · 글은 누를 때 새로 받은 값으로 만든다. 그전에(학생 리포트 인쇄 · PDF, 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀, 관리 대상의 요약 복사) 내가 친 값이 말없이 빠지지 않게 한다(목록 95번).
 //   값을 친 직후, 저장은 됐는데 새 자료를 받는 중, 보내지 못해 보관 중에 누르면 앞 값으로 나갔다 → 가는 저장과 새로 받기가 끝난 뒤의 자료로 내보내고, 남은 칸이 있으면 몇 칸이 빠지는지 먼저 묻는다.
 import { mySaves } from "../../shared/ui/cell_queue";
 import { ask, toast } from "../../shared/ui/ui";
@@ -23,10 +23,10 @@ export async function outReady(what: OutWhat, here: () => boolean, kept?: Kept, 
     if (!here()) return moved();
     const n = RQ.size + leftCells();
     if (n && !(await ask("저장하지 못한 칸", `저장하지 못한 칸 ${n}개가 있습니다(실전특강의 모든 반을 합친 수). 그대로 ${if1} 그 값은 빠집니다. 그 칸을 쓴 화면에서 먼저 저장해 주세요.`, `그대로 ${what}`))) return false;
-    let failed = !!kept?.err; // 앞서 받지 못한 채면 다시 받는다
-    while (kept && (failed || stale() || kept.got !== kept.seq)) {
-      const again = failed || stale();
-      failed = false;
+    let first = true; // 누를 때마다 한 번은 새로 받는다 — 화면을 열어 둔 사이 다른 선생님이 고친 값이 앞 값으로 나가지 않게
+    while (kept && (first || stale() || kept.got !== kept.seq)) {
+      const again = first || stale();
+      first = false;
       await (again ? kept.again() : kept.wait);
       if (!here()) return moved();
     }
