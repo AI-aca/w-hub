@@ -34,10 +34,10 @@ const toasts = (p: Page) => p.locator("#toasts"), late = (p: Page) => p.waitForT
 for (const ws of BOTH) test(`${WS[ws]} 다른 분이 생기부 목록에서 먼저 숨긴 학생을 내가 또 숨김: 오류로 막히지 않거나 까닭을 알리고, 다른 학생은 그대로`, async ({ page: p }) => {
   await openAs(p, OWNER, `/#/${ws}/record/${S[`${ws} ${KIDS[0]}`]}`, 60_000); const b = p.getByRole("button", { name: "생기부 목록에서 숨기기", exact: true }); await expect(b).toBeVisible(); const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.student_id === S[`${ws} ${KIDS[0]}`])!; await call(ws, "admRecordListHide", { hidden: true, tracks: [{ track_id: r.track_id, ver: r.ver }] });
   await b.click(); await p.getByRole("dialog").getByRole("button", { name: "숨기기", exact: true }).click(); await expect(toasts(p)).not.toBeEmpty(); await late(p); await shot(p, `${ws}_1_둘이숨김`); console.log(`[${ws}] 알림: ${await toasts(p).innerText()}`);
-  const h = await db`select t.student_id::text as s from admission.profiles x join people.student_tracks t on t.id = x.track_id where x.diag_hidden`; expect(h.map((x) => x.s)).toEqual([S[`${ws} ${KIDS[0]}`]]);
+  const h = await db`select t.student_id::text as s from admission.profiles x join people.student_tracks t on t.id = x.track_id where x.diag_hidden_at is not null`; expect(h.map((x) => x.s)).toEqual([S[`${ws} ${KIDS[0]}`]]);
 });
 
-const cases = async (p: Page) => { await openAs(p, OWNER, "/#/weiz/record/exemplars", 60_000); const c = p.getByLabel("저장된 문장"); await c.getByLabel("분류", { exact: true }).selectOption(""); await expect(c.locator("tbody tr")).toHaveCount(2); return { row: (t: string) => c.locator("tbody tr").filter({ hasText: t }) }; };
+const cases = async (p: Page) => { await openAs(p, OWNER, "/#/weiz/record/exemplars", 60_000); const c = p.getByLabel("저장된 문장"); const got = p.waitForResponse((r) => { const b = r.request().postDataJSON() as J | null; return b?.action === "admExList" && b.category === ""; }); await c.getByLabel("분류", { exact: true }).selectOption(""); await got; await p.waitForTimeout(300); /* 둘째 목록까지 그려진 뒤 — 그 답이 누르는 순간에 오면 줄이 밀린다 */ await expect(c.locator("tbody tr")).toHaveCount(2); return { row: (t: string) => c.locator("tbody tr").filter({ hasText: t }) }; };
 const ed = (p: Page) => p.getByRole("dialog", { name: "문장 고치기" });
 test("작업공간 A 합격 사례: 다른 분이 먼저 고친 문장을 내가 고쳐 저장함: 덮지 않고 알림", async ({ page: p }) => {
   const c = await cases(p); await c.row(ONE).getByRole("button", { name: "고치기" }).click(); await db`update admission.exemplars set content = '가상으로 먼저 고친 글', ver = ver + 1 where content = ${ONE}`;
