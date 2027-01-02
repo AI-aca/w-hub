@@ -81,7 +81,7 @@ export function fitPages(root: HTMLElement): void {
       side.style.alignSelf = "";
     }
     const duo = p.classList.contains("land") ? grid.querySelector<HTMLElement>(".dr-duo") : null, bal = duo?.querySelector<SVGElement>(".dx-radar");
-    if (duo && bal) { // 가로 판의 오른쪽 기둥(균형도 · 난이도별)이 첫 쪽보다 높으면(배너 + 난이도 다섯) 균형도만 그만큼 낮춘다. 그냥 두면 기둥이 통째로 둘째 쪽으로 밀리고 학습 TIP 도 괜히 잘린다
+    if (duo && bal) { // 가로 판의 오른쪽 기둥(균형도 · 난이도별)이 첫 쪽보다 높으면(배너 + 난이도 다섯) 균형도만 그만큼 낮춘다(layout 이 대강 맞추고 남은 몇 px 만). 그냥 두면 기둥이 통째로 둘째 쪽으로 밀리고 학습 TIP 도 괜히 잘린다
       duo.style.alignSelf = "start";
       const more = Math.ceil(duo.getBoundingClientRect().height - first), now = bal.getBoundingClientRect().height;
       if (more > 0 && now - more >= 150) bal.style.height = `${now - more}px`;
@@ -132,13 +132,14 @@ export function fitPages(root: HTMLElement): void {
  *  학습 TIP 이 길어 영역표까지 못 들면 표는 둘째 쪽으로 보내고 글을 첫 쪽에 더 담는다.
  *  big = 글자를 키운 판: 표 한 줄 45px · 난이도 한 줄 60px 이라 그 높이로 잰다. 넉넉한 줄 사이로 못 들면 좁힌 줄 사이(snug, 표 37 · 난이도 48)로 본다 */
 function layout(r: Rep, banner: boolean, big: boolean): { chart: number; radar: number; tab1: boolean; snug?: boolean } {
-  const n = lines(r).length, land = V.land, gap = 16, head = 30, low = land ? 150 : 190;
+  const n = lines(r).length, land = V.land, gap = 16, head = 30, low = land ? 150 : 190, d = r.difficulties.filter((x) => x.m > 0).length;
   const ov = textTall(commentOf(r, "overall")?.body, big ? 38 : land && !banner ? 48 : 44), tip = ov ? ov + gap : 0;
   if (land) { // 배너가 있는 가로 판은 쪽이 낮아 영역표를 늘 둘째 쪽에
     const room = 610 - (banner ? 121 : 0) - head - tip, tab = head + 34 + (n + 1) * 31 + gap, tab1 = !banner && room - tab >= low;
-    return { chart: Math.max(banner ? 210 : low, Math.min(250, room - (tab1 ? tab : 0))), radar: 236, tab1 };
+    // 배너가 있으면 첫 쪽이 500px(채점 확정 전 글이 있으면 469). 오른쪽 기둥 = 균형도 + 제목 둘 84 + 난이도 한 줄 39 → 난이도가 많으면 균형도를 작게 그린다(글자 크기는 그대로)
+    return { chart: Math.max(banner ? 210 : low, Math.min(250, room - (tab1 ? tab : 0))), radar: banner ? Math.min(236, (r.attempt.grade_status === "confirmed" ? 500 : 469) - 84 - 39 * d) : 236, tab1 };
   }
-  const d = r.difficulties.filter((x) => x.m > 0).length, fit = (snug: boolean) => {
+  const fit = (snug: boolean) => {
     const duo = n < 3 ? (d ? 220 : 0) : Math.max(head + 220, big && d ? 30 + d * (snug ? 40 : 44) + (d - 1) * (snug ? 8 : 16) : 0);
     return { room: 940 - (banner ? 121 : 0) - head - gap - tip - duo, tab: (big ? 74 + (n + 1) * (snug ? 37 : 45) : head + 34 + (n + 1) * 31) + gap };
   };

@@ -17,7 +17,7 @@ const byHand = async (name: string, body: string) => tip((await call("diagManual
 const pages = async (p: Page, name: string, land = false, pid = S.p.pid): Promise<string[]> => {
   await openAs(p, "tf-de@test.kr", `/#/${WS}/diag/report?p=${pid}`, 45_000); await p.getByTestId("diag-report-recent").uncheck(); await p.evaluate(() => { window.print = () => {}; }); await p.getByTestId("diag-report-list").locator("tr", { hasText: name }).getByRole("button", { name: "보기" }).click();
   const v = p.getByRole("dialog", { name: "진단 성적표" }); await expect(v.locator(".pv-pages")).toContainText(name, LOAD); await v.getByRole("button", { name: land ? "가로" : "세로", exact: true }).click(); await v.getByRole("button", { name: "인쇄", exact: true }).click(); await expect(p.locator("body")).toHaveClass(/pr-paper/, LOAD);
-  await p.emulateMedia({ media: "print" }); await shot(p, `${name}${land ? "_가로" : ""}`); const buf = await p.pdf({ preferCSSPageSize: true, printBackground: true });
+  await p.emulateMedia({ media: "print" }); await expect(p.locator("#paper-print .paper.has-bn"), "배너").toHaveCount(pid === S.p.pid ? 0 : 1); await shot(p, `${name}${land ? "_가로" : ""}`); const buf = await p.pdf({ preferCSSPageSize: true, printBackground: true });
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs"), d = await pdfjs.getDocument({ data: new Uint8Array(buf), verbosity: 0 }).promise, out: string[] = [];
   for (let i = 1; i <= d.numPages; i++) out.push((await (await d.getPage(i)).getTextContent()).items.map((t) => ("str" in t ? t.str : "")).join("").replace(/\s+/g, "")); return out;
 };
@@ -38,5 +38,5 @@ test("5 가로 인쇄 · 배너 · 난이도 다섯 단계: 균형도와 난이�
   const q = await diagPaper(request, S.T.owner, "가상 다섯난이도", 40); await call("bankQuestionSave", { paper_id: q.pid, client_key: `e2e${Date.now()}tfq`, values: { section: "Listening", qtype: "객관형", difficulty: "기초", score: 2, title_html: "가상 기초 질문", choices: ["가상 하나", "가상 둘"], answer: "1" } });
   await page.goto("about:blank"); const data = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 150; const g = c.getContext("2d")!; g.fillStyle = "#c0307a"; g.fillRect(0, 0, 900, 150); return c.toDataURL("image/png"); }); await call("brandSave", { ws: WS, slot: "banner", data });
   await diagTake(request, S.T.de, q.pid, "가상배너", {}, "가상A반"); await tip(((await call("diagAttempts", { paper_id: q.pid })).rows as J[]).find((r) => r.taker_name === "가상배너")!.id as number, LINE.trim());
-  const got = await pages(page, "가상배너", true, q.pid); await expect(page.locator("#paper-print .paper.has-bn")).toHaveCount(1); for (const w of ["영역별균형도", "난이도별", "기초", bare(LINE)]) expect.soft(got[0], `첫 쪽에 ${w}`).toContain(w); expect.soft(got.length).toBe(2);
+  const got = await pages(page, "가상배너", true, q.pid); for (const w of ["영역별균형도", "난이도별", "기초", bare(LINE)]) expect.soft(got[0], `첫 쪽에 ${w}`).toContain(w); expect.soft(got.length).toBe(2);
 });
