@@ -78,25 +78,46 @@ function sameRow(old: string, now: string): boolean {
   // 대상을 가르는 칸이 하나라도 다르면 다른 줄로 본다: field · key(칸 이름) · 모든 번호 칸(…_id — 모의고사 응시 줄은 id 가 시험이고 attempt_id 가 줄). 센터 · 반 번호를 바꾼 것도 여기 걸려 붉은 줄이 남는다(모르면 남기는 쪽)
   return ["field", "key", ...Object.keys(n).filter((k) => k.endsWith("_id"))].every((k) => o[k] === n[k]) && covers(o, n);
 }
+/** 붙여넣기의 답이 알린 '안 넣은 칸'(mockPaste 의 skipped = 틀린 값이라 뺀 칸 · recordsPaste 의 blocked = 다른 분이 고쳐 막힌 칸) */
+export interface Left { skipped?: unknown; blocked?: unknown }
+const rowsIn = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(plain) : []);
+/** 표에 붙여넣은 칸 묶음 둘(cells · rows — 줄마다 대상 · value · from)인가. 다시 붙일 때는 답을 잃은 앞 값(was)을 함께 보내 내용이 첫 것과 늘 달라, 다시 붙여 저장된 뒤에도 띠가 남았다(할 일 165번).
+ *  앞에 보낸 칸을 이번 것이 모두 다시 보냈고 서버가 받았으면 그 칸들은 이번 값이다 — 서버는 지금 값이 화면이 본 값(from)이나 내 앞 값(was)일 때만 받는다.
+ *  빠진 칸이 하나라도 있거나, 이번에 안 들어간 칸이 있으면 앞 값이 들어갔는지 여전히 모르므로 남긴다. 틀린 값이라 뺀 칸은 앞에도 똑같은 값이었으면 앞에도 안 들어간 것이다 */
+function pasted(old: string, now: string, left: Left): boolean {
+  if (!old.startsWith("[")) return false;
+  const [a, w, o] = JSON.parse(old) as [string, unknown, Row], [b, x, n] = JSON.parse(now) as [string, unknown, Row], k = plain(o) && Array.isArray(o.cells) ? "cells" : "rows";
+  if (a !== b || w !== x || !plain(o) || !plain(n) || !Array.isArray(o[k]) || !Array.isArray(n[k]) || !o[k].length) return false;
+  const but = (r: Row, skip: string[]) => JSON.stringify(Object.entries(r).filter(([f]) => !skip.includes(f)).sort(([p], [q]) => (p < q ? -1 : 1)));
+  if (but(o, [k, "memo_ok"]) !== but(n, [k, "memo_ok"])) return false; // memo_ok = 물어 보고 확인했다는 표시(기출 문항)
+  const cell = (r: Row) => but(r, ["value", "from", "was"]), put = new Map(rowsIn(n[k]).map((r) => [cell(r), r]));
+  const same = (r: Row, y: Row) => { const fs = Object.keys(r).filter((f) => f in y && f !== "value"); return fs.length > 0 && fs.every((f) => r[f] === y[f]); };
+  const blocked = rowsIn(left.blocked), skipped = rowsIn(left.skipped);
+  return (o[k] as unknown[]).every((r) => {
+    if (!plain(r) || !("value" in r) || !("from" in r)) return false; // 칸을 고치는 묶음이 아님(학생 등록 …)
+    const again = put.get(cell(r));
+    return !!again && !blocked.some((y) => same(r, y)) && (again.value === r.value || !skipped.some((y) => same(r, y)));
+  });
+}
 /** 저장 하나가 성공함 · 또는 앞 것이 어떻게 됐는지 아는 답이 옴(at = 그 요청을 시작한 때). 풀린(뺀) 것들의 id 를 돌려준다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다.
  *  푸는 것: ① 모르던 바로 그 저장 ② 값을 고쳐 다시 보내며 '답을 못 받은 앞 것'이라고 열쇠를 함께 보낸 앞 저장(총괄 2027-01-01) — 서버가 앞에 들어간 줄을 찾아 이번 값으로 고쳤거나
  *  안 들어간 것을 확인했으므로 이제 안다. 앞 저장이 여러 줄이었으면 그 줄 열쇠가 모두 들어 있을 때만. past_keys(여러 명 등록) = 고치지 않고 들어갔는지만 묻는 앞 열쇠 — 답(past)을 화면이 알린다
- *  ③ 같은 줄을 고치는 저장을 값만 바꿔 다시 보낸 것(sameRow) ④ 답을 못 받은 앞 글을 함께 보낸 저장 · 학생 메모를 고쳐 다시 저장한 것(tookOver) */
-export function gotSave(id: string, at: number): string[] {
+ *  ③ 같은 줄을 고치는 저장을 값만 바꿔 다시 보낸 것(sameRow) ④ 답을 못 받은 앞 글을 함께 보낸 저장 · 학생 메모를 고쳐 다시 저장한 것(tookOver) ⑤ 같은 칸들에 표를 다시 붙여넣은 것(pasted — left = 그 답이 알린 안 넣은 칸) */
+export function gotSave(id: string, at: number, left: Left = {}): string[] {
   if (!id.startsWith("[")) return [];
   const out: string[] = [], was = wasOf(id);
   for (const m of [...unsures.values()]) {
-    if (at <= m.at || !settles(m.id, id, was)) continue;
+    if (at <= m.at || !settles(m.id, id, was, left)) continue;
     m.ok = true; unsures.delete(m.id); out.push(m.id);
   }
   return out;
 }
 /** 답을 못 받은 앞 열쇠를 들고 온 저장이면 그 열쇠들 — 여러 줄 가운데 안 고친 줄은 앞 열쇠 그대로(own) */
 const wasOf = (id: string): Set<string> => { const k = keysOf(id); return new Set(k.was.length ? [...k.was, ...k.own] : []); };
-/** 저장 now 가 되면 앞 저장 old 가 어떻게 됐는지 아는가(위 ① ~ ④) */
-function settles(old: string, now: string, was: Set<string>): boolean {
+/** 저장 now 가 되면 앞 저장 old 가 어떻게 됐는지 아는가(위 ① ~ ⑤) */
+function settles(old: string, now: string, was: Set<string>, left: Left): boolean {
   const own = was.size && old !== now ? keysOf(old).own : [];
-  return old === now || own.length > 0 && own.every((k) => was.has(k)) || sameRow(old, now) || tookOver(old, now);
+  return old === now || own.length > 0 && own.every((k) => was.has(k)) || sameRow(old, now) || tookOver(old, now) || pasted(old, now, left);
 }
 
 // ── 안 된 저장의 붉은 알림(오른쪽 아래)을 언제 거두는가(총괄 2027-01-01): 같은 저장이 다시 되어 서버가 받아 주면. 알림에는 글만 있으므로 까닭 글로 잇는다 ──
@@ -137,10 +158,10 @@ function sameTarget(old: string, now: string, of: string[] = []): boolean {
 }
 /** 저장 하나(id, 시작한 때 at)를 서버가 받음 → 그것과 같은 앞 저장에 '됨'을 적는다. 하나라도 있으면 true.
  *  서버가 답하고 막은 저장: 들어가지 않은 것이 확실하므로 내용이 같으면 같은 저장이다. 들어갔는지 모르는 저장: 띠와 똑같이 그 값이 어떻게 됐는지 아는 저장(settles)만 */
-export function acceptSave(id: string, at: number): boolean {
+export function acceptSave(id: string, at: number, left: Left = {}): boolean {
   if (!id.startsWith("[") || !refused.length) return false;
   const was = wasOf(id), same = bare(id); let hit = false;
-  for (const x of refused) if (!x.ok && at > x.at && x.id.startsWith("[") && (settles(x.id, id, was) || !x.unsure && (bare(x.id) === same || sameTarget(x.id, id, x.of)))) hit = x.ok = true;
+  for (const x of refused) if (!x.ok && at > x.at && x.id.startsWith("[") && (settles(x.id, id, was, left) || !x.unsure && (bare(x.id) === same || sameTarget(x.id, id, x.of)))) hit = x.ok = true;
   return hit;
 }
 /** 이제 거둬도 되는 붉은 알림: 그 글로 알렸을 앞 실패가 모두 그 뒤에 됐을 때만. 같은 글로 안 된 다른 저장이 하나라도 남았거나(합쳐진 알림),
