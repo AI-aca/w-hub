@@ -1,13 +1,14 @@
 // 일일보고 › 주별 · 월별의 [엑셀로 내보내기] · [보기·인쇄] · [이미지로 저장]: 일별에서 방금 친 값이 말없이 빠지지 않게 한다.
 //   보고의 숫자는 저장이 끝난 뒤 서버에서 새로 받아야 바뀐다. 친 직후에 옮겨 와 누르면 앞 숫자로 나갔다 →
 //   가는 저장과 새로 받기가 끝난 뒤의 보고로 내보내고, 이 기간에 저장하지 못한 줄이 남아 있으면 몇 줄이 빠지는지 먼저 묻는다.
+//   내가 고친 것이 없어도 누를 때마다 새로 받는다 — 화면을 열어 둔 사이 다른 분이 고친 것이 앞 숫자로 나가지 않게.
 import { mySaves } from "../../shared/ui/cell_queue";
 import { ask, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { exportMonth, exportWeek } from "./export";
 import { sheetSaid } from "./period";
 import { loadRange, monthOf, type MonthResp, R, rangeReady, weekOf, type WeekResp } from "./range";
-import { onceBusy, queueSize, UI, unsavedIn } from "./save";
+import { onceBusy, UI, unsavedIn } from "./save";
 import { D } from "./state";
 
 /** 나가는 길마다의 말: 알림 끝 · 묻는 글 · 단추 · 못 받았을 때 */
@@ -27,10 +28,9 @@ export async function withRange(app: App, scr: "week" | "month", kind: OutKind, 
     const ws = app.ws, day = D.day, [now, if_, go, not] = SAY[kind];
     const here = () => app.ws === ws && app.route.menu === "daily" && app.route.parts[0] === scr && D.day === day;
     const rep = () => (here() ? (scr === "week" ? weekOf(ws, day) : monthOf(ws, day)) : null);
-    const wait = pend() > 0;
-    if (wait) { toast(`방금 고친 것을 저장한 뒤 ${now}.`); await mySaves(pend); }
+    if (pend() > 0) { toast(`방금 고친 것을 저장한 뒤 ${now}.`); await mySaves(pend); }
     if (!here()) return;
-    if (wait || queueSize() || R.err) await loadRange(app, scr, day);
+    await loadRange(app, scr, day);
     await rangeReady();
     if (!here()) return;
     const r = rep();

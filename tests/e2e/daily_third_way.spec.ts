@@ -10,6 +10,8 @@ test.describe.configure({ mode: "default", timeout: 120_000 });
 const WS = "yonsei", S: J = { nth: 0 }, LOAD = { timeout: 30_000 }, OWNER = "owner@test.kr";
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shot = shooter("daily_third_way");
+/** 창 · 알림은 1280 너비로도 한 장 */
+const narrow = async (p: Page, name: string) => { await p.setViewportSize({ width: 1280, height: 720 }); await shot(p, `${name}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeAll(async ({ playwright }) => {
   resetDb();
@@ -46,7 +48,7 @@ test("1 금액을 치는 사이 다른 분이 그 줄을 진단으로 바꾼 것
   const D = "2026-03-03"; await put(D, "가상금액하나"); await enter(page, D);
   await carry(page, 1, async () => { await cell(page, 1, "수강료").press("Control+A"); await page.keyboard.type("7"); }, () => other(D, "가상금액하나", { type: "diag", course: null, amount: 100000 }));
   await page.keyboard.type("7"); await page.keyboard.press("Tab");
-  await expect.soft(box(page), "묻는 창").toBeVisible({ timeout: 8_000 }); await shot(page, "1_물음");
+  await expect.soft(box(page), "묻는 창").toBeVisible({ timeout: 8_000 }); await shot(page, "1_물음"); await narrow(page, "1_물음");
   if (await box(page).count()) { await expect.soft(box(page)).toContainText("진단"); await box(page).getByRole("button", { name: "그대로 두기" }).click(); }
   await page.waitForTimeout(1000); expect.soft((await row(D, "가상금액하나")).amount, "다른 분이 진단으로 바꾼 줄의 금액 그대로").toBe(100000);
 });
@@ -86,7 +88,7 @@ test("4 치던 줄을 다른 분이 지운 것이 실려 옴 → 친 글을 알�
   const del = async () => { const r = await row(D, "가상지울둘"); await call("dailyEntryDelete", { id: r.id, ver: r.ver }); };
   await carry(page, 1, async () => { await cell(page, 2, "기록").pressSequentially("가상 길게 쓰던 상담"); }, del);
   await expect.soft(cell(page, 2, "학생")).toHaveValue("가상남을셋"); await expect.soft(cell(page, 2, "기록"), "옆 줄에 글이 들어가지 않음").toHaveValue("");
-  expect.soft((await heard(page)).join(" | "), "쓰던 글을 알림").toContain("가상 길게 쓰던 상담"); await shot(page, "4_지워진_줄");
+  expect.soft((await heard(page)).join(" | "), "쓰던 글을 알림").toContain("가상 길게 쓰던 상담"); await shot(page, "4_지워진_줄"); await narrow(page, "4_지워진_줄");
   const h = await holdAnswers(page, ["dailyEntrySave"]); await cell(page, 2, "기록").fill("가상 셋 기록"); await cell(page, 2, "기록").press("Tab"); await h.wait(1);
   await cost(page, 1, "내용").fill("가상 비용 길게 쓰던 글"); await call("dailyExpenseDelete", { id: x.id, ver: x.ver }); await h.free(); await saved(page); await page.waitForTimeout(800);
   await expect.soft(cost(page, 1, "내용")).toHaveValue("가상 비용 둘"); expect.soft((await heard(page)).join(" | "), "쓰던 비용 글을 알림").toContain("가상 비용 길게 쓰던 글");
@@ -143,7 +145,7 @@ test("9 설정 › 유형 안내 글: 치는 사이 · 끊겨 남은 사이 다�
   const h = await holdAnswers(page, ["dailyBaselineSave"], true); await why(page).fill("가상 까닭 하나"); await why(page).press("Tab"); await expect.poll(() => h.hit.length, LOAD).toBe(1);
   await help(page).click(); await page.keyboard.press("End"); await page.keyboard.type(" 내가"); await otherSet({ type_help: "가상 다른 분 안내" }); await h.free(); await saved(page); await page.waitForTimeout(500);
   await expect.soft(help(page), "치던 글 그대로").toHaveValue("가상 처음 안내 내가"); await page.keyboard.type(" 씀"); await page.keyboard.press("Tab");
-  await expect.soft(askBox(page), "묻는 창").toBeVisible({ timeout: 8_000 }); await shot(page, "9_안내글_물음"); if (await askBox(page).count()) { await expect.soft(askBox(page)).toContainText("가상 다른 분 안내"); await askBox(page).getByRole("button", { name: /그대로 두기$/ }).click(); }
+  await expect.soft(askBox(page), "묻는 창").toBeVisible({ timeout: 8_000 }); await shot(page, "9_안내글_물음"); await narrow(page, "9_안내글_물음"); if (await askBox(page).count()) { await expect.soft(askBox(page)).toContainText("가상 다른 분 안내"); await askBox(page).getByRole("button", { name: /그대로 두기$/ }).click(); }
   await page.waitForTimeout(800); expect.soft((await conf()).settings.type_help).toBe("가상 다른 분 안내"); await expect.soft(help(page)).toHaveValue("가상 다른 분 안내");
   await page.route("**/*", (r) => (r.request().postData()?.includes('"type_help"') ? r.abort() : r.fallback())); await help(page).fill("가상 끊긴 안내"); await help(page).press("Tab"); await expect(page.locator(".savest")).toHaveText("저장 안 됨", LOAD);
   await otherSet({ type_help: "가상 다른 분 둘째" }); await page.unroute("**/*"); await why(page).fill("가상 까닭 둘"); await why(page).press("Tab"); await expect.poll(async () => (await base()).memo, LOAD).toBe("가상 까닭 둘"); await page.waitForTimeout(800); await expect.soft(help(page)).toHaveValue("가상 끊긴 안내");
@@ -164,7 +166,7 @@ test("11 설정 › 기준값의 까닭: 치는 사이 다른 분이 쓴 까닭�
   await otherBase({ memo: "가상 처음 까닭" }); await setup(page); await expect(why(page)).toHaveValue("가상 처음 까닭");
   const h = await holdAnswers(page, ["dailySettingsSave"], true); await fee(page).fill("27000"); await fee(page).press("Tab"); await expect.poll(() => h.hit.length, LOAD).toBe(1);
   await why(page).click(); await page.keyboard.press("End"); await page.keyboard.type(" 내가"); await otherBase({ memo: "가상 다른 분 까닭" }); await h.free(); await saved(page); await page.waitForTimeout(500); await page.keyboard.type(" 씀"); await page.keyboard.press("Tab");
-  await expect.soft(askBox(page), "묻는 창").toBeVisible({ timeout: 8_000 }); await shot(page, "11_까닭_물음"); if (await askBox(page).count()) { await expect.soft(askBox(page)).toContainText("가상 다른 분 까닭"); await askBox(page).getByRole("button", { name: /그대로 두기$/ }).click(); }
+  await expect.soft(askBox(page), "묻는 창").toBeVisible({ timeout: 8_000 }); await shot(page, "11_까닭_물음"); await narrow(page, "11_까닭_물음"); if (await askBox(page).count()) { await expect.soft(askBox(page)).toContainText("가상 다른 분 까닭"); await askBox(page).getByRole("button", { name: /그대로 두기$/ }).click(); }
   await page.waitForTimeout(800); expect.soft((await base()).memo).toBe("가상 다른 분 까닭"); await expect.soft(why(page)).toHaveValue("가상 다른 분 까닭");
   await why(page).fill("가상 내 까닭"); await otherBase({ regular: 101 }); await why(page).press("Tab"); await expect.poll(async () => { const b = await base(); return [b.regular, b.memo]; }, LOAD).toEqual([101, "가상 내 까닭"]); await expect.soft(askBox(page)).toHaveCount(0); await otherBase({ regular: 100 });
 });
