@@ -515,11 +515,11 @@ test("검사 표본: 본문 밀림 · 카드 밖 표 · 고정 칸 겹침 · 날
 test("검사 표본: 금지 문구(옛 화면 이름 · 개발 글자 · 화면 글의 ID·true·false)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const forbid = async () => (await audit(page)).findings.filter((f) => f.rule === "금지_문구").map((f) => f.sig.split(" ").slice(1).join(" "));
-  await page.setContent(`<html lang="ko"><body><h1>표본</h1><h3>칸 기록</h3><p>시험지 분석</p><p>Choose Files</p><span>평균 NaN</span><b>값: undefined</b><i>null</i>` +
+  await page.setContent(`<html lang="ko"><body><h1>표본</h1><h3>칸 기록</h3><p>3단계 작업</p><p>시험지 분석</p><p>Choose Files</p><span>평균 NaN</span><b>값: undefined</b><i>null</i>` +
     `<button>ID 찾기</button><table><thead><tr><th>false</th></tr></thead></table><label>보기 true</label><input aria-label="학생 ID"></body></html>`);
   const bad = await forbid();
-  for (const w of ["칸 기록", "시험지 분석", "Choose Files", "NaN", "undefined", "null", "ID", "false", "true", "aria-label ID"]) expect(bad, `${w} 를 잡아야 함: ${bad}`).toContain(w);
-  await page.setContent(`<html lang="ko"><body><h1>표본</h1><h3>바뀐 내역</h3><p>내신 기출 분석</p><button>파일 고르기</button>` +
+  for (const w of ["칸 기록", "3단계", "시험지 분석", "Choose Files", "NaN", "undefined", "null", "ID", "false", "true", "aria-label ID"]) expect(bad, `${w} 를 잡아야 함: ${bad}`).toContain(w);
+  await page.setContent(`<html lang="ko"><body><h1>표본</h1><h3>바뀐 내역</h3><p>내신 기출 분석</p><p>최근 5개년 2단계 지필 통과 실적 기준</p><button>파일 고르기</button>` +
     `<div class="tbox"><table><thead><tr><th>이름</th><th>메모</th></tr></thead><tbody><tr><td>가상1</td><td title="true ID false">true ID false</td></tr></tbody></table></div></body></html>`);
   expect(await forbid(), "바른 표본(표 본문 자료·칸 속성의 ID·true·false)은 0건").toEqual([]);
 });
