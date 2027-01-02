@@ -10,12 +10,14 @@ const expect = base.configure({ timeout: 15_000 }), OWNER = "owner@test.kr", S: 
 const GR = { mathGrades: ["2-1학기 A", "2-2학기 A"], sciGrades: ["2-1학기 A", "2-2학기 A"] }, OLD = { ...GR, volunteerHoursExtracted: [30, 30] };
 const NEW = mergeExtract([GR, {}, { volunteerHoursExtracted: [30, 30], volunteerHoursByYear: { 1: 30, 2: 30 } }]) as J;
 const HALF = mergeExtract([{ mathGrades: ["2-1학기 A"], sciGrades: ["2-1학기 A"] }, {}, { volunteerHoursExtracted: [10, 20], volunteerHoursByYear: { 1: 10, 2: 20 } }]) as J;
+const PART = mergeExtract([GR, {}, { volunteerHoursExtracted: [20, 30], volunteerHoursByYear: { 1: 20, 2: 30 }, itemTerms: { volunteerHoursExtracted: ["1", "2-1"] } }]) as J;
 const CASES = [
   { ko: "새 진단(3-1까지)", engine: "record", stage: "ALL", ex: NEW, score: 10, quote: ["1학년 30시간", "2학년 30시간"] },
   { ko: "새 진단(1-2까지)", engine: "record", stage: "A", ex: NEW, score: 5, quote: ["1학년 30시간"] },
   { ko: "전에 저장된 진단", engine: "record", stage: "ALL", ex: OLD, score: 5, quote: ["30시간"] },
   { ko: "옮겨 온 진단", engine: "sci", stage: "ALL", ex: OLD, score: 5, quote: ["30시간"] },
   { ko: "새 진단(2-1까지)", engine: "record", stage: "B", ex: HALF, score: 4, quote: ["1학년 10시간", "2학년 20시간"], rem: 2 }, // 171번: 2학년 20시간(3점)이 이미 셈에 있어 남은 것은 2점
+  { ko: "새 진단(2-1까지, 2-2까지 쓰인 생기부)", engine: "record", stage: "B", ex: PART, score: 8, quote: ["1학년 20시간", "2학년 30시간"] }, // 2-1 에 적힌 것은 남음
 ];
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 15_000 });
 test.beforeAll(async () => {
