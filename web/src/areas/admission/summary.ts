@@ -7,7 +7,7 @@ import { pct0 } from "../../shared/core/round1";
 import { ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { D, GATE_BLANK, GATE_CLS, GATE_HEAD, gateOf, loadDiag, noTermText, STAGE_KO } from "./state";
+import { D, diagGone, GATE_BLANK, GATE_CLS, GATE_HEAD, gateOf, loadDiag, noTermText, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 import { noPicText } from "./nopic";
 import { askNote } from "./owner";
@@ -27,6 +27,8 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
 }
 
 export function summaryCard(app: App): TemplateResult {
+  const at = D.diagData?.id === D.diag ? D.diagData.created_at : "";
+  if (diagGone()) return html`<div class="card" aria-label="결과 요약"><div class="empty" role="alert" data-testid="diag-gone">보던 진단${at ? html`(${ymdhm(at)})` : nothing}이 삭제되었거나 숨겨졌습니다.${D.data?.diagnoses.length ? " 위 진단 기록에서 다시 골라 주세요." : ""}</div></div>`;
   if (D.diagErr) return failHere(D.diagErr, () => void loadDiag(app, D.diag));
   const d = D.diagData;
   if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;
