@@ -134,6 +134,42 @@ test("학급을 묻는 사이 [고치기]로 부른 기록이 열림: [바꾸기
   await askCls(page).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(any(page)).toHaveCount(0); await expect(cls(page)).toHaveValue("가상중2반");
 });
 
+const askMode = (p: Page) => p.getByRole("dialog", { name: "입력 꼴 바꾸기" }), byItem = (p: Page) => p.getByTestId("diag-man-items-mode"), bySec = (p: Page) => p.getByTestId("diag-man-sections");
+/** 문항별 점수로 [넣기]를 누르고 답은 붙들어 둠 */
+const sendItems = async (p: Page, who: string) => { const h = await holdAnswers(p, ["diagManualSave"]); await name(p).fill(who); await p.getByLabel("3번 점수", { exact: true }).fill("2"); await p.getByTestId("diag-man-save").click(); await h.wait(1); return h; };
+
+test("[넣기]의 답을 기다리는 사이 [영역별]을 고름: 묻는 동안 답이 와 칸이 비워져도 영역별로 바뀌고 다음 학생이 영역별로 들어감", async ({ page }) => {
+  await enter(page); const h = await sendItems(page, "가상꼴앞");
+  await bySec(page).click(); await expect(askMode(page)).toBeVisible(); await h.free(); await expect(name(page), "답이 와 칸을 비움").toHaveValue("", LOAD);
+  await askMode(page).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(bySec(page)).toHaveAttribute("aria-pressed", "true"); await expect(byItem(page)).toHaveAttribute("aria-pressed", "false");
+  await shot(page, "5_영역별남음"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "5_영역별남음_1280");
+  await name(page).fill("가상꼴뒤"); await page.getByLabel("독해 점수", { exact: true }).fill("3"); await page.getByTestId("diag-man-save").click(); await expect(name(page)).toHaveValue("", LOAD);
+  const got = ((await call("diagAttempts", { paper_id: S.p.pid })).rows as J[]).filter((r) => ["가상꼴앞", "가상꼴뒤"].includes(r.taker_name)).map((r) => [r.taker_name, r.total]).sort();
+  expect(got).toEqual([["가상꼴뒤", 3], ["가상꼴앞", 2]]);
+});
+
+test("물음에 먼저 답해 [영역별]로 바꾼 뒤 [넣기]의 답이 와도 영역별 그대로", async ({ page }) => {
+  await enter(page); const h = await sendItems(page, "가상꼴먼저");
+  await bySec(page).click(); await askMode(page).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(bySec(page)).toHaveAttribute("aria-pressed", "true");
+  await h.free(); await expect(name(page)).toHaveValue("", LOAD); await expect(bySec(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("입력 꼴을 묻는 사이 답이 온 뒤 [그대로 두기]: 문항별 그대로", async ({ page }) => {
+  await enter(page); const h = await sendItems(page, "가상꼴그대로");
+  await bySec(page).click(); await expect(askMode(page)).toBeVisible(); await h.free(); await expect(name(page)).toHaveValue("", LOAD);
+  await askMode(page).getByRole("button", { name: "그대로 두기" }).click(); await expect(any(page)).toHaveCount(0); await expect(byItem(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("입력 꼴을 묻는 사이 [고치기]로 부른 기록이 열림: [바꾸기]를 눌러도 그 기록은 문항별 그대로", async ({ page }) => {
+  await call("diagManualSave", { paper_id: S.p.pid, client_key: key(), values: { taker_name: "가상고칠꼴", grade: "중2", class_name: "", test_date: "2026-03-05", mode: "items", items: { [S.p.q[2]]: 1 }, sections: {} } });
+  await enter(page); const h = await holdAnswers(page, ["diagGradeGet"]); await page.getByLabel("3번 점수", { exact: true }).fill("2");
+  await page.getByTestId("diag-man-list").locator("tr", { hasText: "가상고칠꼴" }).getByRole("button", { name: "고치기" }).click();
+  await page.getByRole("dialog", { name: "고칠 기록 불러오기" }).getByRole("button", { name: "버리고 불러오기" }).click(); await h.wait(1);
+  await bySec(page).click(); await expect(askMode(page)).toBeVisible(); await h.free(); await expect(name(page)).toHaveValue("가상고칠꼴", LOAD);
+  await askMode(page).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(any(page)).toHaveCount(0);
+  await expect(byItem(page)).toHaveAttribute("aria-pressed", "true"); await expect(page.getByLabel("3번 점수", { exact: true })).toHaveValue("1");
+});
+
 test("대상 학년이 없거나 등록 학년에 없는 시험지: 빈칸으로 시작하고 묻지 않음 · 시험지를 바꾸면 그 시험지의 대상 학년", async ({ page }) => {
   await enter(page, S.none); await expect(grade(page)).toHaveValue(""); await grade(page).selectOption("중3"); await expect(any(page)).toHaveCount(0); await grade(page).selectOption("");
   const pick = page.getByTestId("diag-paper-pick");

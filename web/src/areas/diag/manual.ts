@@ -224,7 +224,7 @@ async function put(app: App): Promise<boolean> {
     if (!f.id) { keys.done(sig); lost = null; }
     const next = f.id ? null : typedSince(f, sent);
     toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
-    if (C.f === f) { setF(f.id ? blank() : after(sent)); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
+    if (C.f === f) { setF(f.id ? blank() : after(sent)); if (next) C.f = next; if (f.mode !== sent.mode) C.f.mode = f.mode; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
     app.redraw();
     return true;
@@ -281,11 +281,13 @@ async function pickClass(app: App, v: string, rec: string | null): Promise<void>
 }
 /** 문항별 ↔ 영역별: 지금 꼴에 넣은 점수가 있으면 묻는다(저장할 때는 고른 꼴의 점수만 씀) */
 async function switchMode(app: App, m: Mode): Promise<void> {
-  const f = C.f;
-  if (f.mode === m) return;
-  const cur = f.mode === "items" ? f.items : f.sections;
-  if (hasScores(cur) && !(await ask("입력 꼴 바꾸기", `${f.mode === "items" ? "문항별" : "영역별"} 점수를 넣었습니다. ${m === "items" ? "문항별" : "영역별"}로 바꾸면 저장할 때 지금 넣은 점수는 쓰지 않습니다. 바꿀까요?`, "바꾸기", "그대로 두기"))) return;
-  f.mode = m; app.redraw();
+  const was = C.f, pid = S.pid;
+  if (was.mode === m) return;
+  const cur = was.mode === "items" ? was.items : was.sections;
+  if (hasScores(cur) && !(await ask("입력 꼴 바꾸기", `${was.mode === "items" ? "문항별" : "영역별"} 점수를 넣었습니다. ${m === "items" ? "문항별" : "영역별"}로 바꾸면 저장할 때 지금 넣은 점수는 쓰지 않습니다. 바꿀까요?`, "바꾸기", "그대로 두기"))) return;
+  const f = C.f; // pickGrade 와 같음: 묻는 사이 새 칸이 되었으면 그 칸에, 시험지가 바뀌었거나 다른 기록이 열렸으면 그대로 둔다
+  if (S.pid === pid && f.id === was.id) f.mode = m;
+  app.redraw();
 }
 /** 고치기 그만두기: 고친 것이 있으면 먼저 묻는다 */
 async function stopEdit(app: App): Promise<void> {
