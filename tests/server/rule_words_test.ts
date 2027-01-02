@@ -2,7 +2,7 @@
 //   글만 고치거나 셈만 고치면 진다. 자료는 모두 지어낸 것. DB 가 필요 없다.
 import "../local/guard_first.ts";
 import { deepStrictEqual as eq, ok } from "node:assert";
-import { alertLines, convWay, REP_RULES, SCORE_WAY, SUM_WAY, SW_NONE, swRule } from "../../web/src/areas/class/rule_words.ts";
+import { alertLines, convWay, DUE_RULE, REP_RULES, SCORE_WAY, SUM_WAY, SW_NONE, swRule } from "../../web/src/areas/class/rule_words.ts";
 import { type AExam, type ARec, type AReview, computeAlerts } from "../../supabase/functions/api/lib/weekly_alerts.ts";
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { strengths } from "../../supabase/functions/api/lib/weekly_report.ts";
@@ -18,13 +18,13 @@ const cfg = { drop: 12, gap: 18, rep: 2, days: 5 }, L = alertLines(EV, cfg);
 const line = (w: string) => { const x = L.filter((t) => t.includes(w)); eq(x.length, 1, `'${w}' 줄이 하나`); return x[0]; };
 const ses = [1, 2, 3, 4, 5].map((n) => ({ id: n, on_date: `2026-09-${String(7 * n - 6).padStart(2, "0")}`, start_t: "18:00", week_label: `${n}주차` }));
 ses.push({ id: 6, on_date: "2026-09-02", start_t: "18:00", week_label: "1주차" }); // 1주차의 둘째 수업
-const run = (o: { records?: ARec[]; tests?: number[]; exam?: [number, number][] }) => {
+const run = (o: { records?: ARec[]; tests?: number[]; exam?: [number, number][]; today?: string }) => {
   const seat = { session_id: 1, class_id: 1, student_id: "a", att: null, hw: null, nt: null };
   const rounds = (o.exam ?? []).map((_, i) => ({ round: i + 1, date: ses[i].on_date }));
   const exam: AExam = { rounds, of: (r) => ({ v: o.exam![r - 1][0], cls: 1 }), avg: (r) => o.exam![r - 1][1] };
   const reviews: AReview[] = (o.tests ?? []).map((score, i) => ({ student_id: "a", subject_id: 10, no: i + 1, score, state: "응시", date: ses[i].on_date, session_id: i + 1 }));
   return computeAlerts({ cfg, subjects: [{ id: 10, name: "가상과목", category: "수학" }], sessions: ses, cells: ses.map((s) => ({ session_id: s.id, class_id: 1, subject_id: 10, staff_id: "t" })),
-    students: [{ student_id: "a", name: "가상학생", class_id: 1 }], records: o.records ?? [{ ...seat, hw: "A" }], reviews, exam, follows: [], today: "2026-12-31" });
+    students: [{ student_id: "a", name: "가상학생", class_id: 1 }], records: o.records ?? [{ ...seat, hw: "A" }], reviews, exam, follows: [], today: o.today ?? "2026-12-31" });
 };
 const kinds = (o: Parameters<typeof run>[0]) => run(o).flatMap((a) => a.rs.map((r) => r.t));
 const rec = (session_id: number, f: Partial<ARec>): ARec => ({ session_id, class_id: 1, student_id: "a", att: null, hw: null, nt: null, ...f });
@@ -51,6 +51,10 @@ Deno.test("경보 글 › 기한: 수업 날 · 시험 날부터", () => {
   for (const a of [...run({ records: [rec(1, { hw: "C" }), rec(2, { hw: "C" })] }), ...run({ exam: [[60, 60], [30, 60]] })]) {
     eq(a.date, ses[1].on_date, "수업 날 · 시험 날"); eq((Date.parse(a.due) - Date.parse(a.date)) / 864e5, n, "기한");
   }
+  ok(DUE_RULE[0].startsWith("수업 날(시험 경보는 시험 날)부터"), "사용 안내의 글도 같은 날부터"); eq(num(DUE_RULE[1], /^(\d+)일/), RULES_DEF.alert.days, "처음 값");
+  // '2일 지남': 기한 날까지는 기한 안이고, 기한에서 이틀 뒤에 2일 지남
+  const late = num(DUE_RULE[0], /(\d+)일 지남/), at = (k: number) => { const a = run({ records: [rec(1, { hw: "C" }), rec(2, { hw: "C" })], today: new Date(Date.parse(ses[1].on_date) + (n + k) * 864e5).toISOString().slice(0, 10) })[0]; return [a.st, a.left]; };
+  eq([at(0), at(late)], [["wait", 0], ["over", -late]], "기한 날 · 지난 뒤");
 });
 
 // ── 학생 상세 ──

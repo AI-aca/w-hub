@@ -5,7 +5,7 @@
 import { html } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { calc, FIXED, lines, type Topic } from "../../shell/guide/topics";
-import { ALERT_WHEN, REP_RULES } from "./rule_words";
+import { ALERT_WHEN, DUE_RULE, REP_RULES } from "./rule_words";
 
 const WHERE = "실전특강 설정 › 평가·경보 기준", REP = "2회(연속 횟수)";
 
@@ -42,7 +42,7 @@ export const classGuideText = (ws: string): Topic[] => [
       ["반 평균보다 낮음", html`${EV} 반 평균보다 정한 점수 이상 낮음(100점 환산, 시험 난이도 영향 제외)`, "20점", WHERE],
       ...REP_RULES.map((x): [string, string, string, string] => [...x, WHERE]),
       ["결석·지각", "최근 3회 중 정한 횟수(‘연속 횟수’) 이상", REP, WHERE],
-      ["기한 지남", "수업일부터 정한 날 수 안에 조치 기록이 없으면 ‘조치 전 · 2일 지남’처럼 바뀝니다.", "7일(조치 기한)", WHERE],
+      ["기한 지남", ...DUE_RULE, WHERE],
     ])}
     ${lines("지금 쓰는 숫자는 평가 기록 대시보드 › 관리 대상의 [어떤 학생이 여기 나오나요?]에 보이고, 경보 기준은 실전특강 설정 › 평가·경보 기준에서 바꿉니다(관리 권한).")}` },
   { title: "평가 점수 셈(100점)", body: html`${calc("평가 점수 셈", [

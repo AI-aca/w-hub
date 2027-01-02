@@ -19,6 +19,9 @@ export const REP_RULES: [string, string, string][] = [
   ["과제", "C·D가 정한 횟수만큼 이어짐(한 주에 같은 과목 수업이 둘이면 한 번으로 셈)", "2회(연속 횟수)"],
   ["노트", "미흡이 정한 횟수만큼 이어짐(한 주에 같은 과목 수업이 둘이면 한 번으로 셈)", "2회(연속 횟수)"]];
 
+/** 같은 표의 '기한 지남' 줄: [조건, 처음 값] */
+export const DUE_RULE: [string, string] = ["수업 날(시험 경보는 시험 날)부터 정한 날 수 안에 조치 기록이 없으면 ‘조치 전 · 2일 지남’처럼 바뀝니다.", "7일(조치 기한)"];
+
 /** 학생 상세 강점 · 보완할 점이 비었을 때(evaltext.ts strengths 의 기준) */
 export const SW_NONE = { good: "강점으로 볼 만큼 높은 항목이 아직 없습니다", bad: "보완할 점으로 볼 만큼 낮은 항목이 없습니다" };
 export const swRule = (ev: string): string =>
