@@ -23,7 +23,7 @@ import { menuPrint, type PaperJob, paperSheet, printJob } from "../../shared/ui/
 import { savePdf } from "../../shared/ui/paper_pdf";
 import { stuHead } from "./stuhead";
 import { copyLink } from "./scilist";
-import { annotsOf, answered, answerOf, BASIS_KO, bOf, IQ_KO, type IqBasis, type IqKind, type IqQ, jobKey, load, open, Q, readyWhy, reset, retry, setKo, setOf, split, start } from "./iqstate";
+import { annotsOf, answered, answerOf, BASIS_KO, bOf, IQ_KO, type IqKind, type IqQ, jobKey, load, open, Q, readyWhy, reset, retry, setKo, setOf, split, start } from "./iqstate";
 import { failView, loadingView } from "./loading";
 import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
@@ -191,7 +191,7 @@ async function outIq(app: App, k: IqKind, out: (j: PaperJob & { name: string }) 
 }
 /** [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
-function iqJob(app: App, k: IqKind, b: IqBasis, qs: IqQ[]): PaperJob & { name: string } {
+function iqJob(app: App, k: IqKind, b: ReturnType<typeof bOf>, qs: IqQ[]): PaperJob & { name: string } {
   const d = Q.data!, target = d.target === UNASSIGNED || !d.target ? "미정" : d.target;
   const info = html`<b>${label(d.student)}</b>${["", sch(d.student.school_name), `지원학교 ${target}`].filter((x, i) => !i || x).join(" · ")}`;
   const meta = { ws: app.ws, org: wsName(app), title: `${setKo(k, b)} 예상 면접 질문`, info, center: d.student.center_id };
