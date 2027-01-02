@@ -8,6 +8,7 @@ import type { BlankCount, NaesinPickRes } from "../../../shared/core/naesin_pick
 import { failHere } from "../../../shared/ui/net";
 import { errMsg } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
+import { cameBack, newSeen } from "../../../shell/fresh";
 import { keyOf, N, type Row } from "./state";
 
 const FEW = 6; // 띠에 바로 보이는 시험 수. 나머지는 [n개 더 보기]
@@ -29,7 +30,8 @@ export function blankOnly(rows: Row[]): Row[] {
   return rows.filter((r) => B.seen.has(r.id));
 }
 
-/** 시험을 옮길 때마다 새로 받는다(앞 시험에서 채운 수가 빠지게) */
+const SEEN = newSeen();
+/** 시험을 옮길 때마다, 다른 메뉴에 다녀올 때마다 새로 받는다(앞 시험에서 채운 수 · 그사이 다른 분이 채운 수가 빠지게). 보이던 수는 두고 바꾼다 */
 async function load(app: App, key: string): Promise<void> {
   B.key = key; B.err = "";
   try {
@@ -43,7 +45,7 @@ async function load(app: App, key: string): Promise<void> {
 export function blankBar(app: App, left: number): TemplateResult | typeof nothing {
   if (!B.on) return nothing;
   const key = `${N.ws}|${keyOf()}|${B.on}`;
-  if (B.key !== key) void load(app, key);
+  if (cameBack(SEEN) || B.key !== key) void load(app, key);
   const d = B.data, slot = `${N.sem}-${N.period}`;
   const rest = (d?.exams ?? []).filter((x) => !(x.center_id === N.center && d!.year === N.year && x.subject === N.subject && `${x.semester}-${x.period}` === slot));
   const many = new Set((d?.exams ?? []).map((x) => x.center_id)).size > 1;

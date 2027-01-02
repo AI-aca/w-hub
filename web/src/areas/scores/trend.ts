@@ -25,6 +25,8 @@ interface Stu { id: string; name: string; name_no: number; tag?: string; center_
 const T = {
   year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", people: undefined as number | undefined, classes: undefined as string | undefined, fresh: false,
   stop: null as null | (() => void), metric: "conv",
+  /** 새로 받은 자료에서 빠진, 보던 학생: 다른 학생으로 넘기지 않고 그렇다고 알린다(할 일 목록 143번) */
+  gone: null as { key: string; label: string } | null,
 };
 /** 그사이 바뀐 시험이 모두 내가 고친 것인가(점수를 넣고 곧바로 이 화면을 열면, 늦게 끝난 내 저장을 남이 한 일로 알렸다) */
 const onlyMine = (rows: ExamRow[], year: number, was: string, me: string): boolean => {
@@ -38,10 +40,12 @@ const nameOf = (p: Stu) => withTag(p.name, p.tag);
 /** keep: 화면을 비우지 않고 다시 받는다(다른 메뉴에 다녀왔을 때·다시 불러오기) */
 async function load(app: App, year: number, keep = false): Promise<void> {
   T.year = year; T.loading = true; T.err = ""; T.fresh = false;
-  if (!keep) T.data = null;
+  if (!keep) { T.data = null; T.gone = null; }
   try {
     const r = await api<{ exams: Sheet[]; students: Stu[]; people?: number; classes?: string }>("mockTrend", { school_year: year, classes_of: "year" });
     if (T.year !== year) return;
+    const on = keep && T.data && M.mode === "stu" ? curStu(people().list) : undefined; // 받기 전에 보던 학생
+    if (on) M.stu = on.key; // 고르지 않고 첫 학생을 보던 중이어도, 새로 받은 뒤 차례가 바뀌었다고 다른 학생으로 넘어가지 않게
     T.sheets = r.exams; T.students = r.students; T.people = r.people; T.classes = r.classes; T.stamp = stampOf(r.exams.map((s) => ({ ...s.exam, takers: s.takers.length })), year);
     T.data = r.exams.filter((s) => s.takers.length).map((s) => {
       const ex = toCalc(s), k = calc(ex), idx = new Map<string, number>();
@@ -51,6 +55,7 @@ async function load(app: App, year: number, keep = false): Promise<void> {
     // 학생의 학년 = 가장 늦은 차수 시험에 적힌 학년(조건 줄 학년 거르기용)
     T.grade = new Map();
     for (const s of [...r.exams].sort((a, b) => a.exam.round - b.exam.round)) for (const t of s.takers) if (t.student_id) T.grade.set(t.student_id, t.grade);
+    if (on) T.gone = people().list.some((o) => o.key === on.key) ? null : on;
   } catch (e) { if (T.year === year) { T.err = errMsg(e); T.data = []; } }
   if (T.year !== year) return;
   T.loading = false;
@@ -81,12 +86,14 @@ function people(): { all: Opt[]; list: Opt[] } {
   const all = T.students.filter(seen).map(opt).sort((a, b) => a.label.localeCompare(b.label, "ko"));
   return { all, list: all.filter((o) => (!M.center || o.center === M.center) && gradeOk(T.grade.get(o.key) ?? "")) };
 }
+/** 보이는 학생: 고른 학생, 없으면 첫 학생. 보던 학생이 그사이 빠졌으면 없음(stuView 가 알림) */
+const curStu = (list: Opt[]): Opt | undefined => list.find((o) => o.key === M.stu) ?? (T.gone && T.gone.key === M.stu ? undefined : list[0]);
 /** 조건 줄: 센터 목록 + (학생 탭일 때) 학생 고르기 */
 export function trendCond(app: App): { centers: string[]; extra?: TemplateResult; label: string } {
   const centers = [...new Set(T.students.filter(seen).map((p) => p.center).filter(Boolean))];
   if (M.mode !== "stu") return { centers, label: "" };
   const { all, list } = people();
-  const cur = list.find((o) => o.key === M.stu) ?? list[0];
+  const cur = curStu(list);
   return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names", ready: T.err ? "fail" : !!T.data }), label: cur?.label ?? "" };
 }
 /** 머리 4줄 탭: 학생 · 반 · 센터 */
@@ -103,7 +110,8 @@ const few = (n: number): TemplateResult => html`<p class="note" data-testid="mk-
 
 function stuView(data: TExam[]): TemplateResult {
   const { list } = people();
-  const sid = (list.find((o) => o.key === M.stu) ?? list[0])?.key ?? "";
+  const sid = curStu(list)?.key ?? "";
+  if (!sid && T.gone && T.gone.key === M.stu) return html`<div class="card"><div class="empty" role="alert" data-testid="stu-gone">보던 학생(${T.gone.label})이 삭제되었거나 고른 센터 · 학년의 응시자에서 빠졌습니다. 다시 골라 주세요.</div></div>`;
   const rows = sid ? trendRows(data, sid) : [];
   const labels = rows.map((r) => r.round + "차");
   if (!list.length) return html`<div class="card"><div class="empty">${T.students.length ? "고른 센터·학년에 해당하는 학생이 없습니다. 제목 옆에서 [전체 센터]를, 조건 줄에서 [전체 학년]을 고르세요." : "이 학년도 시험에 응시한 명부 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣으세요."}</div></div>`;

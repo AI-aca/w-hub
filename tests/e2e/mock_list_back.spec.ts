@@ -49,13 +49,45 @@ test("늦은 목록 답이 그사이 내가 만든 시험을 지우지 않음", 
   const mine = exam(p).locator("option", { hasText: "3차 · 가상 내 시험" }); await expect(mine).toHaveCount(1, LOAD); const at = p.url(); h.free(); await p.waitForTimeout(1500); await expect(mine).toHaveCount(1); expect(p.url(), "만든 시험의 화면 그대로").toBe(at);
 });
 
-test("보던 시험을 그사이 다른 분이 삭제: 말없이 다른 시험으로 바뀌지 않고 알림", async ({ page: p }) => {
-  await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/input`, 45_000); await expect(exam(p)).toHaveValue(String(S.e[1]), LOAD); await top(p, "학생"); const g = await call("mockGet", { id: S.e[1] }); await call("mockDelete", { id: S.e[1], ver: g.exam.ver, takers: g.takers.length });
-  await p.goBack(); await expect(exam(p)).toHaveValue(String(S.e[0]), LOAD); await expect(p.locator("#toasts")).toContainText("2차 · 가상 시험 2 시험이 그사이 삭제되어 목록에서 빠졌습니다"); await shot(p, "3_삭제됨");
+const drop = async (id: number) => { const g = await call("mockGet", { id }); await call("mockDelete", { id, ver: g.exam.ver, takers: g.takers.length }); };
+const gone = (p: Page) => p.getByTestId("exam-gone");
+for (const [tab, ko] of [["input", "성적 입력"], ["total", "종합성적"], ["settings", "모의고사 설정"]] as const) test(`${ko}: 보던 시험을 그사이 다른 분이 삭제: 다른 시험을 열지 않고 없다고 알리며 머묾. 다시 고르면 열림`, async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/${tab}`, 45_000); await expect(exam(p)).toHaveValue(String(S.e[1]), LOAD); await expect(p.locator(".loading")).toHaveCount(0, LOAD); await top(p, "학생"); await drop(S.e[1]);
+  await p.goBack(); await expect(gone(p)).toContainText("없는 시험입니다. 보던 시험(2차 · 가상 시험 2)이 삭제되었거나 목록에 없습니다. 다시 골라 주세요.", LOAD); await p.waitForTimeout(1500); await expect(gone(p)).toBeVisible();
+  expect(p.url(), "주소도 그대로").toContain(`/mock/${S.e[1]}/${tab}`); await expect(exam(p).locator("option:checked")).toHaveText("시험 고르기"); await expect(p.locator(".content input, .content table")).toHaveCount(0); await expect(p.locator("#toasts")).not.toContainText("삭제되어"); await shot(p, `3_삭제됨_${tab}`);
+  await exam(p).selectOption(String(S.e[0])); await expect(gone(p)).toHaveCount(0, LOAD); await expect(exam(p)).toHaveValue(String(S.e[0])); await expect(p.locator(".content table").first()).toBeVisible(LOAD); expect(p.url()).toContain(`/mock/${S.e[0]}/${tab}`);
+});
+
+test("시험 목록을 보는 동안 주소의 시험이 삭제: 목록은 그대로 열리고 알림 글로 알림", async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/manage`, 45_000); await expect(line(p, "가상 시험 2")).toHaveCount(1, LOAD); await top(p, "학생"); await drop(S.e[1]);
+  await p.goBack(); await expect(p.locator("#toasts")).toContainText("2차 · 가상 시험 2 시험이 그사이 삭제되어 목록에서 빠졌습니다", LOAD); await expect(line(p, "가상 시험 2")).toHaveCount(0); await expect(line(p, "가상 시험 1")).toHaveCount(1);
+});
+
+test("두 시험 합산: 고른 견줄 시험을 그사이 다른 분이 삭제: 다른 시험과 합치지 않고 알림. 다시 고르면 셈", async ({ page: p }) => {
+  const id = (await call("mockCreate", { school_year: Y, round: 3, title: "가상 시험 3" })).id; await call("mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 10 }] }); await call("mockTakerAdd", { id, student_ids: [S.ids[0]] });
+  const pick = p.getByLabel("함께 볼 시험", { exact: true }), sum = p.getByRole("table", { name: "두 시험 합산 · 비교" });
+  await openAs(p, OWNER, `/#/${WS}/mock/${id}/total?w=sum&b=${S.e[0]}`, 45_000); await expect(pick).toHaveValue(String(S.e[0]), LOAD); await expect(sum).toBeVisible(LOAD); await top(p, "학생"); await drop(S.e[0]);
+  await p.goBack(); await expect(p.getByTestId("pair-gone")).toContainText("함께 보던 시험(1차 · 가상 시험 1)이 삭제되었거나 목록에 없습니다", LOAD); await expect(pick.locator("option:checked")).toHaveText("시험 고르기"); await expect(sum).toHaveCount(0); await shot(p, "4_견줄시험삭제");
+  await pick.selectOption(String(S.e[1])); await expect(sum).toBeVisible(LOAD); await expect(p.getByTestId("pair-gone")).toHaveCount(0);
+});
+
+for (const hand of [true, false]) test(`성적 추이: ${hand ? "골라" : "고르지 않고"} 보던 학생이 그사이 응시자에서 빠짐: 다른 학생으로 넘어가지 않고 알림. 다시 고르면 보임`, async ({ page: p }) => {
+  for (const id of S.e) { const g = await call("mockGet", { id }); if (g.takers.length < 2) await call("mockTakerAdd", { id, student_ids: [S.ids[1]] }); }
+  const who = p.getByLabel("학생", { exact: true }); await openAs(p, OWNER, `/#/${WS}/mock/${S.e[0]}/trend`, 45_000); await expect(who.locator("option")).toHaveCount(2, LOAD);
+  if (hand) await who.selectOption({ index: 1 }); const was = await who.inputValue(), other = S.ids.find((x: string) => x !== was), name = (await who.locator("option:checked").innerText()).trim(); await expect(p.locator(".content table")).toBeVisible(LOAD); await top(p, "학생");
+  for (const id of S.e) { const g = await call("mockGet", { id }); await call("mockTakerDelete", { id, attempt_id: (g.takers as J[]).find((x) => x.student_id === was)!.id }); }
+  await p.goBack(); await expect(p.getByTestId("stu-gone")).toContainText(`보던 학생(${name})이 삭제되었거나`, LOAD); await expect(who.locator("option:checked")).toHaveText("학생 고르기"); await expect(p.locator(".content table")).toHaveCount(0); await shot(p, `5_추이학생_${hand ? "고름" : "첫학생"}`);
+  await who.selectOption(other); await expect(p.getByTestId("stu-gone")).toHaveCount(0); await expect(p.locator(".content table")).toBeVisible(LOAD);
 });
 
 test("목록을 못 받으면 보이던 목록을 그대로 둠", async ({ page: p }) => {
   await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/manage`, 45_000); await expect(line(p, "가상 시험 1")).toHaveCount(1, LOAD); await top(p, "학생"); let n = 0;
   await p.route("**/api", (r) => ((r.request().postDataJSON() as J | null)?.action === "mockList" ? (n++, r.fulfill({ status: 500, json: { ok: false, error: "가상 실패" } })) : r.fallback()));
   await p.goBack(); await expect.poll(() => n).toBeGreaterThan(0); await p.waitForTimeout(800); await expect(line(p, "가상 시험 1")).toHaveCount(1); await expect(line(p, "가상 시험 2")).toHaveCount(1);
+});
+
+for (const tab of ["input", "report"]) test(`삭제된 시험을 주소로 바로 엶(${tab === "input" ? "성적 입력" : "성적표"}): 첫 시험이 열리지 않고 없다고 알림(틀423)`, async ({ page: p }) => {
+  await drop(S.e[0]); await openAs(p, OWNER, `/#/${WS}/mock/${S.e[0]}/${tab}`, 45_000); await expect(gone(p)).toContainText("없는 시험입니다.", LOAD); await p.waitForTimeout(1000); await expect(gone(p)).toBeVisible();
+  expect(p.url()).toContain(`/mock/${S.e[0]}/${tab}`); await expect(p.locator(".content input, .content table")).toHaveCount(0); await shot(p, `6_주소로엶_${tab}`);
+  await exam(p).selectOption(String(S.e[1])); await expect(gone(p)).toHaveCount(0, LOAD); await expect(p.locator(".content table").first()).toBeVisible(LOAD);
 });

@@ -30,11 +30,15 @@ export function copyOf(D: J, sid: string, plans: PlanRow[], at: At): Copy | null
 }
 /** 종이에 찍히는 값만, 찍히는 자릿수로(점수 한 자리 · 성적표의 원점수와 상위 %는 두 자리까지) · 칸 차례와 상관없이 같은 글로.
  *  리포트 번호(k · periods 의 no)는 찍히지 않으므로 보지 않는다 — 같은 리포트 둘을 합치면 번호만 바뀐다. 이름이 없는 옛 기간만 번호가 'n차'로 찍힌다 */
-function printed(c: Copy): string {
+function printed(c: Copy, noBasis: boolean): string {
   const flat = (v: unknown, raw: boolean): unknown => typeof v === "number" ? (raw ? Math.round(v * 100) / 100 : round1(v)) : Array.isArray(v) ? v.map((x) => flat(x, raw))
     : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, flat(x, raw || k === "mock")])) : v;
-  const { cut: _c, win: _w, k, periods, ...d } = c.d, p = (periods as J[])[0], { student_id: _s, rank: _r, n: _n, ...r } = c.r; // 커트라인 · 기준일은 다른 칸(판단 · 범위 글)으로 찍힌다. 석차 · 인원은 종이에 없다
+  const { cut: _c, win: _w, k, periods, ...d } = c.d, p = (periods as J[])[0], { student_id: _s, rank: _r, n: _n, ...r0 } = c.r, r = noBasis ? { ...r0, mock: (r0.mock as J[] | undefined)?.map(({ basis: _b, ...m }) => m) } : r0; // 커트라인 · 기준일은 다른 칸(판단 · 범위 글)으로 찍힌다. 석차 · 인원은 종이에 없다
   return JSON.stringify(flat({ cls: c.cls, course: c.course, term: c.d.set && !c.d.nov ? "" : c.term, d: { ...d, name: p?.name ?? k, rounds: p?.rounds, set: d.set ? { label: d.set.label } : null }, r }, false));
 }
-/** 보낸 때의 종이와 지금 종이에 다른 값이 하나라도 있는가. 지금 리포트가 없으면(시험을 삭제함 등) 다름 */
-export const copyChanged = (was: Copy, now: Copy | null): boolean => !now || printed(was) !== printed(now);
+/** 보낸 때의 종이와 지금 종이에 다른 값이 하나라도 있는가. 지금 리포트가 없으면(시험을 삭제함 등) 다름.
+ *  석차 기준 칸(mock 의 basis)이 생기기 전에 담은 종이는 그 칸을 빼고 견준다 — 값이 그대로인데 모두 '달라짐'이 되지 않게 */
+export function copyChanged(was: Copy, now: Copy | null): boolean {
+  const old = !((was.r.mock ?? []) as J[]).some((m) => m.basis);
+  return !now || printed(was, old) !== printed(now, old);
+}

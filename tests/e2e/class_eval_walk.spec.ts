@@ -40,7 +40,7 @@ test.beforeAll(async ({ playwright }) => {
 test("277 모의고사를 평가에서 빼기 · 다시 넣기: 모의고사 설정에서 '모의 종합에 반영'을 끔 → 새로 고침 · 평가 점수가 바뀜 → 다시 켜면 처음 값", async ({ page }) => {
   await openAs(page, OWNER, url(`dash/${S.cls.가상일반}`));
   await expect(table(page).locator("tbody tr").first()).toBeVisible();
-  const scores = async () => (await table(page).locator("tbody tr").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+  const scores = async () => { await expect(table(page), "경보 수까지 온 뒤의 표").not.toContainText("…"); return (await table(page).locator("tbody tr").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()); };
   const rounds = async () => (await call("evalRounds", { term_id: S.term })).rounds as J[];
   const first = await scores(), last = (await rounds()).at(-1)!, set = `/#/weiz/mock/${last.assessment_id}/settings`;
   console.log("[277 처음]", JSON.stringify(first));

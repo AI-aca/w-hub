@@ -211,8 +211,8 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
     : centerPick({ name: cens[0]?.name ?? "" });
   const school = cf(html`<select class="sel fit" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
       <option value="">전체${L.view === "sci" && !fo ? ` (${KIND_KO[L.kind]})` : ""}</option>
-      ${[...new Set([...(SL.kind === "gifted" && slicing() ? [] : L.data?.schools ?? []), ...(L.data?.rows ?? []).map(schoolFor).filter(Boolean)])].map((s) => html`<option value=${s}>${s}</option>`)}
-      <option value="-">미정</option></select>`, "지원학교");
+      ${[...new Set([...(SL.kind === "gifted" && slicing() ? [] : L.data?.schools ?? []), ...(L.data?.rows ?? []).map(schoolFor), L.school === "-" ? "" : L.school].filter(Boolean))].map((s) => html`<option value=${s} ?selected=${L.school === s}>${s}</option>`)}
+      <option value="-" ?selected=${L.school === "-"}>미정</option></select>`, "지원학교");
   const stage = cf(html`<select class="sel" aria-label="반영 학기" .value=${L.stage} @change=${set("stage")}>
       <option value="">전체</option>${(["A", "B", "C", "ALL"] as const).map((k) => html`<option value=${k}>${TERM_UP[k]}</option>`)}<option value="none">진단할 학생</option><option value="nofile">생기부 없음</option></select>`, "반영 학기");
   const cls = cf(html`<select class="sel" aria-label="학급" .value=${L.cls} @change=${set("cls")}>

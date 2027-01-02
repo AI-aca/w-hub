@@ -103,22 +103,45 @@ test("작업공간 A 자소서 설정: 다른 분이 문자 글을 고친 뒤 �
   await go(p, "#/weiz/apply/settings"); await p.waitForTimeout(1000); await shot(p, "weiz_문자글_물음"); await expect(d).toHaveCount(0); await expect(p.locator("textarea[aria-label='학생에게 보낼 문자 글']")).toHaveValue("다른 분이 고친 가상 문자 글");
 });
 
+// ── 할 일 목록 143번: 보던 것이 새로 받은 자료에 없으면 다른 것으로 넘어가지 않고 그 자리에 머물며 알린다 ──
+test("작업공간 A 학생 화면: 보던 진단을 그사이 다른 분이 숨김: 다른 진단의 요약으로 넘어가지 않고 알림. 다시 고르면 보임", async ({ page: p }) => {
+  const id = (await db`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, model, created_by, status) select student_id, record_file_id, stage, 11, gate_status, scores_json, model, created_by, 'active' from admission.diagnoses where id = ${S.diag} returning id::int as id`)[0].id;
+  const at = `#/weiz/record/${S[`weiz ${A}`]}`, rows = p.getByLabel("진단 기록", { exact: true }).locator("tbody tr"), told = p.getByTestId("diag-gone"), sum = p.getByLabel("결과 요약", { exact: true });
+  await openAs(p, OWNER, `/${at}`, 60_000); await expect(rows).toHaveCount(2); await expect(sum).toBeVisible(); await expect(rows.first()).toHaveClass(/on/); await away(p, "weiz"); await call("weiz", "admDiagHide", { diagnosis_id: id, hidden: true });
+  await go(p, at); await expect(told).toContainText("삭제되었거나 숨겨졌습니다. 위 진단 기록에서 다시 골라 주세요."); await expect(rows).toHaveCount(1); await expect(sum).toHaveCount(0); await shot(p, "weiz_진단_숨겨짐");
+  await away(p, "weiz"); await go(p, at); await expect(told, "또 다녀와도 그대로").toBeVisible(); await rows.first().locator("[data-act=diag-summary]").click(); await expect(sum).toBeVisible(); await expect(told).toHaveCount(0);
+});
+
+const val = (p: Page, n: string) => p.locator(".content, .head").getByLabel(n, { exact: true }).locator("visible=true").first();
+for (const ws of BOTH) test(`${WS[ws].name} 거르는 칸: 고른 연도 · 학교 · 학년도가 새 목록에서 빠져도 고른 값이 그대로 보임(다른 것의 줄이 보이지 않음)`, async ({ page: p }) => {
+  const rare = ws === "weiz" ? "가상빠질영재학교" : "가상빠질외고", file = "2031 가상빠질 요강.pdf";
+  await db`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_path, file_size, created_by) values (${ws}, 'guide', ${rare}, ${file}, ${`guide/${crypto.randomUUID()}.pdf`}, 1000, ${OWNER})`;
+  await openAs(p, OWNER, `/#/${ws}/apply/materials`, 60_000); await expect(main(p)).toContainText(file); await val(p, "연도").selectOption("2031"); await val(p, "학교").selectOption(rare); await expect(main(p)).toContainText("파일 1개");
+  await away(p, ws); await db`delete from admission.materials where workspace_id = ${ws} and file_name = ${file}`; await go(p, `#/${ws}/apply/materials`); await expect(main(p)).toContainText("파일 0개"); await expect(val(p, "연도")).toHaveValue("2031"); await expect(val(p, "학교")).toHaveValue(rare); await shot(p, `${ws}_자료_고른값`);
+  const sc = async () => ((await call(ws, "admSciSettings")).schools as J[]).find((x) => x.school_name === rare); await call(ws, "admEssaySchoolSave", { school_name: rare, school_year: 2031, include_spaces: true, questions: [{ label: "가상 문항", content: "가상 내용", limit_chars: 800, details: [] }] });
+  const tab = p.getByRole("tab", { name: "2031학년도", exact: true }); await go(p, `#/${ws}/essay/settings`); await tab.click(); await expect(main(p)).toContainText(rare); await away(p, ws); const s = await sc(); await call(ws, "admEssaySchoolDelete", { id: s!.id, ver: s!.ver });
+  await go(p, `#/${ws}/essay/settings`); await expect(main(p)).toContainText("문항을 정한 학교가 없습니다."); await expect(tab).toHaveAttribute("aria-selected", "true"); await shot(p, `${ws}_문항_고른학년도`);
+  const aim = async (t: string) => { const r = ((await call(ws, "admList")).rows as J[]).find((x) => x.student_id === S[`${ws} ${A}`])!; await call(ws, "admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: t }); };
+  await aim(rare); await go(p, `#/${ws}/essay?y=all`); const pick = p.getByLabel("지원학교", { exact: true }).locator("visible=true").first(); await pick.selectOption(rare); await expect(main(p).locator("tbody tr", { hasText: A })).toHaveCount(1); await away(p, ws); await aim(WS[ws].s1);
+  await go(p, `#/${ws}/essay?y=all&sc=${encodeURIComponent(rare)}`); await expect(main(p).locator("tbody tr", { hasText: A })).toHaveCount(0); await expect(pick).toHaveValue(rare); await shot(p, `${ws}_지원학교_고른값`);
+});
+
 // 보던 것이 새로 받은 목록에서 빠짐(할 일 목록 143번): '모든 학교 질문'으로 넘어가면 그 학교에 쓰려던 질문이 모든 학교에 들어간다
 test("작업공간 B 면접 설정의 공통면접질문: 보던 학교를 다른 분이 삭제하면 '모든 학교 질문'으로 넘어가지 않고 알림", async ({ page: p }) => {
-  const gone = "가상빠질외고", sel = p.getByRole("combobox", { name: "공통면접질문 학교", exact: true }), at = "#/yonsei/interview/settings"; await school("yonsei", gone);
+  const gone = "가상사라질외고", sel = p.getByRole("combobox", { name: "공통면접질문 학교", exact: true }), at = "#/yonsei/interview/settings"; await school("yonsei", gone);
   await openAs(p, OWNER, `/${at}`, 60_000); await sel.selectOption(gone); await expect(main(p)).toContainText(`${gone} 질문이 없습니다`);
   await away(p, "yonsei"); const s = ((await call("yonsei", "admSciSettings")).schools as J[]).find((x) => x.school_name === gone)!; await call("yonsei", "admEssaySchoolDelete", { id: s.id, ver: s.ver });
   const h = await holdNext(p, "admCiqGet"); await go(p, at); await expect.poll(h.held).toBe(true); h.free(); await p.waitForTimeout(1200); await shot(p, "yonsei_학교빠짐");
   await expect(sel, "보던 학교 그대로").toHaveValue(gone); await expect(p.getByTestId("ciq-gone")).toHaveText(`보던 학교(${gone})가 삭제되었거나 꺼졌습니다. 다시 골라 주세요.`); await expect(p.getByRole("button", { name: "+ 1문항" }), "쓸 수 없음").toBeDisabled();
   await sel.selectOption("전체"); await expect(p.getByTestId("ciq-gone")).toHaveCount(0); await expect(p.getByRole("button", { name: "+ 1문항" })).toBeEnabled();
 });
-test("작업공간 A 학생 화면의 결과 요약: 보던 진단을 다른 분이 숨기면 다른 진단으로 넘어가지 않고 알림", async ({ page: p }) => {
+test("작업공간 A 학생 화면의 결과 요약: 보던 진단을 다른 분이 숨긴 뒤 이 화면에서 다른 것을 저장해도 다른 진단으로 넘어가지 않고 알림", async ({ page: p }) => {
   const id = (await db`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, model, created_by, status, created_at) select student_id, record_file_id, stage, total, gate_status, scores_json, model, created_by, 'active', now() - interval '3 days' from admission.diagnoses where id = ${S.diag} returning id::int as id`)[0].id as number;
-  const sum = p.getByLabel("결과 요약", { exact: true }), rows = p.getByLabel("진단 기록", { exact: true }).locator("tbody tr"), at = `#/weiz/record/${S[`weiz ${A}`]}`;
+  const sum = p.getByLabel("결과 요약", { exact: true }), rows = p.getByLabel("진단 기록", { exact: true }).locator("tbody tr"), told = p.getByTestId("diag-gone"), file = "가상 숨긴 처음.pdf";
   try {
-    await openAs(p, OWNER, `/${at}`, 60_000); await expect(rows).toHaveCount(2); await rows.nth(1).locator("[data-act='diag-summary']").click(); await expect(rows.nth(1)).toHaveClass(/on/); await expect(sum).toContainText("현재 점수");
-    await away(p, "weiz"); await call("weiz", "admDiagHide", { diagnosis_id: id, hidden: true }); const h = await holdNext(p, "admStudent"); await go(p, at); await expect.poll(h.held).toBe(true); h.free(); await expect(rows).toHaveCount(1); await p.waitForTimeout(1200); await sum.scrollIntoViewIfNeeded(); await shot(p, "weiz_진단숨김");
-    await expect(p.getByTestId("diag-gone")).toContainText(/보던 진단\(.+\)이 삭제되었거나 숨겨졌습니다\. 위 진단 기록에서 다시 골라 주세요\./); await expect(sum, "다른 진단의 점수가 보이지 않음").not.toContainText("현재 점수");
-    await rows.first().locator("[data-act='diag-summary']").click(); await expect(p.getByTestId("diag-gone")).toHaveCount(0); await expect(sum).toContainText("현재 점수");
-  } finally { await db`update admission.diagnoses set status = 'archived' where id = ${id}`; }
+    await openAs(p, OWNER, `/#/weiz/record/${S[`weiz ${A}`]}`, 60_000); await expect(rows).toHaveCount(2); await rows.nth(1).locator("[data-act='diag-summary']").click(); await expect(rows.nth(1)).toHaveClass(/on/); await expect(sum).toContainText("현재 점수");
+    await call("weiz", "admDiagHide", { diagnosis_id: id, hidden: true }); await p.getByRole("button", { name: /^숨긴 것 보기/ }).click(); await p.getByRole("button", { name: `${file} 다시 보이기`, exact: true }).click(); await expect(rows).toHaveCount(1); await p.waitForTimeout(1200);
+    await expect(told).toContainText(/보던 진단\(.+\)이 삭제되었거나 숨겨졌습니다\. 위 진단 기록에서 다시 골라 주세요\./); await told.scrollIntoViewIfNeeded(); await shot(p, "weiz_진단숨김_저장뒤"); await expect(sum, "다른 진단의 점수가 보이지 않음").toHaveCount(0);
+    await rows.first().locator("[data-act='diag-summary']").click(); await expect(told).toHaveCount(0); await expect(sum).toContainText("현재 점수");
+  } finally { await db`update admission.diagnoses set status = 'archived' where id = ${id}`; await db`update admission.record_files set status = 'archived' where file_name = ${file}`; }
 });

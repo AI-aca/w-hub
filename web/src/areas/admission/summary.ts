@@ -28,7 +28,7 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
 
 export function summaryCard(app: App): TemplateResult {
   const at = D.diagData?.id === D.diag ? D.diagData.created_at : "";
-  if (diagGone()) return html`<div class="card" aria-label="결과 요약"><div class="empty" role="alert" data-testid="diag-gone">보던 진단${at ? html`(${ymdhm(at)})` : nothing}이 삭제되었거나 숨겨졌습니다.${D.data?.diagnoses.length ? " 위 진단 기록에서 다시 골라 주세요." : ""}</div></div>`;
+  if (diagGone()) return html`<div class="card"><div class="empty" role="alert" data-testid="diag-gone">보던 진단${at ? html`(${ymdhm(at)})` : nothing}이 삭제되었거나 숨겨졌습니다.${D.data?.diagnoses.length ? " 위 진단 기록에서 다시 골라 주세요." : ""}</div></div>`;
   if (D.diagErr) return failHere(D.diagErr, () => void loadDiag(app, D.diag));
   const d = D.diagData;
   if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;

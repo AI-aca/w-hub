@@ -91,7 +91,7 @@ export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
 
 function essayCard(app: App): TemplateResult {
   const all = Q.data!.schools, wide = admWide(app);
-  const years = [...new Set(all.map((s) => s.school_year).filter((y): y is number => y != null))].sort((a, b) => b - a);
+  const years = [...new Set([...all.map((s) => s.school_year), Number(Q.year) || null].filter((y): y is number => y != null))].sort((a, b) => b - a);
   const shown = (L: School[]) => L.filter((s) => Q.year === "all" || (Q.year === "base" ? s.school_year == null : String(s.school_year) === Q.year)), list = shown(all);
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label=${`${K()}별 자소서 문항 및 글자 수`}><div class="ch"><h3>${K()}별 자소서 문항 및 글자 수</h3></div><div class="cb">

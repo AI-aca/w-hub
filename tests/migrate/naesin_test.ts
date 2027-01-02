@@ -17,6 +17,7 @@ import results from "../../tools/migrate/jobs/naesin_results.ts";
 import { compareAll } from "../../tools/migrate/naesin_compare.ts";
 import { conflictsOf } from "../../tools/migrate/conflict.ts";
 import { LOGS } from "../../tools/migrate/removed.ts";
+import schoolActs from "../../supabase/functions/api/areas/admin/schools.ts";
 import { decide, undo as undoDecision } from "../../supabase/functions/api/lib/merge_apply.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -609,7 +610,7 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
 
   await t.step("선생님이 지운 시험 · 과목 · 선택 목록 줄은 다시 옮겨도 되살아나지 않음 · 미리 보기가 알림 · 옛 시험이 새로 쓰는 과목은 만듦 · 대조 차이 0", async () => {
     // 도구가 읽는 기록 이름이 서버 코드와 같은지(서버에서 이름을 바꾸면 여기서 진다)
-    for (const [file, action] of [["naesin/exams.ts", LOGS.subject], ["analysis/settings.ts", LOGS.codes], ["admission/sciset.ts", LOGS.essay]]) {
+    for (const [file, action] of [["naesin/exams.ts", LOGS.subject], ["analysis/settings.ts", LOGS.codes], ["admission/sciset.ts", LOGS.essay], ["admin/schools.ts", LOGS.school]]) {
       ok((await Deno.readTextFile(new globalThis.URL(`../../supabase/functions/api/areas/${file}`, import.meta.url))).includes(`"${action}", {`), file);
     }
     const log = (action: string, detail: J, ws = "weiz") => sql`insert into core.audit_log (email, action, detail, workspace_id, area) values (${A}, ${action}, ${sql.json(detail)}, ${ws}, 'test')`;
@@ -641,7 +642,7 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     eq((await sql`select name from exam_analysis.codes where workspace_id = 'weiz' and kind = 'form' and subject = '수학' and level = '중'`).map((x) => x.name), ["객관식"]);
     eq((await sql`select backup_by from exam_analysis.paper_backups where backup_by = ${A}`).length, 2, "선생님이 지울 때의 저장본은 그대로(되돌릴 수 있음)");
     eq([p.exam_actions, r.report.exam_actions, before.papers], [{ new: 1, same: 2, kept: 1, removed: 2 }, { new: 1, same: 2, kept: 1, removed: 2 }, n0.papers - 2]);
-    eq(p.removed, { exams: ["naesin.exams:101", "naesin.exams:106"], subjects: [{ center: RG[0], name: "영어" }], codes: [{ workspace: "weiz", kind: "form", subject: "수학", level: "중", name: "서술형" }] });
+    eq(p.removed, { exams: ["naesin.exams:101", "naesin.exams:106"], schools: [], subjects: [{ center: RG[0], name: "영어" }], codes: [{ workspace: "weiz", kind: "form", subject: "수학", level: "중", name: "서술형" }] });
     ok(p.warnings.some((w: string) => /지운 .*다시 넣지 않음/.test(w)), JSON.stringify(p.warnings));
     eq(p.stops, []);
     const cmp = await compareAll(sql, d, await extract(results, URL));
@@ -652,6 +653,42 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     eq(((await load(papers, URL, d, { apply: true, runBy: "test" })) as J).report.exam_actions, { same: 3, kept: 1, removed: 2 });
     const m = await C();
     eq([m.codes, m.subjects, m.papers], [n.codes, n.subjects, n.papers], "기록이 없으면 전처럼 다시 채움");
+  });
+
+  await t.step("선생님이 삭제한 학교는 다시 옮겨도 생기지 않음(이름을 바꾼 뒤 삭제해도) · 미리 보기가 알림 · 옛 시험이나 성적이 새로 쓰는 학교와 새 학교는 만듦 · 대조 차이 0", async () => {
+    const NM: Record<number, string> = { 31: "가상지움중", 32: "가상바꿈중", 33: "가상성적중", 34: "가상시험중", 35: "가상나중중" };
+    const add = (id: number) => sql`insert into naesin.schools values (${id}, ${NM[id]}, '중', ${id}, true, ${RG[2]})`;
+    const again = async () => { const d = await extract(papers, URL), p = await preview(papers, URL, d, {}) as J; return { d, p, r: (await load(papers, URL, d, { apply: true, runBy: "test" }) as J).report as J }; };
+    const have = async () => (await sql`select name from org.schools where name like '가상%중' order by name`).map((x) => x.name);
+    const newOf = (p: J) => p.centers.find((c: J) => c.old === RG[2]).schools.new;
+    for (const id of [31, 32, 33, 34]) await add(id);
+    eq([newOf((await again()).p), await have()], [4, [NM[32], NM[33], NM[34], NM[31]].sort()]);
+    // 화면의 학교 삭제(관리 › 학교) 그대로. 32 는 이름을 바꾼 뒤 삭제한다 — 기록에는 바꾼 이름만 남는다
+    await sql`update org.schools set name = '가상새이름중' where name = ${NM[32]}`;
+    const del = (schoolActs as J[]).find((a) => a.name === "schoolDelete");
+    for (const name of [NM[31], "가상새이름중", NM[33], NM[34]]) {
+      const [s] = await sql`select id::int as id from org.schools where name = ${name}`;
+      eq(await sql.begin((tx) => del.run({ tx, me: { email: A }, body: { ws: "weiz", id: s.id } })), { ok: true }, name);
+    }
+    eq(await have(), []);
+    // 그 뒤 옛 사이트: 33 에 성적, 34 에 시험이 생기고 35 는 새 학교
+    await addOld(221, "하람", 33, NM[33], "중", 1, 2026, "기말", "수학", 90);
+    await sql`insert into naesin.exams values (108, 2026, '수학', 34, 1, 1, '중간', '', '', '', '2026-12-29 10:00+09', '')`;
+    await add(35);
+    for (const turn of [1, 2]) { // 두 번째에도 그대로(이름을 바꾼 학교의 번호가 표에 남아 있어야 함)
+      const { d, p, r } = await again();
+      eq(p.removed.schools, [31, 32].map((id) => ({ center: RG[2], name: NM[id] })), `${turn}번째 미리 보기`);
+      ok(p.warnings.some((w: string) => w.startsWith("새 사이트에서 삭제한 학교라 만들지 않음 2곳")), JSON.stringify(p.warnings));
+      eq([newOf(p), p.warnings.some((w: string) => /새로 만드는 학교 3곳/.test(w)), r.new_school_ids.length, r.removed.schools], turn === 1 ? [3, true, 3, 2] : [0, false, 0, 2]);
+      eq(await have(), [NM[33], NM[34], NM[35]].sort());
+      eq(p.stops, []);
+      const cmp = await compareAll(sql, d, (await put())[1]);
+      eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+      eq(cmp.notes["새 사이트에서 삭제한 학교(다시 만들지 않음)"], 2);
+    }
+    // 삭제한 기록이 없으면 전처럼 만든다(되돌리기 뒤 다시 넣을 때)
+    await sql`delete from core.audit_log where action = ${LOGS.school}`;
+    eq([newOf((await again()).p), (await have()).length], [2, 5]);
   });
 
   await t.step("--new-students 값 검사(검수 PR #30 낮음): 내신은 weiz·yonsei·none 만, 모의고사는 학년도 숫자만", () => {

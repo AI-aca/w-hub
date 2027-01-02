@@ -1,7 +1,7 @@
 // 분석(문항) 화면 상태: 처음 목록(센터·과목·학교·학년도, naesinBoot 를 분석 영역으로) · 선택 목록 · 고른 센터·학년도·과목·학교급·학교·학년·시험 ·
 // 그 센터·학년도·과목의 시험 목록(사이드바 숫자·시험 4칸·시험 목록 탭이 같이 씀). 시험 하나의 입력 상태는 editor.ts.
 // 계산은 하지 않는다 — shared/core/paper_calc(서버와 같은 파일)로 그때그때 낸다. 영역 격리: 다른 영역 화면을 가져오지 않는다.
-import { api, ApiError } from "../../shared/core/api";
+import { api, ApiError, saveCount } from "../../shared/core/api";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
 import { bootOf, type NaesinMarks, type NaesinPickRes, type PickBoot, type PickCenter, type PickSchool, type PickSubject } from "../../shared/core/naesin_pick";
 import type { CodeKind } from "../../shared/core/paper_calc";
@@ -96,13 +96,16 @@ export async function loadBoot(app: App): Promise<void> {
   } catch (e) { if (A.ws !== ws) return; A.err = errMsg(e); }
   app.redraw();
 }
-export async function loadMarks(app: App, force = false): Promise<void> {
+/** back = 다른 메뉴에 다녀와 새로 받는 것: 받는 사이 끝난 저장이 있으면(과목 차례 · 사용) 그 앞의 답일 수 있어 한 번 더 받는다 */
+export async function loadMarks(app: App, force = false, back = false): Promise<void> {
   if (!A.center || !A.year || !A.subject) return;
   const key = `${A.center}|${A.year}|${A.subject}`;
   if (!force && A.marksKey === key) return;
   A.marksKey = key;
+  const n = saveCount();
   try {
     const r = await api<NaesinPickRes>("naesinPick", { area: "analysis", center_id: A.center, school_year: A.year, subject: A.subject });
+    if (back && A.marksKey === key && saveCount() !== n) return loadMarks(app, true, true);
     if (A.marksKey === key) {
       A.boot = bootOf(r); A.pushReady = r.push_ready;
       A.marks = r.marks; A.marksAt = key;
@@ -110,9 +113,10 @@ export async function loadMarks(app: App, force = false): Promise<void> {
   } catch { /* 다음 갱신에 */ }
   app.redraw();
 }
+/** 받는 사이 끝난 저장이 있으면 그 앞의 답일 수 있어 다시 받는다(방금 저장한 선택 목록이 옛 목록으로 돌아가지 않게) */
 export async function reloadCodes(app: App): Promise<void> {
-  const ws = A.ws;
-  try { const c = await api<{ codes: Code[]; ai: boolean }>("anaCodes", {}); if (A.ws !== ws) return; A.codes = c.codes; A.ai = c.ai; } catch { /* 다음에 */ }
+  const ws = A.ws, n = saveCount();
+  try { const c = await api<{ codes: Code[]; ai: boolean }>("anaCodes", {}); if (A.ws !== ws) return; if (saveCount() !== n) return reloadCodes(app); A.codes = c.codes; A.ai = c.ai; } catch { /* 다음에 */ }
   app.redraw();
 }
 /** 센터·학년도·과목의 시험 목록(원본 examList + schoolSummary). draw = false 면 받기만 하고 그리지 않는다(저장 뒤 다시 받기는 끝에 한 번만 그림) */

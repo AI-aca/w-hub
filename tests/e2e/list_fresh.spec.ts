@@ -110,7 +110,7 @@ test("학생 한 명: 같은 학생 확인에서 진단을 잇고 되돌린 뒤 
 });
 
 // ── 할 일 목록 123번: 다른 분이 바꾼 것 ──
-const MANY = 45, KID = (i: number) => `가상자리${String(i).padStart(2, "0")}`;
+const MANY = 45, NO = (i: number) => String(i).padStart(2, "0"), KID = (i: number) => `가상자리${NO(i)}`;
 for (const ws of ["weiz", "yonsei"]) test(`입시 네 목록: 다른 분이 바꾼 것이 돌아오면 보이고, 받는 동안 줄 · 찾던 글 · 보던 자리가 남고, 창이 열려 있으면 닫은 뒤에 바뀜 (${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page: p, request: rq }) => {
   test.setTimeout(240_000);
   const tk = await token(rq, OW), call = (a: string, b: J = {}) => apiCall(rq, a, b, tk, ws), cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === ws)!.id, year = calYear + 1;
@@ -118,15 +118,17 @@ for (const ws of ["weiz", "yonsei"]) test(`입시 네 목록: 다른 분이 바�
   const name = (from: string, to: string) => db`update people.students set name = ${to} where workspace_id = ${ws} and name = ${from}`;
   /** 표가 놓인, 실제로 밀리는 상자의 자리 */
   const spot = (y?: number) => p.locator(".content .adm-list").evaluate((el, to) => { let x: Element | null = el.querySelector("table"); while (x && !(x.scrollHeight > x.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(x).overflowY))) x = x.parentElement; x ??= document.scrollingElement!; if (to !== undefined) x.scrollTop = to; return Math.round(x.scrollTop); }, y);
+  /** 눈에 보이는 자리: 표 머리 바로 아래 첫 줄의 이름과 그 높이. 굴린 값(spot)으로 견주면 위쪽 줄 하나가 아래로 옮겨 갔을 때 보이는 줄은 그대로인데 한 줄만큼 달라진다 */
+  const seen = () => p.locator(".content .adm-list table").first().evaluate((t) => { let x: Element | null = t; while (x && !(x.scrollHeight > x.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(x).overflowY))) x = x.parentElement; const y = Math.max(x ? x.getBoundingClientRect().top : 0, [...(t as HTMLTableElement).tHead!.rows].at(-1)!.cells[0].getBoundingClientRect().bottom) - 1.5 /* 밀리는 상자의 위 끝과 머리 칸(붙어 있으면) 가운데 아래쪽 */, tr = [...(t as HTMLTableElement).tBodies[0].rows].find((x) => x.getBoundingClientRect().top >= y)!; return `${/가상자리\d+/.exec(tr.textContent ?? "")?.[0]} ${Math.round(tr.getBoundingClientRect().top)}`; });
   await openAs(p, OW, `/#/${ws}/record?y=all`, 30_000);
   for (const [k, m] of LISTS.entries()) await test.step(m, async () => {
-    const a = KID(k), b = `가상바뀜${k}`, c = `가상또바뀜${k}`, find = p.getByLabel("학생 검색", { exact: true }), last = row(p, KID(MANY - 1));
+    /* 번호를 두 자리로 맞춤: 한글 이름의 차례는 DB 정렬 규칙에 따라 로컬과 CI 가 달라(CI 는 번호부터 견줌) 한 자리면 CI 에서만 줄이 아래로 옮겨 갔다 */ const a = KID(k), b = `가상바뀜${NO(k)}`, c = `가상또바뀜${NO(k)}`, find = p.getByLabel("학생 검색", { exact: true }), last = row(p, KID(MANY - 1));
     await top(p, m); await expect(row(p, a), m).toHaveCount(1); await top(p, "학생"); await name(a, b);
     // 받는 동안: 앞 줄이 그대로, 그사이 자리를 옮기고 줄에 표시를 해 둠
     const h = await holdNext(p, "admList"); await top(p, m, true); await expect.poll(h.held, `${m}: 돌아오면 새로 받음`).toBe(true); await expect(row(p, a), `${m}: 받는 동안 보이던 줄`).toHaveCount(1); await expect(last).toHaveCount(1);
-    await last.evaluate((x) => { (x as HTMLElement).dataset.mark = "1"; }); await spot(400); await p.waitForTimeout(900); const y = await spot(); expect(y, "밀린 자리").toBeGreaterThan(0); // 멈추면 줄 머리에 맞춰 조금 옮겨 감(row_stop.ts) — 옮긴 뒤의 자리
+    await last.evaluate((x) => { (x as HTMLElement).dataset.mark = "1"; }); await spot(400); await p.waitForTimeout(900); expect(await spot(), "밀린 자리").toBeGreaterThan(0); const y = await seen(); expect(y).toContain("가상자리"); // 멈추면 줄 머리에 맞춰 조금 옮겨 감(row_stop.ts) — 옮긴 뒤의 자리
     h.free(); await expect(row(p, b), `${m}: 다른 분이 바꾼 이름`).toHaveCount(1); await expect(row(p, a)).toHaveCount(0);
-    expect(await spot(), `${m}: 보던 자리`).toBe(y); await expect(p.locator("tr[data-mark='1']"), `${m}: 그 줄은 새로 그리지 않음`).toContainText(KID(MANY - 1));
+    expect(await seen(), `${m}: 보던 자리`).toBe(y); await expect(p.locator("tr[data-mark='1']"), `${m}: 그 줄은 새로 그리지 않음`).toContainText(KID(MANY - 1));
     // 찾던 글 · 열어 둔 창에 쓰던 글: 창이 열려 있는 동안은 뒤 목록이 그대로, 닫으면 바뀜
     await top(p, "학생"); await name(b, c); const g = await holdNext(p, "admList"); await top(p, m, true); await expect.poll(g.held).toBe(true); await find.fill("가상"); await expect(row(p, b)).toHaveCount(1);
     await p.locator("main.main").getByRole("button", { name: "+ 학생 등록" }).click(); const d = p.locator("dialog[open]"), box = d.getByRole("textbox", { disabled: false }).first(); await box.fill("쓰던가상글"); /* 센터가 하나면 센터 칸은 꺼져 있음 */ g.free(); await p.waitForTimeout(1200);

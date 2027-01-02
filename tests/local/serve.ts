@@ -47,11 +47,11 @@ Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 
 // 가짜 홈페이지(서버 시험과 같은 fake_homepage.ts — 서명 · 멱등 키를 실제처럼 검사). 시험이 켤 때만 설정이 생긴다: 처음에는 지금처럼 '설정 없음'(503)이다.
-//   SIGN 포트의 /homepage — POST ?center=<센터 번호> 켜기 · GET 받은 것 · DELETE 끄기(설정도 지움)
+//   SIGN 포트의 /homepage — POST ?center=<센터 번호> 켜기(&detail=on 이면 문항별 표도 보냄) · GET 받은 것 · DELETE 끄기(설정도 지움)
 const HOMEPAGE_PORT = Number(Deno.env.get("E2E_HOMEPAGE_PORT") ?? 8105 + Number(Deno.env.get("WHUB_TEST_SLOT") ?? 0) * 200);
-const HOMEPAGE_VARS = ["WHUB_HOMEPAGE_INGEST_URL", "WHUB_HOMEPAGE_INGEST_SECRET", "WHUB_HOMEPAGE_CENTER_MAP"];
+const HOMEPAGE_VARS = ["WHUB_HOMEPAGE_INGEST_URL", "WHUB_HOMEPAGE_INGEST_SECRET", "WHUB_HOMEPAGE_CENTER_MAP", "WHUB_HOMEPAGE_QUESTION_DETAIL"];
 let homepage: FakeHomepage | null = null;
-async function homepageCtl(req: Request, center: string): Promise<unknown> {
+async function homepageCtl(req: Request, center: string, detail: string): Promise<unknown> {
   if (req.method === "GET") return homepage?.received.map((x) => x.body) ?? [];
   await homepage?.close();
   homepage = null;
@@ -60,7 +60,7 @@ async function homepageCtl(req: Request, center: string): Promise<unknown> {
   const secret = crypto.randomUUID();
   homepage = serveHomepage(HOMEPAGE_PORT, secret);
   const { CENTER_CODES } = await import("../../supabase/functions/api/lib/homepage_push.ts");
-  for (const [i, v] of [homepage.url, secret, JSON.stringify({ [center]: CENTER_CODES[0] })].entries()) Deno.env.set(HOMEPAGE_VARS[i], v);
+  for (const [i, v] of [homepage.url, secret, JSON.stringify({ [center]: CENTER_CODES[0] }), detail].entries()) Deno.env.set(HOMEPAGE_VARS[i], v);
   return { on: true };
 }
 
@@ -85,7 +85,7 @@ Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
     shift = at ? Date.parse(at) - realNow() : 0;
     return Response.json({ now: new Date(Date.now()).toISOString() }, { headers: cors });
   }
-  if (u.pathname === "/homepage") return Response.json(await homepageCtl(req, u.searchParams.get("center") ?? ""), { headers: cors });
+  if (u.pathname === "/homepage") return Response.json(await homepageCtl(req, u.searchParams.get("center") ?? "", u.searchParams.get("detail") ?? ""), { headers: cors });
   // 띄울 때 읽은 서버 함수 코드의 지문 — 화면 시험이 시작 전에 지금 코드와 견준다(tests/e2e/api_fresh.ts: 띄워 둔 채 가지를 바꾼 낡은 서버 막기)
   if (u.pathname === "/api-print") return new Response(PRINT, { headers: cors });
   if (u.pathname === "/sign") {
