@@ -7,6 +7,7 @@ import { dtcell, errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { cf, condBar, head } from "../../shell/layout";
 import { logDetail, logDetailText, type LogNames, logSearchTerms } from "./log_text";
 import "./admin.css";
@@ -20,28 +21,35 @@ const S = {
   q: "", act: "", ws: "", from: "", to: "",
   names: {} as LogNames,
   rows: null as Log[] | null, actions: [] as string[], more: false, cursor: 0, busy: false, seq: 0,
+  /** 받은 줄 가운데 가장 새 기록의 번호(걸러 내 보이지 않는 줄도 침) */ top: 0,
   /** 첫 쪽 읽기 실패(빈 목록 '0건·기록이 없습니다'로 보이지 않게 그 자리에 까닭 + [다시 시도], #161) */
   err: "",
   t: { sort: "at", desc: true } as TableState,
 };
 const cond = () => ({ q: S.q.trim(), k: S.act, w: S.ws, from: S.from, to: S.to });
 
-/** 주소의 조건이 바뀌었으면 읽어 들이고, 받은 줄이 없으면 받는다 */
+const SEEN = newSeen();
+let old = false;
+/** 주소의 조건이 바뀌었으면 읽어 들이고, 받은 줄이 없으면 받는다. 다른 화면에 갔다가 다시 들어오면 그사이 생긴 기록을 새로 받는다(새로 고칠 때까지 안 보였다) */
 export function ensureLogs(app: App): void {
+  old = cameBack(SEEN) || old;
   const q = app.route.q;
   if (qChanged("adminLogs", q)) {
     const next = { q: q.q ?? "", act: q.k ?? "", ws: q.w ?? "", from: q.from ?? "", to: q.to ?? "" };
     if (next.q !== S.q || next.act !== S.act || next.ws !== S.ws || next.from !== S.from || next.to !== S.to) { Object.assign(S, next); S.rows = null; S.err = ""; S.seq++; S.busy = false; } // 조건이 바뀌면 앞 조건의 실패 글도 지우고 새로 받음(#161 두 번째 확인 검수 낮음 5). 받는 중이던 앞 조건의 답은 버린다 — 버리지 않으면 조건은 '전체'인데 거른 줄만 보였다(걷기 01-02)
   }
-  if (!S.rows && !S.busy && !S.err) void loadLogs(app, false);
+  if (S.busy) return; // 받는 중이면 끝난 뒤 다시 그리면서 온다
+  if (S.rows ? old : old || !S.err) { S.err = ""; void loadLogs(app, false, !!S.rows); }
 }
 
 /** 한 장(100건) 받기. more=true 면 지금 받은 마지막 줄 앞의 기록을 이어 붙인다(before_id).
  *  검색은 서버가 기록 원문(영어 칸 이름 등)에서 찾는다. 화면에 보이는 한국어(예: '문항 수'·'수학'·'소라')로도 찾히게
  *  그 말에 해당하는 원래 이름들(terms)을 한 번에 같이 묻고, 받은 줄 중 원문이나 화면 글자에 검색어가 있는 줄만 남긴다. */
-async function loadLogs(app: App, more: boolean): Promise<void> {
+// again=true 면 보이던 줄을 둔 채 맨 앞 장만 새로 받아 새 기록을 위에 붙인다([이전 기록 더 보기]로 펼친 줄은 그대로). 그사이 한 장 넘게 생겼으면 사이가 비므로 맨 앞 장부터 다시
+async function loadLogs(app: App, more: boolean, again = false): Promise<void> {
   const my = ++S.seq; // 조건을 빨리 바꿔 앞 요청이 늦게 오면 버린다
   S.busy = true;
+  if (!more) old = false;
   if (more) app.redraw();
   const q = S.q.trim();
   const terms = logSearchTerms(q, app.me).slice(1); // 맨 앞은 원래 검색어(q 로 따로 보냄)
@@ -52,18 +60,19 @@ async function loadLogs(app: App, more: boolean): Promise<void> {
     });
     if (my !== S.seq) return;
     // 다음 장은 서버가 준 마지막 줄 앞부터(아래에서 걸러 내 보이지 않는 줄도 커서에는 친다)
-    S.cursor = r.rows.at(-1)?.id ?? S.cursor;
-    S.more = r.has_more;
-    S.names = { ...(more ? S.names : {}), ...(r.names ?? {}) };
+    const add = again && r.rows.some((x) => x.id <= S.top), from = S.top;
+    if (!add) { S.cursor = r.rows.at(-1)?.id ?? S.cursor; S.more = r.has_more; }
+    if (!more) S.top = r.rows[0]?.id ?? 0;
+    S.names = { ...(more || add ? S.names : {}), ...(r.names ?? {}) };
     const lq = q.toLowerCase();
     const hit = (x: Log) => !terms.length || [x.email, x.name, x.action, JSON.stringify(x.detail), logDetailText(x.detail, x.area, x.action, app.me, S.names)]
       .some((t) => (t ?? "").toLowerCase().includes(lq));
     const rows = r.rows.filter(hit);
     if (more) S.rows = [...(S.rows ?? []), ...rows];
-    else { S.rows = rows; S.actions = r.actions; }
+    else { S.rows = add ? [...rows.filter((x) => x.id > from), ...(S.rows ?? [])] : rows; S.actions = r.actions; }
   } catch (e) {
     if (my !== S.seq) return;
-    if (more) toast(errMsg(e), "bad");
+    if (more || again) toast(errMsg(e), "bad");
     else { S.err = errMsg(e); S.more = false; }
   }
   S.busy = false;
