@@ -922,6 +922,11 @@ test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(i
   await expect(c).toContainText("1/2 답함");
   await c.locator("summary").click();
   await expect(c).toContainText("가상 학생 공통과제 답");
+  // [공통과제 답 PDF로 저장](옛 외고 사이트 script.js 5716~5726): 학생 링크와 같은 표(과제 | 답) 한 장, 이름 '[공통과제] 이름.pdf'. 열람도 받음
+  for (const [width, height] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width, height }); await shot(page, `24b_선생님_공통과제답_${width}`, false); }
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }), c.getByRole("button", { name: "공통과제 답 PDF로 저장" }).click()]);
+  expect(dl.suggestedFilename()).toBe("[공통과제] 가상외가.pdf");
+  await dl.saveAs(`${OUT}/공통과제_선생님.pdf`);
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부로 만든/ }).click();
   await expect(page.getByLabel("첨삭 메모")).toContainText("가상 첨삭 메모");
   await widths(page, "선생님 예상질문", "24_선생님_예상질문");
