@@ -39,10 +39,11 @@ async function list(tx: Tx, ws: string, c: Cond) {
     order by coalesce(a.submitted_at, a.test_date::timestamptz) desc nulls last, a.id desc limit ${c.want}`;
   return { ...cut(rows), years: (h.years as string[]).sort().reverse(), recent };
 }
-/** 문항마다 학생이 본 질문과 그때의 정답(시작할 때의 시험지). key_now = 뒤에 고친 지금 정답 — 그때와 다를 때만 */
+/** 문항마다 학생이 본 질문과 그때의 정답(시작할 때의 시험지). key_now = 뒤에 고친 지금 정답 — 그때와 다를 때만.
+ *  ai_last = 지금 점수를 마지막으로 매긴 것이 AI(ai_graded 는 선생님이 고친 뒤에도 남는 '풀이가 있음' 표시) */
 async function detail(tx: Tx, attemptId: number) {
   const rows = await tx`select s.item_id::int as item_id, i.bank_question_id::int as question_id, i.no, i.area as section, i.difficulty, i.max::float8 as max, s.answer, s.score::float8 as score, s.correct,
-      s.ai_graded, s.ai_failed, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer,
+      s.ai_graded, s.ai_failed, (s.score is not null and s.updated_by = 'ai') as ai_last, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer,
       case when n.qtype = q.qtype and btrim(n.answer) <> btrim(q.answer) then n.answer end as key_now
     from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)} left join bank.questions n on n.id = i.bank_question_id
     where s.attempt_id = ${attemptId} order by i.sort, i.id`;

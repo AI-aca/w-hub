@@ -76,6 +76,29 @@ Deno.test({ name: "③ ④ 가짜 AI 채점 · 실패(500) → ai_failed → 다
   eq(ok200(await W("de", "diagGradeAi", { attempt_id: P.a1 })).graded, 1);
 }});
 
+Deno.test({ name: "④-2 문항마다 마지막으로 매긴 것이 AI 인지: AI 가 막 채움 → 참 · 선생님이 고치면 거짓('AI 가 매김' 표시는 그대로) · 비운 뒤 AI 가 다시 채우면 참", ...opts, fn: async () => {
+  await AIKEYS();
+  AI.mode = "ok"; AI.score = 1;
+  const a = await sit("가상AI뒤손", { [P.q[0]]: "2", [P.q[2]]: "가상 작문" });
+  const look = async () => {
+    const g = ok200(await W("de", "diagGradeGet", { attempt_id: a }));
+    const of = (q: number) => { const i = g.items.find((x: J) => x.question_id === q); return [i.score, i.ai_graded, i.ai_last]; };
+    return { ver: g.attempt.ver, item: g.items.find((x: J) => x.question_id === P.q[2]).item_id, ai: of(P.q[2]), auto: of(P.q[0]) };
+  };
+  const one = await look();
+  eq([one.ai, one.auto], [[1, true, true], [2, false, false]], "AI 가 막 채운 문항만 참");
+  const saved = ok200(await W("de", "diagGradeSave", { attempt_id: a, ver: one.ver, scores: { [one.item]: 3 } }));
+  eq(saved.items.find((x: J) => x.item_id === one.item).ai_last, false, "저장 답에도 들어 있음");
+  const two = await look();
+  eq(two.ai, [3, true, false], "선생님이 고친 뒤: 표시는 남고 마지막은 사람");
+  const stale = ok200(await W("de", "diagGradeSave", { attempt_id: a, ver: one.ver, scores: { [one.item]: 2 } }));
+  eq([stale.conflict, stale.items.find((x: J) => x.item_id === one.item).ai_last], [true, false], "막힌 저장의 답에도 들어 있음");
+  ok200(await W("de", "diagGradeSave", { attempt_id: a, ver: two.ver, scores: { [one.item]: null } }));
+  eq((await look()).ai, [null, true, false], "비운 것도 사람");
+  ok200(await W("de", "diagGradeAi", { attempt_id: a }));
+  eq((await look()).ai, [1, true, true], "AI 가 다시 채움");
+}});
+
 Deno.test({ name: "제출을 다시 보내도 AI 는 한 번만: 채점이 끝난 뒤 · 채점하는 동안 · 같은 순간 셋 · AI 가 실패한 뒤", ...opts, fn: async () => {
   await AIKEYS();
   const submit = (session: string) => call({ action: "diagSubmit", session, answers: { [P.q[2]]: "가상 다시 보낸 작문" } });

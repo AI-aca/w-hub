@@ -26,7 +26,7 @@ import { regradeDialog } from "./regrade";
 type Row = AttemptRow & { pending: number; ai_failed: number };
 interface Item {
   item_id: number; question_id: number | null; no: number; section: string; difficulty: string; max: number; answer: string | null; score: number | null; correct: boolean | null;
-  ai_graded: boolean; ai_failed: boolean; feedback: string; qtype: string | null; title: string; key: string | null; model_answer: string | null;
+  ai_graded: boolean; ai_failed: boolean; /** 지금 점수를 마지막으로 매긴 것이 AI */ ai_last: boolean; feedback: string; qtype: string | null; title: string; key: string | null; model_answer: string | null;
   /** 학생이 시작한 뒤 고친 지금 정답(그때와 다를 때만). key = 학생이 시작할 때의 정답 */
   key_now?: string | null;
 }
@@ -116,11 +116,11 @@ async function gradeDialog(app: App, id: number): Promise<void> {
   const took = (r: One | undefined, msg: string, at: Map<number, string>) => {
     if (!r) return;
     if (r.conflict) {
-      // 저장이 막힘: 친 점수를 버리지 않는다. 다른 분도 고친 문항만 그분 점수를 보이고(내 점수는 아래 글로), 비어 있던 점수를 뒤에서 돈 AI 가 채운 문항은 친 점수를 그대로 둔다(AI 가 매긴 표시는 선생님이 고친 뒤에도 남으므로 표시만 보지 않음)
+      // 저장이 막힘: 친 점수를 버리지 않는다. 다른 분도 고친 문항만 그분 점수를 보이고(내 점수는 아래 글로), 비어 있던 점수를 뒤에서 돈 AI 가 채운 문항은 친 점수를 그대로 둔다(AI 가 매긴 표시는 선생님이 고친 뒤에도 남으므로 마지막으로 매긴 것이 AI 인지를 봄)
       for (const [k, v] of [...edit]) {
         const was = one.items.find((x) => x.item_id === k), now = r.items.find((x) => x.item_id === k);
         if (!now) edit.delete(k);
-        else if (was && was.score !== now.score && !(was.score == null && now.ai_graded) && Number(v) !== now.score) { edit.delete(k); if (v.trim() !== "") mine.set(k, v); }
+        else if (was && was.score !== now.score && !(was.score == null && now.ai_last) && Number(v) !== now.score) { edit.delete(k); if (v.trim() !== "") mine.set(k, v); }
       }
     } else { mine.clear(); for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k); }
     one = r; more = !r.conflict && Object.keys(scores()).length > 0; void load(app);
