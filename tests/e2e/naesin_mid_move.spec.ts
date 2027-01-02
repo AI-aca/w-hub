@@ -1,8 +1,10 @@
 // 내신 성적 입력에서 답이 오기 전에 시험을 옮기거나(늦은 답), 학교 · 학년으로 거른 채 줄을 넣고 고치고 지운다. 어느 시험 · 어느 학생에 들어갔는지는 서버 값으로 본다.
 //   naesin_two_ways.spec.ts 에 없는 걸음만 둔다. 걸음마다 시험 하나, 제 과목 하나.
 import { test, type Page } from "@playwright/test";
-import { call, cellOf, expect, goExam, grade, hash, held, hold, idle, rowGrade, S, school, setup, walk } from "./naesin_ways_kit";
+import { call, cellOf, expect, goExam, grade, hash, held, hold, idle, rowGrade, S, school, setup, Walk, walk } from "./naesin_ways_kit";
 import { type J } from "./daily_kit";
+import { homepageOn } from "./homepage_on";
+import { API } from "./urls";
 
 test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -101,6 +103,26 @@ for (const what of ["되살리기", "되돌리기"] as const) test(`바뀐 내�
   await goExam(page, A); await expect(cellOf(page, "가하나")).toHaveValue("11");
 });
 
+test("앞 시험을 다른 분이 고쳤는지 묻는 답이 시험을 옮기는 사이 먼저 와도, 옮긴 시험의 표가 나온다", async ({ page }) => {
+  const w = await walk({ [A]: { 가하나: 11 }, [B]: { 나하나: 21 } });
+  await w.open(page, "input", A); await expect(cellOf(page, "가하나")).toHaveValue("11");
+  const rev = await hold(page, "naesinRev"), get = await hold(page, "naesinExamGet", (b) => b.period === "기말");
+  const r = (await w.rows(A))[0];
+  await call("naesinCell", { id: (await call("naesinExamEnsure", w.key(A))).id, attempt_id: r.id, field: "score", value: "12", from: 11 });
+  await held(rev); await goExam(page, B); await held(get);
+  const came = page.waitForResponse((x) => (x.request().postDataJSON() as J | null)?.action === "naesinRev"); rev.go(); await came; await page.waitForTimeout(300);
+  get.go(); await expect(cellOf(page, "나하나")).toHaveValue("21"); await expect(page.locator(".loading")).toHaveCount(0);
+});
+
+for (const late of [true, false]) test(`지금 같이 보는 분: ${late ? "앞 시험의 답이 옮긴 뒤에 와도 옮긴 시험에 앞 시험의 이름이 뜨지 않는다" : "기록이 없는 시험으로 옮기면 앞 시험의 이름이 남지 않는다"}`, async ({ page }) => {
+  const w = await walk({ [A]: { 가하나: 11 }, [B]: { 나하나: 21 } }), id = (await call("naesinExamEnsure", w.key(A))).id, who = page.getByText("지금 같이 보는 분: 가상선생"); let n = 0, free = () => {};
+  const gate = late ? new Promise<void>((done) => { free = done; }) : Promise.resolve();
+  await page.route(API, async (r) => { const b = r.request().postDataJSON() as J; if (b?.action !== "naesinPing") return r.fallback(); if (b.id !== id) return r.fulfill({ json: { ok: true, viewers: [] } }); n++; await gate; return r.fulfill({ json: { ok: true, viewers: ["가상선생"] } }).catch(() => {}); });
+  await w.open(page, "input", A); await expect(cellOf(page, "가하나")).toHaveValue("11"); await expect.poll(() => n).toBeGreaterThan(0); if (!late) await expect(who).toBeVisible();
+  if (late) { await goExam(page, B); await expect(cellOf(page, "나하나")).toHaveValue("21"); } else { await goExam(page, "2-중간"); await expect(cellOf(page, "가하나")).toHaveCount(0); await idle(page); }
+  free(); await page.waitForTimeout(800); await expect(who).toHaveCount(0);
+});
+
 test("시험과 과목을 잇달아 바꾸고 처음 답이 맨 뒤에 와도 마지막에 고른 것만 보인다", async ({ page }) => {
   const w = await walk({ [A]: { 가하나: 11 }, [B]: { 나하나: 21 } }), v = await walk({ [A]: { 가두리: 31 }, [B]: { 나두리: 41 } });
   await w.open(page, "input", A); await expect(cellOf(page, "가하나")).toBeVisible();
@@ -166,4 +188,17 @@ test("학년으로 거른 채 다른 학년의 줄을 되살리면 거른 표는
   await page.getByRole("dialog", { name: "되살리기" }).getByRole("button", { name: "되살리기" }).click(); await expect(toasts(page)).toContainText("되살렸습니다");
   await d.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.getByLabel(/ 점수$/)).toHaveCount(1); await grade(page, "0"); await expect(cellOf(page, "나하나")).toHaveValue("14");
+});
+
+test("우수자 명단 [홈페이지에 명단 보내기]: 보내는 사이 창을 닫고 다른 시험으로 옮겨도 창을 연 때의 시험이 한 번만 가고, 학교로 거른 것은 명단 보기에만 걸린다", async ({ page }) => {
+  await call("naesinSubjectSave", { center_id: S.cid, name: "수학", layout: "basic", sort: 1 }); const w = new Walk("수학"); await w.seed(A, { 가하나: 95, 나하나: 97, 다하나: 92 }); await w.seed(B, { 가두리: 100 }); await homepageOn(page);
+  const sent: J[] = []; let free = () => {}; const gate = new Promise<void>((done) => { free = done; });
+  await page.route(API, async (r) => { const b = r.request().postDataJSON() as J; if (b?.action !== "naesinPushHonorsList") return r.fallback(); sent.push(b); await gate; return r.fulfill({ json: { ok: true, deduplicated: false, post_id: "p", review_url: null } }); });
+  await w.open(page, "honor", A); const list = page.getByRole("table", { name: "우수자 명단" }); await expect(list.locator("tbody tr")).toHaveCount(3);
+  await page.getByRole("table", { name: "학교별 우수자 수" }).locator("tbody tr").filter({ hasText: "가상길고" }).click(); await expect(list.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: "홈페이지에 명단 보내기" }).click(); const d = page.getByRole("dialog", { name: "홈페이지로 명단 보내기" }); await expect(d).toContainText("센터 전체"); await expect(d).toContainText("3명");
+  await d.getByRole("checkbox").check(); await d.getByRole("button", { name: "보내기", exact: true }).dblclick(); await expect.poll(() => sent.length).toBe(1); await expect(d.getByRole("button", { name: "보내는 중…" })).toBeDisabled();
+  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 보내기는 끝까지 됩니다.")).toBeVisible(); await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(d).toHaveCount(0);
+  await goExam(page, B); await expect(list.locator("tbody tr")).toHaveCount(1); free(); await expect(page.getByText("홈페이지로 보냈습니다.")).toBeVisible(); await expect(list.locator("tbody tr")).toHaveCount(1); await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(sent.map((b) => [b.center_id, b.subject, b.semester, b.period, b.cut, [...b.groups].sort()])).toEqual([[S.cid, "수학", 1, "중간", 90, ["고등", "중1", "중2"]]]);
 });
