@@ -48,7 +48,7 @@ for (const w of [1707, 1280] as const) for (const [name, way] of Object.entries(
   test(`너비 ${w}: ${name} 차례로 둔 채 그 칸을 고치고 바로 옆 칸을 치면, 답이 와도 줄이 그대로이고 친 글이 모두 저장됨`, async ({ page, request }) => {
     const c = api(request), m0 = (await c("classMeta")).classes[0];
     for (const [i, k] of KIDS.entries()) {
-      const put = (field: string, value: unknown) => c("rosterSave", { course_id: S.course, student_id: S[k], field, value });
+      const put = (field: string, value: unknown) => c("rosterSave", { course_id: S.course, term_id: S.term, student_id: S[k], field, value }); // 담임은 학기마다 따로라 학기를 함께 보낸다(앞 너비에서 고친 것까지 되돌림)
       await put("alg", way.next === "대수" ? "" : String(90 - i * 10)); await put("geo", ""); await put("prev_class", `가${i + 1}`); await put("note", "");
       await put("homeroom_staff_id", S.staff[i + 1]); await put("class_id", m0.id);
     }
