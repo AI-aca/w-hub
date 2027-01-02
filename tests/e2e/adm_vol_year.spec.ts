@@ -37,6 +37,6 @@ for (const [i, c] of CASES.entries()) test(`${c.ko}: 점수 근거 26번은 ${c.
   if (c.engine === "record") await p.getByRole("tab", { name: "점수 근거" }).click(); // 옮겨 온 진단은 처음부터 점수 근거로 열림
   const b = (await (await got).json()).basis as J, card = p.getByRole("dialog").last().getByText("26. 봉사활동 시간 충족도").first();
   expect([b.cards[25].score, b.cards[25].quote], "26번").toEqual([c.score, c.quote]); expect((b.cards as J[]).reduce((n, x) => n + x.score, 0), "카드 점수의 합 = 저장된 총점").toBe(S[`t${i}`]);
-  await card.scrollIntoViewIfNeeded(); await expect(card).toBeVisible(); if (c.rem) await expect(p.locator(".bs-card").filter({ hasText: "26. 봉사활동" }).locator(".bs-rem")).toHaveText(`남은 학기 최대 +${c.rem}점`); for (const q of c.quote) await expect(p.getByRole("dialog").last().getByText(q).first()).toBeVisible(); await shot(p, `${i + 1}_${c.ko}`);
+  await card.scrollIntoViewIfNeeded(); await expect(card).toBeVisible(); if (c.rem) await expect(p.locator(".bs-card").filter({ hasText: "26. 봉사활동" }).locator(".bs-rem")).toHaveText(`남은 학기 최대 +${c.rem}점`); for (const q of c.quote) await expect(p.getByRole("dialog").last().getByText(q).first()).toBeVisible(); await p.waitForTimeout(400); await shot(p, `${i + 1}_${c.ko}`);
   await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(400); await card.scrollIntoViewIfNeeded(); await shot(p, `${i + 1}_${c.ko}_1280`);
 });
