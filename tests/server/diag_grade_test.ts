@@ -54,6 +54,17 @@ Deno.test({ name: "① ② 제출 즉시 1단계: 객관형(순서 무관·전�
   P.a1 = a; P.a2 = b;
 }});
 
+Deno.test({ name: "채점 목록의 답안 수: 답을 쓴 문항 수와 모든 문항 수(빈칸 · 띄어쓰기만 있는 답은 뺌) · 점수만 직접 넣은 기록은 0", ...opts, fn: async () => {
+  const c = await sit("가상답안셋", { [P.q[0]]: "2", [P.q[1]]: "   ", [P.q[2]]: "가상 답", [P.q[3]]: "1" });
+  const man = async (name: string, more: J) => ok200(await W("owner", "diagManualSave", { paper_id: P.pid, client_key: crypto.randomUUID(),
+    values: { taker_name: name, grade: "중2", class_name: "", test_date: "2026-03-02", items: {}, sections: {}, ...more } })).id as number;
+  const byItem = await man("가상직접문항", { mode: "items", items: { [P.q[0]]: 2 } }), bySec = await man("가상직접영역", { mode: "sections", sections: { Reading: 1 } });
+  const rows = ok200(await W("de", "diagGradeList", { paper_id: P.pid })).rows as J[];
+  const of = (id: number) => { const r = rows.find((x) => x.id === id)!; return [r.answered, r.items]; };
+  eq([of(c), of(P.a1), of(P.a2), of(byItem), of(bySec)], [[3, 4], [4, 4], [2, 4], [0, 4], [0, 0]]);
+  await sql`update assess.attempts set deleted_at = now() where id = any(${[c, byItem, bySec]}::bigint[])`; // 뒤 시험의 수에 섞이지 않게
+}});
+
 Deno.test({ name: "③ ④ 가짜 AI 채점 · 실패(500) → ai_failed → 다시 하기", ...opts, fn: async () => {
   await AIKEYS();
   AI.mode = "ok"; AI.score = 3.4; AI.calls.length = 0;
@@ -74,6 +85,29 @@ Deno.test({ name: "③ ④ 가짜 AI 채점 · 실패(500) → ai_failed → 다
   eq((await scores(f))[P.q[2]].score, 2);
   // 앞 시험의 ai_failed(키 없음) 응시도 다시 하기로 채움
   eq(ok200(await W("de", "diagGradeAi", { attempt_id: P.a1 })).graded, 1);
+}});
+
+Deno.test({ name: "④-2 문항마다 마지막으로 매긴 것이 AI 인지: AI 가 막 채움 → 참 · 선생님이 고치면 거짓('AI 가 매김' 표시는 그대로) · 비운 뒤 AI 가 다시 채우면 참", ...opts, fn: async () => {
+  await AIKEYS();
+  AI.mode = "ok"; AI.score = 1;
+  const a = await sit("가상AI뒤손", { [P.q[0]]: "2", [P.q[2]]: "가상 작문" });
+  const look = async () => {
+    const g = ok200(await W("de", "diagGradeGet", { attempt_id: a }));
+    const of = (q: number) => { const i = g.items.find((x: J) => x.question_id === q); return [i.score, i.ai_graded, i.ai_last]; };
+    return { ver: g.attempt.ver, item: g.items.find((x: J) => x.question_id === P.q[2]).item_id, ai: of(P.q[2]), auto: of(P.q[0]) };
+  };
+  const one = await look();
+  eq([one.ai, one.auto], [[1, true, true], [2, false, false]], "AI 가 막 채운 문항만 참");
+  const saved = ok200(await W("de", "diagGradeSave", { attempt_id: a, ver: one.ver, scores: { [one.item]: 3 } }));
+  eq(saved.items.find((x: J) => x.item_id === one.item).ai_last, false, "저장 답에도 들어 있음");
+  const two = await look();
+  eq(two.ai, [3, true, false], "선생님이 고친 뒤: 표시는 남고 마지막은 사람");
+  const stale = ok200(await W("de", "diagGradeSave", { attempt_id: a, ver: one.ver, scores: { [one.item]: 2 } }));
+  eq([stale.conflict, stale.items.find((x: J) => x.item_id === one.item).ai_last], [true, false], "막힌 저장의 답에도 들어 있음");
+  ok200(await W("de", "diagGradeSave", { attempt_id: a, ver: two.ver, scores: { [one.item]: null } }));
+  eq((await look()).ai, [null, true, false], "비운 것도 사람");
+  ok200(await W("de", "diagGradeAi", { attempt_id: a }));
+  eq((await look()).ai, [1, true, true], "AI 가 다시 채움");
 }});
 
 Deno.test({ name: "제출을 다시 보내도 AI 는 한 번만: 채점이 끝난 뒤 · 채점하는 동안 · 같은 순간 셋 · AI 가 실패한 뒤", ...opts, fn: async () => {
