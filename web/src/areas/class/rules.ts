@@ -78,7 +78,7 @@ guardLeave({
 });
 /** 이 학기에 따로 정한 기준을 지우고 과정 공통 기준을 따르게 한다 */
 async function clearTermRules(app: App): Promise<void> {
-  const t = R.at, from = R.rules;
+  const t = R.at, from = R.rules, term = S.termId;
   if (!t || !from?.own || R.saving) return;
   const n = R.used?.students ?? 0;
   if (!(await ask("과정 공통 기준으로 되돌리기", `${termName(t)}에 따로 정한 기준을 삭제하고 과정 공통 기준으로 셈합니다.${n ? ` 이 학기에 기록이 있는 학생 ${n}명의 평가 · 경보 · 리포트가 다시 계산됩니다.` : ""} 넣은 기록은 그대로입니다. 되돌릴까요?`, "되돌리기"))) return;
@@ -89,7 +89,7 @@ async function clearTermRules(app: App): Promise<void> {
     clearSaveState("rules"); rulesChanged(); toast("과정 공통 기준으로 되돌렸습니다.", "ok");
     if (R.rules) R.form = structuredClone(R.rules);
     done(true);
-  } catch (e) { toast(errMsg(e), "bad", { away: true }); } finally { done(false); R.saving = false; if (R.at === t) await reloadRules(app, t); else app.redraw(); }
+  } catch (e) { toast(errMsg(e), "bad", { away: true }); } finally { done(false); R.saving = false; if (R.at === t && S.termId === term) await reloadRules(app, t); else app.redraw(); } // 기다리는 사이 학기를 바꿨으면 다시 그릴 때 그 학기의 기준을 받는다 — 앞 학기 것을 열어 두면 모르고 앞 학기 기준을 고치게 된다
 }
 /** 기준을 쓸 곳: 과정 공통(따로 정하지 않은 학기가 씀) 또는 학기 하나 */
 function scopeCard(app: App, ad: boolean): TemplateResult {

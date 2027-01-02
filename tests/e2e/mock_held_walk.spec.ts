@@ -9,7 +9,7 @@ import { resetDb } from "./fixtures";
 import { prShot } from "./pr_shot";
 import { API } from "./urls";
 
-const PR = 0, LOAD = { timeout: 30_000 }, S: J = {}, ME = "hw-me@test.kr", NAMES = ["가상가", "가상나", "가상다", "가상라"];
+const PR = 1137, LOAD = { timeout: 30_000 }, S: J = {}, ME = "hw-me@test.kr", NAMES = ["가상가", "가상나", "가상다", "가상라"];
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 30_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");

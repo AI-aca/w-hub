@@ -1,6 +1,7 @@
 // 입시 › 모의면접 일정 — 입력 권한 이상 전용(학생 링크 없음). 작업공간 B(외고·국제고) 7단계 PR 7-B(54번 E-16~E-18, 원본 옛 외고 사이트 mock_iv.js).
 //   조건 줄 = 입시 학년도. 본문 = 확인 필요(서버 computeWarnings 5가지) · 학교별 실제 면접일(글자, 예 '10/18') · 날짜마다 칸 표(시각 × 면접관).
-//   칸: 학생을 고르면 바로 저장(차수 1차/2차는 서버가 자동). 같은 칸에 두 사람이 동시에 넣으면 한 사람만 — 늦은 쪽은 409 안내 후 새로 불러옴(덮어쓰지 않음).
+//   칸: 학생을 고르면 바로 저장. 차수(1차/2차)는 서버가 자동으로 정하고 학생 옆 칸에서 바꿀 수 있다. 고르기 글에 이미 잡힌 일정을 붙이고, 같은 시간 · 같은 차수가 겹치면 저장 전에 묻는다(막지는 않음 — 원본과 같음).
+//      같은 칸에 두 사람이 동시에 넣으면 한 사람만 — 늦은 쪽은 409 안내 후 새로 불러옴(덮어쓰지 않음).
 //   날짜: [+ 날짜 추가]·[날짜 고치기](칸 길이 20/30분·휴식 칸·면접관). 학생이 든 칸이 사라지게 고치면 서버가 거절(쉬운 말 안내). [삭제]는 확인 창(그 날 칸도 함께 삭제).
 //   작업공간 A(항목 170 3단계, 짜임 문서 3·4절): 머리 탭 [영재학교 | 과학고](주소 ?kind= — 면접 목록 kindslice.ts sliceTabs 꼴, 처음은 바로 앞 면접 목록의 탭 · 없으면 영재학교).
 //     탭 = 서버 kind(0041): 날짜 · 칸 · 차수 자동 · 확인 필요 · 실제 면접일이 탭마다 따로. 탭 학생 = 탭 학교 지원 + 학교 미정(두 탭 모두, '학교 미정' 표시).
@@ -20,7 +21,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
-import { L, label } from "./state";
+import { L } from "./state";
 import { dayLabel, isFo, slotTimes } from "./fowords";
 import { admYears } from "../../shared/ui/admyear";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
@@ -28,11 +29,8 @@ import { oneYearAway } from "./emptyyear";
 import { SL, type SliceKind } from "./kindslice";
 import { isManage } from "./work";
 import { KIND_KO } from "./essayschools";
+import { autoOf, type Day, gotBy, gotText, mockSummary, type Resp, type Slot, slotAlerts, type Stu, stuName } from "./mock_sum";
 
-interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
-interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
-interface Stu { id: string; name: string; name_no: number; same_tag?: string; hidden: boolean; target_school: string; /** 참고용 학생(작업공간 B) — 새로 넣지 않음, 이미 든 칸은 그대로 보임 */ ref?: boolean; /** 옛 서버의 답(same_tag 가 없을 때)에서만 쓴다: 이름 · 번호가 같은 학생이 또 있을 때 현재 학교 · 센터 */ who?: string; other_center?: boolean; /** 작업공간 A: 영재학교 · 과학고 지원학교가 둘 다 없음(두 탭 모두에 나옴) */ undecided?: boolean }
-interface Resp { school_year: number; /** 서버가 돌려준 구분: 'gifted' 영재학교 · '' 과학고(작업공간 B 는 늘 '') */ kind: "" | "gifted"; days: Day[]; slots: Slot[]; students: Stu[]; schools: { school_name: string; actual_date: string; ver: number }[]; school_names: string[]; warnings: string[]; warn_cells: number[] }
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
 // errY = 받지 못한 학년도(왼쪽 학년도를 바꾸면 그 해를 새로 부름)
@@ -75,7 +73,7 @@ async function load(app: App): Promise<void> {
 }
 /** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다. del = 삭제(막히면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않음) */
 /** 지금 저장 중인 칸과 고른 학생(칸이 저장된 값에 묶여 있어, 끝날 때까지 고른 값을 보이게) */
-const SENT = { at: "", v: "" };
+const SENT = { at: "", v: "", r: 0 };
 async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false): Promise<boolean> {
   M.busy = true; M.st = "saving"; M.msg = ""; app.redraw();
   const done = SW.start();
@@ -89,7 +87,6 @@ async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false
 
 /** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 함께 지울 수 없다(서버 mock_iv.ts 와 같은 글) */
 const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선생님만 바꿀 수 있습니다.";
-const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who && s.same_tag === undefined ? ` (${s.who})` : ""}${s.ref ? " (참고용)" : ""}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부로 만든 질문으로 가기" } });
@@ -114,7 +111,7 @@ export function mockMain(app: App): TemplateResult {
     ${d.warnings.length ? html`<div class="callout al-in" role="alert" aria-label="확인 필요"><b>확인 필요 ${d.warnings.length}건</b>
       <ul style="margin:6px 0 0;padding-left:18px">${d.warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : nothing}
     ${schoolsCard(app, d)}
-    ${d.days.length ? d.days.map((x) => dayCard(app, d, x)) : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.${oneYearAway(app, yearOf()) ?? nothing}</div></div>`}
+    ${d.days.length ? html`${d.days.map((x) => dayCard(app, d, x))}${mockSummary(app, d)}` : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.${oneYearAway(app, yearOf()) ?? nothing}</div></div>`}
   </div>`;
 }
 
@@ -166,25 +163,36 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
 function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
-  const pick = d.students.filter((s) => !s.hidden && !s.other_center && !s.ref);
+  const pick = d.students.filter((s) => !s.hidden && !s.other_center && !s.ref), got = gotBy(d);
+  /** 칸 저장(학생 v · 차수 r — 안 고르면 서버가 자동). 같은 시간 · 같은 차수가 겹치면 먼저 묻고, [취소]면 저장된 값 그대로 */
+  const put = async (t: string, who: string, s: Slot | undefined, v: string, r?: 1 | 2) => {
+    const others = (got.get(v) ?? []).filter((g) => g.s.id !== s?.id), al = v ? slotAlerts(others, x.day_date, t, r ?? autoOf(others)) : [];
+    if (al.length && !await ask("그대로 저장할까요?", html`<p style="margin:0 0 6px"><b>${stuName(byId.get(v))}</b> · ${dayLabel(x.day_date)} ${t} ${who}</p>${al.map((m) => html`<p style="margin:0">${m}</p>`)}`, "그대로 저장")) { app.redraw(); return; }
+    Object.assign(SENT, { at: `${x.id}|${t}|${who}`, v, r: r ?? 0 }); // 저장이 오가는 동안 고른 값을 보인다
+    await run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: v, ...(r ? { round: r } : {}) }), "칸을 저장했습니다.");
+    SENT.at = ""; app.redraw();
+  };
   const cell = (t: string, who: string) => {
     if (x.breaks.includes(t)) return html`<td><span class="chip">쉬는 시간</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
     const at = `${x.id}|${t}|${who}`, on = SENT.at === at ? SENT.v : s?.student_id ?? ""; // 저장이 오가는 동안은 고른 학생
     const opts = cur && !pick.includes(cur) ? [cur, ...pick] : pick;
     const lab = (o: Stu) => `${stuName(o)}${o.undecided ? " · 학교 미정" : o.target_school ? ` · ${o.target_school}` : ""}`;
+    const more = (o: Stu) => (got.get(o.id) ?? []).filter((g) => g.s.id !== s?.id).map(gotText).join(" · "); // 이미 잡힌 다른 일정
     const shown = s ? (cur ? lab(cur) : stuName(undefined)) : "빈 칸";
     const locked = !!cur?.other_center; // 다른 센터 학생 칸: 고를 수 없고, 까닭을 칸 아래 글로 보임(title 은 손가락으로는 안 보임)
-    // 차수 알약은 상자 오른쪽에 띄워(자리 차지 없음) 빈 칸 줄 · 학생이 든 줄의 상자 왼쪽 끝을 같게(총괄 msg_dae8b0cd3cc4 (다))
+    const rd = s ? (SENT.at === at && SENT.r ? SENT.r : s.round) === 2 ? 2 : 1 : 0;
+    // 차수 자리는 빈 칸에도 비워 둔다: 빈 칸 줄 · 학생이 든 줄의 상자 왼쪽 끝을 같게(총괄 msg_dae8b0cd3cc4 (다))
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
-      <span style="position:relative;display:inline-block;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
-      <select class="sel" style="width:260px;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
-        @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; SENT.at = at; SENT.v = v; // 다시 그리기 전에 읽는다(그리면 칸이 저장된 값으로 돌아감)
-          void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: v }), "칸을 저장했습니다.").finally(() => { SENT.at = ""; app.redraw(); }); }}>
+      <span style="display:inline-grid;grid-template-columns:204px 72px;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
+      <select class="sel" style="width:100%;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
+        @change=${(e: Event) => void put(t, who, s, (e.target as HTMLSelectElement).value)}>
         <option value="" .selected=${live(!on)}>빈 칸</option>
-        ${opts.map((o) => html`<option value=${o.id} .selected=${live(on === o.id)}>${lab(o)}</option>`)}
+        ${opts.map((o) => html`<option value=${o.id} .selected=${live(on === o.id)}>${lab(o)}${o.id !== on && more(o) ? ` · ${more(o)}` : ""}</option>`)}
         ${s && !cur ? html`<option value=${s.student_id} .selected=${live(on === s.student_id)}>${stuName(undefined)}</option>` : nothing}</select>
-      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"} style="position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%)">${s.round === 2 ? "두 번째" : "첫 번째"}</span>` : nothing}</span>
+      ${!s ? nothing : locked || !cur ? html`<span class="chip">${rd}차</span>` : html`<select class="sel" style="width:100%" aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 차수`} ?disabled=${M.busy}
+        @change=${(e: Event) => void put(t, who, s, s.student_id, (e.target as HTMLSelectElement).value === "2" ? 2 : 1)}>
+        <option value="1" .selected=${live(rd === 1)}>1차</option><option value="2" .selected=${live(rd === 2)}>2차</option></select>`}</span>
       ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };
   return html`<div class="card" style="margin-bottom:12px" aria-label=${`${dayLabel(x.day_date)} 모의면접`}><div class="ch">
