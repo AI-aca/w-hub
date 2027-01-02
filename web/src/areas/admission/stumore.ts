@@ -5,7 +5,7 @@ import { html, type TemplateResult } from "lit-html";
 import { errMsg, ymd } from "../../shared/ui/ui";
 import { openMat } from "./matview";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
-import { redraw, sapi } from "./studentpage";
+import { redraw, sapi, ST } from "./studentpage";
 import { retryable, stuFail } from "./stufail";
 
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string }
@@ -19,7 +19,7 @@ async function load(kind: MatKind): Promise<void> {
   try { const { rows } = await sapi<{ rows: Mat[] }>("stuMatList", { kind }); if (M.kind !== kind) return; M.rows = rows; M.err = ""; } catch (e) { if (M.kind !== kind) return; M.err = errMsg(e); M.again = retryable(e); }
   redraw();
 }
-const view = (m: Mat): void => void openMat(m.file_name, async () => (await sapi<{ url: string }>("stuMatUrl", { id: m.id })).url);
+const view = (m: Mat): void => { const at = ST.menu; void openMat(m.file_name, async () => (await sapi<{ url: string }>("stuMatUrl", { id: m.id })).url, () => ST.menu !== at); };
 
 export function matPage(kind: MatKind, fo = false): TemplateResult {
   if (M.kind !== kind) { Object.assign(M, { kind, rows: null, err: "", year: "", school: "" }); void load(kind); }
