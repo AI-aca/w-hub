@@ -6,12 +6,12 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { admHref } from "../../shared/core/route";
 import { type PaperJob, paperSheet, printJob } from "../../shared/ui/paper";
 import { savePdf } from "../../shared/ui/paper_pdf";
-import { dt, ymd } from "../../shared/ui/ui";
+import { dt, toast, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
 import { L, label } from "./state";
-import { curSchool, dirty, E, items, load, openLoad, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
+import { curSchool, dirty, E, items, load, openIs, openLoad, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
 import { failView, loadingView } from "./loading";
 import { schoolTabs } from "./essayschools";
 import { essayFileName } from "./print";
@@ -73,12 +73,19 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
 /** [인쇄] · [PDF로 저장]: 공용 종이 틀 한 장(이어지는 종이 — 쪽마다 짧은 머리·쪽 번호). 머리 = 로고(학생 센터 → 공통) · 작업공간 · '자기소개서' · 누구 것인지 한 줄 */
 async function outEssay(app: App, out: (j: PaperJob & { name: string }) => Promise<void>): Promise<void> {
   // 내보내기 직전에도 새로 읽는다(화면을 열어 둔 사이 바뀐 학교 · 글). 못 읽었으면 옛 글을 찍지 않는다 — 화면에 까닭과 [다시 시도]
-  if (!await load(app, E.tid)) return;
+  const tid = E.tid, who = E.data ? label(E.data.student) : "", what = out === savePdf ? "저장" : "인쇄";
+  if (!await load(app, tid)) {
+    if (!openIs(tid)) toast(`다른 학생으로 옮겨 ${who} 학생 자소서는 ${what}하지 않았습니다.`, "warn"); // 새로 받는 사이 다른 학생을 엶(할 일 150번)
+    else if (!E.err) toast(`자소서를 새로 받는 중이라 ${what}하지 않았습니다. 다시 눌러 주세요.`, "warn");
+    return;
+  }
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target;
   // 누구 것인지 한 줄 + 날짜 기준(본문 첫머리 제목·정보 두 줄은 종이에서 빠지므로 — 같은 정보를 두 번 적지 않게, 항목 170 A10)
   const info = html`<b>${label(d.student)}</b> · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시 · ${ymd(new Date())} 기준`;
-  return out({ t: () => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`, { page: 1, pages: 1, cls: "flow" }), name: essayFileName(label(d.student), target) });
+  // 글을 여기서 다 정해 둔다: 로고 · PDF 도구를 기다리는 사이 다른 학생을 열어도 그 학생의 글이 이 이름의 종이에 들어가지 않게(틀437 — 예상질문 iqJob 과 같은 길)
+  const body = html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`;
+  return out({ t: () => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, body, { page: 1, pages: 1, cls: "flow" }), name: essayFileName(label(d.student), target) });
 }
 
 /** 자소서 종이(학교 고르기 + 문항마다 글) — 뷰어 화면과 큰 창이 같이 쓴다 */
