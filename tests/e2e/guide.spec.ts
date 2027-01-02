@@ -453,6 +453,8 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
   await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
   await expect(page.getByRole("heading", { level: 1, name: "평가 기록 대시보드", exact: true })).toBeVisible();
   // 권한: 평가 열람은 성적 입력 · 리포트 만들기 일이 없음, 평가 입력은 있음(리포트 만들기 · 범위 고치기 · 삭제는 입력 권한 누구나, 원장님 12-30). 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
+  // 작업공간 B 면접: 모의면접 일정은 입력 권한, 공통면접질문 쓰기는 관리 권한(화면 admission/tabs.ts · common_iq.ts 와 같음)
+  expect(BY_MENU.interview.tasks.filter((t) => t.ws === WSB).map((t) => [t.id, t.need?.role])).toEqual([["i-mock", "editor"], ["i-cq", "admin"]]);
   const see = ["c-pick", "c-dash", "c-status", "c-sheet", "c-report", "c-focus"];
   for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see, "c-make", "c-merge"]]] as const) {
     const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
