@@ -96,7 +96,7 @@ export const gradeKey = (t: Taker) => `${M.id}:${t.id}:grade`;
 /** 학년 칸에 보일 값: 보내는 중 · 보관 중이면 고른 값, 아니면 저장된 값 */
 export const gradeShown = (t: Taker): string => RQ.current(gradeKey(t))?.raw ?? t.grade;
 
-interface CellRes { ok: boolean; value: number | string | null; revs?: Partial<Record<Subj, number>>; conflict?: boolean; by?: string; by_name?: string; at?: string }
+interface CellRes { ok: boolean; value: number | string | null; revs?: Partial<Record<Subj, number>>; conflict?: boolean; /** 학년만: 다른 분 값의 응시 줄 판 */ ver?: number; by?: string; by_name?: string; at?: string }
 /** 그사이 다른 분이 바꾼 칸: 저장되지 않았으므로 '저장됨'이 아니라 실패로 끝내고(검수 R-3) 충돌 창을 띄운다 */
 class Conflict extends ApiError { constructor(public res: CellRes) { super(OTHER, "cell_conflict", 409); } }
 /** iid = 문항 번호(0 = 학년). ver · tried 는 학년만: 처음 고칠 때 본 응시 줄 판 · 이번에 보내 본 값들(답만 끊긴 내 저장을 남의 고침과 가르려고) */
@@ -116,7 +116,7 @@ async function putGrade(q: Q): Promise<string> {
       if (now.grade === q.raw) return { ver: now.ver, grade: now.grade }; // 이때의 변경 번호에는 다른 분 것이 섞였을 수 있어 따라가지 않는다
       if (now.grade === q.before || q.tried.includes(now.grade)) return await send(now.ver);
       setGrade(q, now);
-      throw new Conflict({ ok: false, value: now.grade });
+      throw new Conflict({ ok: false, value: now.grade, ver: now.ver });
     }
   }, true);
   setGrade(q, r); pickSaved(q.key, r.grade, r.ver);
@@ -176,8 +176,10 @@ export function mockSave(app: App) {
 }
 async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
 
+/** 겹침 창에 보인 다른 분 값 — [내 값으로 바꾸기]는 이것을 고치기 전 값으로 보낸다(창이 떠 있는 사이 5초 확인이 더 새 값을 받아 왔으면 서버가 막아 그 값으로 다시 묻게) */
+type Saw = Pick<CellRes, "value" | "ver">;
 /** 칸 저장. 줄을 다시 그리지 않고 넘길 수 있어(guard) 그린 때의 자료 대신 지금 자료(M.sheet)에서 응시 줄·문항을 번호로 찾는다 */
-export async function saveCell(app: App, aid: number, subj: Subj, idx: number, raw0: string): Promise<void> {
+export async function saveCell(app: App, aid: number, subj: Subj, idx: number, raw0: string, saw?: Saw): Promise<void> {
   const s = M.sheet, t = s?.takers.find((x) => x.id === aid);
   if (!s || !t || !s.items[subj][idx]) return;
   touch(aid);
@@ -188,7 +190,7 @@ export async function saveCell(app: App, aid: number, subj: Subj, idx: number, r
   const c = checkScore(raw, it.max);
   if (!c.ok) { BAD.set(key, { raw, why: c.err, base: savedOf(t, subj, idx) }); D.drop(key); app.redraw(); return; }
   if (RQ.skip(key, c.v === before, (x) => { const y = checkScore(x, it.max); return y.ok && y.v === c.v; }, D)) { if (rounded(raw, c.v)) ROUND.set(key, { raw, v: c.v }); app.redraw(); return; }
-  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? (from === undefined ? before : from === "" ? null : Number(from)), ...RQ.stamp(), exam: M.id, fails: 0, ver: 0, tried: [] };
+  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? (saw ? saw.value as number | null : from === undefined ? before : from === "" ? null : Number(from)), ...RQ.stamp(), exam: M.id, fails: 0, ver: 0, tried: [] };
   await sendQ(q);
 }
 async function sendQ(q: Q): Promise<void> {
@@ -204,13 +206,13 @@ async function sendQ(q: Q): Promise<void> {
 }
 
 /** 학년 저장: 점수 칸과 같은 보관 줄 — 끊기면 고른 값을 화면에 둔 채(빨간 바깥선) 연결되면 다시 보낸다 */
-export async function grade(app: App, aid: number, g: string): Promise<void> {
+export async function grade(app: App, aid: number, g: string, saw?: Saw): Promise<void> {
   const t = M.sheet?.takers.find((x) => x.id === aid);
   if (!t) return;
   const key = gradeKey(t), cur = RQ.current(key), seen = seenPick(key); // seen = 칸을 펼칠 때 본 학년(펼쳐 둔 사이 다른 분이 바꿨으면 덮지 않고 묻게)
   touch(aid);
   if (g === t.grade && !cur) { app.redraw(); return; }
-  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : seen?.val ?? t.grade, ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? seen?.ver ?? t.ver, tried: cur?.tried ?? [] });
+  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : String(saw?.value ?? seen?.val ?? t.grade), ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? saw?.ver ?? seen?.ver ?? t.ver, tried: cur?.tried ?? [] });
 }
 
 /** 충돌 창(내신과 같은 모양): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기] */
@@ -222,10 +224,10 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
   q.app.redraw(); // 머리의 저장 표시
   const s = M.sheet; // 창을 보는 사이 5초 확인이 자료를 새로 받아 바꿔 놓으므로 답한 뒤의 자료를 쓴다(앞 자료와 견주면 [내 값으로 바꾸기]가 말없이 안 먹힘)
   if (!a || !s || M.id !== q.exam) return;
-  if (!q.iid) { await grade(q.app, q.aid, q.raw); return; }
+  if (!q.iid) { await grade(q.app, q.aid, q.raw, r); return; }
   for (const sb of ["math", "sci"] as Subj[]) {
     const i = s.items[sb].findIndex((x) => x.id === q.iid);
-    if (i >= 0) await saveCell(q.app, q.aid, sb, i, q.raw);
+    if (i >= 0) await saveCell(q.app, q.aid, sb, i, q.raw, r);
   }
 }
 
