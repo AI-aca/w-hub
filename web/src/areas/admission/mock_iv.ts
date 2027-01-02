@@ -9,6 +9,7 @@
 //   숨긴 학생(끝낸 등록·보관)은 '이름 (숨김)'으로 보이고 새로 고를 목록에는 넣지 않는다(E-18). 칸 시각 계산은 서버와 한 파일(fowords slotTimes·dayLabel).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { api, ApiError } from "../../shared/core/api";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { admHref, parseRoute, withQ } from "../../shared/core/route";
@@ -112,7 +113,7 @@ export function mockMain(app: App): TemplateResult {
     ${d.warnings.length ? html`<div class="callout al-in" role="alert" aria-label="확인 필요"><b>확인 필요 ${d.warnings.length}건</b>
       <ul style="margin:6px 0 0;padding-left:18px">${d.warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : nothing}
     ${schoolsCard(app, d)}
-    ${d.days.length ? html`${d.days.map((x) => dayCard(app, d, x))}${mockSummary(app, d)}` : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.${oneYearAway(app, yearOf()) ?? nothing}</div></div>`}
+    ${d.days.length ? html`${repeat(d.days, (x) => x.id, (x) => dayCard(app, d, x)) /* 날짜 · 시각 · 면접관 · 학교 모두 열쇠로 그린다: 펼쳐 둔 사이 다른 분이 앞에 하나를 더해도 그 칸이 옆 날짜 · 옆 면접관 것이 되지 않게(틀367) */}${mockSummary(app, d)}` : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.${oneYearAway(app, yearOf()) ?? nothing}</div></div>`}
   </div>`;
 }
 
@@ -136,7 +137,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
   if (!names.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
-      ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
+      ${repeat(names, (n) => n, (n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
         // 칸 값이 화면에 그린 값과 같거나 지금 보내는 중인 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
         const key = `${d.school_year}|${n}`, edit = ivEdit.get(key);
         const commit = (el: HTMLInputElement) => {
@@ -209,7 +210,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
       <span class="note">${x.start_time}~${x.end_time} · 한 명에 ${x.slot_minutes}분 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
       <button class="btn sm" data-act="mock-day-edit" ?disabled=${M.busy} @click=${() => dayDialog(app, x, d)}>날짜 고치기</button></div>
     <div class="tbox"><table class="t"><thead><tr><th>시각</th>${x.interviewers.map((w) => html`<th>${w}</th>`)}</tr></thead><tbody>
-      ${x.times.map((t) => html`<tr><td>${nw(t)}</td>${x.interviewers.map((w) => cell(t, w))}</tr>`)}
+      ${repeat(x.times, (t) => t, (t) => html`<tr><td>${nw(t)}</td>${repeat(x.interviewers, (w) => w, (w) => cell(t, w))}</tr>`)}
     </tbody></table></div></div>`;
 }
 

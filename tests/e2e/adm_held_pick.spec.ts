@@ -74,6 +74,43 @@ for (const ws of Object.keys(WS) as Ws[]) {
       await expect(at("09:30", I2, "학생")).toHaveValue(sid(ws, c.left[0]));
     });
 
+  for (const what of ["날짜", "면접관"] as const) test(`${W.name} 모의면접 일정 — 칸을 펼쳐 둔 사이 다른 분이 앞에 ${what === "날짜" ? "날짜를" : "면접관을"} 더함 → 고른 학생은 펼친 그 칸에 들어감(틀367)`, async ({ page }) => {
+    const day = S[`${ws} day`] as number, body = { school_year: 2028, kind: "", category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [] };
+    await db`delete from admission.mock_interview_slots`;
+    await openAs(page, OWNER, `/#/${ws}/interview/mock${W.q}`, 60_000);
+    const at = (t: string, who: string, k: string) => page.getByLabel(new RegExp(`^10/5\\D.* ${t} ${who} ${k}$`)), h = await hold(page, "admMockGet");
+    await at("09:00", I1, "학생").selectOption(sid(ws, "가상펼가")); await h.seen;
+    await expect(at("09:30", I2, "학생")).toBeEnabled(); await at("09:30", I2, "학생").click();
+    let extra = 0; const ver = async () => (await db`select ver from admission.mock_interview_days where id = ${day}`)[0].ver as number;
+    try {
+      if (what === "날짜") extra = (await api(ws, "admMockDaySave", { ...body, day_date: "2027-10-01", interviewers: [I1, I2] })).id;
+      else await api(ws, "admMockDaySave", { ...body, id: day, ver: await ver(), day_date: "2027-10-05", interviewers: ["면접관 0", I1, I2] });
+      h.free(); await expect(what === "날짜" ? page.getByLabel(/^10\/1\D.* 09:30 면접관 2 학생$/) : at("09:30", "면접관 0", "학생"), "더한 것이 보임").toBeVisible();
+      await shot(page, `${ws}_옆칸_${what}_1_펼친채`);
+      const done = sent(page, "admMockSlotSave"); await page.locator("select:focus").selectOption(sid(ws, "가상펼다")); await done; await page.waitForTimeout(600); await shot(page, `${ws}_옆칸_${what}_2_고른뒤`);
+      const rows = await db`select day_id::int as d, slot_time as t, interviewer as w from admission.mock_interview_slots where student_id = ${sid(ws, "가상펼다")}`;
+      expect(rows.map((r) => [r.d, r.t, r.w]), "고른 학생이 든 칸").toEqual([[day, "09:30", I2]]);
+    } finally {
+      h.free(); await db`delete from admission.mock_interview_slots`; if (extra) await db`delete from admission.mock_interview_days where id = ${extra}`;
+      await db`update admission.mock_interview_days set interviewers = ${[I1, I2]} where id = ${day}`;
+    }
+  });
+
+  test(`${W.name} 모의면접 일정 — 학교의 실제 면접일을 치는 사이 다른 분이 앞 차례의 학교를 더함 → 친 날짜는 치던 학교에 들어감(틀367)`, async ({ page }) => {
+    await db`delete from admission.mock_interview_slots`; await db`delete from admission.mock_interview_schools`; const early = "가가상앞학교", last = tid(ws, "가상펼라");
+    await openAs(page, OWNER, `/#/${ws}/interview/mock${W.q}`, 60_000);
+    const h = await hold(page, "admMockGet"), date = (n: string) => page.getByLabel(`${n} 실제 면접일`, { exact: true });
+    await page.getByLabel(/^10\/5\D.* 09:00 면접관 1 학생$/).selectOption(sid(ws, "가상펼가")); await h.seen;
+    await expect(date(W.school)).toBeEnabled(); await date(W.school).click(); await date(W.school).fill("2027-11-20");
+    try {
+      await db`update admission.targets set school_name = ${early} where track_id = ${last}`;
+      h.free(); await expect(date(early), "더한 학교가 보임").toBeVisible(); await shot(page, `${ws}_면접일_1_치는중`);
+      const done = sent(page, "admMockSchoolSave"); await page.locator("input[type=date]:focus").press("Enter"); await done; await page.waitForTimeout(600); await shot(page, `${ws}_면접일_2_저장뒤`);
+      const rows = await db`select school_name as n, actual_date as d from admission.mock_interview_schools`;
+      expect(rows.map((r) => [r.n, r.d]), "날짜가 들어간 학교").toEqual([[W.school, "11/20"]]);
+    } finally { h.free(); await db`update admission.targets set school_name = ${W.school} where track_id = ${last}`; await db`delete from admission.mock_interview_schools`; }
+  });
+
   const row = async (n: Kid) => (await db`select result_1st as a, result_final as z from admission.profiles where track_id = ${tid(ws, n)}`)[0];
   const list = async (page: Page) => { await db`update admission.profiles set result_1st = '', result_2nd = '', result_final = ''`; await openAs(page, OWNER, `/#/${ws}/apply`, 60_000); if (ws === "weiz") await expect(page.getByRole("tab", { name: "과학고" })).toHaveAttribute("aria-selected", "true"); };
   const pass = (page: Page, n: Kid, k: string) => page.getByLabel(`${n} ${k}`, { exact: true });
