@@ -149,7 +149,7 @@ test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가
 
 test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
   await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
-  await expect(page.locator(".main .content")).toContainText("백분위·전체 평균은 이 시험지를 본 전체 학생 기준"); // 안내는 표 아래(항목 117 짜임 글 15)
+  await expect(page.locator(".main .content")).toContainText("백분위·전체 평균은 이 시험지의 채점이 끝난 학생 모두가 기준입니다(백분위는 0점을 빼고 셈)"); // 안내는 표 아래(항목 117 짜임 글 15)
   // '최근 1개월만'(원본 chk-report-recent-1m, 처음 켜짐): 지난해 응시(가상학생삼)는 목록에서만 빠짐
   const list = page.getByTestId("diag-report-list");
   await expect(page.getByTestId("diag-report-recent")).toBeChecked();
