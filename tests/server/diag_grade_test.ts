@@ -15,7 +15,7 @@ import { AI_PARALLEL, aiIdle, aiPeak } from "../../supabase/functions/api/lib/di
 const Wd = await world(8107, 8108);
 const { named } = await import("../../supabase/functions/api/areas/diag/comments.ts"); // 가짜 세계(환경) 뒤에 들임
 const { LIST_MAX } = await import("../../supabase/functions/api/areas/diag/attempts.ts");
-const { sql, call, W, key, accounts, paper, begin } = Wd;
+const { sql, call, W, key, accounts, paper, issue, begin } = Wd;
 const P: J = {};
 const scores = async (attempt: number) => Object.fromEntries((await sql`select i.bank_question_id::int as q, s.score::float8 as score, s.correct, s.ai_graded, s.ai_failed, s.feedback
   from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${attempt}`).map((r) => [r.q, r]));
@@ -652,6 +652,78 @@ Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균을 새 이름으
   // 새 이름의 평균이 지금과 같으면 묻지 않음
   { const r = await save([{ id: a.id, name: "가상갑" }]); eq([r.avg_ask, r.need_ack], [undefined, undefined]); }
   eq((await rep())[1], "가상갑");
+}});
+
+Deno.test({ name: "⑬-2 학급 이름을 고칠 때 옛 이름으로 적힌 응시의 배정 반: 건수를 주고 저장 전에 물음 · [함께 바꾸기]만 새 이름(성적표도) · [그대로 두기] · 0건 · 옛 화면 · 다른 학년 · 다른 작업공간 · 삭제한 응시 · 맞바꾸기 · 그사이 는 응시 · 권한 · 바뀐 내역", ...opts, fn: async () => {
+  const p = await paper("가상 배정 반 시험지"), G = "초5";
+  const cls = async () => ok200(await W("owner", "diagClasses")).grades.find((g: J) => g.grade === G) as J;
+  const save = async (rows: J[], more: J = { avg_seen: "", took: "ask" }, who = "owner") => ok200(await W(who, "diagClassesSave", { grade: G, stamp: (await cls())?.stamp ?? "0", rows, ...more }));
+  const put = async (taker_name: string, class_name: string, grade = G) => ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: { taker_name, grade, class_name, test_date: "2026-12-01", mode: "sections", sections: { Listening: 2, Reading: 1, Writing: 1, Grammar: 0 }, items: {} } })).id as number;
+  const row = async (id: number) => { const [r] = await sql`select class_name, ver, updated_by from assess.attempts where id = ${id}`; return r as J; };
+  const on = async (...ids: number[]) => { const out: string[] = []; for (const id of ids) out.push((await row(id)).class_name as string); return out; };
+  const names = async () => (await cls()).rows.map((r: J) => r.name);
+  const logs = async () => (await sql`select email, area, workspace_id, detail from core.audit_log where action = '진단 응시의 배정 반 함께 바꿈' order by id`).map((r) => ({ ...r })) as J[];
+  await save([{ name: "가상별" }, { name: "가상달" }, { name: "가상빈" }]);
+  const [A, B, C] = (await cls()).rows as J[], rest = (a: string, b: string, c = "가상빈") => [{ id: A.id, name: a }, { id: B.id, name: b }, { id: C.id, name: c }];
+  const a1 = await put("가상하나", "가상별"), a2 = await put("가상둘", "가상별"), b1 = await put("가상셋", "가상달"), other = await put("가상넷", "가상별", "초6"), gone = await put("가상다섯", "가상별");
+  await sql`update assess.attempts set grade_at = '초 5학년' where id = ${a2}`; // 옛 자료의 학년 꼴
+  ok200(await W("de", "diagAttemptDelete", { id: gone, ver: (await row(gone)).ver }));
+  // 다른 작업공간의 같은 학년 · 같은 이름
+  const [x] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('weiz', 'diag', 2026, '가상 다른 곳') returning id`;
+  const far = Number((await sql`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status) values (${x.id}, '가상먼곳', ${G}, '가상별', 'submitted') returning id`)[0].id);
+  // 응시가 없는 학급 · 이름은 그대로 두고 차례 · 미달반만 바꿈: 묻지 않음
+  eq((await save(rest("가상별", "가상달", "가상빈둘"))).took_ask, undefined, "0건"); eq((await save([...rest("가상별", "가상달", "가상빈둘")].reverse())).took_ask, undefined, "차례만");
+  await save(rest("가상별", "가상달"));
+  // 물음: 저장하지 않고 건수(지금 학년 꼴이 다른 것도 셈 · 삭제한 것 · 다른 학년 · 다른 작업공간은 안 셈)
+  const q = await save(rest("가상해", "가상달"));
+  eq([q.need_ack, q.took_ask, q.took_can], [true, [{ from: "가상별", to: "가상해", n: 2, codes: 0 }], true]); eq(await names(), ["가상별", "가상달", "가상빈"], "묻는 동안은 저장하지 않음");
+  // 묻는 사이 응시가 늘면 [함께 바꾸기]는 다시 묻는다
+  const a3 = await put("가상여섯", "가상별"), q2 = await save(rest("가상해", "가상달"), { avg_seen: "", took: "move", took_seen: q.took_sig });
+  eq([q2.took_ask, await names(), await on(a1, a3)], [[{ from: "가상별", to: "가상해", n: 3, codes: 0 }], ["가상별", "가상달", "가상빈"], ["가상별", "가상별"]]);
+  // 함께 바꾸기: 그 응시의 글자만. 성적표의 배정 반도 새 이름
+  const was = await row(a1), sent = { avg_seen: "", took: "move", took_seen: q2.took_sig }, done = await save(rest("가상해", "가상달"), sent);
+  eq([done.need_ack, done.grades.find((g: J) => g.grade === G).rows.map((r: J) => [r.name, r.taken])], [undefined, [["가상해", 3], ["가상달", 1], ["가상빈", 0]]]);
+  eq(await on(a1, a2, a3), ["가상해", "가상해", "가상해"]); eq(await on(b1, other, gone, far), ["가상달", "가상별", "가상별", "가상별"], "다른 학급 · 다른 학년 · 삭제한 것 · 다른 작업공간은 그대로");
+  eq([(await row(a1)).ver, (await row(a1)).updated_by], [was.ver + 1, "owner@test.kr"], "그 응시를 고치던 화면이 옛 반으로 덮지 않게 판을 올림");
+  { const r = ok200(await W("de", "diagReport", { attempt_id: a1 })); eq([r.attempt.class_name, r.chosen], ["가상해", "가상해"], "성적표"); }
+  eq(await logs(), [{ email: "owner@test.kr", area: "scores_diag", workspace_id: "yonsei", detail: { grade: G, from: "가상별", to: "가상해", count: 3, attempt_id: [a1, a2, a3] } }]);
+  // 그대로 두기: 이름만 바뀌고 응시 · 바뀐 내역은 그대로
+  const kept = await save(rest("가상산", "가상달"), { avg_seen: "", took: "keep" });
+  eq([kept.need_ack, await names(), await on(a1, a2, a3), (await logs()).length], [undefined, ["가상산", "가상달", "가상빈"], ["가상해", "가상해", "가상해"], 1]);
+  // 맞바꾸기: 한 번에 바꿔 섞이지 않음
+  await save(rest("가상해", "가상달")); const q3 = await save(rest("가상달", "가상해"));
+  eq(q3.took_ask, [{ from: "가상해", to: "가상달", n: 3, codes: 0 }, { from: "가상달", to: "가상해", n: 1, codes: 0 }]);
+  await save(rest("가상달", "가상해"), { avg_seen: "", took: "move", took_seen: q3.took_sig }); eq(await on(a1, a2, a3, b1), ["가상달", "가상달", "가상달", "가상해"]); eq((await logs()).length, 3);
+  // 묻기를 모르는 옛 화면(took 없음): 전처럼 저장만
+  eq([(await save(rest("가상강", "가상해"), { avg_seen: "" })).need_ack, await on(a1)], [undefined, ["가상달"]]); await save(rest("가상달", "가상해"), {});
+  // 문제은행 관리만 있는 분: 온라인 진단 편집 권한이 없어 응시는 못 바꾼다 — 건수는 알리고, 보낸 것이 맞아도 바꾸지 않음
+  await Wd.login("dg-bb@test.kr"); ok200(await call({ action: "userSave", token: Wd.T.owner, email: "dg-bb@test.kr", name: "가상관리", status: "approved", memberships: [{ workspace_id: "yonsei", area: "bank", role: "admin", center_ids: null }] })); Wd.T.bb = await Wd.login("dg-bb@test.kr");
+  const q4 = await save(rest("가상들", "가상해"), undefined, "bb"); eq([q4.took_ask, q4.took_can], [[{ from: "가상달", to: "가상들", n: 3, codes: 0 }], false]);
+  eq([(await save(rest("가상들", "가상해"), { avg_seen: "", took: "move", took_seen: q4.took_sig }, "bb")).need_ack, await on(a1), await names()], [true, ["가상달"], ["가상달", "가상해", "가상빈"]]);
+  eq([(await save(rest("가상들", "가상해"), { avg_seen: "", took: "keep" }, "bb")).need_ack, await on(a1), await names()], [undefined, ["가상달"], ["가상들", "가상해", "가상빈"]]);
+}});
+
+Deno.test({ name: "⑬-3 학급 이름을 고칠 때 아직 쓰지 않은 입장 코드의 학급도: 건수를 응시와 나란히 · [함께 바꾸기]면 그 코드로 시작한 응시도 새 이름 · [그대로 두기] · 쓴 코드 · 못 쓰게 한 코드 · 기한 지난 코드 · 다른 학년은 그대로 · 묻는 사이 학생이 시작하면 다시 물음", ...opts, fn: async () => {
+  const p = await paper("가상 입장 코드 반 시험지"), G = "초4";
+  const cls = async () => ok200(await W("owner", "diagClasses")).grades.find((g: J) => g.grade === G) as J;
+  const save = async (to: string, more: J = { took: "ask" }) => ok200(await W("owner", "diagClassesSave", { grade: G, stamp: (await cls()).stamp, rows: [{ id: (await cls()).rows[0].id, name: to }], avg_seen: "", ...more }));
+  const codes = async (...ids: number[]) => { const r = await sql`select id::int as id, class_name from assess.diag_sessions where id = any(${ids}::bigint[])`; return ids.map((i) => r.find((x) => x.id === i)!.class_name); };
+  const start = async (c: J, name: string) => { ok200(await call({ action: "diagStart", code: c.code, name }, "10.9.8.7")); return (await sql`select a.id::int as id, a.class_name from assess.attempts a join assess.diag_sessions s on s.attempt_id = a.id where s.id = ${c.id}`)[0] as J; };
+  ok200(await W("owner", "diagClassesSave", { grade: G, stamp: "0", rows: [{ name: "가상솔" }] }));
+  const a = await issue(p.pid, "가상코드하나", G, "가상솔"), b = await issue(p.pid, "가상코드둘", G, "가상솔"), used = await issue(p.pid, "가상코드셋", G, "가상솔"), off = await issue(p.pid, "가상코드넷", G, "가상솔"), late = await issue(p.pid, "가상코드다섯", G, "가상솔"), far = await issue(p.pid, "가상코드여섯", "초3", "가상솔");
+  const sat = await start(used, "가상코드셋"); ok200(await W("de", "diagSessionRevoke", { id: off.id })); await sql`update assess.diag_sessions set code_expires_at = now() - interval '1 hour' where id = ${late.id}`;
+  const q = await save("가상참"); eq([q.need_ack, q.took_ask], [true, [{ from: "가상솔", to: "가상참", n: 1, codes: 2 }]]);
+  // 묻는 사이 한 학생이 시작함 → 그 코드는 응시 쪽으로 옮겨 세고 다시 묻는다
+  const sat2 = await start(b, "가상코드둘"), q2 = await save("가상참", { took: "move", took_seen: q.took_sig }); eq(q2.took_ask, [{ from: "가상솔", to: "가상참", n: 2, codes: 1 }]);
+  eq((await save("가상참", { took: "move", took_seen: q2.took_sig })).need_ack, undefined);
+  eq(await codes(a.id, b.id, used.id, off.id, late.id, far.id), ["가상참", "가상솔", "가상솔", "가상솔", "가상솔", "가상솔"], "아직 쓰지 않은 코드만");
+  eq((await sql`select class_name from assess.attempts where id = any(${[sat.id, sat2.id]}::bigint[])`).map((r) => r.class_name), ["가상참", "가상참"]);
+  eq((await start(a, "가상코드하나")).class_name, "가상참", "그 코드로 시작한 응시의 배정 반");
+  eq((await sql`select email, area, detail from core.audit_log where action = '진단 입장 코드의 학급 함께 바꿈'`).map((r) => ({ ...r })), [{ email: "owner@test.kr", area: "scores_diag", detail: { grade: G, from: "가상솔", to: "가상참", count: 1, id: [a.id] } }]);
+  // 응시 없이 코드만 있어도 묻고, 그대로 두면 코드도 그대로
+  await sql`update assess.attempts set deleted_at = now() where assessment_id = (select assessment_id from bank.papers where id = ${p.pid})`;
+  const c = await issue(p.pid, "가상코드일곱", G, "가상참"); eq((await save("가상들")).took_ask, [{ from: "가상참", to: "가상들", n: 0, codes: 1 }]);
+  eq([(await save("가상들", { took: "keep" })).need_ack, await codes(c.id)], [undefined, ["가상참"]]);
 }});
 
 Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });
