@@ -240,3 +240,38 @@ test("특이사항: 다녀오면 다른 분이 고친 학교 · 같은 이름이
   expect(acts.filter((a) => ["rosterList", "focusData", "alertsTerm"].includes(a)), "명단 · 무거운 셈은 받지 않음").toEqual([]);
   await both(page, "5_특이사항_학교");
 });
+
+test("주간 기록: 설정에서 반 · 과목 · 선생님 이름을 바꾼 뒤 다녀오면 고르는 칸과 안 쓴 곳 보기에 새 이름이 보임", async ({ page }) => {
+  await call("sessionSave", { term_id: S.term, on_date: day(-4), start_t: "10:00", end_t: "12:00", week_label: "1주", cells: [{ class_id: S.cls[0], subject_id: S.sub, staff_id: S.staff }] });
+  const m = await call("classMeta"), nm = (L: J[], id: unknown) => L.find((x) => x.id === id)!.name as string, was = { cls: nm(m.classes, S.cls[0]), sub: nm(m.subjects, S.sub), staff: nm(m.staff, S.staff) };
+  await open(page, `week/fill/${S.cls[0]}/${S.sub}/all`);
+  const th = (c: string, s: string) => page.getByRole("table", { name: "주간 기록 안 쓴 곳" }).locator("thead th").filter({ hasText: `${c} ${s}` });
+  await expect(th(was.cls, was.sub)).toHaveAttribute("title", new RegExp(was.staff), LOAD);
+  await home(page);
+  await call("setupCell", { kind: "class", id: S.cls[0], field: "name", value: "가상라반", from: was.cls });
+  await call("setupCell", { kind: "subject", id: S.sub, field: "name", value: "가상기하", from: was.sub });
+  await call("staffSave", { id: S.staff, name: "가상쌤둘", subjects: ["수학"] });
+  await page.goBack();
+  await expect(th("가상라반", "가상기하")).toHaveAttribute("title", /가상쌤둘/, LOAD);
+  await expect(page.locator("main")).not.toContainText(was.cls);
+  await both(page, "6_주간기록_이름");
+  await page.getByRole("tab", { name: "한 주씩 쓰기" }).click();
+  await expect(page.locator("main select option", { hasText: "가상라반" }).first()).toBeAttached(LOAD);
+  await expect(page.locator("main select option", { hasText: was.cls })).toHaveCount(0);
+});
+
+test("반별 성적: 같은 이름이던 학생의 이름이 바뀐 뒤 다녀오면 이름 옆 구별 글이 사라짐(옛 글이 이름에 붙어 남지 않음)", async ({ page }) => {
+  const other = async (k: number, v: J) => { await call("studentSave", { ...(await call("studentGet", { id: S.kids[k] })).student, ...v }); };
+  await other(1, { name: KIDS[0], name_no: 2, school_name: "가상을중" }); await other(0, { school_name: "가상을중" });
+  await roster(1, "class_id", S.cls[0]);
+  const x = await call("sessionSave", { term_id: S.term, on_date: day(-5), start_t: "10:00", end_t: "12:00", week_label: "1주", cells: [{ class_id: S.cls[0], subject_id: S.sub, staff_id: null }] });
+  await call("recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === day(-5))!.id, class_id: S.cls[0], field: "hw", rows: S.kids.map((student_id: string) => ({ student_id, value: "A" })) });
+  await open(page, `dash/${S.cls[0]}`);
+  const cells = page.locator("main tbody tr td").filter({ hasText: KIDS[0] });
+  await expect(cells).toHaveText([/\(1\)/, /\(2\)/], LOAD);
+  await home(page);
+  await other(1, { name: KIDS[1], name_no: 0 });
+  await page.goBack();
+  await expect(page.locator("main tbody")).toContainText(KIDS[1], LOAD);
+  await expect(cells).toHaveCount(1); await expect(cells).not.toContainText("(");
+});
