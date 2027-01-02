@@ -30,7 +30,7 @@ import { classCond, setupGo } from "./cond";
 import { planTabs } from "./inner";
 import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables, type Two, twoCells } from "./letter_tables";
-import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
+import { fillGuide, type FreshSend, guideBad, guideCopy, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
 import { otherOk } from "./own_ask";
 import { letterFresh, noKid, type Out as OutTo, type Part, PART_KO, PARTS } from "./letter_fresh";
 import { letterOn, sendKids } from "./letter_kids";
@@ -280,7 +280,7 @@ export const sendsEdit = (app: App): boolean => can(app, "class", "editor") && (
 /** 발송 기록의 칸 머리 정렬(안내장 · 리포트가 같이). 처음 = 받은 차례. 보낸 날 · 보낸 사람 · 메모는 표에서 바로 적으므로 누른 때의 차례를 붙잡아 둔다 */
 const SS: ColSort & { n: number } = { by: "", desc: false, home: true, n: 0 }, sendHeld = heldOrder();
 /** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 리포트는 학부모 연락처(읽기만, send_extra.ts) · 안내 문구 칸도(원장님 12-28). 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
-export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; sci_class_id?: number | null; name: string; plain: string }[]; /** 기록이 없어 리포트가 없는 학생 — 보낸 날 · 안내 문구를 두지 않는다. kids 에 붙여 넘기지 않는다(그릴 때마다 새 목록이 되면 연락처를 끝없이 다시 부른다) */ none?: (sid: string) => boolean }): TemplateResult {
+export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; sci_class_id?: number | null; name: string; plain: string }[]; /** 기록이 없어 리포트가 없는 학생 — 보낸 날 · 안내 문구를 두지 않는다. kids 에 붙여 넘기지 않는다(그릴 때마다 새 목록이 되면 연락처를 끝없이 다시 부른다) */ none?: (sid: string) => boolean; /** [글 복사]를 누를 때 그 학생 것을 새로 받기 */ fresh?: (sid: string) => Promise<FreshSend | null> }): TemplateResult {
   const d = { sends: o.sends };
   const ed = sendsEdit(app); // 못 고치는 분에게는 칸 대신 글만(칸 모양이면 쓸 수 있어 보인다 — 주간 기록 · 과정 글과 같게)
   // 수강생 명부는 '수업' 영역 자료 — 그 권한이 없거나 영역이 닫혀 있으면 부르지 않고(서버가 403) 리포트가 받은 이 반 학생(kids)으로 그린다(틀25)
@@ -337,7 +337,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
       ${repeat(shown, (r) => r.student_id, (r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.plain, 반: classText(r) }) : "", guide = own ?? auto;
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
-        return html`<tr><td class="l">${kidCol(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td>${schoolTd(r.student_id)}${cc.map((c, i) => html`<td>${r.out && !i ? html`<span class="chip warn" data-out>이 학기에서 빠짐</span>` : c.text(r) || "-"}</td>`)}${nc.map((c) => { const e = nowOf(r); return html`<td ?data-now-class=${moved(r, c)}>${e ? c.text(e) || "미배정" : "-"}</td>`; })}${tel ? phoneCell(r) : nothing}
+        return html`<tr><td class="l">${kidCol(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td>${schoolTd(r.student_id)}${cc.map((c, i) => html`<td>${r.out && !i ? html`<span class="chip warn" data-out>이 학기에서 빠짐</span>` : c.text(r) || "-"}</td>`)}${nc.map((c) => { const e = nowOf(r); return html`<td ?data-now-class=${moved(r, c)}>${e ? c.text(e) || "미배정" : "-"}</td>`; })}${tel ? phoneCell(app, r) : nothing}
           <td class=${sendingCell(kd) ? "c saving" : "c"}>${r.none && !on ? "리포트 없음" : !ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
           <td>${s?.sent_by || "-"}</td>
@@ -347,7 +347,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
             ${own === null ? nothing : html`<div class="snd-own"><span class="chip">고친 글</span>${!ed ? nothing : html`<button class="btn sm" type="button" aria-label=${`${r.name} 처음 글로 되돌리기`} @click=${async () => {
               if (await ask("처음 글로 되돌리기", `${r.name} 학생의 고친 글을 없애고 처음 글로 바꿉니다.`, "되돌리기")) saveGuide(r.student_id, r.name, null, sendOf(r.student_id)?.guide ?? null, auto);
             }}>처음 글로 되돌리기</button>`}</div>`}</div></td>
-          <td>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 글 복사`, "안내 문구를 복사했습니다.", "글 복사")}</td>` : nothing}</tr>`;
+          <td>${o.fresh ? guideCopy(r, () => D.value(kg, heldRaw(kg) ?? guide), () => D.value(kg, heldRaw(kg) ?? "\0") !== "\0" || sendingCell(kg), auto, o.fresh) : nothing}</td>` : nothing}</tr>`;
       })}</tbody></table></div></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }
 

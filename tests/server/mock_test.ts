@@ -491,7 +491,11 @@ Deno.test({ name: "문서 61 3절(검수 H-1): 남은 연결 값은 설정 저�
   ok200(await mockRec(6), "실전특강 평가 점수 저장(트리거 없음)");
   ok200(await W(wk, "mockMaxSave", { term_id: I.term, session_id: I.s1, subject_id: (await W(wk, "classMeta")).json.subjects.find((x: J) => x.name === "대수").id, max_score: 30 }));
   g = ok200(await W(T.adm, "mockGet", { id: e4 }));
-  ok200(await W(T.adm, "mockDelete", { id: e4, ver: g.exam.ver }));
+  // 확인 창이 센 점수 칸 수(scores): 그사이 점수가 들어갔으면 지우지 않고, 글이면 400, 안 보내는 옛 화면은 전처럼
+  const d4 = (x: J) => W(T.adm, "mockDelete", { id: e4, ver: g.exam.ver, takers: 1, ...x }), no = await d4({ scores: 0 });
+  eq([no.status, no.json.code], [409, "conflict"]); eq((await d4({ scores: "가상" })).status, 400);
+  ok(ok200(await W(T.vw, "mockList")).rows.some((x: J) => x.id === e4), "막힌 시험은 그대로 남음");
+  ok200(await d4({ scores: 1 }));
 }});
 
 Deno.test({ name: "제목을 비우면 작업공간 이름(서버 DB) + 전국 모의고사 — 코드에 기관 이름 없음", ...opts, fn: async () => {

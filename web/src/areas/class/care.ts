@@ -21,7 +21,7 @@ import { classCols, classes, className, classText, dupName, metaDirty, S, staffN
 import { kidCol, schoolLead, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { condRow, classCond, dashPart, onPicked } from "./cond";
-import { weeklyDirty } from "./week_state";
+import { tagDirty, weeklyDirty } from "./week_state";
 import { outReady } from "./out_ready";
 import { type Alert, isOpen, stChip, stText } from "./alerts";
 import { EV } from "../../shared/core/class_words";
@@ -48,7 +48,7 @@ const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
 
 // 설정이 바뀌면(metaDirty — 반 담임 등) 다시 받는다: 왼쪽 [평가 기록 대시보드] 숫자가 어느 화면에서나 이 자료를 미리 받아 두므로, 담임을 바꾼 뒤 조치 기록 창의 작성 교사가 옛 담임(빈 값)으로 남던 것
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}:${metaDirty.n}`;
-const C = { key: "", dirty: "", at: "", f: null as FResp | null, a: null as AResp | null, err: "", seq: 0, busy: "", got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
+const C = { key: "", dirty: "", at: "", tag: 0, f: null as FResp | null, a: null as AResp | null, err: "", seq: 0, busy: "", got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 /** 이 학기의 자료 둘(집중관리 · 경보)을 같이 받는다.
  *  같은 자료(key)를 받는 중이면 새로 보내지 않는다 — 주간 기록 칸을 빨리 넣으면 저장마다 weeklyDirty 가 바뀌어 무거운 두 요청이 겹겹이 쌓였다
  *  (실전특강 걷기 12-22: 칸 15개에 요청 30개 넘게 · 하나에 16초). 받는 동안 바뀐 것은 끝난 뒤 다시 그릴 때 C.dirty 가 달라 한 번만 다시 받는다. */
@@ -59,19 +59,25 @@ async function read(app: App, key: string): Promise<void> {
   try {
     const [f, a] = await Promise.all([api<FResp>("focusData", { term_id: S.termId }), api<AResp>("alertsTerm", { term_id: S.termId })]);
     if (C.seq !== my) return;
-    const nm = <T extends { student_id: string; name: string }>(L: T[]): T[] => L.map((r) => ({ ...r, name: dupName(r) })); // 받은 응답은 고치지 않고 복사(api.ts)
-    C.f = { ...f, classes: f.classes.map((c) => ({ ...c, focus: nm(c.focus), subjects: c.subjects.map((s) => ({ ...s, items: nm(s.items) })) })) };
-    C.a = { ...a, alerts: nm(a.alerts) };
+    C.f = f; C.a = a; N.by = null;
   } catch (e) { if (C.seq === my) C.err = errMsg(e); } finally { if (C.seq === my) { C.busy = ""; C.got = my; } }
   app.redraw();
   fuRefocus(); // 조치 기록 저장 뒤 다시 그린 표에서 커서를 저장한 줄 단추로
+}
+/** 이름 옆 구별 글은 쓸 때 붙인다: 그 글만 바뀐 때(S.same 이 갈림) 무거운 셈을 다시 시키지 않고 이름만 다시 붙이게 */
+const N = { by: null as typeof S.same | null, out: null as { f: FResp; a: AResp } | null };
+function named(f: FResp, a: AResp): { f: FResp; a: AResp } {
+  if (N.out && N.by === S.same) return N.out;
+  const nm = <T extends { student_id: string; name: string }>(L: T[]): T[] => L.map((r) => ({ ...r, name: dupName(r) })); // 받은 응답은 고치지 않고 복사(api.ts)
+  N.by = S.same;
+  return N.out = { f: { ...f, classes: f.classes.map((c) => ({ ...c, focus: nm(c.focus), subjects: c.subjects.map((s) => ({ ...s, items: nm(s.items) })) })) }, a: { ...a, alerts: nm(a.alerts) } };
 }
 /** 반 명단 · 관리 대상이 같이 쓰는 자료(반 명단 위 한 줄 '관리 대상 n건'도 같은 수) */
 export function careData(app: App): { f: FResp; a: AResp } | null {
   const key = String(S.termId);
   if (C.key !== key) { C.f = null; C.a = null; }
   if (C.key !== key || C.dirty !== ver()) void load(app, key);
-  return C.f && C.a ? { f: C.f, a: C.a } : null;
+  return C.f && C.a ? named(C.f, C.a) : null;
 }
 
 /** 모든 줄(거르기 전) */
@@ -146,9 +152,9 @@ function summaryText(L: Row[], title: string, today: string): string {
     return `- ${classText(r)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${al ? ` ${al.rs.map((x) => x.x).join(", ")}` : ""} [${al ? stText(al) : "조치 전"}]`; }).join("\n");
 }
 /** 누른 뒤 저장과 새로 받기가 끝난 줄로 복사한다(목록 95번 — 주간 기록을 고치고 바로 누르면 앞 목록이 복사되던 것) */
-async function copyFresh(rows: (d: { f: FResp; a: AResp }) => Row[], title: string): Promise<void> {
+async function copyFresh(rows: (d: { f: FResp; a: AResp }) => Row[], title: () => string): Promise<void> {
   const at = location.hash;
-  if (await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a) await copy(summaryText(rows({ f: C.f, a: C.a }), title, C.a.today));
+  if (await outReady("복사", () => location.hash === at, C, () => C.dirty !== ver()) && C.f && C.a) await copy(summaryText(rows(named(C.f, C.a)), title(), C.a.today));
 }
 async function copy(text: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast("처리할 것을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
@@ -169,7 +175,8 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   // 이 화면으로 들어오거나 고르기를 바꿀 때마다(주소가 바뀔 때) 한 번 다시 받는다 — 왼쪽 [평가 기록 대시보드] 숫자가 다른 화면에서 미리 받아 둔 자료가
   //   그사이 다른 분이 넣은 성적·기록(경보)을 모른 채 남지 않게. 받는 동안은 받아 둔 표를 그대로 보인다
   //   다른 메뉴에 갔다가 같은 주소로 돌아와도 새로(전에는 주소가 같으면 앞 표가 남았다)
-  if ([cameBack(SEEN), C.at !== location.hash].some(Boolean)) { C.at = location.hash; C.dirty = ""; }
+  // 이름 옆 구별 글이 바뀌었으면 학생 이름도 바뀌었을 수 있어 이 화면에서만 다시 받는다(tagDirty)
+  if ([cameBack(SEEN), C.at !== location.hash, C.tag !== tagDirty.n].some(Boolean)) { C.at = location.hash; C.tag = tagDirty.n; C.dirty = ""; }
   const d = careData(app);
   const p = readPick(d, parts);
   const to = (q: Partial<typeof p>) => { const n = { ...p, ...q }; location.hash = careHref(app, n.by, n.pick, n.f, n.s); };
@@ -177,7 +184,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const mine = (x: Row[]) => (p.s ? x.filter((r) => r.student_id === p.s) : x), every = d ? sortRows(pickRows(allRows(d), p.by, p.pick)) : [], L = mine(every);
   const one = p.s && d ? allRows(d).find((r) => r.student_id === p.s)?.name ?? "이 학생" : ""; // 한 학생만 보는 중
   const s = stats(L), left = every.filter(open).length; // left = 왼쪽 [평가 기록 대시보드] 숫자와 같은 셈(careBadge — 고른 묶음의 처리할 것 전체)
-  const title = one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
+  const titleOf = (): string => one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick)), title = titleOf();
   const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치함 ${s.done}`], ["all", `전체 ${s.n}`]];
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="모아 보기" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
@@ -189,7 +196,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;
   const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기를 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
-  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => void copyFresh((x) => mine(pickRows(allRows(x), p.by, p.pick)), title)}>처리할 것 복사</button>` : undefined });
+  const hd = head({ cond, title: "평가 기록 대시보드", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => void copyFresh((x) => mine(pickRows(allRows(x), p.by, p.pick)), titleOf)}>처리할 것 복사</button>` : undefined });
   if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.a.cfg;

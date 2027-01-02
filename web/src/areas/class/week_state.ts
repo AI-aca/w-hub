@@ -68,6 +68,8 @@ export type View = typeof VIEWS[number][0];
 export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
+/** 이름 옆 구별 글이 바뀜(enter.ts). 이름에 그 글을 붙여 둔 화면(반별 성적 · 학생 리포트)만 듣고 다시 받는다 — 무거운 셈(관리 대상)은 다시 시키지 않는다 */
+export const tagDirty = { n: 0 };
 /** 평가·경보 기준이 바뀜: 받아 둔 주간 기록 표는 옛 셈 방식의 칸(발표 횟수 ↔ 0~5점) · 환산 글이라 버리고, 다음에 열 때 다시 받는다 */
 export const rulesChanged = (): void => { weeklyDirty.n++; W.key = ""; W.sheet = null; W.gkey = ""; W.grid = null; };
 /** 저장이 끝난 칸의 값(항목 117 A37). 저장이 끝나면 보내는 줄(RQ)에서 빠지는데, 새 표가 오기 전까지는 옛 표 값('-')이 보였다.

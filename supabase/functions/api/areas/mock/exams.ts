@@ -12,7 +12,7 @@ import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
-import { areasOf, clearOldLink, convOf, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
+import { areasOf, clearOldLink, convOf, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, stuSum, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areaListed, areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
 import { tell, tellLines, tellOdd } from "../../lib/mock_tell.ts";
 import { ownPart } from "../../lib/mock_own.ts";
@@ -91,7 +91,7 @@ export default [
       const viewers = await tx`select name, email from assess.viewers where assessment_id = ${e.id} and email <> ${me.email}
                                and at > now() - interval '40 seconds' order by name`;
       const rev = (k: Subj) => Number(secs.find((s) => s.key === k)?.rev ?? 0);
-      return { ok: true, ver: e.ver, revs: { math: rev("math"), sci: rev("sci") }, viewers: viewers.map((v) => v.name || String(v.email).split("@")[0]) };
+      return { ok: true, ver: e.ver, revs: { math: rev("math"), sci: rev("sci") }, people: await stuSum(tx, e.id), viewers: viewers.map((v) => v.name || String(v.email).split("@")[0]) };
     },
   }),
 
@@ -218,14 +218,16 @@ export default [
     },
   }),
 
-  /** 시험 삭제(관리): { id, ver, takers? } — takers = 확인 창이 보인 응시 수(보낸 때만 견줌: 응시 줄을 넣고 빼는 것은 시험 판을 올리지 않으므로). 지우지 않고 '삭제' 표시만(D-07) — 응시 줄·점수는 그대로 남고 되살릴 수 있다. 옛 연결 칸도 비운다. */
+  /** 시험 삭제(관리): { id, ver, takers?, scores? } — takers · scores = 확인 창이 보인 응시 수 · 넣은 점수 칸 수(보낸 때만 견줌: 응시 줄을 넣고 빼는 것과 점수를 넣는 것은 시험 판을 올리지 않으므로). 지우지 않고 '삭제' 표시만(D-07) — 응시 줄·점수는 그대로 남고 되살릴 수 있다. 옛 연결 칸도 비운다. */
   defineAction({
     name: "mockDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const e = await examOf(tx, ws, body.id, true);
       const n = body.takers == null ? null : numIn(body.takers, "응시 수", 0);
       const moved = n != null && n !== (await tx`select count(*)::int as n from assess.attempts where assessment_id = ${e.id}`)[0].n;
-      if (Number(body.ver) !== e.ver || moved) fail("그사이 다른 분이 이 시험을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.", 409, "conflict");
+      const cells = body.scores == null ? null : numIn(body.scores, "점수 칸 수", 0);
+      const scored = cells != null && cells !== (await tx`select count(*)::int as n from assess.item_scores x join assess.attempts a on a.id = x.attempt_id where a.assessment_id = ${e.id} and x.score is not null`)[0].n;
+      if (Number(body.ver) !== e.ver || moved || scored) fail("그사이 다른 분이 이 시험을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.", 409, "conflict");
       await clearOldLink(tx, e.id);
       await tx`update assess.assessments set status = 'deleted', ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
       await setLog(tx, e.id, "exam_delete", { school_year: e.school_year, round: e.round, title: e.title }, null, me.email);

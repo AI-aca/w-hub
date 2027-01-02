@@ -30,7 +30,7 @@ import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } 
 import { gapDigits, lineGap } from "../../shared/core/round1";
 import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, MOCK_OFF, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
-import { weeklyDirty } from "./week_state";
+import { tagDirty, weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { outReady } from "./out_ready";
@@ -45,7 +45,7 @@ import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
 
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
-const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
+const D = { key: "", dirty: -1, tag: 0, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 
 /** 학생 상세 옆 창: h = 열린 창 · sid = 주소의 학생 · last = 마지막으로 보인 학생(닫은 뒤 커서) · order = 지금 표 차례 · ctx = 그릴 때 쓸 것(화면을 그릴 때마다 새로)
  *  from = 누른 것(줄·칩 — 누름으로 커서가 옮겨지지 않는 브라우저가 있어 직접 기억) · pushed = 이 화면에서 줄·칩을 눌러 기록 칸을 하나 쌓았음(다음에 열리는 창이 받음) · byClick = 지금 창이 그렇게 열렸음 · stepped = 연 뒤 다른 학생으로 넘김 */
@@ -60,7 +60,7 @@ async function read(app: App, key: string, classId: number | "all"): Promise<voi
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
   const same = D.key === key;
   const my = ++D.seq;
-  D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = ""; D.again = () => load(app, key, classId);
+  D.key = key; D.dirty = weeklyDirty.n; D.tag = tagDirty.n; if (!same) D.data = null; D.err = ""; D.again = () => load(app, key, classId);
   try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId, ...onBody() }); if (D.seq !== my) return; D.data = { ...d, rows: d.rows.map((r) => ({ ...r, name: dupName(r) })) }; }
   catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
   D.got = my;
@@ -75,7 +75,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   if (!EVC.all) EVC.cls = one.id;
   const k: { id: number | "all"; name: string } = EVC.all ? { id: "all", name: "전체" } : one;
   const key = `${S.termId}:${k.id}:${evalOn()}`;
-  if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
+  if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n || D.tag !== tagDirty.n) void load(app, key, k.id);
   const to = (c: number | "all", s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const base = href(app.ws, "class", String(S.termId), "dash", String(k.id));
   const d = D.key === key ? D.data : null;
@@ -83,7 +83,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const reload = () => { D.dirty = -1; app.redraw(); };
   const xlsx = async () => {
     let al = null as Map<string, number> | null;
-    if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n, async () => { al = await careFresh(app, String(k.id)); }) && D.data) exportDash(D.data, k.name, al);
+    if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n, async () => { al = await careFresh(app, String(k.id)); }) && D.data) exportDash(D.data, k.id === "all" ? k.name : className(k.id) || k.name, al); // 반 이름은 새로 받은 것
   };
   const found = !!d && !!sPart && d.rows.some((r) => r.student_id === sPart);
   SH.sid = found ? sPart! : "";
@@ -284,7 +284,7 @@ const opened = { key: "", was: "" };
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
   const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f], hold = () => { Object.assign(opened, { key, was: r[f] ?? "" }); }; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
   return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")} @focus=${hold} @mousedown=${hold}
-    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = opened.key === key ? opened.was : r[f] ?? ""; opened.was = r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
+    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, mine = opened.key === key, prev = mine ? opened.was : r[f] ?? ""; r[f] = el.value; if (mine) opened.was = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
 

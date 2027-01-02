@@ -1,7 +1,7 @@
 // 내신 › 성적 결과 탭(5-C): 성적 통계(원본 V-10) · 학교별 점수 변화(V-11) · 학생별 점수 변화(V-12). 우수자 명단(V-13)은 honor.ts.
 // 원자료는 서버 naesinQuery(원본 resultQuery S-35): 통계·우수자는 고른 학년도, 추이는 전 학년도. 계산·글자는 계산 파일(naesin_calc)이 내고
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
-// 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
+// 이 화면들에 들어올 때마다 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { href, withQ } from "../../../shared/core/route";
@@ -14,6 +14,7 @@ import { errMsg, toast } from "../../../shared/ui/ui";
 import { mySaves } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
+import { cameBack, newSeen } from "../../../shell/fresh";
 import { N, nameBy, schoolsOf, SLOTS } from "./state";
 import { UI } from "./save";
 import { lines, personTable, statsBody, studentBack, studentTable, table } from "./result_view";
@@ -22,6 +23,7 @@ import { MIN_TREND, trendFew } from "../../../shared/ui/chart";
 import "./result.css";
 import { stuSees } from "../../../shell/studentreg";
 
+let asked = 0; // 마지막으로 물은 번호: 범위가 같아도 앞서 물은 답이 늦게 오면 버린다(통계를 열고 답이 오기 전에 점수를 고치고 돌아오면 고치기 전 점수가 새 통계를 덮었다)
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
 /** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
 let again = (): void => {};
@@ -33,6 +35,10 @@ if (typeof window !== "undefined") addEventListener("resize", () => {
 });
 /** 성적 입력·변경 기록 탭에 있으면 다음에 결과 탭을 열 때 새로 받는다 */
 export function markStale(): void { Q.stale = true; }
+/** 보는 화면(통계 · 학교별 · 학생별 · 우수자)에 들어올 때마다 새로 받는다: 전에는 [성적 입력]을 거쳐야만 새로 받아, 다른 메뉴나 옆 화면에 다녀와도 그사이 다른 분이 넣은 점수가 아무 표시 없이 빠져 있었다.
+ *  같은 화면에서 학교 · 시험을 고르는 동안은 받아 둔 것을 쓴다. 자료를 묻는 곳(조건 줄 · 첫 시험 고르기)보다 먼저 부른다(shell/naesin.ts). 고른 것(학교 · 시험 · 학생 · 기준 점수)은 건드리지 않는다 */
+const SEEN = newSeen();
+export function enterResults(screen: string): void { if (cameBack(SEEN, screen)) markStale(); }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
 
 /** 학생별 점수 변화의 고른 학생 ↔ 주소(st = 명부 학생 번호 — 학생 화면 [학생별 점수 변화]에서 옴 · 새로 고쳐도 남음). 명부와 이어지지 않은 기록은 번호가 없어 적지 않는다 */
@@ -46,14 +52,14 @@ export function qRows(app: App, all: boolean): QRow[] | null {
   const ask = { center_id: N.center, subject: N.subject, ...(all ? {} : { school_year: N.year }) }, key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
   again = () => { Q.stale = true; app.redraw(); };
   if (Q.key !== key || Q.stale) {
-    Q.key = key; Q.stale = false; Q.rows = null; Q.err = "";
+    Q.key = key; Q.stale = false; Q.rows = null; Q.err = ""; const my = ++asked, mine = () => my === asked && Q.key === key;
     void (async () => {
       try {
         await mySaves(() => UI.pend); // 성적 입력에서 방금 고친 칸의 저장이 끝난 뒤에 받는다(먼저 받으면 고치기 전 점수로 셈한 결과가 그대로 남는다)
-        if (Q.key !== key) return;
+        if (!mine()) return;
         const r = await api<{ rows: QRow[] }>("naesinQuery", ask);
-        if (Q.key === key) Q.rows = r.rows;
-      } catch (e) { if (Q.key === key) { Q.err = errMsg(e); Q.rows = []; } }
+        if (mine()) Q.rows = r.rows;
+      } catch (e) { if (mine()) { Q.err = errMsg(e); Q.rows = []; } }
       app.redraw();
     })();
   }
