@@ -124,9 +124,20 @@ test("시험지 올리기: 물을 것이 없으면 옮겨도 전처럼 끝까지
   const r = (await call("anaAiCheck", key(2, "1-기말"))).open_run; expect(r, "분석이 생김").toBeTruthy(); expect((await call("anaAiGet", { run_id: r.id })).run.status).not.toBe("uploading");
 });
 
+const META = (g: number) => { const f = (v: string, sheet = v) => ({ cur: v, sheet, text: sheet, state: v === sheet ? "match" : "mismatch" }); return JSON.stringify({ fields: { school: f(SCH), year: f(String(year)), grade: f(String(g)), semester: f("1", "2"), period: f("중간"), subject: f("수학") }, mismatch: true, blocked: false, unknown: [] }); };
+for (const [where, to] of [["그대로 있으면", ""], ["다른 메뉴로 옮기면", "/#/weiz/students"], ["같은 내신의 문항 리포트로 옮기면", "qreport"]] as const) test(`AI 분석의 진행 확인: 글자 읽기가 끝나 시험 정보가 다를 때 ${where} ${to ? "그 화면 위에 창이 저절로 뜨지 않고, 돌아오면 뜬다" : "창이 뜬다"}`, async ({ page }) => {
+  const g = 2, e = "1-중간", d = dlg(page, "시험 정보가 다릅니다"), card = page.locator(".ai-card"), on = to === "qreport" ? url("qreport", g, e) : to; await put(g, e, ["먼저 있던 문항"]);
+  run(g, e); sql("update exam_analysis.ai_runs set status = 'reading', draft = null"); await openAs(page, OWNER, url("qinput", g, e), 30_000); await expect(card).toBeVisible(); await expect(d).toHaveCount(0);
+  if (on) { await hash(page, on); await expect(card, "누른 화면을 떠남").toHaveCount(0); await page.waitForTimeout(500); }
+  let seen = 0; await page.route(API, async (r) => { if ((r.request().postDataJSON() as J)?.action !== "anaAiGet") return r.fallback(); const res = await r.fetch(); if ((await res.json()).run?.status === "meta") seen++; return r.fulfill({ response: res }).catch(() => {}); });
+  sql(`update exam_analysis.ai_runs set status = 'meta', meta_check = '${META(g)}'::jsonb`);
+  if (on) { await expect.poll(() => seen, { message: "떠난 뒤에도 진행 확인이 그 답을 받음", timeout: 15_000 }).toBeGreaterThan(0); await page.waitForTimeout(1200); await expect(page.locator("dialog[open]")).toHaveCount(0); await hash(page, url("qinput", g, e)); }
+  await expect(d).toBeVisible({ timeout: 15_000 }); await shut(d, "닫기"); await page.waitForTimeout(3500); await expect(d, "닫은 창은 다시 뜨지 않음").toHaveCount(0); await expect(card.getByRole("button", { name: "시험 정보 확인" })).toBeVisible();
+});
+
 test("시험 정보가 다릅니다 [시험지 정보로 바꾸기]: 그 시험이 이미 있다는 답이 늦은 사이 옮기면 묻지 않고, 어느 시험의 정보를 바꾸지 않았는지 [닫기]까지 남긴다", async ({ page }) => {
-  const g = 3, e = "1-중간", f = (v: string, sheet = v) => ({ cur: v, sheet, text: sheet, state: v === sheet ? "match" : "mismatch" }), fields = { school: f(SCH), year: f(String(year)), grade: f("3"), semester: f("1", "2"), period: f("중간"), subject: f("수학") };
-  run(g, e); sql(`update exam_analysis.ai_runs set status = 'meta', draft = null, meta_check = '${JSON.stringify({ fields, mismatch: true, blocked: false, unknown: [] })}'::jsonb`);
+  const g = 3, e = "1-중간";
+  run(g, e); sql(`update exam_analysis.ai_runs set status = 'meta', draft = null, meta_check = '${META(g)}'::jsonb`);
   await openAs(page, OWNER, url("qinput", g, e), 30_000); const d = dlg(page, "시험 정보가 다릅니다"), ok = d.getByRole("button", { name: "시험지 정보로 바꾸기" }), ask = dlg(page, "이미 등록된 시험입니다"), no = { error: "가상 시험에는 이미 분석 자료가 있습니다(문항 2개).", code: "duplicate" }; await expect(ok).toBeEnabled();
   const a = await grip(page, "anaAiMeta", no, 409); await ok.click(); await held(a); a.go(); await expect(ask, "같은 화면이면 물음").toBeVisible(); await shut(ask, "취소"); await expect(ok).toBeEnabled();
   const b = await grip(page, "anaAiMeta", no, 409); await ok.click(); await held(b); await leave(page); b.go(); await none(page); await kept(page, g, e, "시험 정보를 바꾸지 않았습니다");
@@ -141,6 +152,13 @@ test("[존칭·오타 검사]: 검사할 수 있는지 묻는 답이 늦은 사�
   await hash(page, url("qinput", 2, "2-중간")); await expect(btn, "잠금이 풀림").toBeEnabled(); await box(page, 1).fill("이어 고친 문항"); await box(page, 1).blur(); await expect.poll(() => texts(2, "2-중간")).toEqual(["이어 고친 문항"]);
 });
 
+test("[존칭·오타 검사]: 답이 늦은 사이 같은 화면에서 다른 시험을 고르면 앞 시험의 창이 뜨지 않고, 고른 시험은 잠겨 있지 않다", async ({ page }) => {
+  await put(2, "2-중간", ["검사할 문항이였다"]); await put(2, "2-기말", ["옮긴 시험의 문항"]); await openAs(page, OWNER, url("qinput", 2, "2-중간"), 30_000); await expect(box(page, 1)).toHaveValue("검사할 문항이였다"); let checks = 0;
+  await page.route(API, async (r) => { const b = r.request().postDataJSON() as J; if (b?.action !== "anaSpell" || !b.items?.length) return r.fallback(); checks++; return r.fulfill({ json: { ok: true, fixes: [] } }); });
+  const btn = page.getByRole("button", { name: "존칭·오타 검사" }), h = await hold(page, "anaSpell", (b) => !b.items?.length); await btn.click(); await held(h); await hash(page, url("qinput", 2, "2-기말")); await expect(box(page, 1)).toHaveValue("옮긴 시험의 문항"); h.go();
+  await expect(said(page)).toContainText(`[${SCH} 2학년 2학기 중간 수학] 다른 시험을 고르셔서 존칭·오타 검사를 하지 않았습니다.`); await page.waitForTimeout(1200); await expect(page.locator("dialog[open]")).toHaveCount(0); expect(checks, "AI 검사를 보내지 않음").toBe(0); await expect(btn).toBeEnabled();
+});
+
 for (const [what, act, json] of [
   ["확정한 시험의 문항", "anaAiFigures", { run: true, old: true }],
   ["한글 변환 전용 분석", "anaAiHwpx", { run: true, total: 1, lost: { nolink: 1, bad: 0, changed: 0, same: 0, pdfno: 0 }, figs: [], docs: [], numbers: [{ row_id: 1, no: "1" }] }],
@@ -148,7 +166,7 @@ for (const [what, act, json] of [
   const hx = act === "anaAiHwpx", e = hx ? "1-중간" : "2-기말", g = hx ? 3 : 2; if (hx) { run(g, e, "hwpx"); script(); } else await put(g, e, ["내려받을 문항"]);
   let files = 0; page.on("download", () => { files++; }); await openAs(page, OWNER, url("qinput", g, e), 30_000);
   const btn = (hx ? page.locator(".ai-card") : page).getByRole("button", { name: "한글 내려받기", exact: true }), d = dlg(page, "한글 파일 확인"); await expect(btn).toBeEnabled();
-  const a = await grip(page, act, json); await btn.click(); await held(a); a.go(); await expect(d, "같은 화면이면 물음").toBeVisible({ timeout: 30_000 }); await shut(d, "돌아가기"); await expect(btn).toBeEnabled();
+  const a = await grip(page, act, json); await btn.click(); await held(a); a.go(); await expect(d, "같은 화면이면 물음").toBeVisible({ timeout: 30_000 }); await expect(d, "어느 시험의 파일인지").toContainText(`${SCH} ${g}학년 ${e.replace("-", "학기 ")} 수학`); await shut(d, "돌아가기"); await expect(btn).toBeEnabled();
   const b = await grip(page, act, json); await btn.click(); await held(b); await leave(page); b.go(); await none(page); await expect(said(page)).toContainText(TOLD); expect(files).toBe(0);
 });
 
@@ -176,7 +194,7 @@ test("붙여넣기: 내 칸 저장을 기다리는 사이 옮기면 '목록에 �
 test("붙여넣기: 메모가 없어진다는 답이 늦은 사이 옮기면 묻는 창이 뜨지 않고, 글과 메모가 그대로다", async ({ page }) => {
   const was = ["문항 하나\n[메모] 적어 둔 것", "문항 둘"]; await put(3, "2-기말", was); await openAs(page, OWNER, url("qinput", 3, "2-기말"), 30_000); await expect(box(page, 2)).toHaveValue("문항 둘");
   const d = dlg(page, "적어 둔 메모가 없어집니다"), press = async () => { const h = await hold(page, "anaCells"); await box(page, 1).focus(); await pasteAt(box(page, 1), "새 글 하나\n새 글 둘"); await held(h); return h; };
-  const a = await press(); a.go(); await expect(d, "같은 화면이면 물음").toBeVisible(); await shut(d, "취소"); expect(await texts(3, "2-기말")).toEqual(was);
+  const a = await press(); a.go(); await expect(d, "같은 화면이면 물음").toBeVisible(); await expect(d, "어느 시험에 넣는지").toContainText(`${SCH} 3학년 2학기 기말 수학`); await shut(d, "취소"); expect(await texts(3, "2-기말")).toEqual(was);
   const b = await press(); await leave(page); b.go(); await none(page); await expect(said(page)).toContainText(TOLD); await expect(said(page), "메모를 남기려고 그만둔 것이 아님").not.toContainText("메모를 남기려고"); expect(await texts(3, "2-기말")).toEqual(was);
 });
 

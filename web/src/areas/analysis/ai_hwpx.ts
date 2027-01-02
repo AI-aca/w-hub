@@ -164,7 +164,7 @@ async function build(rows: Row[], figs: Figs, o: { year: number; name: string; e
       mathNote(made.issues),
     ].filter(Boolean);
     pressAgain(from); // 기다리는 사이 화면을 옮겼으면 묻지 않는다
-    if (notes.length && !(await ask("한글 파일 확인", html`<div data-testid="hwpx-notes">${notes.map((n) => html`<p>${n}</p>`)}<p>그래도 내려받을까요?</p></div>`, "그래도 내려받기", "돌아가기"))) return;
+    if (notes.length && !(await ask("한글 파일 확인", html`<div data-testid="hwpx-notes"><p><b>${o.year}학년도 ${name}</b></p>${notes.map((n) => html`<p>${n}</p>`)}<p>그래도 내려받을까요?</p></div>`, "그래도 내려받기", "돌아가기"))) return;
     const blob = new Blob([made.bytes as BlobPart], { type: "application/hwp+zip" });
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     const url = lastUrl = URL.createObjectURL(blob);

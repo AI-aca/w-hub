@@ -35,6 +35,7 @@ export async function spellCheck(app: App): Promise<void> {
   } catch { /* 아래 본 호출에서 처리 */ }
 
   if (leftScreen("save")) { release(); return; }
+  if (!onPaper(at)) { release(); toast(`[${at.name}] 다른 시험을 고르셔서 존칭·오타 검사를 하지 않았습니다.`); return; }
   const st = { phase: "wait" as "wait" | "err" | "list", err: "", fixes: [] as Fix[], cancelled: false, applying: false };
   const byId = new Map(targets.map((t) => [t.id, t]));
   const doneClose = (close: () => void) => { st.cancelled = true; close(); release(); };

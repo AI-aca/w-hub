@@ -9,7 +9,7 @@ import { afterOf, dropNew, inLine, isDropped, leftBlank, madeAs, rowNow } from "
 import { sameRow } from "./row_keep";
 import { type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
-import { parseRoute } from "../../shared/core/route"; import { currentWs } from "../../shared/core/ws";
+import { currentWs } from "../../shared/core/ws";
 import { cellQueue, type Held, mySaves, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { keptAny, keptDetail, keptTexts, noRow, toBadCell } from "../../shared/ui/kept_text";
@@ -18,9 +18,8 @@ import { saidAs } from "../../shared/ui/net_lost";
 import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { askCell, asking } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
-import { A, keyArgs, keyStr, loadList, loadMarks, myNextVer, type PaperAt, paperName } from "./state";
+import { A, keyArgs, keyStr, loadList, loadMarks, myNextVer, onPaperInput, type PaperAt, paperName } from "./state";
 
-const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "qinput") === "qinput"; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
 export interface PaperRow { id: number; author: string; comment: string; memo: string; ver: number; updated_at: string; by_name: string }
 export interface SheetQ extends Question { id: number; seq?: number; ck?: string }

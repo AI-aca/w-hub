@@ -5,7 +5,7 @@ import { api, ApiError, isDupUpload, putFile, saveCount } from "../../shared/cor
 import type { Question } from "../../shared/core/paper_calc";
 import { after, errMsg, every, loopAlive, toast, clearToast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
-import { A, keyArgs, keyStr } from "./state";
+import { A, keyArgs, keyStr, onPaperInput } from "./state";
 import { asFile, type Deg, rotatedFromUrl } from "./ai_image";
 
 export interface Block { code: string; msg: string }
@@ -150,7 +150,8 @@ export async function tick(app: App, withText = false, mine = () => false): Prom
     // 'rotate': 선생님이 각도를 확인한 뒤 [이 방향으로 읽기](rotateUp) — 자동으로 돌리지 않는다(총괄 ㉳). 고를 각도는 AI 값(null 은 0)으로 채워 둠
     if (st === "rotate" && AIS.rotRun !== id) { AIS.rotRun = id; AIS.rotPick = Object.fromEntries(g.pages.map((p) => [p.page_key, (p.rotate_cw ?? 0) as Deg])); AIS.thumbs = {}; }
     // 미스매칭 창은 고칠 수 있는 분(내신 분석 편집)에게만 — 보기 권한은 단추마다 403 이라 띄우지 않는다(권한·UX 교차 점검 보완 1)
-    if (st === "meta" && !busy && can(app, "analysis", "editor") && AIS.metaShown !== `${id}:${JSON.stringify(g.run.meta_check)}`) {
+    // 그 시험의 문항 입력을 보고 있을 때만 — 이 확인은 다른 메뉴로 옮겨도 도는데, 옮긴 화면 위에 창이 저절로 떴다(할 일 142번). 돌아오면 backToRun 이 다시 확인해 연다
+    if (st === "meta" && !busy && onPaperInput() && AIS.key === keyStr() && can(app, "analysis", "editor") && AIS.metaShown !== `${id}:${JSON.stringify(g.run.meta_check)}`) {
       AIS.metaShown = `${id}:${JSON.stringify(g.run.meta_check)}`;
       AIS.onMeta?.(app);
     }

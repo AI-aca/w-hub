@@ -35,7 +35,7 @@ import "./analysis.css";
 export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "report", label: "문항 리포트" }, { key: "stats", label: "출제 통계" }, { key: "list", label: "기출 시험 목록" },
   { key: "settings", label: "내신 설정", admin: true }];
 
-const SEEN = newSeen();
+const SEEN = newSeen(), SEEN_IN = newSeen(); // SEEN_IN = 문항 입력만(문항 리포트 같은 내신 안의 탭에 다녀와도 진행 중 분석을 다시 확인하게)
 /** 다른 메뉴나 [내신 성적]에 다녀옴: 시험 목록 · 과목 · 학교 · 선택 목록 · AI 준비 상태를 뒤에서 새로 받는다(보이던 것은 두고 바꿈 — 새로 고칠 때까지 옛것이 남던 것) */
 function again(app: App, key: string): void {
   if (A.list && A.listKey === key) void loadList(app, true);
@@ -62,7 +62,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadMarks(app);
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
   if (tab === "input") void loadReady(app); // 시험을 고르기 전에도 [시험지 사진·PDF 올려 분석]을 누를 수 있게(학교 · 시험은 그 창에서 고름)
-  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); if (back) void backToRun(app, () => draftLeft(true).length > 0); void findRun(app); }
+  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); if (cameBack(SEEN_IN)) void backToRun(app, () => draftLeft(true).length > 0); void findRun(app); }
   return { main: main(app, tab, cond(tab), why, gone && tab !== "settings") };
 }
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));

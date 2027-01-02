@@ -58,7 +58,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
     E.pend++; app.redraw();
     try {
       res = await withMemoAsk((memo_ok) => pasteHold(() => rowsWait(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells: [...put].map(([k, c]) => ({ ...c, was: pasteTried(k) })), why: "paste", memo_ok }))),
-        (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); }, new Map([...put].map(([k, c]) => [k, c.value]))));
+        (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); }, new Map([...put].map(([k, c]) => [k, c.value]))), ` 붙여넣는 시험은 ${at.name}입니다.`);
       if (!res) { toast("붙여넣기를 그만두었습니다. 아무것도 넣지 않았습니다."); return; }
     } catch (err) {
       toast(errMsg(err), "bad");

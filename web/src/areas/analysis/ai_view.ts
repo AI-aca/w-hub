@@ -263,7 +263,7 @@ async function confirmOnce(app: App, force: boolean, at: RunAt & { acks: string[
   if (draftEnd(d)) return;
   try {
     const ver = AIS.draft === d ? AIS.draftVer : (d && vers.get(d)) ?? at.ver; // 이 초안의 번호(옮겼으면 옮긴 시험의 것이 아니라)
-    const r = await withMemoAsk((memo_ok) => api<ConfirmRes>("anaAiConfirm", { ws: at.ws, run_id: at.id, draft_ver: ver, force, acks: at.acks, memo_ok }));
+    const r = await withMemoAsk((memo_ok) => api<ConfirmRes>("anaAiConfirm", { ws: at.ws, run_id: at.id, draft_ver: ver, force, acks: at.acks, memo_ok }), ` 확정하는 시험은 ${at.name}입니다.`);
     if (!r) return;
     if (AIS.runId !== at.id) { // 이미 다른 시험을 보고 있다: 결과만 알리고 지금 화면은 그대로
       if (r.need_ack || r.conflict) toast(`${away(at)}확정하지 못했습니다(${r.need_ack ? "확인할 것이 남음" : "다른 분이 먼저 고침"}). 그 시험을 열어 다시 확인해 주세요.`, "bad", { keep: true });
