@@ -36,12 +36,12 @@ export const classTextCol = (tx: Tx, ok: boolean) => ok
   ? tx`coalesce(case when c.split_sci and e.sci_class_id <> e.class_id then '수학 ' || k.name || ' · 과학 ' || (select z.name from class.classes z where z.id = e.sci_class_id) end, k.name, '')`
   : tx`coalesce(k.name, '')`;
 
-/** 이 시험 응시자의 지금 반(mockTrend 의 classes 와 같은 글)을 한 값으로 줄인 것: 다른 분이 반을 옮기거나 반 이름을 바꾼 것을 종합성적이 5초 확인으로 안다 */
-export async function examClassSum(tx: Tx, ws: string, examId: number): Promise<string> {
+/** 이 시험(들) 응시자의 지금 반(mockTrend 의 classes 와 같은 글)을 한 값으로 줄인 것: 다른 분이 반을 옮기거나 반 이름을 바꾼 것을 종합성적(5초)과 성적 추이의 반 탭(10초)이 안다 */
+export async function examClassSum(tx: Tx, ws: string, exams: number | number[]): Promise<string> {
   const ok = await ready0060(tx);
   const [r] = await tx`select md5(coalesce(string_agg(t.v, '|' order by t.v), '')) as v from (
     select distinct e.student_id::text || ':' || ${classTextCol(tx, ok)} as v from assess.attempts a join class.enrollments e on e.student_id = a.student_id and e.status = 'active'
-      join class.courses c on c.id = e.course_id and c.active and c.workspace_id = ${ws} join class.classes k on k.id = e.class_id where a.assessment_id = ${examId}) t`;
+      join class.courses c on c.id = e.course_id and c.active and c.workspace_id = ${ws} join class.classes k on k.id = e.class_id where a.assessment_id = any(${[exams].flat()}::bigint[])) t`;
   return r.v as string;
 }
 

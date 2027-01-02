@@ -5,9 +5,11 @@
 import { shownIn, withTag } from "../../shared/core/same_name";
 import { api, token } from "../../shared/core/api";
 import { calc, type Calc, fmax, type MockExam, type Num } from "../../shared/core/mock_calc";
-import { errMsg, every } from "../../shared/ui/ui";
+import { errMsg, every, toast } from "../../shared/ui/ui";
+import { behind } from "../../shared/ui/behind";
 import { mySaves, syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { parseRoute } from "../../shared/core/route";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
 
@@ -85,9 +87,26 @@ const VKEY = "whub.mock.view";
 function lastView(): Subj | "all" { try { const v = localStorage.getItem(VKEY); return v === "sci" || v === "all" ? v : "math"; } catch { return "math"; } }
 export function rememberView(v: Subj | "all"): void { try { localStorage.setItem(VKEY, v); } catch { /* 저장 불가 브라우저 */ } }
 
+/** 목록 받기 번호: 나중에 부른 것의 답만 쓴다(뒤에서 받기 listBack 과 저장 뒤 받기가 겹칠 때 앞 답이 새 목록을 덮지 않게) */
+let listNo = 0;
 export async function loadList(app: App): Promise<void> {
-  try { M.list = (await api<{ rows: ExamRow[] }>("mockList")).rows; M.err = ""; } catch (e) { M.err = errMsg(e); M.list = []; }
+  const my = ++listNo;
+  try { const { rows } = await api<{ rows: ExamRow[] }>("mockList"); if (my !== listNo) return; M.list = rows; M.err = ""; } catch (e) { if (my !== listNo) return; M.err = errMsg(e); M.list = []; }
   app.redraw();
+}
+const SEEN = newSeen();
+/** 다른 메뉴에 다녀왔거나 모의고사 안에서 화면(tab)을 옮겼으면, 보이던 목록을 둔 채 뒤에서 새로 받는다 — 전에는 한 번만 받아 다른 분이 만든 시험 · 고친 이름 · 응시 수가 안 보였다.
+ *  보던 시험(id)이 그사이 삭제됐으면 화면이 다른 시험으로 넘어가므로 그렇다고 알린다 */
+export function listBack(app: App, tab: string, id: number): void {
+  if (!cameBack(SEEN, tab) || !M.list) return;
+  const my = ++listNo, ws = app.ws;
+  void behind(() => api<{ rows: ExamRow[] }>("mockList", { ws }), () => my === listNo && M.ws === ws).then((r) => {
+    if (!r) return;
+    const was = M.list?.find((x) => x.id === id);
+    M.list = r.rows; M.err = "";
+    if (was && Number(parseRoute().parts[0]) === id && parseRoute().menu === "mock" && !r.rows.some((x) => x.id === id)) toast(`${was.round}차 · ${was.title} 시험이 그사이 삭제되어 목록에서 빠졌습니다.`, "bad");
+    app.redraw();
+  });
 }
 
 /** 지금 연 시험을 새로 받았거나 내가 고쳤으면 목록의 그 줄도 같은 판으로 — 내가 고친 것을 '그사이 다른 분이 고침'으로 막지 않게 */
