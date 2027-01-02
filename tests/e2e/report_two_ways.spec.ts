@@ -3,6 +3,7 @@
 import { expect as base, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { holdNext } from "./hold_kit";
 import { API } from "./urls";
 
 const expect = base.configure({ timeout: 20_000 }), OWNER = "owner@test.kr", S: J = {}, shot = shooter("report_two_ways"), KIDS = ["가상길갑", "가상길을", "가상길병", "가상길정"]; // 앞 둘 = 가반, 뒤 둘 = 나반
@@ -112,4 +113,12 @@ test("학생을 반 · 이름으로 추린 채 골라 리포트를 만듦: 창�
   await shot(p, "9_추린채_만들기"); await expect(d.locator("fieldset").filter({ hasText: "누구 것" }).locator("legend")).toContainText("2명");
   const h = await hold(p, "reportSetSave"); await ok.click(); await expect.poll(h.sent).toBe(1); await expect(d.getByRole("button", { name: "취소" }), "저장 중에는 닫지 못함").toBeVisible(); h.free(); await expect(d).toHaveCount(0);
   const made = ((await call(S.rq, "reportSets", { term_id: S.t1 })).sets as J[]).find((s) => s.name === "추려 만든 가상 리포트")!; expect([made.n, (made.student_ids as string[]).length]).toEqual([2, 2]); expect(made.student_ids).toContain(S.stu[0]);
+});
+
+// 목록 121번: 저장한 바로 뒤(목록이 새로 오기 전) 같은 리포트를 다시 엶
+test("리포트 범위를 고쳐 저장한 바로 뒤 다시 [범위 고치기]: 방금 저장한 이름으로 열리고 이어 저장됨", async ({ page: p }) => {
+  await make("t1", "다시 열 가상 리포트"); await open(p, `#/weiz/class/${S.t1}/report`); const d = p.getByRole("dialog", { name: "리포트 범위 고치기" }), name = d.getByLabel("리포트 이름"), put = () => d.getByRole("button", { name: "저장", exact: true }).click();
+  await p.getByRole("button", { name: "다시 열 가상 리포트 범위 고치기" }).click(); await name.fill("방금 고친 가상 리포트"); const h = await holdNext(p, "reportSets"); await put(); await expect(d).toHaveCount(0); await expect.poll(h.held).toBe(true);
+  await p.getByRole("button", { name: /^(다시 열|방금 고친) 가상 리포트 범위 고치기$/ }).click(); await shot(p, "121_범위_다시_열기"); await expect.soft(name).toHaveValue("방금 고친 가상 리포트"); await name.fill("두 번 고친 가상 리포트"); await put(); await expect(d).toHaveCount(0); h.free(); await late(p);
+  await expect(toasts(p), "내 앞 저장을 다른 분 것으로 알리지 않음").not.toContainText("다른 분"); const all = ((await call(S.rq, "reportSets", { term_id: S.t1 })).sets as J[]).map((s) => s.name); expect(all).toContain("두 번 고친 가상 리포트"); expect(all).not.toContain("방금 고친 가상 리포트");
 });

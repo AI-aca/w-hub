@@ -4,6 +4,7 @@
 import { expect as base, request as rqNew, type Locator, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { holdNext } from "./hold_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -234,4 +235,13 @@ test("작업공간 A 두 학교에 지원한 학생을 새로 읽는 중에 [과
     const h = await hold(p, "admEssayGet"); await go(p, at("weiz", A)); await expect.poll(h.sent).toBe(1); await go(p, "#/weiz/essay"); await row.locator("td").nth(1).click(); // 아직 읽는 중
     await expect(tab("과학고")).toHaveAttribute("aria-selected", "true"); h.free(); await late(p); await shot(p, "weiz_두학교_과학고로"); await expect(tab("과학고")).toHaveAttribute("aria-selected", "true");
   } finally { await set(""); }
+});
+
+// 목록 121번: 저장한 바로 뒤(자소서가 새로 오기 전) 같은 첨삭을 다시 엶
+for (const ws of BOTH) test(`${WS[ws].name} 첨삭을 고쳐 저장한 바로 뒤 다시 [고치기]: 방금 저장한 메모로 열리고 이어 저장됨`, async ({ page: p }) => {
+  await db`delete from admission.annotations`; await call(ws, "admAnnotSave", { track_id: tid(ws, A), school: WS[ws].s, label: Q, quote: "가상 표시할", occurrence: 0, color: "red", memo: "처음 가상 메모", req: crypto.randomUUID() });
+  await openEssay(p, ws, A); const d = p.getByRole("dialog", { name: "첨삭 고치기" }), fix = p.locator(".ps-alist").getByRole("button", { name: "고치기", exact: true }), memo = d.locator("textarea"), put = () => d.getByRole("button", { name: "저장", exact: true }).click();
+  await fix.click(); await memo.fill("방금 고친 가상 메모"); const h = await holdNext(p, "admEssayGet"); await put(); await expect(d).toHaveCount(0); await expect.poll(h.held).toBe(true);
+  await fix.click(); await shot(p, `${ws}_121_첨삭_다시_열기`); await expect.soft(memo).toHaveValue("방금 고친 가상 메모"); await memo.fill("두 번째 고친 가상 메모"); await put(); await expect(d, "내 앞 저장을 다른 분 것으로 막지 않음").toHaveCount(0); h.free();
+  expect((await db`select memo from admission.annotations where track_id = ${tid(ws, A)}`).map((x) => x.memo)).toEqual(["두 번째 고친 가상 메모"]);
 });

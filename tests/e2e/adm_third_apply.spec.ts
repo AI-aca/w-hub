@@ -3,6 +3,7 @@
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { holdNext } from "./hold_kit";
 import { testDb } from "./test_db";
 
 const expect = base.configure({ timeout: 15_000 }), OWNER = "owner@test.kr", S: J = {}, db = testDb({ max: 1 }), shot = shooter("adm_third_apply");
@@ -150,4 +151,12 @@ test("작업공간 B 185 창을 연 사이 다른 분이 그 학생의 학급을
   await dlg(page).getByLabel("담당 선생님", { exact: true }).fill("내가친쌤"); await put(page); await late(page); await shot(page, "yonsei_10_학급_되돌림"); if (await dlg(page).count()) await put(page); await expect(dlg(page)).toHaveCount(0); expect(await now("yonsei", "class_group"), "다른 분이 바꾼 학급").toEqual({ 가상걸음갑: "B반", 가상걸음을: "A반", 가상걸음병: "B반" });
   await btn(page, "가상걸음갑", "지원학교 · 담당 고치기").click(); await expect(g).toHaveValue("B반"); await prof("yonsei", "가상걸음갑", { class_group: "A반" }); await g.selectOption("C반"); await put(page); await late(page); await shot(page, "yonsei_10_학급_같은칸");
   expect((await now("yonsei", "class_group")).가상걸음갑, "첫 [저장] 뒤").toBe("A반"); await expect(dlg(page)).toContainText(/다른 분|그사이|먼저/);
+});
+
+// 목록 121번: 저장한 바로 뒤(목록이 새로 오기 전) 같은 것을 다시 엶 → 방금 저장한 값 · 이어 저장해도 '다른 분이 먼저'로 막히지 않음
+for (const ws of BOTH) test(`${WS[ws].name} 입학요강 파일을 고쳐 저장한 바로 뒤 다시 [고치기]: 방금 저장한 이름으로 열리고 이어 저장됨`, async ({ page }) => {
+  await mats(ws); await openAs(page, OWNER, `/#/${ws}/apply/materials`, 60_000); await mbtn(page, F[0], "고치기").click(); await fd(page).getByLabel("파일 이름").fill("2027 가상방금고침.pdf");
+  const h = await holdNext(page, "admMatList"), put = () => fd(page).getByRole("button", { name: "저장", exact: true }).click(); await put(); await expect(fd(page)).toHaveCount(0); await expect.poll(h.held).toBe(true);
+  await page.getByRole("button", { name: /^2027 가상(가 요강|방금고침)\.pdf 고치기$/ }).click(); await shot(page, `${ws}_121_요강_다시_열기`); await expect.soft(fd(page).getByLabel("파일 이름")).toHaveValue("2027 가상방금고침.pdf");
+  await fd(page).getByLabel("파일 이름").fill("2027 가상두번고침.pdf"); await put(); await expect(fd(page), "내 앞 저장을 다른 분 것으로 막지 않음").toHaveCount(0); h.free(); expect((await files(ws)).map((x) => x[0])).toEqual(["2027 가상두번고침.pdf", F[1]]);
 });
