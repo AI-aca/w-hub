@@ -67,7 +67,7 @@ export const itemScore = (i: Item): string => `${{ att: "출결", book: "교재"
 export const VIEWS = [["now", "한 주씩 쓰기"], ["item", "한 항목씩 쓰기"], ["fill", "안 쓴 곳 보기"]] as const;
 export type View = typeof VIEWS[number][0];
 
-export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
+export const W = { skey: "", sdirty: -1, /** 주차 목록을 받는 중인 수 */ sbusy: 0, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 /** 평가·경보 기준이 바뀜: 받아 둔 주간 기록 표는 옛 셈 방식의 칸(발표 횟수 ↔ 0~5점) · 환산 글이라 버리고, 다음에 열 때 다시 받는다 */
@@ -92,16 +92,21 @@ export const statusKey = (term: number) => `${term}:${termDirty.n}`;
 /** keep = 보이는 표를 두고 새로 받음(같은 학기 — 칸을 넣은 뒤 입력 현황 수만 새로) */
 export async function loadStatus(app: App, term: number, keep = false): Promise<void> {
   const k = statusKey(term), got = freshStart(STAT);
-  W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n;
+  W.skey = k; W.serr = ""; W.sdirty = weeklyDirty.n; W.sbusy++;
   if (!keep) W.st = null;
   try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) { W.st = d; got(); } }
   catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
+  W.sbusy--;
   app.redraw();
 }
 /** 다른 메뉴 · 다른 화면에 다녀옴: 보이던 주 고르는 칸을 둔 채 뒤에서 새로 받는다(그사이 다른 분이 처음 기록을 넣은 주의 '기록 있음' · 새 주차) */
 export async function refreshStatus(app: App): Promise<void> {
-  const k = W.skey, was = W.st, n = weeklyDirty.n, got = freshStart(STAT), d = await behind(() => api<Status>("weekStatus", { term_id: S.termId }), () => W.skey === k && W.st === was);
-  if (d) { W.st = d; W.sdirty = n; got(); app.redraw(); }
+  const k = W.skey, was = W.st, n = weeklyDirty.n, got = freshStart(STAT);
+  W.sbusy++;
+  const d = await behind(() => api<Status>("weekStatus", { term_id: S.termId }), () => W.skey === k && W.st === was);
+  W.sbusy--;
+  if (d) { W.st = d; W.sdirty = n; got(); }
+  app.redraw();
 }
 /** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
 /** 이 표들을 본 뒤 다른 화면에서 저장이 있었으면 돌아올 때 새로 받는다(shell/fresh.ts) — 반편성에서 그만둠 · 그만둔 날 · 반 · 휴회를 고치고 보던 주로 돌아와도 새로 고칠 때까지 옛 명단이던 것(걷기 01-01) */

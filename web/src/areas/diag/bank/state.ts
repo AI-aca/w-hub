@@ -36,6 +36,8 @@ export const S = {
   parts: null as Parts | null,
   partsFor: 0,
   partsErr: "",
+  /** 보던 시험지가 새로 받은 목록에 없음(다른 분이 지움 — 목록 143번): 다른 시험지로 넘어가지 않고 알린다. 다른 시험지를 고르면 비운다(view.ts) */
+  gone: null as { id: number; name: string } | null,
   urls: new Map<number, string>(),
   /** 보기 주소를 받은 때(주소는 10분만 열린다 — dropOldUrls) */
   urlAt: new Map<number, number>(),
@@ -46,7 +48,7 @@ export const S = {
 /** 작업공간이 바뀌면 처음부터 */
 export function resetFor(ws: string): void {
   if (S.ws === ws) return;
-  Object.assign(S, { ws, papers: null, deleted: [], err: "", pid: 0, parts: null, partsFor: 0, partsErr: "" });
+  Object.assign(S, { ws, papers: null, deleted: [], err: "", pid: 0, parts: null, partsFor: 0, partsErr: "", gone: null });
   S.urls.clear();
 }
 
@@ -75,17 +77,20 @@ export function retryPapers(app: App): void { S.err = ""; app.redraw(); }
 export async function refreshPapers(app: App): Promise<void> {
   const ws = app.ws, on = papersTurn(), r = await behind(() => api<{ rows: Paper[] }>("bankPapers", { ws }), () => on() && app.ws === ws);
   if (!r) return;
-  const mine = S.papers?.find((p) => p.id === S.pid);
-  setPapers(mine && !r.rows.some((p) => p.id === mine.id) ? [...r.rows, mine] : r.rows);
+  const mine = S.papers?.find((p) => p.id === S.pid), lost = mine && !r.rows.some((p) => p.id === mine.id);
+  setPapers(lost ? [...r.rows, mine] : r.rows);
+  if (lost) { S.gone = { id: mine.id, name: mine.name }; failHandled("bankQuestions"); } // 지워진 시험지라 문항 받기도 실패한다 — 화면이 까닭을 알리므로 맨 위 붉은 줄로 또 말하지 않는다
   app.redraw();
 }
 /** 저장 응답의 목록(rows)을 그대로 넣는다 — 지운 시험지는 따로 */
 export function setPapers(rows: Paper[], withDeleted = rows.some((p) => p.deleted_at)): void {
   papersTurn(); // 앞서 보낸 목록 답이 늦게 와도 이 목록을 덮지 않게
+  const was = S.papers;
   S.papers = rows.filter((p) => !p.deleted_at);
+  if (S.gone && paperOf(S.gone.id)) S.gone = null; // 되살림
   // 저장 · 복사 · 삭제의 답에는 삭제한 시험지가 들어 있지 않다 — 그 답으로 비우면 펼쳐 둔 '삭제한 시험지'가 0개로 보였다(걷기 01-02). 되살려 살아 있는 것만 뺀다
   S.deleted = withDeleted ? rows.filter((p) => p.deleted_at) : S.deleted.filter((d) => !rows.some((p) => p.id === d.id));
-  if (S.pid && !S.papers.some((p) => p.id === S.pid)) { S.pid = 0; S.parts = null; S.partsFor = 0; }
+  if (S.pid && !S.papers.some((p) => p.id === S.pid)) { S.gone = { id: S.pid, name: [...rows, ...(was ?? [])].find((p) => p.id === S.pid)?.name ?? "" }; S.pid = 0; S.parts = null; S.partsFor = 0; }
 }
 
 export async function loadParts(app: App, id = S.pid): Promise<void> {
@@ -98,6 +103,7 @@ export async function loadParts(app: App, id = S.pid): Promise<void> {
   } catch (e) {
     if (S.pid !== id || !on()) return;
     S.partsErr = errMsg(e);
+    if (S.gone?.id === id) failHandled("bankQuestions");
   }
   app.redraw();
 }

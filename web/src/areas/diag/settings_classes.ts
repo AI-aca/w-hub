@@ -8,6 +8,7 @@ import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { goneSay } from "./common";
 import { askTook, type TookAsk } from "./took_ask";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
@@ -22,7 +23,7 @@ interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: st
 interface Clash { from: string; to: string; now?: Avg; kept?: Avg }
 type Avg = { listening: number; reading: number; writing: number; vocab: number; grammar: number; total: number | null };
 
-const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false, at: 0 }, turn = newest();
+const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false, at: 0, /** 보던 학년이 새로 받은 목록에 없음(다른 분이 모두 뺌) */ gone: "" }, turn = newest();
 
 async function load(app: App): Promise<void> {
   C.at = enterNo();
@@ -32,8 +33,10 @@ async function load(app: App): Promise<void> {
     if (!on()) return;
     C.err = "";
     if (dirty()) { const t = told(merge(r)); if (t) toast(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다.${t}`, "bad"); app.redraw(); return; } // 받는 사이 고치기 시작했으면 쓴 것을 남긴다
-    C.data = r; C.edit = null;
-    if (!C.grade || !C.data.grades.some((g) => g.grade === C.grade)) C.grade = C.data.grades[0]?.grade ?? "";
+    const had = !!cur() || (!!C.grade && C.gone === C.grade);
+    C.data = r; C.edit = null; C.gone = "";
+    // 보던 학년이 빠졌으면 첫 학년으로 넘어가지 않고 알린다 — 그대로 고치면 다른 학년의 학급 목록이 바뀐다(목록 143번)
+    if (!cur()) { if (had) C.gone = C.grade; else C.grade = C.data.grades[0]?.grade ?? ""; }
   } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
@@ -115,7 +118,7 @@ async function save(app: App): Promise<void> {
     C.data = r; C.edit = null;
     // 저장하는 동안 더 고친 것은 남긴다: 방금 새로 들어간 학급은 보낸 이름으로 서버가 준 번호를 찾아 붙인다(다음 저장이 같은 학급으로)
     if (left) { const now = cur()?.rows ?? []; C.edit = left.map((x) => (x.id || !sent.get(x) ? x : { ...x, id: now.find((y) => y.name === sent.get(x))?.id })); }
-    if (!r.grades.some((x) => x.grade === C.grade)) C.grade = r.grades[0]?.grade ?? "";
+    if (!left && !cur()) C.grade = r.grades[0]?.grade ?? "";
     if (r.conflict) toast(saidAs("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 다시 불러온 목록을 보고 다시 고쳐 주세요.", { of: ["grade"] }), "bad");
     else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
@@ -123,16 +126,16 @@ async function save(app: App): Promise<void> {
 
 /** tabs = 이 분이 볼 수 있는 설정 탭(학급 목록 · 학급 평균 — view.ts 가 권한으로 정함) */
 export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
-  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null }); void load(app); } else if (C.at !== enterNo() && !C.busy) void load(app);
+  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null, gone: "" }); void load(app); } else if (C.at !== enterNo() && !C.busy) void load(app);
   const hd = head({
     title: "온라인 진단 설정", tabs, tab: "classes",
-    primary: C.data && C.grade ? html`<button class="btn pri" data-testid="diag-classes-save" ?disabled=${C.busy || !dirty()} @click=${() => void save(app)}>저장</button>` : undefined,
+    primary: C.data && C.grade && (C.gone !== C.grade || C.edit) ? html`<button class="btn pri" data-testid="diag-classes-save" ?disabled=${C.busy || !dirty()} @click=${() => void save(app)}>저장</button>` : undefined,
     actions: html`<button class="btn" ?disabled=${C.busy} @click=${() => void reload(app)}>다시 불러오기</button>`,
   });
   if (!C.data) return withHead(hd, html`<div class="content">${C.err ? html`<div class="card"><div class="empty" role="alert">${C.err}</div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>`);
   const grades = C.data.grades.map((g) => g.grade);
   if (C.grade && !grades.includes(C.grade)) grades.push(C.grade);
-  const rows = rowsNow();
+  const rows = rowsNow(), gone = !!C.grade && C.gone === C.grade && !C.edit;
   const set = (next: Row[]) => { C.edit = next; app.redraw(); };
   const removed = C.data.removed.filter((r) => r.grade === C.grade);
   return withHead(hd, html`<div class="content diag">
@@ -147,7 +150,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
         if (!g) return;
         C.grade = g; C.newGrade = ""; C.edit = (cur()?.rows ?? []).map((r) => ({ ...r })); if (!C.edit.length) C.edit = [{ name: "", is_below: false }]; app.redraw(); }}>학년 추가</button>
     </div></div>
-    ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급</h3><span class="chip">${rows.filter((r) => r.name.trim()).length}개</span>
+    ${gone ? html`<div class="card"><div class="empty" role="alert" data-testid="pick-gone">${goneSay("학년", C.grade)}</div></div>` : C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급</h3><span class="chip">${rows.filter((r) => r.name.trim()).length}개</span>
       ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다. 미달반은 총점이 가장 낮은 학급 평균의 70%보다 낮을 때만 추천합니다.</span></div>
       <div class="cb"><div class="diag-classes" data-testid="diag-classes">${rows.map((r, i) => html`<div class="diag-class">
         <span class="diag-n">${i + 1}</span>

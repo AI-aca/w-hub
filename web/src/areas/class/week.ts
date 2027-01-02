@@ -25,6 +25,7 @@ import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, 
 import { outReady } from "./out_ready";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
+import { freshWeek, goneOf, goneSession } from "./week_gone";
 import { nowView } from "./week_now";
 import { nextWaitLine } from "./next_wait";
 import { SEL_FIT, SEL_LONG } from "./syllabus";
@@ -63,6 +64,9 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   // 주소 읽기 · 빈 칸 채우기(바꾸면 주소를 고쳐 쓴다 — 새로 고쳐도 같은 표)
   const [v0, c0, s0, x0] = parts;
   const view: View = VIEWS.some(([k]) => k === v0) ? v0 as View : "now";
+  // 주소에 적힌 반 · 과목 · 주 · 항목이 목록에서 빠졌으면 다른 것으로 넘어가지 않고 알린다(입력 현황은 모든 반을 보이고 칠 칸이 없다)
+  const gone = view === "fill" ? null : goneOf(app, st, view, c0, s0, x0 ?? "");
+  if (gone) return shell(gone);
   const fc = firstCol(st)!;
   let cls = Number(c0) || 0, sub = Number(s0) || 0;
   if (!st.cols.some((c) => c.class_id === cls)) { cls = fc.class_id; sub = fc.subject_id; }
@@ -79,7 +83,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
   else x = x === "all" || x === "mine" ? x : st.cols.some((c) => myCol(st, c)) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
-  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
+  if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { if (!x0) freshWeek(); replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
 
   // 보기 탭(이번 주 · 항목별 · 입력 현황): 조건 줄 맨 앞(lead). 반 · 과목은 보기를 바꿔도 그대로
   const vt = html`<div class="seg" role="tablist" aria-label="보기">${VIEWS.map(([k, l]) => html`<button role="tab" class=${k === view ? "on" : ""} aria-selected=${k === view ? "true" : "false"}
@@ -104,6 +108,8 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     if (W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true); // 주 고르기의 '기록 있음'도 방금 저장한 것까지
   }
   const sh = W.key === sheetKey(cls, sub, wk, sid) ? W.sheet : null;
+  const moved = sh && !W.err ? goneSession(app, sh, p, wk, sid) : null;
+  if (moved) return shell(moved, { cond });
   const ed = !!sh?.can_edit;
   return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
     { cond,
