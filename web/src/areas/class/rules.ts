@@ -178,7 +178,7 @@ async function saveRules(app: App): Promise<void> {
   if (why && !(await ask("평가·경보 기준 바꾸기", why, "바꾸기"))) return;
   // 409 뒤 다시 받기·묻기 동안에도 [저장]을 다시 누르지 못하게(UX 3차 점검 3)
   R.saving = true; app.redraw();
-  const LOST = lostAt(c, at), more = typedMore(() => R.form), done = SW.start(), wait = SW.now(), body = { course_id: c, ...scope, ...structuredClone(f), from };
+  const LOST = lostAt(c, at), more = typedMore(() => R.form), done = SW.start(), wait = SW.now(), body = { course_id: c, ...scope, rules_at: at, ...structuredClone(f), from }; // rules_at: 어느 기준의 저장인지(0 = 과정 공통) — 서버는 보지 않고, 같은 기준이 저장되면 아래 알림을 거두는 데만 쓴다
   try {
     const got = await saveOnce(app, "rules", () => api<{ rules: Rules; own_terms?: number[] }>("rulesSave", { ...body, ...LOST.of(body) })); // 답만 잃고 다시 누르면 서버가 내 앞 저장으로 알아본다
     LOST.done(body);
@@ -190,17 +190,15 @@ async function saveRules(app: App): Promise<void> {
     toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
     done(true);
   } catch (e) {
-    const left = SW.now() !== wait; // 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다
     done(false); LOST.lost(body, refused(e));
     if (!isCode(e, "conflict")) { toast(errMsg(e), "bad", { away: true }); return; }
-    const said = left ? saidAs("다른 분이 먼저 바꿔 평가·경보 기준이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 고쳐 주세요.", { why: errMsg(e), of: ["course_id", "term_id"] }) : "";
-    if (left) failHandled("rulesSave"); // 위 알림이 까닭까지 말한다
+    const said = saidAs("다른 분이 먼저 바꿔 평가·경보 기준이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 고쳐 주세요.", { why: errMsg(e), of: ["course_id", "rules_at"] });
+    failHandled("rulesSave"); // 아래가 어느 길로든 창이나 알림으로 말한다 — 위 띠로 또 알리지 않게
     const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c, ...scope }).catch(() => null))?.rules;
     const here = R.course === c && R.at === at;
-    // 떠났으면 묻지 않고 알린다. 버리고 남은 옛 기준을 새 기준과 견주면 '고친 것'이 되어, 돌아와 [저장]을 누르면 다른 분의 기준이 옛것으로 되돌아갔다(142번). 돌아와 다시 고치던 값이 있으면 아래에서 묻는다
-    if (left && !(here && edited())) { if (here && now) { R.rules = now; R.form = structuredClone(now); clearSaveState("rules"); } toast(said, "bad", { away: true }); return; }
+    // 저장을 기다리다가, 또는 새 기준을 받는 사이에 고친 것을 버리고 떠났으면(남은 고친 것이 없음) 묻지 않고 알린다. 버리고 남은 옛 기준을 새 기준과 견주면 '고친 것'이 되어, 돌아와 [저장]을 누르면 다른 분의 기준이 옛것으로 되돌아갔다(142번). 돌아와 다시 고치던 값이 있으면 아래에서 묻는다
+    if (!here || !edited()) { if (here && now) { R.rules = now; R.form = structuredClone(now); clearSaveState("rules"); } toast(said, "bad", { away: true }); return; }
     if (!now) { toast(errMsg(e), "bad"); return; }
-    if (!here) return;
     R.rules = now;
     const fresh = await ask("다른 분이 먼저 바꿨습니다",
       `화면을 연 뒤에 ${by(app, now) ? `${by(app, now)} 님이` : "다른 분이"} 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
