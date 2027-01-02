@@ -8,7 +8,9 @@ import { calYear as Y } from "./naesin_year";
 import { holdAnswers, listen, quiet } from "./slow_kit";
 
 test.describe.configure({ mode: "default", timeout: 150_000 });
-const WS = "weiz", S: J = {}, LOAD = { timeout: 30_000 }, OWNER = "owner@test.kr", A = "가상학하나", B = "가상학두리", C = "가상학세찬", shot = shooter("slow_filter_student");
+const WS = "weiz", S: J = {}, LOAD = { timeout: 30_000 }, OWNER = "owner@test.kr", A = "가상학하나", B = "가상학두리", C = "가상학세찬", snap = shooter("slow_filter_student");
+/** 사진은 두 너비로(1707 · 1280) */
+const shot = async (p: Page, n: string): Promise<void> => { await snap(p, `${n}_1707`); await p.setViewportSize({ width: 1280, height: 720 }); await snap(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeAll(async ({ playwright }) => {

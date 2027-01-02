@@ -7,7 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../../shared/core/api";
 import { SECTION_KO } from "../../../shared/core/diag_calc";
 import { lostKeys, sendKeys } from "../../../shared/core/resend";
-import { href, withQ } from "../../../shared/core/route";
+import { href, onlyHere, withQ } from "../../../shared/core/route";
 import { table, type Col, type TableState } from "../../../shared/ui/table";
 import { saidAs } from "../../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../../shared/ui/ui";
@@ -189,7 +189,7 @@ function paperDialog(app: App, p: Paper | null): void {
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
   </div></div><div class="df">
     ${p && admin ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
-      if (await ask("시험지 삭제", `‘${p.name}’ 시험지를 삭제할까요? 삭제한 시험지는 관리 권한으로 ‘삭제한 시험지 보기’에서 되살릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankPaperDelete", { id: p.id, ver: at?.ver ?? p.ver }, "시험지를 삭제했습니다.");
+      if (await ask("시험지 삭제", `‘${p.name}’ 시험지를 삭제할까요? 삭제한 시험지는 관리 권한으로 ‘삭제한 시험지 보기’에서 되살릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankPaperDelete", { id: p.id, ver: at?.ver ?? p.ver }, "시험지를 삭제했습니다.", () => { if (showDeleted) void loadPapers(app, true); }); // 펼쳐 둔 '삭제한 시험지'에 바로
     }}>삭제</button>
     <button class="btn" ?disabled=${sv.busy || !p.q_count && !p.bundle_count} @click=${() => void clear(at ?? p, redraw, close)}>비우기</button>` : nothing}
     ${p && ed ? html`<button class="btn" data-testid="diag-paper-copy" ?disabled=${sv.busy} @click=${() => void go(close)(() => copyDialog(app, p))}>복사…</button>` : nothing}
@@ -197,9 +197,9 @@ function paperDialog(app: App, p: Paper | null): void {
     <div class="sp"></div><button class="btn" @click=${close}>${ed ? "취소" : "닫기"}</button>
     ${ed ? html`<button class="btn pri" data-testid="diag-paper-save" ?disabled=${sv.busy || !f.name.trim()} @click=${async () => {
       if (!f.time_limit_min.trim()) { err = NO_TIME; redraw(); return; }
-      const v = values();
+      const v = values(), here = onlyHere(true);
       if (at) await send(redraw, close, "bankPaperSave", { id: at.id, ver: at.ver, values: v }, "저장했습니다.");
-      else await send(redraw, close, "bankPaperSave", { ...keys.of(v), values: v }, "시험지를 만들었습니다.", (r) => { keys.done(v); if (r.id) pickPaper(app, r.id); }, // 만든 시험지를 바로 고름(왼쪽 위 칸)
+      else await send(redraw, close, "bankPaperSave", { ...keys.of(v), values: v }, "시험지를 만들었습니다.", (r) => { keys.done(v); const id = r.id; if (id) here(() => pickPaper(app, id)); }, // 만든 시험지를 바로 고름(왼쪽 위 칸). 기다리는 사이 다른 화면 · 다른 시험지로 갔으면 그대로 둔다(치던 점수가 사라졌다 — 걷기 01-02)
         (e) => { keys.lost(v, refused(e)); if (e instanceof ApiError && e.sent) void loadPapers(app, showDeleted); }); // 앞서 들어간 시험지가 바뀌어 있으면 창 뒤 목록도 새로
     }}>${at ? "저장" : "만들기"}</button>` : nothing}</div>`, { leave: ed ? savingLeave(() => sv.busy) : null });
 }

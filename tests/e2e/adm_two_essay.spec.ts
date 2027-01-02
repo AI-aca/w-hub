@@ -241,7 +241,7 @@ test("작업공간 A 두 학교에 지원한 학생을 새로 읽는 중에 [과
 for (const ws of BOTH) test(`${WS[ws].name} 첨삭을 고쳐 저장한 바로 뒤 다시 [고치기]: 방금 저장한 메모로 열리고 이어 저장됨`, async ({ page: p }) => {
   await db`delete from admission.annotations`; await call(ws, "admAnnotSave", { track_id: tid(ws, A), school: WS[ws].s, label: Q, quote: "가상 표시할", occurrence: 0, color: "red", memo: "처음 가상 메모", req: crypto.randomUUID() });
   await openEssay(p, ws, A); const d = p.getByRole("dialog", { name: "첨삭 고치기" }), fix = p.locator(".ps-alist").getByRole("button", { name: "고치기", exact: true }), memo = d.locator("textarea"), put = () => d.getByRole("button", { name: "저장", exact: true }).click();
-  await fix.click(); await memo.fill("방금 고친 가상 메모"); const h = await holdNext(p, "admEssayGet"); await put(); await expect(d).toHaveCount(0); await expect.poll(h.held).toBe(true);
+  await p.getByRole("tab", { name: /^문장 표시/ }).click(); await fix.click(); await memo.fill("방금 고친 가상 메모"); const h = await holdNext(p, "admEssayGet"); await put(); await expect(d).toHaveCount(0); await expect.poll(h.held).toBe(true);
   await fix.click(); await shot(p, `${ws}_121_첨삭_다시_열기`); await expect.soft(memo).toHaveValue("방금 고친 가상 메모"); await memo.fill("두 번째 고친 가상 메모"); await put(); await expect(d, "내 앞 저장을 다른 분 것으로 막지 않음").toHaveCount(0); h.free();
   expect((await db`select memo from admission.annotations where track_id = ${tid(ws, A)}`).map((x) => x.memo)).toEqual(["두 번째 고친 가상 메모"]);
 });

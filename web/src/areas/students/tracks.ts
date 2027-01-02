@@ -146,7 +146,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
       // 입시 화면 머리(admission/work.ts)와 같이: 관리 중인 다른 입시 관리 줄이 없으면 자소서·면접·지원·합격 목록에서 빠지므로 그 목록의 왼쪽 명단에서도 뺀다(셋째 찾기 시험 A27)
       if (!on && !d.sci_regs.some((x) => x.id !== g.id && x.status === "active" && x.work_manage !== false)) stuDrop(o.studentId, ["essay", "interview", "apply"]);
       o.reload?.();
-    } catch (e) { g.work_manage = was; toast(errMsg(e), "bad"); }
+    } catch (e) { g.work_manage = was; toast(errMsg(e), "bad"); o.reload?.(); } // 막혀도 다시 읽어 다음 누름이 새 번호로(아래 save 와 같음) — 전에는 새로 고침 전까지 계속 막혔다
     o.setBusy(false);
   };
   /** 저장했으면 true */

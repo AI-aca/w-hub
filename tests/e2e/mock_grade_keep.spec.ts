@@ -116,3 +116,12 @@ test("학년 칸을 마우스로 잇달아 두 줄 펼쳐도, 둘째 줄을 펼�
   await expect(d).toContainText("가상나", LOAD); await expect(d).toContainText("중2"); expect((await grades(rq)).가상나).toBe("중2");
   await d.getByRole("button", { name: "그대로 두기" }).click(); await expect(b).toHaveValue("중2"); expect(await grades(rq)).toMatchObject({ 가상가: "중1", 가상나: "중2" });
 });
+
+test("다음 줄의 학년 칸을 누른 뒤에 앞 줄의 고름이 늦게 와도, 그사이 다른 분이 바꾼 앞 줄의 학년을 덮지 않고 묻는다", async ({ page: p, request: rq }) => {
+  await call(rq, "mockTakerAdd", { id: S.e, student_ids: NAMES.map((n) => S.ids[n]) });
+  await openAs(p, ME, `/#/weiz/mock/${S.e}/input`, 60_000); const a = gr(p, "가상가"), b = gr(p, "가상나"), d = p.locator("dialog[open]"); await expect(a).toBeVisible(LOAD);
+  await a.focus(); await p.keyboard.press("Space"); await theirs(p, rq, "가상가", "중2"); // 시험 크롬은 글쇠로 고르는 때마다 바로 고름을 보내 이 차례가 저절로 나지 않는다(다섯 길로 잼) → 누름만 먼저 보낸다
+  await b.dispatchEvent("mousedown"); await a.selectOption("중1");
+  await expect(d).toContainText("가상가", LOAD); await expect(d).toContainText("중2"); expect((await grades(rq)).가상가).toBe("중2");
+  await d.getByRole("button", { name: /그대로 두기/ }).click(); await expect(a).toHaveValue("중2"); expect((await grades(rq)).가상가).toBe("중2");
+});
