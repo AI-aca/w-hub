@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
+import { holdAnswers } from "./slow_kit";
 
 test.describe.configure({ mode: "default", timeout: 90_000 });
 test.use({ actionTimeout: 20_000 });
@@ -65,6 +66,22 @@ test("넣은 기록을 고칠 때는 그 기록의 학년 · 그만두면 대상
   await enter(page); await page.getByTestId("diag-man-list").locator("tr", { hasText: "가상옛중3" }).getByRole("button", { name: "고치기" }).click();
   await expect(name(page)).toHaveValue("가상옛중3", LOAD); await expect(grade(page)).toHaveValue("중3");
   await page.getByRole("button", { name: "고치기 그만두기" }).click(); await expect(any(page)).toHaveCount(0); await expect(grade(page)).toHaveValue("중2");
+});
+
+test("[넣기]의 답을 기다리는 사이 다음 학생의 학년을 고름: 묻는 동안 답이 와 칸이 비워져도 고른 학년이 남고 그 학년으로 들어감", async ({ page }) => {
+  await enter(page); await expect(grade(page)).toHaveValue("중2", LOAD); const h = await holdAnswers(page, ["diagManualSave"]);
+  await name(page).fill("가상앞아이"); await page.getByTestId("diag-man-sections").click(); await page.getByLabel("독해 점수", { exact: true }).fill("2"); await page.getByTestId("diag-man-save").click(); await h.wait(1);
+  await grade(page).selectOption("중3"); await expect(asked(page)).toBeVisible(); await h.free(); await expect(name(page), "답이 와 칸을 비움").toHaveValue("", LOAD);
+  await asked(page).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(grade(page)).toHaveValue("중3");
+  await put(page, "가상다음아이"); expect([await gradeOf("가상앞아이"), await gradeOf("가상다음아이")]).toEqual([["중2"], ["중3"]]);
+});
+
+test("학년을 묻는 사이 [고치기]로 부른 기록이 열림: [바꾸기]를 눌러도 그 기록의 학년은 그대로", async ({ page }) => {
+  await call("diagManualSave", { paper_id: S.p.pid, client_key: key(), values: { taker_name: "가상고칠중2", grade: "중2", class_name: "", test_date: "2026-03-03", mode: "sections", items: {}, sections: { Reading: 1 } } });
+  await enter(page); await expect(grade(page)).toHaveValue("중2", LOAD); const h = await holdAnswers(page, ["diagGradeGet"]);
+  await page.getByTestId("diag-man-list").locator("tr", { hasText: "가상고칠중2" }).getByRole("button", { name: "고치기" }).click(); await h.wait(1);
+  await grade(page).selectOption("중3"); await expect(asked(page)).toBeVisible(); await h.free(); await expect(name(page)).toHaveValue("가상고칠중2", LOAD);
+  await asked(page).getByRole("button", { name: "바꾸기", exact: true }).click(); await expect(any(page)).toHaveCount(0); await expect(grade(page)).toHaveValue("중2");
 });
 
 test("대상 학년이 없거나 등록 학년에 없는 시험지: 빈칸으로 시작하고 묻지 않음 · 시험지를 바꾸면 그 시험지의 대상 학년", async ({ page }) => {
