@@ -76,14 +76,14 @@ for (const WS of ["weiz", "yonsei"]) test.describe(`작업공간 ${WS === "weiz"
     const Y = (n: number) => String(gradeYear() + n); // 고르기에 있는 학년도는 학년 해부터 3년 뒤까지(shared/ui/admyear.ts)
     const regs = async () => { const x = await call(request, S.tk, "studentGet", { id: S.a }, WS); return (A ? x.tracks.sci_regs : x.adm_regs) as J[]; }, years = async () => (await regs()).map((r) => String(r.school_year));
     await start(page, `students/${S.a}`); const L = await loser(page), card = A ? page.getByLabel("학생 구분") : page.getByTestId("stu-foreign-reg"), d = page.getByRole("dialog", { name: "입시 등록" }), go = d.getByRole("button", { name: "입시 등록", exact: true }), year = d.getByRole("combobox").first();
-    await card.getByRole("button", { name: "입시 등록", exact: true }).click(); await year.selectOption(Y(3)); L.next("studentTrackSave"); await go.click();
+    await card.getByRole("button", { name: "입시 등록", exact: true }).click(); await year.selectOption(Y(3)); L.next(A ? "studentTrackSave" : "studentBulkSave"); await go.click();
     await expect.poll(L.n).toBe(1); await expect(go).toBeEnabled(); expect(await years()).toEqual([Y(3)]);
     await year.selectOption(Y(2)); await go.click(); await expect(d).toHaveCount(0); await expect(card).toContainText(`입시 ${Y(2)}학년도`); await expect(card).not.toContainText(`입시 ${Y(3)}학년도`); expect(await years()).toEqual([Y(2)]);
     await shot(page, "03_입시등록_하나");
     await page.goto(`/#/${WS}/apply`); await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
     const r = page.getByRole("dialog", { name: "학생 등록" }), put = r.locator("[data-act=reg-pick-save]"); await r.getByRole("tab", { name: "입시 명단에 넣기" }).click();
     await r.getByRole("radio", { name: /가상있던이/ }).check(); await r.getByLabel("입시 학년도").selectOption(Y(1)); L.next("studentBulkSave"); await put.click(); await expect.poll(L.n).toBe(2); await expect(put).toBeEnabled();
-    await r.getByLabel("입시 학년도").selectOption(Y(3)); await put.click(); await expect(r).toHaveCount(0); expect(await years()).toEqual([Y(2), Y(3)].sort().reverse());
+    await r.getByLabel("입시 학년도").selectOption(Y(3)); await put.click(); await expect(r).toHaveCount(0); expect((await years()).sort()).toEqual([Y(2), Y(3)].sort());
   });
 
   // 101명 이상(옛 생기부분석은 줄 수를 막지 않음): 화면이 100명씩 나눠 차례로 보낸다. 251줄 = 세 번

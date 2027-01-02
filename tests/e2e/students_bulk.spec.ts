@@ -181,7 +181,7 @@ for (const ws of ["weiz", "yonsei"]) {
     const db = testDb(), c0 = ((await call1(request)).centers as J[]).find((c) => c.workspace_id === ws && c.active !== false && c.kind !== "past")!;
     try {
       await open(page, "owner@test.kr", `/#/${ws}/students/new/many`);
-      await form(page).getByLabel("모두 이 센터로").selectOption({ label: c0.name });
+      if (ws === "weiz") await form(page).getByLabel("모두 이 센터로").selectOption({ label: c0.name }); // 작업공간 B 는 센터가 하나라 고르기가 없음
       await row(page, 1, "이름").fill("물림가");
       await row(page, 2, "이름").fill("물림나");
       const lk = (n: string) => `student-name|${ws}|${c0.id}|${n}`;
