@@ -31,7 +31,7 @@ export function ensureLogs(app: App): void {
   const q = app.route.q;
   if (qChanged("adminLogs", q)) {
     const next = { q: q.q ?? "", act: q.k ?? "", ws: q.w ?? "", from: q.from ?? "", to: q.to ?? "" };
-    if (next.q !== S.q || next.act !== S.act || next.ws !== S.ws || next.from !== S.from || next.to !== S.to) { Object.assign(S, next); S.rows = null; S.err = ""; } // 조건이 바뀌면 앞 조건의 실패 글도 지우고 새로 받음(#161 두 번째 확인 검수 낮음 5)
+    if (next.q !== S.q || next.act !== S.act || next.ws !== S.ws || next.from !== S.from || next.to !== S.to) { Object.assign(S, next); S.rows = null; S.err = ""; S.seq++; S.busy = false; } // 조건이 바뀌면 앞 조건의 실패 글도 지우고 새로 받음(#161 두 번째 확인 검수 낮음 5). 받는 중이던 앞 조건의 답은 버린다 — 버리지 않으면 조건은 '전체'인데 거른 줄만 보였다(걷기 01-02)
   }
   if (!S.rows && !S.busy && !S.err) void loadLogs(app, false);
 }

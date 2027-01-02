@@ -7,7 +7,7 @@
 //   온라인 진단: [같은 이름 검색]가 아직 학생과 이어지지 않은 응시를 명단과 견주어 넣고, 오른쪽 첫 화면은 '한 번에 잇기' 표(merge_diag_view.ts, 좁은 폭은 ?b=1).
 //   추천은 표시만 한다(서버 lib/merge_review.ts judge). 자동으로 합치지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { href, onlyHere, withQ } from "../../shared/core/route";
 import { ask } from "../../shared/ui/dialog";
 import { errMsg } from "../../shared/ui/ui";
@@ -169,7 +169,13 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" |
     // 응시를 골라 정했으면 남은 응시의 건을 이어서 연다
     if (r.rest) { reload(app, here(app, { i: r.rest }), at); return; }
     reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: it.plan?.grp ?? bulk }), at);
-  } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
+  } catch (e) {
+    S.busy = false; S.msg = { kind: "bad", text: errMsg(e) };
+    if (!(e instanceof ApiError && e.code === "conflict")) { app.redraw(); return; }
+    // 그사이 다른 분이 정했거나 자료가 바뀜: '다시 불러오세요'라고만 하고 옛 목록을 두면 누를 곳이 없었다(걷기 01-02) → 목록을 새로 받고, 누른 건이 누구였는지 까닭과 함께 남긴다
+    S.msg.text = `${nm(it.name, it.no)} — ${S.msg.text.replace(/ ?다시 불러(오세요|온 뒤 고르세요)\.$/, "")} 목록을 다시 불러왔습니다.`;
+    reload(app, here(app, { i: it.id, b: it.plan?.grp ?? bulk }), at);
+  }
 }
 
 /** 되돌리기. 막히면 그 건 아래에 까닭과, 같은 학생에 그 뒤 합친 다른 건(두 탭 모두)을 먼저 되돌릴 건으로 */
