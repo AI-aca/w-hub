@@ -22,7 +22,7 @@ import { termUsed } from "../../lib/weekly_rules_used.ts";
 import { type Adm, admission, type Cut, cutBySchool, fullMean, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
 import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "../../lib/weekly_report.ts";
-import { round1 } from "../../lib/round1.ts";
+import { R9, round1 } from "../../lib/round1.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
@@ -278,7 +278,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const part = r.trend.filter((x) => x.part).map((x) => x.round);
     const sum = miss.length ? null : r.trend.reduce((p, x) => p + x.comp, 0);
     const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null;
-    const grp = grpOfRow(r), rec = grp.find((g) => g.m != null && g.m >= 0) ?? [...grp].filter((g) => g.m != null).sort((a, b) => b.m! - a.m!)[0];
+    const grp = grpOfRow(r), rec = grp.find((g) => g.m != null && g.m >= 0) ?? [...grp].filter((g) => g.m != null).sort((a, b) => R9(b.m!) - R9(a.m!))[0];
     const sw = strengths(r, st, [], nameOf, undefined, undefined, undefined, full);
     const x = pm("comp"), y = pc("comp");
     const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, full, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });
