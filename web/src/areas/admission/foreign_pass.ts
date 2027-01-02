@@ -13,7 +13,7 @@ import type { Col } from "../../shared/ui/table";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { L, label, loadList, regSaved, reloadAfter, type Row, sch, shownIn } from "./state";
+import { L, label, loadList, regSaved, reloadAfter, type Row, sch, SHOWN, shownIn } from "./state";
 import { askSwap, copyLink, copySms, copyRenewed, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, savePass } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
 import { targetAdd } from "./wide";
@@ -76,6 +76,7 @@ const editAt = (r: Row) => ({ target: foTarget(r.target_school), teacher: r.teac
 
 /** [입시 정보] 창(작업공간 B) */
 export function foEditDialog(app: App, r: Row): void {
+  const listed = SHOWN.ids().includes(r.track_id); // 창을 열 때 표에 보이던 줄인지(저장 뒤 빠졌으면 알림)
   const admin = can(app, "admission", "admin"), was = () => foTarget(r.target_school); // 막힌 뒤 새 줄로 바뀌므로 부를 때마다 읽는다
   const f = { ...editAt(r), busy: false, saving: false, err: "", kept: false }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.target !== was() || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
@@ -130,7 +131,7 @@ export function foEditDialog(app: App, r: Row): void {
       regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
       if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
-      void reloadAfter(app, r.track_id);
+      void reloadAfter(app, r.track_id, listed);
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });
 }

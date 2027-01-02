@@ -131,9 +131,10 @@ export function stayed(): () => boolean {
 /** 목록 표에 지금 보이는 줄의 등록 번호(view.ts 가 넣는다 — 조건 · 빠른 거름까지) */
 export const SHOWN = { ids: (): number[] => [] };
 export const GONE = "저장했습니다. 지금 고른 조건에서는 보이지 않습니다.";
-/** 줄 하나를 저장한 뒤 목록을 새로 받는다. 그 줄이 고른 조건에서 벗어났거나 그사이 다른 분이 입시를 끝내 빠졌으면 그렇다고 알린다(말없이 사라진 것으로 보이지 않게, 틀316) */
-export async function reloadAfter(app: App, trackId: number): Promise<void> {
-  const was = SHOWN.ids().includes(trackId), here = stayed();
+/** 줄 하나를 저장한 뒤 목록을 새로 받는다. 그 줄이 고른 조건에서 벗어났거나 그사이 다른 분이 입시를 끝내 빠졌으면 그렇다고 알린다(말없이 사라진 것으로 보이지 않게, 틀316).
+ *  was = 고치기 창을 열 때 보이던 줄인지: 저장하는 사이 더 고쳐 두 번 저장하면 줄은 첫 저장 때 이미 빠져 있다 */
+export async function reloadAfter(app: App, trackId: number, was: boolean): Promise<void> {
+  const here = stayed();
   L.data = null; await loadList(app);
   const d = L.data as ListResp | null;
   if (was && here() && d && !SHOWN.ids().includes(trackId)) toast(GONE, "ok", { away: true });
