@@ -75,9 +75,9 @@ function cutsOf(p: HTMLElement, height: number, page: number): { cuts: Cut[]; he
 }
 
 let saving = false;
-/** 화면 단추의 [PDF로 저장]: 저장하는 동안 또 눌러도 한 번만 · 못 하면 알림 */
+/** 화면 단추의 [PDF로 저장]: 저장하는 동안 또 누르면 둘째는 버리고 알림(다른 학생에서 누른 것이 말없이 사라지지 않게 — 할 일 150번) · 못 하면 알림 */
 export async function savePdf(j: PaperJob & { name: string }): Promise<void> {
-  if (saving) return;
+  if (saving) return toast("앞의 PDF를 만드는 중입니다. 끝난 뒤 다시 눌러 주세요.", "warn");
   saving = true;
   try { await savePapers(j); } catch (e) { toast(errMsg(e), "bad"); } finally { saving = false; }
 }
@@ -138,8 +138,9 @@ export async function savePapers(j: PaperJob & { name: string; css?: () => Promi
         cv.width = cv.height = 0; // 쪽이 많을 때 휴대폰 메모리가 모자라지 않게 곧바로 비움
       }
     }
-    download(pdfOfJpegs(jpgs, plan.flatMap((x) => x.cuts.map(() => x.land))), safeName(`${j.name}.pdf`), "application/pdf");
-    toast(`PDF를 저장했습니다. (${total}쪽)`, "ok");
+    const file = safeName(`${j.name}.pdf`);
+    download(pdfOfJpegs(jpgs, plan.flatMap((x) => x.cuts.map(() => x.land))), file, "application/pdf");
+    toast(`PDF를 저장했습니다. (${total}쪽) ${file}`, "ok");
     return total;
   } finally { render("", root); host.remove(); }
 }

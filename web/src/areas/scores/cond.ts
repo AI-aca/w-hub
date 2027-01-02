@@ -68,7 +68,7 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
       <datalist id=${o.id}>${o.all.map((x) => html`<option value=${x.label}></option>`)}</datalist>`)}
     ${o.find ? nothing : html`
     ${cf(html`<select class="sel mk-stu" aria-label="학생" @change=${(e: Event) => goTo((e.target as HTMLSelectElement).value)}>
-      ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : o.ready === "fail" ? "받지 못함" : "학생 없음"}</option>`}
+      ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : o.ready === "fail" ? "받지 못함" : "학생 없음"}</option>`}${o.list.length && !o.cur ? html`<option value="" disabled .selected=${live(true)}>학생 고르기</option>` : nothing}
       ${o.list.map((x) => html`<option value=${x.key} .selected=${live(x.key === o.cur)}>${x.label}</option>`)}</select>`)}
     ${cf(html`<span class="mk-step"><button class="btn sm" @click=${() => step(-1)}>앞 학생</button><button class="btn sm" @click=${() => step(1)}>다음 학생</button></span>`)}`}`;
 }
@@ -89,7 +89,7 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   // 시험 고르기 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10). 모의고사 설정에서는 이 칸이 화면의 첫 칸(9-2)
   const ex = mine.find((e) => e.id === o.id), name = (e: (typeof mine)[number]) => `${e.round}차 · ${e.title} · ${e.takers}명`;
   const lead = !trend && mine.length ? cf(html`<select class="sel mk-exam" aria-label="시험" title=${ex ? name(ex) : nothing} @change=${(e: Event) => goExam((e.target as HTMLSelectElement).value)}>
-      ${mine.map((e) => html`<option value=${String(e.id)} .selected=${live(e.id === o.id)}>${name(e)}</option>`)}</select>`) : undefined;
+      ${o.id && !ex ? html`<option value="" disabled .selected=${live(true)}>시험 고르기</option>` : nothing}${mine.map((e) => html`<option value=${String(e.id)} .selected=${live(e.id === o.id)}>${name(e)}</option>`)}</select>`) : undefined;
   // 접힌 요약에는 고르기 칸(lead)에 안 보이는 조건만 — 시험은 고르기 칸이 늘 보이므로 고르기 칸이 없을 때만 적는다(390 에서 같은 시험이 두 번 보이던 것)
   const summary = [`${M.year}학년도`, trend || lead ? "" : ex ? `${ex.round}차 · ${ex.title}` : "시험 없음",
     ...(onlyExam ? [] : [M.center || "전체 센터", o.grades === false ? "" : grade || "전체 학년", M.showPast ? "과거 자료 보기" : "", o.stuLabel ?? ""])].filter(Boolean).join(" · ");

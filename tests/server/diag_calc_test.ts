@@ -10,7 +10,7 @@ import * as O0 from "./wdiag/calc_original.js";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
 import * as W from "../../supabase/functions/api/lib/diag_calc.ts";
-import { fix1, pct0, pct1 } from "../../supabase/functions/api/lib/round1.ts";
+import { fix1, pct0, pct1, R9 } from "../../supabase/functions/api/lib/round1.ts";
 
 const SEEDS = [20261217, 8031, 42, 7];
 const CASES = Number(Deno.env.get("DIAG_CALC_CASES") ?? 5000);
@@ -66,6 +66,18 @@ const origRec = (x: W.DiagRecord): J => ({ 학년: x.grade, 등록학급: x.clas
 /** 원본 학급 평균 결과(한글 열쇠) → W-HUB 꼴 */
 const fromOrig = (o: J | null): W.AvgSet | null => o == null ? null : Object.fromEntries(Object.entries(o).map(([k, v]) => [k === "총점" ? "total" : k.replace(/_점수$/, ""), v]));
 
+/** 추천이 견주는 학급과 평균(원본 차례: 설정 Total 이 있는 등록 학급, 없으면 기록에 나온 학급) — 일부러 다른 곳을 좁게 가려내는 데만 씀 */
+function candidates(ctx: W.ClassCtx, grade: string | null): { cls: string; avg: number }[] {
+  const set = W.settingTotals(ctx, grade);
+  if (set.length) return set.map((x) => ({ cls: x.cls, avg: x.total }));
+  const g = W.normGrade(grade ?? ""), by: Record<string, number[]> = {};
+  for (const x of ctx.records) if (x.class_name && W.normGrade(x.grade ?? "") === g && !W.isBelow(ctx, grade ?? "", x.class_name)) (by[x.class_name] ??= []).push(Number(x.total || 0));
+  return Object.entries(by).map(([c, v]) => {
+    const s = ctx.avgs.find((a) => W.normGrade(a.grade) === g && a.class_name.trim() === c.trim());
+    return { cls: c, avg: s && s.total != null ? Number(s.total) : v.reduce((a, b) => a + b, 0) / v.length };
+  });
+}
+
 for (const seed of SEEDS) {
   Deno.test(`원본 학급 추천(두 길)·학급 평균·최저학급·평균 편차·백분위와 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
     const r = rng(seed);
@@ -73,7 +85,11 @@ for (const seed of SEEDS) {
       const w = world(r), ctx = load(w);
       const grade = r() < 0.05 ? (r() < 0.5 ? null : "") : w.pick(w.pick(GRADES));
       for (const t of [null, NaN, 0, Math.floor(r() * 111), Math.round(r() * 1100) / 10, -3]) {
-        strictEqual(W.recommendClass(ctx, t, grade), O.recommendClassByScore(t, grade), `씨앗 ${seed} ${n} 추천 ${t} ${grade}`);
+        const mine = W.recommendClass(ctx, t, grade), orig = O.recommendClassByScore(t, grade);
+        if (mine === orig) continue;
+        // 일부러 다름(대조표 D-20, 좁게): 두 학급이 손셈으로 똑같이 가까울 때만 — 원본은 소수 끝자리로 뒤 학급이 나오기도 하고, W-HUB 는 늘 앞 학급
+        const list = candidates(ctx, grade), at = (c: string | null) => list.findIndex((x) => x.cls === c), far = (i: number) => R9(Math.abs(Number(t) - list[i].avg));
+        ok(at(mine) >= 0 && at(mine) < at(orig) && far(at(mine)) === far(at(orig)), `씨앗 ${seed} ${n} 추천 ${t} ${grade}: ${mine} / 원본 ${orig}`);
       }
       deepStrictEqual(W.settingTotals(ctx, grade), O.getSettingClassTotals(grade), `${n} 설정 Total`);
       const cn = r() < 0.1 ? "" : w.pick([...NAMES, "E반"]);
@@ -183,6 +199,40 @@ Deno.test("문서 66 2-4 경우 ①~⑪: 정한 값 그대로 · 원본과 차�
     if (c.low != null) strictEqual(low?.total, c.low, `${c.name} 최저학급`);
     deepStrictEqual(low, fromOrig(O.getLowestClassAvg("중2", SECMAP)), `${c.name} 최저학급 원본`);
   }
+});
+
+// 총점이 두 학급 평균의 딱 한가운데(손셈으로 차가 같음)면 앞 학급(틀416). 설정 평균 · 기록 평균 두 길. 소수 한 자리 평균을 모두 짝지어 본다
+Deno.test("학급 추천: 총점이 두 평균의 딱 한가운데이면 늘 앞 학급(설정 평균 · 기록 평균)", () => {
+  const two = cls(["A반", "B반"]), set = (a: number, b: number): W.ClassCtx => ({ classes: two, avgs: [avg("중2", "A반", a), avg("중2", "B반", b)], records: [] });
+  const rec = (a: number, b: number): W.ClassCtx => ({ classes: two, avgs: [], records: [{ grade: "중2", class_name: "A반", total: a }, { grade: "중2", class_name: "B반", total: b }] });
+  strictEqual(W.recommendClass(set(64.9, 30.1), 47.5, "중2"), "A반", "설정 평균 64.9 · 30.1 에 47.5점");
+  for (const [way, of] of [["설정", set], ["기록", rec]] as const) {
+    let n = 0, bad = 0;
+    for (let hi = 300; hi <= 1000; hi += 7) for (let lo = Math.ceil(hi * 0.5); lo < hi; lo += 3) {
+      if ((hi + lo) % 10) continue;
+      const mid = (hi + lo) / 20; // 0.5 점 단위(배점과 같음)
+      n += 2;
+      if (W.recommendClass(of(hi / 10, lo / 10), mid, "중2") !== "A반") bad++;
+      if (W.recommendClass(of(lo / 10, hi / 10), mid, "중2") !== "A반") bad++;
+    }
+    ok(n > 1000, `${way} ${n}건`);
+    strictEqual(bad, 0, `${way} 평균: 딱 한가운데 ${n}건 가운데 뒤 학급이 나온 것`);
+  }
+});
+
+// 성적표 영역별 한 줄 평(틀415): 평균과의 차가 만점의 딱 5% 이면 '비슷'이 아니다. 영역 만점에 따라 갈리지 않는다
+Deno.test("영역별 한 줄 평: 평균과의 차가 딱 5% 이면 늘 높습니다 · 낮습니다, 5% 보다 작으면 비슷합니다", () => {
+  strictEqual(W.vsAvg(3, 2.7, 6), "up", "만점 6 · 점수 3 · 평균 2.7");
+  let n = 0, bad = 0;
+  for (let m = 5; m <= 60; m++) for (let s2 = 0; s2 <= m * 2; s2++) for (const sign of [1, -1]) {
+    const a20 = s2 * 10 + sign * m; // 평균 × 20 = 점수 × 20 ± 만점(정수 셈)
+    if (a20 % 2 || a20 < 0 || a20 > m * 20) continue; // 평균은 소수 한 자리까지만 보인다
+    n++;
+    if (W.vsAvg(s2 / 2, a20 / 20, m) !== (sign > 0 ? "down" : "up")) bad++;
+  }
+  ok(n > 2000, `${n}건`);
+  strictEqual(bad, 0, `딱 5% 인 ${n}건 가운데 비슷으로 나온 것`);
+  for (const [s, m, all] of [[3, 6, 2.8], [3, 6, 3.2], [10, 20, 10.9], [10, 20, 10]]) strictEqual(W.vsAvg(s, all, m), "same", `${m}점에 ${s}점 · 평균 ${all}`);
 });
 
 // AI 코멘트 자료(8-B): 원본 generateOverallComment 의 권장학급 안 총점 백분위(8434~8446)를 그대로 옮긴 식과 classUpperPct · 전체 평균(loadStudentReport averages) 과 allAvg

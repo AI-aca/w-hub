@@ -202,6 +202,13 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   await sql`delete from ai.prompts where key = 'ex_keep'`;
   await sql`delete from admission.exemplars`;
   eq((await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })).job_id)).result.added, 5);
+  // 다시 모으기(redo)여도 본 뒤에 다른 분이 새로 모았으면(seen_done 이 지금 것과 다름) 시작하지 않고 AI 도 부르지 않음. 두 목록이 같은 표시를 줌
+  const mark = async () => { const v = [ok200(await W(T.ad, "admExFiles", {})).files, ok200(await W(T.ad, "admExView", {})).files].map((x: J[]) => x.find((f) => f.id === F.a)!.done_job as string); eq(v[0], v[1]); return v[0]; };
+  const old = await mark(), n = async () => (await sql`select count(*)::int as n from core.jobs where kind = 'ex_extract'`)[0].n as number;
+  eq((await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true, seen_done: old })).job_id)).status, "done", "본 그대로면 시작"); ok(await mark() !== old, "새로 마치면 표시가 바뀜");
+  const had = await n(); AI.calls.length = 0;
+  for (const seen_done of [old, ""]) { const no = await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true, seen_done }); eq([no.status, no.json.code, no.json.error], [409, "already_extracted", "그사이 다른 분이 이미 문장을 모았습니다. 다시 시작하지 않았습니다."], seen_done ? "앞 표시" : "마친 적 없다고 봄"); }
+  eq([await n(), AI.calls.length], [had, 0]);
 }});
 
 Deno.test({ name: "진단지 합격자 근거 창: 한 분류에 사례가 많아도 최근 것만이 아니라 전체에서 무작위로 500개(응답 크기는 그대로)", ...opts, fn: async () => {

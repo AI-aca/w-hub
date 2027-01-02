@@ -15,6 +15,7 @@ import { askCell, askConflict } from "../../shared/ui/conflict";
 import { failHere } from "../../shared/ui/net";
 import { saidAs } from "../../shared/ui/net_lost";
 import { accessOf, type App } from "../../shell/app";
+import { goneNote } from "../../shell/denied";
 import { A, centerName, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
 import { inTurn } from "./in_turn";
@@ -27,7 +28,7 @@ const SG = {
   countKey: 0, newName: "", newLayout: "basic",
   /** 기록 수 세기 실패 — 전에는 빈 수(모두 0건, 삭제 단추 켜짐)로 보였다. 이제 수는 '?'·삭제 단추는 꺼 두고 까닭 + [다시 시도](#161) */
   countErr: "",
-  cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null,
+  cSubj: "", cCenter: 0, cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null,
   center: null as string | null, adding: false,
   /** 선택 목록 · 표시 이름을 치기 시작할 때 칸에 있던 글(저장할 때 from) — 치는 사이 새로 받은 목록에 다른 분의 고침이 실려 와도 묻는다 */
   cBase: null as string | null, centerBase: null as string | null, st: "" as SaveSt, stMsg: "", stale: true,
@@ -241,7 +242,10 @@ function subjectsCard(app: App): TemplateResult {
 
 function codesCard(app: App): TemplateResult {
   const subs = subjectsOf();
-  if (!subs.some((s) => s.name === SG.cSubj)) SG.cSubj = A.subject || subs[0]?.name || "";
+  // 고른 과목을 다른 분이 삭제했으면 다른 과목으로 넘어가지 않고 잠근 채 알린다(센터를 바꾼 것이면 그 센터의 과목으로)
+  const gone = !!SG.cSubj && SG.cCenter === A.center && !subs.some((s) => s.name === SG.cSubj);
+  if (!gone && !subs.some((s) => s.name === SG.cSubj)) SG.cSubj = A.subject || subs[0]?.name || "";
+  SG.cCenter = A.center;
   const curList = codesOf(SG.cKind, SG.cSubj, SG.cLevel);
   const cur = curList.join("\n");
   const text = SG.cText ?? FAILS.get(codesKey())?.raw ?? cur; // 옮긴 뒤에 끊긴 글도 돌아오면 그대로 보인다
@@ -252,14 +256,14 @@ function codesCard(app: App): TemplateResult {
     if (f && !(await ask("다른 목록으로 옮길까요?", leftMsg([f.what]), "버리고 옮기기", "머무르기"))) { app.redraw(); return; }
     forget(key); Object.assign(SG, patch, { cText: null, cBase: null }); app.redraw();
   };
-  return card("선택 목록", html`
+  return card("선택 목록", html`${gone ? goneNote(SG.cSubj) : nothing}
     <div class="an-filters">
-      <label>과목<select class="sel" @change=${(e: Event) => void change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === SG.cSubj)}>${s.name}</option>`)}</select></label>
+      <label>과목<select class="sel" @change=${(e: Event) => void change({ cSubj: (e.target as HTMLSelectElement).value })}>${gone ? html`<option value="" .selected=${live(true)}>과목을 고르세요</option>` : nothing}${subs.map((s) => html`<option .selected=${live(s.name === SG.cSubj)}>${s.name}</option>`)}</select></label>
       <label>학교급<select class="sel" @change=${(e: Event) => void change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
       <label>종류<select class="sel" @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 전체 센터가 같이 씁니다. 전체 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
-    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
+    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || gone} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cBase ??= FAILS.get(codesKey())?.base ?? cur; SG.cText = (e.target as HTMLTextAreaElement).value; }}
       @change=${(e: Event) => void saveCodes(app, (e.target as HTMLTextAreaElement).value, (SG.cBase ?? cur).split("\n").filter(Boolean))}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}

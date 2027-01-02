@@ -31,7 +31,9 @@ import { oneYearAway } from "./emptyyear";
 import { SL, type SliceKind } from "./kindslice";
 import { isManage } from "./work";
 import { KIND_KO } from "./essayschools";
-import { autoOf, type Day, gotBy, gotText, mockSummary, type Resp, type Slot, slotAlerts, type Stu, stuName } from "./mock_sum";
+import { cameBack, newSeen } from "../../shell/fresh";
+import { behind } from "../../shared/ui/behind";
+import { autoOf, type Day, gotBy, gotText, knownWho, mockSummary, type Resp, type Slot, slotAlerts, type Stu, stuName } from "./mock_sum";
 
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
@@ -74,6 +76,14 @@ async function load(app: App): Promise<void> {
   } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); M.errY = y; M.errK = k; }
   M.loadingYear = ""; app.redraw();
 }
+const SEEN = newSeen();
+let old = false;
+/** 다른 화면에 갔다가 돌아옴: 보이던 일정은 둔 채 뒤에서 새로(그사이 다른 분이 넣은 학생 · 날짜). 고르고 아직 저장하지 않은 면접일이 있으면 쓰지 않는다 */
+async function again(app: App): Promise<void> {
+  const seq = M.seq, ws = M.ws, y = yearOf(), k = tab;
+  const d = await behind(() => api<Resp>("admMockGet", { ws, school_year: Number(y), ...(k ? { kind: k } : {}) }), () => M.seq === seq && M.ws === ws && !!M.data && !ivEdit.size);
+  if (d) { M.data = d; app.redraw(); }
+}
 /** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다. del = 삭제(막히면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않음) */
 /** 지금 저장 중인 칸과 고른 학생(칸이 저장된 값에 묶여 있어, 끝날 때까지 고른 값을 보이게) */
 const SENT = { at: "", v: "", r: 0 };
@@ -94,12 +104,13 @@ const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선�
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부로 만든 질문으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
-  tab = mockKind(app);
+  tab = mockKind(app); old = cameBack(SEEN) || old;
   // 왼쪽 학년도나 학교 탭을 바꾸면 앞 일정은 내리고(그 칸을 고치지 않게) 새로 부른다
   if (M.data && (String(M.data.school_year) !== yearOf() || !sameKind(M.data, tab))) M.data = null;
-  if (M.err && (M.errY !== yearOf() || M.errK !== tab)) M.err = "";
+  if (M.err && (old || M.errY !== yearOf() || M.errK !== tab)) M.err = "";
   yearScreen({ extra: admYears() });
-  if (oneYearReady() && !M.data && !(M.loadingYear === yearOf() && M.loadingKind === tab) && !M.err) void load(app);
+  if (oneYearReady() && !M.data && !(M.loadingYear === yearOf() && M.loadingKind === tab) && !M.err) { old = false; void load(app); }
+  else if (old && M.data) { old = false; if (!M.busy) void again(app); } // 저장하는 중이면 끝난 뒤 스스로 받는다
   const kTabs = tab ? (["gifted", "sci"] as const).map((k) => ({ key: k, label: KIND_KO[k], href: withQ(admHref(app.ws, "mock"), { ...app.route.q, kind: k }) })) : undefined;
   const tabKo = tab ? `${KIND_KO[tab]} ` : "";
   const cond = oneYearCond(app);
@@ -146,9 +157,10 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
           el.dataset.sent = el.value;
           ivEdit.delete(key); // 저장이 끝나면 다시 받은 값으로 그림(실패하면 아래에서 칸을 서버 값으로 되돌림)
           // 보낸 값은 이 저장이 끝나면(되든 막히든) 잊는다: 빈 글로 되돌려 두면 막힌 뒤 비운 것이, 남겨 두면 다른 분이 바꾼 뒤 같은 날을 다시 넣은 것이 나가지 않았다
-          // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5). 저장 중 칸은 고른 날짜 그대로
+          // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5). 저장 중 칸은 고른 날짜 그대로.
+          //   일정을 다시 받는 사이에 새로 넣은 날짜(ivEdit)가 있으면 되돌리지 않는다: 그 날짜가 지워지고 [저장]을 눌러도 나가지 않았다
           void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: isoMd(el.value), ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
-            .then((ok) => { delete el.dataset.sent; if (!ok && M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); });
+            .then((ok) => { delete el.dataset.sent; if (!ok && !ivEdit.has(key) && M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); });
         };
         // 날짜 칸은 머리 · 칸 모두 왼쪽: 날짜 칸 글자를 가운데로 하면 칸 안 구획(연 · 월 · 일) 자리가 글자 폭마다 달라져 왼쪽 끝을 눌러 첫 구획으로 가는 손놀림이 빗나감
         return html`<tr><td class="l">${nw(n)}</td>
@@ -208,7 +220,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   };
   return html`<div class="card" style="margin-bottom:12px" aria-label=${`${dayLabel(x.day_date)} 모의면접`}><div class="ch">
       <h3>${nw(dayLabel(x.day_date))}${x.category ? ` · ${x.category}` : ""}</h3>
-      <span class="note">${x.start_time}~${x.end_time} · 한 명에 ${x.slot_minutes}분 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
+      <span class="note">${x.start_time}~${x.end_time} · 한 명에 ${x.slot_minutes}분 · 면접관 ${x.interviewers.length}명 · 잡힌 학생 ${new Set(d.slots.filter((s) => s.day_id === x.id).map((s) => s.student_id)).size}명</span><div class="sp"></div>
       <button class="btn sm" data-act="mock-day-edit" ?disabled=${M.busy} @click=${() => dayDialog(app, x, d)}>날짜 고치기</button></div>
     <div class="tbox"><table class="t"><thead><tr><th>시각</th>${x.interviewers.map((w) => html`<th>${w}</th>`)}</tr></thead><tbody>
       ${repeat(x.times, (t) => t, (t) => html`<tr><td>${nw(t)}</td>${repeat(x.interviewers, (w) => w, (w) => cell(t, w))}</tr>`)}
@@ -236,12 +248,21 @@ async function delDay(app: App, d: Resp, x: Day): Promise<void> {
 }
 
 /** 날짜 추가·고치기 창: 날짜·구분·시작·끝·칸 길이·휴식 칸(칸 시각 중 고름)·면접관(쉼표로 나눔).
+ *  새 날짜의 처음 값 · 구분 단추 · 전에 쓴 면접관 추천은 옛 외고 사이트 mock_iv.js 346~371 과 같다. 작업공간 A 는 옛 사이트에 없던 화면이라 시각 · 길이 · 구분은 따로 두고 면접관 추천만 같다.
  *  고치기 창에는 [날짜 삭제](날짜 머리에는 단추 하나 — 총괄 msg_d037b7478786 나). 다른 센터 학생이 든 칸이 있으면 미리 막고 까닭을 창 안 글로(서버도 막음) */
 function dayDialog(app: App, x: Day | null, d?: Resp): void {
   const other = new Set((d?.students ?? []).filter((s) => s.other_center).map((s) => s.id));
   const otherN = x && d ? d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length : 0;
-  const f = { date: x?.day_date ?? "", cat: x?.category ?? "", start: x?.start_time ?? "09:00", end: x?.end_time ?? "12:00", min: String(x?.slot_minutes ?? 30),
-    breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? ["면접관 1"]).join(", "), err: "", busy: false, kept: false };
+  const fo = isFo(app.ws), known = knownWho(M.data);
+  const f = { date: x?.day_date ?? "", cat: x?.category ?? (fo ? "외고" : ""), start: x?.start_time ?? (fo ? "17:00" : "09:00"), end: x?.end_time ?? (fo ? "22:00" : "12:00"), min: String(x?.slot_minutes ?? (fo ? 20 : 30)),
+    breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? (known.length ? known.slice(0, 2) : ["면접관 1"])).join(", "), err: "", busy: false, kept: false };
+  const whoNow = () => f.who.split(",").map((s) => s.trim()).filter(Boolean);
+  /** 단추로 칸에 넣기: 직접 친 것과 같은 길(input)로 — 창을 닫을 때 고친 것으로 묻게. 칸에 커서를 옮기지는 않는다(폰 글자판이 뜨지 않게) */
+  const fill = (e: Event, lab: string, v: string, redraw: () => void) => {
+    const el = (e.currentTarget as HTMLElement).closest(".db")?.querySelector<HTMLInputElement>(`input[aria-label="${lab}"]`);
+    if (!el) return;
+    el.dispatchEvent(new Event("focusin", { bubbles: true })); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); redraw();
+  };
   let at = x ? { id: x.id, ver: x.ver } : null; // 이어 저장할 판
   const keys = lostKeys(KEYS); // 답을 못 받고 값을 고쳐 다시 넣어도 날짜가 둘이 되지 않게
   const times = () => slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(f.min) });
@@ -258,18 +279,20 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
     f.min = to; redraw();
   };
   const inp = (lab: string, type: string, v: string, set: (s: string) => void) => html`<label class="fld"><span>${lab}</span>
-    <input type=${type} aria-label=${lab} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
+    <input type=${type} aria-label=${lab} .value=${live(v)} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
   const y = x?.school_year ?? Number(yearOf()); // 창을 연 때 보던 학년도(저장할 때 다시 읽지 않음)
   const k = tab; // 창을 연 때의 탭(새 날짜의 구분 — 고칠 때는 서버가 그 날짜의 구분 그대로)
   openDialog(x ? "날짜 고치기" : `${k ? `${KIND_KO[k]} ` : ""}모의면접 날짜 추가`, (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(440px,80vw)">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px">
-      ${inp("날짜", "date", f.date, (s) => { f.date = s; })}${inp("구분(선택)", "text", f.cat, (s) => { f.cat = s; })}
+      ${inp("날짜", "date", f.date, (s) => { f.date = s; })}${inp("구분(선택)", "text", f.cat, (s) => { f.cat = s; if (fo) redraw(); })}
       ${inp("시작", "time", f.start, (s) => { f.start = s; redraw(); })}${inp("끝", "time", f.end, (s) => { f.end = s; redraw(); })}
       <label class="fld"><span>한 명에 몇 분</span><select class="sel" aria-label="한 명에 몇 분" .value=${f.min} @change=${(e: Event) => void setMin(e.target as HTMLSelectElement, redraw)}>
-        <option value="20" ?selected=${f.min === "20"}>20분</option><option value="30" ?selected=${f.min === "30"}>30분</option></select></label></div>
+        <option value="20" ?selected=${f.min === "20"}>20분</option><option value="30" ?selected=${f.min === "30"}>30분</option></select></label>
+      ${fo ? html`<div class="fld"><span>자주 쓰는 구분</span><div class="seg" role="group" aria-label="자주 쓰는 구분">${["외고", "국제고", "기타"].map((c) => html`<button type="button" class=${f.cat.trim() === c ? "on" : ""} aria-pressed=${f.cat.trim() === c ? "true" : "false"} @click=${(e: Event) => fill(e, "구분(선택)", c, redraw)}>${c}</button>`)}</div></div>` : nothing}</div>
     <div class="fld"><span>쉬는 시간(누르면 쉼)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${live(f.breaks.has(t))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) f.breaks.add(t); else f.breaks.delete(t); }}>${t}</label>`) : html`<span class="note">시작·끝 사이에 칸이 없습니다.</span>`}</div></div>
-    <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" .value=${f.who} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" .value=${live(f.who)} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; redraw(); }}></label>
+    ${known.some((n) => !whoNow().includes(n)) ? html`<div class="fld"><span>전에 쓴 이름(누르면 들어감)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${known.filter((n) => !whoNow().includes(n)).map((n) => html`<button type="button" class="btn sm" @click=${(e: Event) => fill(e, "면접관", [...whoNow(), n].join(", "), redraw)}>+ ${n}</button>`)}</div></div>` : nothing}
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}
     ${x && otherN ? html`<div class="note">이 날짜에 다른 센터 학생이 든 칸이 ${otherN}개 있어 날짜를 삭제할 수 없습니다. ${OTHER_CENTER}</div>` : nothing}</div>
     <div class="df">${x && d ? html`<button class="btn bad" data-act="mock-day-delete" ?disabled=${f.busy || M.busy || otherN > 0} @click=${() => { close(); void delDay(app, d, x); }}>날짜 삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
@@ -280,7 +303,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
       const more = typedMore(() => [f.date, f.cat, f.start, f.end, f.min, [...f.breaks].sort(), f.who]);
       f.busy = true; f.err = ""; f.kept = false; redraw();
       const b = { ...at, school_year: y, day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
-        slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) };
+        slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: whoNow() };
       const nb = k ? { ...b, kind: k } : b;
       try {
         const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, ...keys.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)

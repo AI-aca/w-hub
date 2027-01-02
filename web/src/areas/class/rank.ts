@@ -17,6 +17,7 @@ import { cf, head } from "../../shell/layout";
 import { evalTabs } from "./care";
 import { classCond, condRow, evalOn, evalOnPick, onBody, setupGo, setupHref } from "./cond";
 import { f1 } from "./evaltext";
+import { lostClass, lostNote } from "./kept_pick";
 import { classes, className, type Klass, metaDirty, S, today } from "./state";
 import { outReady } from "./out_ready";
 import { kidCol, restTag, schoolTd } from "./kid_name";
@@ -47,7 +48,7 @@ const load = (app: App, key: string, g: Grp): Promise<void> => R.wait = read(app
 async function read(app: App, key: string, g: Grp): Promise<void> {
   const my = ++R.seq;
   if (R.key !== key) R.data = null;
-  Object.assign(R, { key, dirty: ver(), err: "", again: () => load(app, key, g) });
+  Object.assign(R, { key, dirty: ver(), err: "", again: () => { if (rankGroups(classes()).some((x) => x.key === g.key)) return load(app, key, g); R.dirty = ver(); return Promise.resolve(); } }); // 내보내려고 새로 받은 반 목록에 이 묶음이 없으면 묻지 않는다(알림은 화면이 보임)
   try {
     const d = await api<Resp>("evalResult", { term_id: S.termId, view: "group", ...(g.grp ? { rank_grp: g.grp } : { class_id: g.classes[0].id }), ...onBody() });
     if (R.seq === my) R.data = d;
@@ -56,6 +57,8 @@ async function read(app: App, key: string, g: Grp): Promise<void> {
 }
 
 const SEEN = newSeen();
+/** 이 창에서 본 묶음의 이름(key → 이름), 주소에 묶음이 없을 때 처음 보인 묶음(머무는 동안 그대로) */
+const NAMES = new Map<string, string>(), FIRST = { term: 0, key: "" };
 const nameOf = (r: Row) => [r.student.name, restTag(r.student.student_id)].filter(Boolean).join(" "); // 학교는 옆 칸에
 type Col = { k: string; l: string; v: (r: Row) => number | string | null; fmt?: string };
 /** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 학교 · 반 · 과목마다 점수와 석차 · 모의고사 과학 평균(반별 성적의 '과학 평균'은 평가 점수라 이름을 가름) · 총점 · 상태) */
@@ -85,17 +88,24 @@ function exportRank(d: Resp, g: Grp): void {
 export function rankMain(app: App, part?: string): TemplateResult {
   const gs = rankGroups(classes());
   if (!gs.length) return html`${head({ cond: classCond(app, { summary: "", lead: evalTabs(app, "rank") }), title: "평가 기록 대시보드" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
-  if (cameBack(SEEN)) R.dirty = ""; // 다른 화면에 다녀오면 보이던 석차는 둔 채 새로(그사이 다른 분이 넣은 점수)
-  const want = part ? decodeURIComponent(part) : "";
+  const back = cameBack(SEEN);
+  if (back) R.dirty = ""; // 다른 화면에 다녀오면 보이던 석차는 둔 채 새로(그사이 다른 분이 넣은 점수)
   // 주소에 묶음이 없으면 둘 이상 합친 첫 묶음, 그것도 없으면 첫 반
-  const g = gs.find((x) => x.key === want) ?? gs.find((x) => x.classes.length > 1) ?? gs[0];
+  if (back || FIRST.term !== S.termId) Object.assign(FIRST, { term: S.termId, key: (gs.find((x) => x.classes.length > 1) ?? gs[0]).key });
+  const want = part ? decodeURIComponent(part) : FIRST.key, g = gs.find((x) => x.key === want), off = g ? null : lostClass(Number(want)), gone = off?.name || NAMES.get(want) || "";
+  const picks = (key: string) => condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="같이 석차 낼 반"
+    @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
+    ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === key)}>${x.label}</option>`)}${g ? nothing : html`<option value=${want} .selected=${live(true)}>${gone || "없는 반"}</option>`}</select>`, "같이 석차 낼 반")}${evalOnPick(app)}`);
+  // 보던 묶음이 새 목록에 없음(다른 분이 반을 끄거나 묶음을 바꿈): 말없이 다른 석차로 넘어가지 않고 알린다(할 일 목록 143번)
+  if (!g) {
+    return html`${head({ cond: classCond(app, { summary: gone, lead: evalTabs(app, "rank"), body: picks(want) }), title: "평가 기록 대시보드" })}<div class="content">${off ? lostNote(off, "off") : lostNote({ name: gone }, "grp")}</div>`;
+  }
+  NAMES.set(g.key, g.grp || g.classes[0].name);
   const key = `${S.termId}:${g.key}:${evalOn()}`;
   if (R.key !== key || R.dirty !== ver()) void load(app, key, g);
   const d = R.key === key ? R.data : null;
-  const xlsx = async () => { if (await outReady("내보내기", () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "rank", R, () => R.dirty !== ver()) && R.data) exportRank(R.data, rankGroups(classes()).find((x) => x.key === g.key) ?? g); }; // 반 이름은 새로 받은 것
-  const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="같이 석차 낼 반"
-    @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
-    ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "같이 석차 낼 반")}${evalOnPick(app)}`) });
+  const xlsx = async () => { if (await outReady("내보내기", () => R.key === key && app.route.menu === "class" && app.route.parts[1] === "rank", R, () => R.dirty !== ver()) && R.data) { const now = rankGroups(classes()).find((x) => x.key === g.key); if (now) exportRank(R.data, now); else app.redraw(); } }; // 반 이름은 새로 받은 것. 그사이 묶음이 없어졌으면 내보내지 않고 알림만
+  const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: picks(g.key) });
   const hd = head({ cond, title: "평가 기록 대시보드", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${xlsx}>엑셀로 내보내기</button>` : undefined });
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;

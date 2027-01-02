@@ -1,4 +1,4 @@
-// 종합성적을 연 사이 다른 분이 학생의 실전특강 반을 옮김: 표와 엑셀의 반 칸, 고른 반의 줄 · 응시 수 · 평균이 새 반으로 바뀐다(석차는 늘 시험 전체 기준이라 그대로).
+// 종합성적 · 성적 추이(반 탭)를 연 사이 다른 분이 학생의 실전특강 반을 옮김: 표와 엑셀의 반 칸, 고른 반의 줄 · 응시 수 · 평균이 새 반으로 바뀐다(석차는 늘 시험 전체 기준이라 그대로).
 //   전에는 들어올 때 한 번만 받아, 그 화면을 떠날 때까지 옛 반으로 보이고 엑셀에도 옛 반이 나갔다. 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -58,4 +58,11 @@ test("새 반을 한 번 못 받아도 보이던 반은 그대로이고, 다음 
   await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/total`, 45_000); await expect(line(p, A)).toContainText(K1, LOAD); let n = 0;
   await p.route("**/api", (r) => ((r.request().postDataJSON() as J | null)?.action === "mockTrend" && n++ === 0 ? r.fulfill({ status: 500, json: { ok: false, error: "가상 실패" } }) : r.fallback()));
   await put(A, K2); await expect.poll(() => n, SOON).toBeGreaterThan(0); await expect(line(p, B)).toContainText(K1); await expect(line(p, A)).toContainText(K2, SOON);
+});
+
+test("성적 추이의 반 탭: 연 채로 반마다의 평균 · 인원이 새 반으로. 점수 안내는 뜨지 않음", async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/trend?m=class`, 45_000); const t = p.getByRole("table", { name: "반 평균 추이" }), row = () => t.locator("tbody tr").last().locator("td").allInnerTexts();
+  // 차수 · 전체 · 가상이반 · 가상일반(환산 총점 평균과 인원)
+  await expect(t).toBeVisible(LOAD); expect(await row()).toEqual(["2차", "9.2", "3명", "6.0", "1명", "10.8", "2명"]); await put(A, K2);
+  await expect.poll(row, LOAD).toEqual(["2차", "9.2", "3명", "9.0", "2명", "9.6", "1명"]); await expect(p.getByText("다른 분이 새로 입력한 점수가 있습니다")).toHaveCount(0); await shot(p, "2_추이반");
 });

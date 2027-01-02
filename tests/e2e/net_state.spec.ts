@@ -86,8 +86,11 @@ test("빨리 오면(0.2초 안) 띠가 번쩍이지 않음", async ({ page }) =>
   await go(page, `#/${N.wsA}/students`);
   await expect(page.locator("main table tbody tr").first()).toBeVisible();
   await page.reload();
-  await expect(page.locator("main .head")).toBeVisible();
+  await expect(page.locator("main table tbody tr").first()).toBeVisible();
+  // 홈의 자료까지 다 받은 뒤에 센다: 오는 중이면 그 띠가 아직 안 켜졌을 뿐이라 아래 '띠 없음'을 지나치고, 누른 뒤에 켜진 홈의 띠를 셌다(10번 중 7번 짐)
+  const home = page.waitForResponse((r) => r.request().postData()?.includes('"homeData"') ?? false);
   await go(page, `#/${N.wsA}/home`);
+  await home; await page.waitForTimeout(500);
   await expect(page.locator("main .head")).toBeVisible();
   // 새로 고침 뒤 화면 코드 받기(0.2초 넘으면 띠 — shell/views.ts)부터 이어진 읽기가 다 끝나 띠가 걷힌 뒤에 센다(그 띠는 이 시험이 보는 누름의 것이 아님)
   await expect(page.locator("#net .net-bar")).toHaveCount(0, { timeout: 15_000 });

@@ -23,8 +23,10 @@ import "./report.css";
 
 interface Stu { id: string; name: string; name_no: number; tag?: string; center_id: number | null; center: string; center_kind: string; classes: string[] }
 const T = {
-  year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", fresh: false,
+  year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", people: undefined as number | undefined, classes: undefined as string | undefined, fresh: false,
   stop: null as null | (() => void), metric: "conv",
+  /** 새로 받은 자료에서 빠진, 보던 학생: 다른 학생으로 넘기지 않고 그렇다고 알린다(할 일 목록 143번) */
+  gone: null as { key: string; label: string } | null,
 };
 /** 그사이 바뀐 시험이 모두 내가 고친 것인가(점수를 넣고 곧바로 이 화면을 열면, 늦게 끝난 내 저장을 남이 한 일로 알렸다) */
 const onlyMine = (rows: ExamRow[], year: number, was: string, me: string): boolean => {
@@ -38,11 +40,13 @@ const nameOf = (p: Stu) => withTag(p.name, p.tag);
 /** keep: 화면을 비우지 않고 다시 받는다(다른 메뉴에 다녀왔을 때·다시 불러오기) */
 async function load(app: App, year: number, keep = false): Promise<void> {
   T.year = year; T.loading = true; T.err = ""; T.fresh = false;
-  if (!keep) T.data = null;
+  if (!keep) { T.data = null; T.gone = null; }
   try {
-    const r = await api<{ exams: Sheet[]; students: Stu[] }>("mockTrend", { school_year: year });
+    const r = await api<{ exams: Sheet[]; students: Stu[]; people?: number; classes?: string }>("mockTrend", { school_year: year, classes_of: "year" });
     if (T.year !== year) return;
-    T.sheets = r.exams; T.students = r.students; T.stamp = stampOf(r.exams.map((s) => ({ ...s.exam, takers: s.takers.length })), year);
+    const on = keep && T.data && M.mode === "stu" ? curStu(people().list) : undefined; // 받기 전에 보던 학생
+    if (on) M.stu = on.key; // 고르지 않고 첫 학생을 보던 중이어도, 새로 받은 뒤 차례가 바뀌었다고 다른 학생으로 넘어가지 않게
+    T.sheets = r.exams; T.students = r.students; T.people = r.people; T.classes = r.classes; T.stamp = stampOf(r.exams.map((s) => ({ ...s.exam, takers: s.takers.length })), year);
     T.data = r.exams.filter((s) => s.takers.length).map((s) => {
       const ex = toCalc(s), k = calc(ex), idx = new Map<string, number>();
       s.takers.forEach((t, i) => { if (t.student_id) idx.set(t.student_id, i); });
@@ -51,21 +55,25 @@ async function load(app: App, year: number, keep = false): Promise<void> {
     // 학생의 학년 = 가장 늦은 차수 시험에 적힌 학년(조건 줄 학년 거르기용)
     T.grade = new Map();
     for (const s of [...r.exams].sort((a, b) => a.exam.round - b.exam.round)) for (const t of s.takers) if (t.student_id) T.grade.set(t.student_id, t.grade);
+    if (on) T.gone = people().list.some((o) => o.key === on.key) ? null : on;
   } catch (e) { if (T.year === year) { T.err = errMsg(e); T.data = []; } }
   if (T.year !== year) return;
   T.loading = false;
   watch(app, year); // 다시 그리기 전에 켬: 그리기는 바로 돌아 trendMain 이 loopAlive=false 로 보고 한 번 더 받던 것을 막음
   app.redraw();
 }
-/** 10초마다 시험 목록만 받아 이 학년도 시험이 바뀌었는지 본다. 바뀌면 안내만(다시 불러오기는 사람이 누름) */
+/** 10초마다 시험 목록만 받아 이 학년도 시험이 바뀌었는지 본다. 바뀌면 안내만(다시 불러오기는 사람이 누름). 명부에서 이름 · 학교만 고친 것(people)과 반 탭에서 학생의 반이 바뀐 것(classes)은 점수가 아니라 묻지 않고 바꿔 보인다 */
 function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 shared/ui/ui.ts stopLoops — 멈춘 손잡이는 loopAlive 가 false 라 화면에 들어오면 다시 켬
   T.stop?.();
   T.stop = every(10000, async () => {
     if (T.year !== year || !(parseRoute().menu === "mock" && parseRoute().parts[1] === "trend")) { T.stop = null; return false; }
-    const rows = (await api<{ rows: ExamRow[] }>("mockList")).rows;
+    const { rows, people: now, classes } = await api<{ rows: ExamRow[]; people?: number; classes?: string }>("mockList", { people_year: year, ...(M.mode === "class" ? { classes: true } : {}) });
     if (T.year !== year) return false; // 답을 기다리는 사이 다른 학년도를 고름: 새 학년도의 기준과 견주면 늘 '바뀜'이 되어 앞 학년도를 다시 불렀다
-    if (stampOf(rows, year) === T.stamp || T.fresh || T.loading) return true;
-    if (onlyMine(rows, year, T.stamp, app.me.user.email)) { void load(app, year, true); return false; } // 묻지 않고 새로 받는다(load 가 확인을 다시 켬)
+    const same = stampOf(rows, year) === T.stamp;
+    const moved = (a: unknown, b: unknown) => a !== undefined && b !== undefined && a !== b; // 배포 전 서버면 없음
+    if ((same && !moved(now, T.people) && !moved(classes, T.classes)) || T.fresh || T.loading) return true;
+    if (same && !M.stu) M.stu = people().list[0]?.key ?? ""; // 고르지 않고 첫 학생을 보던 중: 이름이 바뀌면 차례도 바뀌어 다른 학생으로 넘어가지 않게
+    if (same || onlyMine(rows, year, T.stamp, app.me.user.email)) { void load(app, year, true); return false; } // 묻지 않고 새로 받는다(load 가 확인을 다시 켬)
     T.fresh = true; app.redraw();
     return true;
   });
@@ -78,12 +86,14 @@ function people(): { all: Opt[]; list: Opt[] } {
   const all = T.students.filter(seen).map(opt).sort((a, b) => a.label.localeCompare(b.label, "ko"));
   return { all, list: all.filter((o) => (!M.center || o.center === M.center) && gradeOk(T.grade.get(o.key) ?? "")) };
 }
+/** 보이는 학생: 고른 학생, 없으면 첫 학생. 보던 학생이 그사이 빠졌으면 없음(stuView 가 알림) */
+const curStu = (list: Opt[]): Opt | undefined => list.find((o) => o.key === M.stu) ?? (T.gone && T.gone.key === M.stu ? undefined : list[0]);
 /** 조건 줄: 센터 목록 + (학생 탭일 때) 학생 고르기 */
 export function trendCond(app: App): { centers: string[]; extra?: TemplateResult; label: string } {
   const centers = [...new Set(T.students.filter(seen).map((p) => p.center).filter(Boolean))];
   if (M.mode !== "stu") return { centers, label: "" };
   const { all, list } = people();
-  const cur = list.find((o) => o.key === M.stu) ?? list[0];
+  const cur = curStu(list);
   return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names", ready: T.err ? "fail" : !!T.data }), label: cur?.label ?? "" };
 }
 /** 머리 4줄 탭: 학생 · 반 · 센터 */
@@ -100,7 +110,8 @@ const few = (n: number): TemplateResult => html`<p class="note" data-testid="mk-
 
 function stuView(data: TExam[]): TemplateResult {
   const { list } = people();
-  const sid = (list.find((o) => o.key === M.stu) ?? list[0])?.key ?? "";
+  const sid = curStu(list)?.key ?? "";
+  if (!sid && T.gone && T.gone.key === M.stu) return html`<div class="card"><div class="empty" role="alert" data-testid="stu-gone">보던 학생(${T.gone.label})이 삭제되었거나 고른 센터 · 학년의 응시자에서 빠졌습니다. 다시 골라 주세요.</div></div>`;
   const rows = sid ? trendRows(data, sid) : [];
   const labels = rows.map((r) => r.round + "차");
   if (!list.length) return html`<div class="card"><div class="empty">${T.students.length ? "고른 센터·학년에 해당하는 학생이 없습니다. 제목 옆에서 [전체 센터]를, 조건 줄에서 [전체 학년]을 고르세요." : "이 학년도 시험에 응시한 명부 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣으세요."}</div></div>`;

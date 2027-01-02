@@ -19,7 +19,7 @@ import type { App, View } from "../../shell/app";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { can, wsName } from "../../shell/app";
 import { head, screenNav, type Tab } from "../../shell/layout";
-import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
+import { applyQ, dropSheet, ensureWatch, goneText, isPast, listBack, listing, listSync, loadList, loadSheet, M, qOf, reset, type Sheet, visible, WHOLE } from "./state";
 import { classPick, ensureClasses } from "./class_pick";
 import { carryExam, examYears, firstExam, mockCond, mockHref } from "./cond";
 import { mockSchoolYear, pickYear } from "../../shared/core/year_pick";
@@ -69,13 +69,17 @@ export function mockView(app: App): View {
   if (M.ws !== app.ws) { if (M.ws) { clearQueue("작업공간을 바꿔"); clearSetupQueue("작업공간을 바꿔"); } reset(app.ws); qChanged("mock", {}); }
   M.org = wsName(app);
   if (qChanged("mock", app.route.q)) applyQ(app.route.q);
+  const [idPart, want0] = app.route.parts;
+  const id = Number(idPart) || 0;
+  // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로
+  const home = can(app, AREA, "editor") ? "input" : "total";
+  const tab = want0 === "log" ? "input" : want0 || home;
+  listBack(app, tab, id);
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   // 시험 목록을 못 받았으면 '시험이 없습니다'로 보이지 않게 까닭과 [다시 시도](화면_기준 4-10)
   if (M.err && !M.list?.length) return { main: html`${head({ title: "모의고사" })}<div class="content">${failHere(M.err, () => { M.err = ""; M.list = null; app.redraw(); })}</div>` };
   listSync();
   const list = M.list ?? [];
-  const [idPart, want0] = app.route.parts;
-  const id = Number(idPart) || 0;
   const back = { href: href(app.ws, "mock"), label: `‘${can(app, AREA, "editor") ? "성적 입력" : "종합성적"}’ 화면으로 가기` }; // 메뉴 첫 화면(열람은 종합성적)
   const missing = unknownScreen("모의고사", want0, [...TABS.map((t) => t.key), ...OLD_KEYS], back)
     ?? (idPart && !/^\d+$/.test(idPart) ? unknownScreen("모의고사", idPart, [], back) : null);
@@ -86,13 +90,12 @@ export function mockView(app: App): View {
     return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’ 화면은 입력 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`,
       go: { href: mockHref(app, id, "total"), label: "‘종합성적’ 화면으로 가기" } }) };
   }
-  // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로
-  const home = can(app, AREA, "editor") ? "input" : "total";
-  const tab = want0 === "log" ? "input" : want0 || home;
   const ex = list.find((e) => e.id === id);
   // 처음 학년도: 지금 모의고사 학년도(2026-09 ~ 2027-07 = 2028)에 시험이 있으면 그것, 없으면 그보다 앞의 가장 가까운 학년도(빈 화면이 되지 않게 — shared/core/year_pick.ts, 첫 화면 카드와 같음)
   if (!M.year) M.year = ex?.school_year ?? pickYear(mockSchoolYear(), examYears(tab));
   if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
+  if (!ex && id && listing()) return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` };
+  if (!ex && id && !WHOLE.has(tab)) return goneExam(app, tab, id);
   if (!ex) {
     const first = firstExam(M.year, tab);
     // 메뉴 주소만(#/<ws>/mock)이면 첫 시험으로 바꿔 넣는다 — 방문 기록을 쌓으면 [뒤로]가 다시 여기로 와 갇힌다(미리 훑기 ①)
@@ -136,6 +139,14 @@ export function mockView(app: App): View {
   };
   markQ("mock", qOf());
   return view;
+}
+
+/** 주소의 시험이 새로 받은 목록에 없을 때(그사이 다른 분이 삭제): 다른 시험을 열지 않고 이 화면에 머문다 — 모르고 다른 시험에 점수를 넣지 않게(할 일 목록 143번) */
+function goneExam(app: App, tab: string, id: number): View {
+  dropSheet();
+  const h = head({ title: TABS.find((t) => t.key === tab)?.label ?? "성적 입력", cond: mockCond(app, { tab, id }) });
+  markQ("mock", qOf());
+  return { side: nav(app, tab, id), main: html`${h}<div class="content"><div class="card"><div class="empty" role="alert" data-testid="exam-gone">없는 시험입니다. ${goneText(id)}</div></div></div>` };
 }
 
 /** 이 학년도에 시험이 없을 때: 시험 목록(엑셀로 첫 시험 가져오기)·성적 추이는 열리고, 다른 화면은 그 화면 이름 + 안내 */
