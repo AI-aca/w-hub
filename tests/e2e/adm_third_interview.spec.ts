@@ -3,6 +3,7 @@
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { holdNext } from "./hold_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -153,3 +154,19 @@ async function days(): Promise<void> {
   await db`delete from admission.mock_interview_slots`; await db`delete from admission.mock_interview_days`;
   for (const ws of BOTH) for (const y of [2028, 2029]) await call(ws, "admMockDaySave", { school_year: y, ...(ws === "weiz" ? { kind: "sci" } : {}), day_date: `${y - 1}-07-20`, category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: [ws === "weiz" ? "가상면접관가" : "가상면접관나"] });
 }
+
+// 목록 121번: 저장한 바로 뒤(목록이 새로 오기 전) 같은 것을 다시 엶 → 방금 저장한 값 · 이어 저장해도 '다른 분이 먼저'로 막히지 않음
+for (const ws of BOTH) test(`${WS[ws].name} 모의면접 날짜를 고쳐 저장한 바로 뒤 다시 [날짜 고치기]: 방금 저장한 면접관으로 열리고 이어 저장됨`, async ({ page: p }) => {
+  await days(); await openAs(p, OWNER, mock(ws), 60_000); const d = p.getByRole("dialog", { name: "날짜 고치기" }), who = d.getByLabel("면접관", { exact: true }), put = () => d.getByRole("button", { name: "저장", exact: true }).click(), id = (await dayOf(ws)).id;
+  await day(p).locator("[data-act=mock-day-edit]").click(); await who.fill(`${iv(ws)}, 가상방금더한면접관`); const h = await holdNext(p, "admMockGet"); await put(); await expect(d).toHaveCount(0); await expect.poll(h.held).toBe(true);
+  await day(p).locator("[data-act=mock-day-edit]").click(); await shot(p, `${ws}_121_날짜_다시_열기`); await expect.soft(who).toHaveValue(`${iv(ws)}, 가상방금더한면접관`);
+  await d.getByLabel("끝", { exact: true }).fill("11:00"); await put(); await expect(d, "내 앞 저장을 다른 분 것으로 막지 않음").toHaveCount(0); h.free();
+  const g = (await db`select interviewers::text as w, end_time as e from admission.mock_interview_days where id = ${id}`)[0]; expect([g.w.includes("가상방금더한면접관"), g.e]).toEqual([true, "11:00"]);
+});
+for (const ws of BOTH) test(`${WS[ws].name} 예상질문 답의 첨삭을 고쳐 저장한 바로 뒤 다시 [고치기]: 방금 저장한 메모로 열리고 이어 저장됨`, async ({ page: p }) => {
+  const t = S[`${ws} ${A} 등록`], basis = ((await call(ws, "admIqGet", { track_id: t })).sets as J[])[0].basis ?? ""; await call(ws, "admIqAnnotSave", { track_id: t, kind: "ps", basis, question_title: Q1, quote: "표시할", occurrence: 0, color: "red", memo: "처음 가상 메모" });
+  await openAs(p, OWNER, `/${at(ws, A)}`, 60_000); const d = p.getByRole("dialog", { name: "첨삭 고치기" }), fix = notes(p).getByRole("button", { name: "고치기" }), memo = d.locator("textarea"), put = () => d.getByRole("button", { name: "저장", exact: true }).click();
+  await fix.click(); await memo.fill("방금 고친 가상 메모"); const h = await holdNext(p, "admIqGet"); await put(); await expect(d).toHaveCount(0); await expect.poll(h.held).toBe(true);
+  await fix.click(); await shot(p, `${ws}_121_첨삭_다시_열기`); await expect.soft(memo).toHaveValue("방금 고친 가상 메모"); await memo.fill("두 번째 고친 가상 메모"); await put(); await expect(d, "내 앞 저장을 다른 분 것으로 막지 않음").toHaveCount(0); h.free();
+  expect((await db`select memo from admission.interview_annotations where track_id = ${t}`).map((x) => x.memo)).toEqual(["두 번째 고친 가상 메모"]);
+});

@@ -276,3 +276,11 @@ for (const ws of ["weiz"] as const) test(`${WS[ws].name} 151 지난 작업의 �
   const h = await hold(page, "admRecLog", (b) => b.days === 7, (b) => row(b.days)); const sel = page.getByLabel("기간", { exact: true }); await sel.selectOption("7"); await expect.poll(h.sent).toBe(1);
   await sel.selectOption("90"); await expect(page.locator("tbody")).toContainText("가상 90일 것"); h.free(); await late(page); await expect(page.locator("tbody")).toContainText("가상 90일 것"); await expect(page.locator("tbody")).not.toContainText("가상 7일 것");
 });
+
+test("작업공간 A 센터가 없는 학생의 결과표(선생님용 · 학부모용): 이름 옆에 글자 없는 빈 칸이 나오지 않음", async ({ page }) => {
+  expect((await db`select center_id from people.students where id = ${S[`weiz ${A}`]}`)[0].center_id, "센터 없는 학생").toBeNull();
+  for (const m of ["teacher", "parent"]) {
+    await openAs(page, OWNER, `/${rep(A, m)}`, 60_000); const pill = page.locator(".dg .dg-stu .dg-pill"); await expect(pill.first()).toBeVisible(); await shot(page, `weiz_140_센터없음_${m}`);
+    const all = await pill.evaluateAll((L) => L.map((x) => x.textContent!.trim())); expect(all.length).toBeGreaterThan(0); expect(all, m).not.toContain("");
+  }
+});

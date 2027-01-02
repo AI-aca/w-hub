@@ -4,6 +4,7 @@
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { holdNext } from "./hold_kit";
 import { testDb } from "./test_db";
 
 const expect = base.configure({ timeout: 15_000 }), OWNER = "owner@test.kr", S: J = {}, db = testDb({ max: 1 }), shot = shooter("adm_third_record"), KIDS = ["가상셋생갑", "가상셋생을"] as const;
@@ -64,4 +65,12 @@ test("작업공간 A 합격 사례 파일: 창을 연 사이 다른 분이 합�
   await d.getByLabel("합격자 이름").fill("가상내가고친이름"); await d.getByRole("button", { name: "저장", exact: true }).click(); await late(p); await shot(p, "weiz_6_파일_구분되돌림");
   expect([(await db`select outcome as o from admission.exemplar_files where id = ${S.f}`)[0].o, await ex()], "다른 분이 바꾼 구분").toEqual([to, kinds]); await expect(d.getByRole("alert")).toContainText("다른 분"); await expect(d.getByLabel("합격 구분 고치기")).toHaveValue(to);
   await d.getByRole("button", { name: "저장", exact: true }).click(); await expect(d).toHaveCount(0); expect({ ...(await db`select display_name as n, outcome as o from admission.exemplar_files where id = ${S.f}`)[0] }).toEqual({ n: "가상내가고친이름", o: to });
+});
+
+// 목록 121번: 저장한 바로 뒤(목록이 새로 오기 전) 같은 파일을 다시 엶
+test("작업공간 A 합격 사례 파일의 이름을 고쳐 저장한 바로 뒤 다시 고치기: 방금 저장한 이름으로 열리고 이어 저장됨", async ({ page: p }) => {
+  await openAs(p, OWNER, "/#/weiz/record/exemplars", 60_000); const fix = p.getByRole("button", { name: /이름·학교 고치기$/ }).first(), d = p.getByRole("dialog", { name: "이름·학교 고치기" }), put = () => d.getByRole("button", { name: "저장", exact: true }).click();
+  await fix.click(); await d.getByLabel("합격자 이름").fill("가상방금고친이름"); const h = await holdNext(p, "admExFiles"); await put(); await expect(d).toHaveCount(0); await expect.poll(h.held).toBe(true);
+  await fix.click(); await shot(p, "weiz_121_파일_다시_열기"); await expect.soft(d.getByLabel("합격자 이름")).toHaveValue("가상방금고친이름"); await d.getByLabel("학교", { exact: true }).fill("가상이어고친중"); await put(); await expect(d, "내 앞 저장을 다른 분 것으로 막지 않음").toHaveCount(0); h.free();
+  const r = (await db`select display_name as n, school_name as s from admission.exemplar_files where id = ${S.f}`)[0]; expect([r.n, r.s]).toEqual(["가상방금고친이름", "가상이어고친중"]);
 });

@@ -211,7 +211,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   return html`
     ${page(html`
-      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_PAPER[w.stage]}`, true]])}${missBox(w.no_terms)}
+      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], ...(w.center ? [[w.center] as [string]] : []), [`반영 학기 ${TERM_PAPER[w.stage]}`, true]])}${missBox(w.no_terms)}
       ${g ? html`<div class="dg-sec t0">① 내신으로 지원할 수 있나 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
       ${gateHtml}
       <div class="dg-sec">② 생기부 점수</div>

@@ -291,6 +291,7 @@ function rename(f: ExFile): void {
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try {
         const r = await api<typeof base>("admExFileSave", { ws: W, file_id: f.id, person: v.person, school: v.school, outcome: v.outcome, seen: base });
+        Object.assign(f, { display_name: r.person, school_name: r.school, outcome: r.outcome }); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         Object.assign(base, { person: r.person, school: r.school, outcome: r.outcome }); sv.kept = more(); v.err = ""; if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll();
       } catch (e) {
         v.err = errMsg(e);

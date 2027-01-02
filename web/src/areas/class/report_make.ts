@@ -168,6 +168,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
           if (how) await save({ how, seen: x.dup.sets.map(({ no, ver }) => ({ no, ver })), sum: x.dup.sum });
           return;
         }
+        if (x.sets && L.d === d) L.d = { ...d, sets: x.sets }; // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         setsAgain(); weeklyDirty.n++; close();
         if (x.conflict || x.gone) { toast(x.gone ? "그사이 이 리포트가 삭제되어 저장하지 않았습니다." : saidAs("그사이 다른 분이 이 리포트를 고쳐 저장하지 않았습니다. 다시 확인해 주세요.", { of: ["term_id", "no"] }), "bad"); app.redraw(); return; }
         toast(s ? "리포트 범위를 고쳤습니다." : "리포트를 만들었습니다.", "ok");

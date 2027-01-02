@@ -141,7 +141,7 @@ function editDialog(app: App, m: Mat): void {
       sv.busy = true; f.kept = false; redraw();
       try {
         const r = await api<{ file_name: string; school: string }>("admMatSave", { id: m.id, file_name: f.name, school: f.school, seen: { file_name: base.name, school: base.school } });
-        Object.assign(base, { name: r.file_name, school: r.school }); f.err = "";
+        Object.assign(base, { name: r.file_name, school: r.school }); f.err = ""; Object.assign(m, { file_name: r.file_name, school_name: r.school }); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         toast("저장했습니다.", "ok"); f.kept = more(); if (!f.kept) close(); void load(app).then(() => { const x = M.rows?.find((y) => y.id === m.id); if (x && !inCond(x)) toast(GONE, "ok", { away: true }); });
       } catch (e) {
         f.err = errMsg(e);
