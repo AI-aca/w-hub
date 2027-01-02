@@ -226,6 +226,21 @@ Deno.test({ name: "평가: 최종 석차 · 반 평균은 수학 반끼리, 과�
   eq(ga.rank, rank(all.filter((r) => r.home === I.W1 && r.nrec).map((r) => r.final), ra.final), "최종 석차 = 수학 반 W1 끼리");
 }});
 
+Deno.test({ name: "평가의 과목: 과학 반에서만 하는 과학 과목은 들고, 그 반의 수학 과목은 들지 않음(수학 반이 다른 학생)", ...opts, fn: async () => {
+  const t = w.terms[0], on_date = "2025-07-01", made: number[] = [], subs: number[] = [];
+  // W2 에서만 한 번 수업한 과목 둘(과학 · 수학). 기록은 없다 — 듣는 과목이면 0점 항목으로라도 나온다
+  for (const [name, category] of [["가상지학", "과학"], ["가상정수", "수학"]]) {
+    const id = (await sql`insert into class.subjects (course_id, name, category, sort) values (${I.P}, ${name}, ${category}, 90) returning id::int as id`)[0].id as number; subs.push(id);
+    const s = (await sql`insert into class.sessions (term_id, on_date, start_t, end_t, kind, week_label) values (${t}, '2025-06-10', ${`2${subs.length}:00`}, ${`2${subs.length}:50`}, 'class', '') returning id::int as id`)[0].id as number; made.push(s);
+    await sql`insert into class.session_cells (session_id, class_id, subject_id) values (${s}, ${I.W2}, ${id})`;
+  }
+  const [sci, math] = subs, rows = async (k: number) => (await O("evalClass", { term_id: t, class_id: k, on_date })).rows as J[], has = (r: J) => [sci, math].map((x) => x in r.sub);
+  const [r1, r2] = [await rows(I.W1), await rows(I.W2)];
+  eq(has(r1.find((r) => r.student_id === I.a)!), [true, false], "수학 반 W1 · 과학 반 W2");
+  ok(r2.some((r) => has(r).every(Boolean)), "W2 학생은 둘 다"); ok(r1.filter((r) => r.student_id !== I.a).every((r) => !has(r).some(Boolean)), "W1 의 다른 학생은 둘 다 아님");
+  await sql`delete from class.session_cells where session_id = any(${made})`; await sql`delete from class.sessions where id = any(${made})`; await sql`delete from class.subjects where id = any(${subs})`;
+}});
+
 Deno.test({ name: "과목에서 낮은 3명 · 과목 경보: 과학은 과학 반으로, 최종 낮은 5명은 수학 반으로", ...opts, fn: async () => {
   const t = w.terms[0], S: Record<string, number> = {};
   // a 의 과학 기록을 모두 낮추어 W2 과학에서 낮은 3명에 들게 한다

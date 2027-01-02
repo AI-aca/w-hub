@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { holdNext } from "./hold_kit";
+import { API } from "./urls";
 import { mockSchoolYear } from "../../web/src/shared/core/year_pick";
 
 test.describe.configure({ mode: "default", timeout: 120_000 });
@@ -47,6 +48,15 @@ test("늦은 목록 답이 그사이 내가 만든 시험을 지우지 않음", 
   await openAs(p, OWNER, `/#/${WS}/mock/${S.e[1]}/input`, 45_000); await expect(exam(p)).toBeVisible(LOAD); await top(p, "학생"); const h = await holdNext(p, "mockList"); await p.goBack(); await expect.poll(h.held).toBe(true);
   await p.getByRole("button", { name: "+ 새 시험 만들기" }).click(); const d = p.getByRole("dialog", { name: "새 시험 만들기" }); await d.getByLabel("시험 이름").fill("가상 내 시험"); await d.getByRole("button", { name: "만들기", exact: true }).click(); await expect(d).toHaveCount(0);
   const mine = exam(p).locator("option", { hasText: "3차 · 가상 내 시험" }); await expect(mine).toHaveCount(1, LOAD); const at = p.url(); h.free(); await p.waitForTimeout(1500); await expect(mine).toHaveCount(1); expect(p.url(), "만든 시험의 화면 그대로").toBe(at);
+});
+
+test("목록을 처음 받는 사이 화면을 여러 번 다시 그려도(주소의 조건이 바뀜) 답이 오면 바로 열리고, 목록을 거듭 받지 않음", async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/${WS}/students`, 45_000); const go = (q: string) => p.evaluate((h) => { location.hash = h; }, `#/${WS}/mock/${S.e[1]}/input${q}`);
+  let open = () => {}, n = 0; const gate = new Promise<void>((ok) => { open = ok; });
+  await p.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action !== "mockList") return r.fallback(); n++; await gate; return r.fallback(); });
+  await go(""); await expect.poll(() => n).toBeGreaterThan(0); const before = n;
+  for (const q of ["?p=1", "?p=2", "?p=1"]) { await go(q); await p.waitForTimeout(150); }
+  open(); await expect(exam(p)).toHaveValue(String(S.e[1]), { timeout: 10_000 }); await p.waitForTimeout(1500); expect(n - before, "다시 그린 만큼만(세 번까지)").toBeLessThanOrEqual(3);
 });
 
 const drop = async (id: number) => { const g = await call("mockGet", { id }); await call("mockDelete", { id, ver: g.exam.ver, takers: g.takers.length }); };
