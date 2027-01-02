@@ -5,7 +5,7 @@
 // 서버 동작(areas/admission/exemplars.ts): admExParseStart(옛 손 올림 파일을 PDF 다시 읽기) · admExExtractStart(뽑기 → 걸러서 바로 저장) · admExJobGet(진행 확인).
 //   - 원본처럼 추출한 문장은 사람이 고르지 않고 바로 저장된다. 원본 안내('저장 전에 꼭 확인')는 실제 동작에 맞게 '저장된 뒤 ②에서 확인'으로 고쳤다(X-1).
 //   - 학교 이름은 서버가 읽은 글에서 찾아 넣고, 못 찾으면 원본처럼 그 자리에서 묻지 않고 ③의 [이름·학교 고치기]로 넣는다(X-3).
-//   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다.
+//   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다([내려받기]한 파일 이름에만 옛 사이트처럼 들어감 — exorig.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
@@ -17,8 +17,8 @@ import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
-import { type ExRow, openExEdit } from "./exedit"; import { purgeCase } from "./purge";
-import { admWide, wideNote } from "./wide";
+import { type ExRow, openExEdit } from "./exedit"; import { purgeCase } from "./purge"; import { openOrig } from "./exorig";
+import { admWide, wideNote } from "./wide"; import { takeNew } from "./seen_fields";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy, blockOf } from "./ailock";
@@ -232,7 +232,7 @@ function savedCard(wide: boolean): TemplateResult {
 const openEx = (x: ExRow) => openExEdit(x, X, () => loadSaved());
 async function del(x: ExRow): Promise<void> {
   if (ROW.busy || !await ask("문장 삭제", "이 문장을 삭제할까요? 삭제하면 되돌릴 수 없습니다.", "삭제")) return;
-  try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { ws: W, id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.status === 404) await reloadAll(); } // 이미 삭제된 문장이면 줄이 남지 않게
+  try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { ws: W, id: x.id, ver: x.ver }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && [404, 409].includes(e.status)) await reloadAll(); } // 이미 삭제된 문장이면 줄이 남지 않게 · 그사이 고쳐진 문장이면 새 글이 보이게
 }
 // ── ③ 보관된 원본 PDF ─────────────────────────────────────────────
 const FS: TableState = { sort: "", desc: false };
@@ -251,7 +251,7 @@ function filesCard(wide: boolean): TemplateResult {
       <tbody>${list.length ? list.map((f) => html`<tr>
         <td class="l" data-wrap style="font-size:var(--fs-s);min-width:150px;overflow-wrap:anywhere">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}개</td>
-        <td class="fit">${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" aria-label=${`${nameOf(f)} 생기부 보기`} @click=${() => openPdf(f)}>보기</button>`}</td>
+        <td class="fit">${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" aria-label=${`${nameOf(f)} 생기부 보기`} @click=${() => void openOrig(f, null)}>보기</button>`}</td>
         ${act ? html`<td class="fit">${!f.purged && canPick(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 다시 모으기`} ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 모으기</button>`
           : !f.purged && parseBad(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} PDF 다시 읽기`} ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>다시 읽기</button>` : NO}</td>
           <td class="fit">${f.purged ? NO : html`<button class="btn sm" aria-label=${`${nameOf(f)} 이름·학교 고치기`} @click=${() => rename(f)}>고치기</button>`}</td>` : nothing}
@@ -259,14 +259,6 @@ function filesCard(wide: boolean): TemplateResult {
           <td class="fit">${f.purged || f.shared ? NO : html`<button class="btn sm bad" ?disabled=${ROW.busy || !!f.job_id} aria-label=${`${nameOf(f)} 완전히 삭제`} @click=${() => purgeCase(f, nameOf(f), loadFiles, "목록 줄은 [숨긴 파일 보기]에")}>완전히 삭제</button>`}</td>` : nothing}</tr>`) : html`<tr><td colspan=${6 + (act ? 2 : 0) + (wide ? 2 : 0)} class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ①의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 읽은 글을 삭제하지 않고 목록에서만 뺍니다. 이 파일에서 저장한 문장은 그대로 남아 계속 쓰입니다.</p>
   </div></div>`;
-}
-/** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로(창은 누르는 순간 먼저 열어 막힘을 피한다) */
-async function openPdf(f: ExFile): Promise<void> {
-  const w = window.open("", "_blank");
-  try {
-    const r = await api<{ url: string }>("admExFileUrl", { file_id: f.id });
-    if (w) { w.opener = null; w.location.href = r.url; } else toast("새 창이 막혀 있습니다. 브라우저의 팝업 허용을 켜 주세요.", "bad");
-  } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 async function reextract(f: ExFile): Promise<void> {
   if (didExtract(f) && !await ask("다시 모으기", `이 파일은 이미 문장을 모았습니다(저장된 문장 ${f.cases}개). 다시 모으면 AI 요금이 한 번 더 들고, 이미 있는 문장과 겹치는 문장은 저장하지 않습니다. 다시 모을까요?`, "다시 모으기")) return;
@@ -287,7 +279,7 @@ async function hide(f: ExFile, on: boolean): Promise<void> {
   try { await ROW.run(() => flow.redraw(), async () => { await api("admExFileArchive", { ws: W, file_id: f.id, archived: on }); await loadFiles(); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 function rename(f: ExFile): void {
-  const v = { person: f.display_name, school: f.school_name, outcome: f.outcome, err: "" };
+  const v = { person: f.display_name, school: f.school_name, outcome: f.outcome, err: "" }, base = { person: v.person, school: v.school, outcome: v.outcome }; // base = 창을 연 때의 값
   const sv = { busy: false, kept: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("이름·학교 고치기", (close, redraw) => html`<div class="db"><div class="form">
       <label class="fld"><span>합격자 이름 *</span><input aria-label="합격자 이름" data-max="200" .value=${v.person} @input=${(e: Event) => { v.person = (e.target as HTMLInputElement).value; }}></label>
@@ -297,6 +289,13 @@ function rename(f: ExFile): void {
     </div>${v.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${v.err}</div>` : nothing}${moreNote(sv.kept)}
     <p class="note" style="margin:8px 0 0">합격 구분을 바꾸면 이 파일에서 저장한 문장의 구분도 같이 바뀝니다.</p></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try { await api("admExFileSave", { ws: W, file_id: f.id, ...v }); sv.kept = more(); if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+      const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try {
+        const r = await api<typeof base>("admExFileSave", { ws: W, file_id: f.id, person: v.person, school: v.school, outcome: v.outcome, seen: base });
+        Object.assign(f, { display_name: r.person, school_name: r.school, outcome: r.outcome }); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
+        Object.assign(base, { person: r.person, school: r.school, outcome: r.outcome }); sv.kept = more(); v.err = ""; if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll();
+      } catch (e) {
+        v.err = errMsg(e);
+        if (e instanceof ApiError && e.code === "conflict") { await reloadAll(); const x = [...X.files, ...X.hidden].find((y) => y.id === f.id); v.err += ` ${takeNew(v, base, x && { person: x.display_name, school: x.school_name, outcome: x.outcome }, { person: "합격자 이름", school: "학교", outcome: "합격 구분" }, (k, t) => k === "outcome" ? OUT_KO[t] ?? t : t)}`; }
+      } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }

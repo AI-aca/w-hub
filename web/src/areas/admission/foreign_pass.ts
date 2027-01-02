@@ -13,15 +13,17 @@ import type { Col } from "../../shared/ui/table";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
-import { askSwap, copyLink, copySms, copyRenewed, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, savePass } from "./scilist";
+import { L, label, loadList, regSaved, reloadAfter, type Row, sch, SHOWN, shownIn } from "./state";
+import { askSwap, copyLink, copySms, copyRenewed, editStudentBtn, hideNote, linkOf, movedRow, noLink, picked, pickPass, seePass } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
+import { targetAdd } from "./wide";
 import { classCell, targetCell } from "./foreign_list";
 import { refBlank } from "./work";
 import { refPick } from "../../shared/ui/ref_student";
 import { josa } from "../../shared/core/josa";
 import { copyTurn } from "../../shared/core/copyturn";
 import { passWord } from "../../shared/ui/adm_school";
+import { leftPick } from "../../shared/ui/pick_seen";
 
 type Key = "result_1st" | "result_final";
 const KO: Record<Key, string> = { result_1st: "서류 전형", result_final: "최종 합격" };
@@ -36,7 +38,7 @@ function passCell(app: App, r: Row, k: Key): TemplateResult {
   const v = locked(r, k) ? "불" : picked(r, k) ?? shown(r, k);
   if (!can(app, "admission", "editor")) return html`<span class=${CLS[v] ?? "chip"}>${passWord(v)}</span>`;
   return html`<select class="sel pass" style="width:96px;margin-inline:auto;text-align-last:center" aria-label=${`${label(r)} ${KO[k]} 합불`} ?disabled=${locked(r, k)} @click=${stop}
-    @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
+    @mousedown=${(e: Event) => seePass(e, r, k)} @keydown=${(e: Event) => seePass(e, r, k)} @blur=${leftPick} @change=${(e: Event) => pickPass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${passWord(o)}</option>`)}</select>`;
 }
 
@@ -75,6 +77,7 @@ const editAt = (r: Row) => ({ target: foTarget(r.target_school), teacher: r.teac
 
 /** [입시 정보] 창(작업공간 B) */
 export function foEditDialog(app: App, r: Row): void {
+  const listed = SHOWN.ids().includes(r.track_id); // 창을 열 때 표에 보이던 줄인지(저장 뒤 빠졌으면 알림)
   const admin = can(app, "admission", "admin"), was = () => foTarget(r.target_school); // 막힌 뒤 새 줄로 바뀌므로 부를 때마다 읽는다
   const f = { ...editAt(r), busy: false, saving: false, err: "", kept: false }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.target !== was() || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
@@ -96,6 +99,7 @@ export function foEditDialog(app: App, r: Row): void {
   openDialog("지원학교 · 담당", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => foEditDialog(app, x), f })}</div>
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools().map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}
+    <div class="note" data-testid="tgt-add">${targetAdd(app)}</div>
     ${f.target !== was() ? html`<div class="callout al-in" role="status">지원학교를 바꾸면 저장할 때 자소서 상태를 새 학교 기준으로 다시 계산합니다(최종 제출이 풀릴 수 있음).</div>` : nothing}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
       <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" data-max="40" .value=${f.teacher} @input=${(e: Event) => { f.teacher = (e.target as HTMLInputElement).value; }}></label>
@@ -128,7 +132,7 @@ export function foEditDialog(app: App, r: Row): void {
       regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
       if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
-      reload();
+      void reloadAfter(app, r.track_id, listed);
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });
 }

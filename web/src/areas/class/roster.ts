@@ -4,6 +4,7 @@
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
 import { blankLast } from "../../shared/core/blank_last";
+import { heldOrder } from "../../shared/core/col_order";
 import { numText as nt } from "../../shared/core/numtext";
 import { fix1 } from "../../shared/core/round1";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -21,12 +22,14 @@ import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
 import { mySaves } from "../../shared/ui/cell_queue";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, className, dupName, type Enr, loadRoster, type Rosters, rosterSaving, S, setRoster, splitOn, staffName } from "./state";
+import { unseen } from "./unseen";
 import { kidCol, kidView, withTag } from "./kid_name";
 import { openQuit } from "./quit";
 import { classCond } from "./cond";
@@ -47,7 +50,9 @@ const DROP_KO = "새 학기에서 빠짐";
 const V = { sort: "name", desc: false, showLeft: false, cls: "all", center: 0, q: "" };
 /** 반으로 거른 채 방금 반을 바꾼 학생: 조건을 바꾸거나 이 화면을 떠날 때까지 표에 남긴다 — 답이 오자마자 줄이 빠지면 다음 학생이 같은 자리로 올라와, 이어서 누른 것이 그 학생의 반을 바꿀 수 있었다(걷기 01-02) */
 const STAY = new Set<string>();
-addEventListener("hashchange", () => STAY.clear());
+/** 표에서 바로 고치는 칸의 차례는 머리를 누른 때의 차례로 붙잡아 둔다: 고친 줄이 저장 답과 함께 옮겨 가면 이어 치던 옆 칸의 글이 잘렸다(틀317). 머리 · 조건을 다시 누르거나 화면을 옮기면 새로 셈 */
+const ORD = { n: 0, fixed: ["name", "center", "grade"] }, held = heldOrder();
+addEventListener("hashchange", () => { STAY.clear(); ORD.n++; });
 interface RosterResp { ok: boolean; conflict?: boolean; ver: number; scores: Enr["scores"]; value: unknown }
 
 /** 학생 넣기 창의 후보(아직 이 과정 학생이 아님): 서버가 센 번호만(학교 · 센터는 아래 줄에 따로 보임). 표의 이름은 다른 화면과 같은 dupName · kidView */
@@ -73,6 +78,8 @@ const show = (f: F, v: unknown): string => f === "sci_class_id" ? className(v ==
 const D = drafts();
 const dk = (r: Enr, k: string) => `${S.courseId}:${r.student_id}:${k}`; // 과정마다 따로(같은 학생이 다른 과정에도 있을 수 있음)
 
+/** 고르기 칸을 고른 때: 칸을 펼칠 때 보던 값(틀364). 펼쳐 둔 사이 명단을 새로 받아 다른 분의 값이 실려 왔어도 본 값을 보내 묻고 덮는다 */
+const seenOf = (r: Enr, f: F): { seen?: string } => ({ seen: seenPick(qk(r, f))?.val });
 /** 반 옮기기 · 휴회 창(shell/classmove.ts — 학생 한 명 실전특강 탭과 같은 창). 저장하면 명단을 다시 읽는다 */
 function openMoves(app: App, r: Enr, to?: number, which?: Which): void {
   openMoveDialog({ course_id: S.courseId, term_id: S.termId, student_id: r.student_id, name: nameOf(r), to, which, onDone: () => { STAY.add(r.student_id); void loadRoster(app, S.courseId); } });
@@ -83,14 +90,14 @@ function openMoves(app: App, r: Enr, to?: number, which?: Which): void {
 function pickClass(app: App, r: Enr, v: string): void {
   // 저장하는 중이면 화면 자료(답이 와야 바뀜)가 아니라 보내는 중인 값을 지금 반으로 본다(틀129): 미배정을 보내는 사이 앞 반을 다시 고르면 되돌리기라 바로 이어 저장하고,
   //   다른 반은 창을 거친다. 첫 반을 보내는 사이 다른 반을 고른 것도 반 → 반이라 창을 거친다
-  const k = qk(r, "class_id"), was = String(r.class_id ?? ""), busy = sendingCell(k), n = ++picks;
+  const k = qk(r, "class_id"), was = String(r.class_id ?? ""), busy = sendingCell(k), n = ++picks, seen = seenOf(r, "class_id");
   if (v && !was && !busy && S.join && !r.moved) { app.redraw(); openMoves(app, r, Number(v)); return; }
   if (!v || v === was || (!was && !busy)) {
     const ok = !v || v === was || classOk(S.own, Number(v), className(Number(v)), nameOf(r));
-    if (ok === true) { save(app, r, "class_id", v); return; }
+    if (ok === true) { save(app, r, "class_id", v, seen); return; }
     app.redraw(); // 맡지 않은 반: 답할 때까지 고르기 칸은 미배정 그대로
     const c = S.courseId;
-    void ok.then((y) => { if (y && n === picks && c === S.courseId) save(app, r, "class_id", v); });
+    void ok.then((y) => { if (y && n === picks && c === S.courseId) save(app, r, "class_id", v, seen); });
     return;
   }
   app.redraw(); // 고르기 칸을 지금 반으로 되돌려 둔다(창에서 옮기면 명단을 다시 읽어 바뀜)
@@ -102,13 +109,13 @@ let picks = 0;
 /** 표의 과학 반 고르기(켜진 과정만). 빈 값 = 수학 반과 같음. 이 학기에 지난 수업이 있거나 이미 과학 반이 따로 있으면 옮긴 날을 묻는 창(과학 반이 골라진 채)을 거치고,
  *  첫 수업 전에 처음 정하는 것은 칸 저장 그대로 — 여럿을 표에서 바로 정하는 일을 막지 않는다(수학 반의 첫 반과 같은 규칙) */
 function pickSci(app: App, r: Enr, v: string): void {
-  const k = qk(r, "sci_class_id"), was = String(r.sci_class_id ?? ""), busy = sendingCell(k), n = ++picks, c = S.courseId;
+  const k = qk(r, "sci_class_id"), was = String(r.sci_class_id ?? ""), busy = sendingCell(k), n = ++picks, c = S.courseId, seen = seenOf(r, "sci_class_id");
   if (v === was && !busy) return;
   if (!was && !busy && !S.join) {
     const ok = classOk(S.own, Number(v), className(Number(v)), nameOf(r));
-    if (ok === true) { save(app, r, "sci_class_id", v); return; }
+    if (ok === true) { save(app, r, "sci_class_id", v, seen); return; }
     app.redraw();
-    void ok.then((y) => { if (y && n === picks && c === S.courseId) save(app, r, "sci_class_id", v); });
+    void ok.then((y) => { if (y && n === picks && c === S.courseId) save(app, r, "sci_class_id", v, seen); });
     return;
   }
   app.redraw(); // 고르기 칸은 창에서 저장할 때까지 지금 값 그대로
@@ -128,14 +135,15 @@ const noteLeft = (e: Event, on = true) => {
 };
 
 /** 칸 하나 저장. 글 칸(점수·메모)은 raw = 쓴 글, 보낼 값은 숫자·null 로 */
-function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop: (sent?: string) => void }): void {
+function save(app: App, r: Enr, f: F, raw: string, done?: { ok?: () => void; drop?: (sent?: string) => void; /** 쓰기 시작할 때(고르기 칸은 펼칠 때) 칸에 보이던 글(없으면 지금 값) */ seen?: string }): void {
   const c0 = S.rosterCourse, t0 = S.rosterTerm;
   // 저장을 기다리는 사이 명단을 새로 받았으면 r 은 화면에서 빠진 옛 줄이다 — 지금 보이는 그 학생의 줄에 적는다
   const live = (): Enr => (S.rosterCourse === c0 && S.rosterTerm === t0 ? S.roster?.find((x) => x.student_id === r.student_id) : undefined) ?? r;
   if (f === "class_id") STAY.add(r.student_id);
+  const seen = done?.seen, was = seen === undefined ? valOf(r, f) : f === "note" || f === "prev_class" ? seen : seen === "" ? null : f === "homeroom_staff_id" ? seen : Number(seen);
   const value = f === "class_id" || f === "sci_class_id" ? (raw ? Number(raw) : null) : f === "homeroom_staff_id" ? (raw || null) : f === "status" || f === "note" || f === "prev_class" ? raw : raw.trim() === "" ? null : Number(raw);
   void cellSave({
-    app, screen: "roster", key: qk(r, f), label: `${nameOf(r)} ${F_KO[f]}`, raw, before: valOf(r, f),
+    app, screen: "roster", key: qk(r, f), label: `${nameOf(r)} ${F_KO[f]}`, raw, before: was,
     put: async (from, at) => {
       const x = await rosterSaving(app, () => api<RosterResp>("rosterSave", { course_id: at.course, term_id: at.term || undefined, student_id: r.student_id, field: f, value, from })), w = live();
       w.ver = x.ver; w.scores = x.scores;
@@ -156,9 +164,9 @@ const keep = (r: Enr, f: F) => {
 };
 /** 칸 글 저장(change): 성공이면 보낸 글과 같은 보관을 바로 지우고(서버가 85.50→85.5 로 돌려줘도 남지 않게), 실패면 버린다 */
 const saveText = (app: App, r: Enr, f: F, v: string) => {
-  const k = dk(r, f);
+  const k = dk(r, f), seen = D.from(k); // 쓰는 사이 명단을 새로 받아 다른 분의 값이 실려 왔어도, 내가 보고 고친 값을 보내 묻고 덮는다
   D.sending(k);
-  save(app, r, f, v, { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
+  save(app, r, f, v, { seen, ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 };
 
 type Cand = { id: string; name: string; name_no: number; center_id: number | null; school_name: string; same_no?: number };
@@ -186,13 +194,16 @@ function addDialog(app: App): void {
   const st = { q: "", rows: [] as Cand[], pick: new Set<string>(), busy: false,
     paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0, left: "", cut: "", none: false };
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
+  let asked = 0; // 늦게 온 앞 찾기의 답은 버린다(창을 열 때의 첫 찾기가 내가 찾은 것보다 늦게 오기도 함)
   const search = async (redraw: () => void) => {
-    try { const r = await api<{ rows: Cand[]; total?: number }>("rosterCandidates", { course_id: S.courseId, q: st.q }); st.rows = pickedFirst(st.rows, r.rows, (x) => st.pick.has(x.id)); st.none = !r.rows.length; st.cut = addCut(r.total, r.rows.length); } catch (e) { toast(errMsg(e), "bad"); }
+    const me = ++asked;
+    try { const r = await api<{ rows: Cand[]; total?: number }>("rosterCandidates", { course_id: S.courseId, q: st.q }); if (me !== asked) return; st.rows = pickedFirst(st.rows, r.rows, (x) => st.pick.has(x.id)); st.none = !r.rows.length; st.cut = addCut(r.total, r.rows.length); } catch (e) { if (me !== asked) return; toast(errMsg(e), "bad"); }
     redraw();
   };
   const findPasted = async (redraw: () => void) => {
     const names = pasteNames(st.paste);
     if (!names.length) return;
+    asked++;
     Object.assign(st, { finding: true, done: 0, total: names.length, miss: [], dup: [], found: 0 });
     st.dupIds = new Set();
     const got = new Map<string, Cand>();
@@ -240,7 +251,7 @@ function addDialog(app: App): void {
         setRoster(r);
         // 고른 수가 아니라 서버가 넣은 수로 말한다. 명단에 없는 학생(한 번에 넣는 수를 넘음)은 고른 표시를 남긴다(틀107)
         const inn = new Set(r.rows.map((x) => x.student_id)), left = [...st.pick].filter((x) => !inn.has(x)), n = r.added ?? st.pick.size - left.length;
-        const had = st.pick.size - left.length - n, more = had > 0 ? ` ${had}명은 이미 들어 있었습니다.` : "";
+        const had = st.pick.size - left.length - n, more = (had > 0 ? ` ${had}명은 이미 들어 있었습니다.` : "") + addedNote(app, r.rows.filter((x) => st.pick.has(x.student_id)));
         st.busy = false; app.redraw();
         if (!left.length) { toast(`${n}명을 넣었습니다.${more}`, "ok"); close(); return; }
         st.pick = new Set(left); st.rows = st.rows.filter((x) => !inn.has(x.id));
@@ -275,6 +286,16 @@ function kpis(rows: Enr[]): TemplateResult {
     <div class="kpi" title="미배정" data-cls="none"><div class="k">미배정</div><div class="v" style=${un.length ? "color:var(--warn)" : ""}>${un.length}<small>명</small></div><div class="s">반편성 시험 평균 ${avg(un)}${pt(un)}</div></div></div>`;
 }
 
+/** 반 조건에 맞는 학생인가 · 센터와 검색에 걸려 안 보이는 까닭(없으면 빈 목록). 표와 [학생 넣기] 알림이 같이 쓴다 */
+const inCls = (r: Enr): boolean => V.cls === "all" || (V.cls === "none" ? !r.dropped && !classes().some((c) => c.id === r.class_id) : V.cls === "drop" ? !!r.dropped : String(r.class_id) === V.cls);
+const outRest = (app: App, r: Enr): string[] => { const q = V.q.trim(); return [V.center && r.center_id !== V.center ? centersOf(app).find((c) => c.id === V.center)?.name ?? "고른 센터" : "",
+  q && !r.name.includes(q) && !(r.school_name ?? "").includes(q) ? `'${q}' 검색 결과` : ""].filter(Boolean); };
+/** 방금 넣은 학생이 지금 고른 조건에 가려지면 알림 뒤에 붙이는 말 */
+const addedNote = (app: App, L: Enr[]): string => {
+  const out = L.map((r) => [...(inCls(r) ? [] : [V.cls === "none" ? "미배정" : V.cls === "drop" ? DROP_KO : className(Number(V.cls))]), ...outRest(app, r)]).filter((x) => x.length);
+  return unseen(out.flat(), "표", out.length < L.length ? out.length : 0);
+};
+
 export function rosterMain(app: App): TemplateResult {
   if (app.route.parts[2] === "homeroom") return homeroomMain(app);
   if (app.route.parts[2] === "next") return nextMain(app, app.route.parts[3]);
@@ -285,7 +306,7 @@ export function rosterMain(app: App): TemplateResult {
   const cls0 = classes(), cens = [...new Set((S.roster ?? []).map((r) => r.center_id).filter((x): x is number => x != null))].sort((x, y) => cn(x).localeCompare(cn(y), "ko"));
   if (cens.length < 2) V.center = 0;
   if (V.cls !== "all" && V.cls !== "none" && !(V.cls === "drop" ? S.roster?.some((r) => r.dropped) : cls0.some((c) => String(c.id) === V.cls))) V.cls = "all";
-  const set = (q: Partial<typeof V>) => { STAY.clear(); Object.assign(V, q); app.redraw(); };
+  const set = (q: Partial<typeof V>) => { STAY.clear(); ORD.n++; Object.assign(V, q); app.redraw(); };
   const cond = classCond(app, {
     lead: rosterViews(app, "now"),
     summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : V.cls === "drop" ? DROP_KO : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 검색` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
@@ -309,33 +330,32 @@ export function rosterMain(app: App): TemplateResult {
     if (r) { Object.assign(V, { q: r.name, cls: "all", center: 0, showLeft: V.showLeft || r.status === "left" }); queueMicrotask(() => app.redraw()); }
   }
   const act = S.roster.filter((r) => V.showLeft || r.status !== "left"); // 휴회 학생은 명단에 남고 휴회 표시(짜임 5절 · D9)
-  const q = V.q.trim();
-  const inCls = (r: Enr) => V.cls === "all" || (V.cls === "none" ? !r.dropped && !cls0.some((c) => c.id === r.class_id) : V.cls === "drop" ? !!r.dropped : String(r.class_id) === V.cls);
-  const all = act.filter((r) => (inCls(r) || STAY.has(r.student_id))
-    && (!V.center || r.center_id === V.center) && (!q || r.name.includes(q) || (r.school_name ?? "").includes(q)));
+  const all = act.filter((r) => (inCls(r) || STAY.has(r.student_id)) && !outRest(app, r).length);
   const stays = all.filter((r) => !inCls(r)).length;
   const val = (r: Enr): string | number | null => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id) : V.sort === "sci" ? className(sciOf(r))
     : V.sort === "grade" ? (r.entry_year == null ? null : -r.entry_year) : V.sort === "prev" ? r.prev_class ?? "" : V.sort === "home" ? staffName(r.homeroom_staff_id) : (r.scores[V.sort] ?? null);
-  const rows = [...all].sort((a, b) => blankLast(val(a), val(b), V.desc));
-  const th = (k: string, label: string) => html`<th class=${k === "name" ? "sort fx" : "sort"} style=${k === "name" ? "left:0" : ""} @click=${() => { V.desc = V.sort === k ? !V.desc : !["name", "center", "class", "sci", "grade", "prev", "home"].includes(k); V.sort = k; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
+  const sorted = () => [...all].sort((a, b) => blankLast(val(a), val(b), V.desc));
+  const rows = ORD.fixed.includes(V.sort) ? sorted() : held(`${S.courseId}|${S.termId}|${ORD.n}`, all, sorted);
+  const th = (k: string, label: string) => html`<th class=${k === "name" ? "sort fx" : "sort"} style=${k === "name" ? "left:0" : ""} @click=${() => { V.desc = V.sort === k ? !V.desc : !["name", "center", "class", "sci", "grade", "prev", "home"].includes(k); V.sort = k; ORD.n++; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
   const busy = (r: Enr, f: F) => (sendingCell(qk(r, f)) ? "saving" : "");
   const num = (r: Enr, i: number, f: F, c: number) => { const d = keep(r, f); return html`<td class="c ${busy(r, f)}"><input class="cin ro-num" type="number" step="0.5" min="0" aria-label=${`${nameOf(r)} ${F_KO[f]}`} aria-invalid=${heldInv(qk(r, f))}
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${live(d.v)} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
+  const see = (e: Event, r: Enr, f: F, v: string) => seePick(e, qk(r, f), v, 0);
   const staff = (S.meta?.staff ?? []), sp = splitOn(), o = sp ? 1 : 0;
   const sciCell = (r: Enr, i: number) => { const k = qk(r, "sci_class_id"), v = heldRaw(k) ?? (r.sci_class_id == null ? "" : String(r.sci_class_id)); return html`<td class="c ${busy(r, "sci_class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 과학 반`} aria-invalid=${heldInv(k)} ?disabled=${!ed || r.class_id == null} title=${r.class_id == null ? "수학 반을 먼저 정하세요" : nothing} .value=${live(v)} data-gr=${i} data-gc=${1}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => pickSci(app, r, (e.target as HTMLSelectElement).value)}>
+      @mousedown=${(e: Event) => see(e, r, "sci_class_id", v)} @blur=${leftPick} @keydown=${(e: KeyboardEvent) => { see(e, r, "sci_class_id", v); gridMove(e, i, 1); }} @change=${(e: Event) => pickSci(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!v}>${SAME}</option>${classes(true).filter((c) => (c.active && c.id !== r.class_id) || c.id === r.sci_class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === v}>${c.name}</option>`)}</select></td>`; };
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hq = heldRaw(qk(r, "homeroom_staff_id")), hi = hq === undefined && !!r.home_inh, hm = hq ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
     <td class="fx c" style="left:0">${kidCol(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null)}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c ro-sch" data-school>${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
-    <td class="c ${busy(r, "class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} ${sp ? "수학 반" : "반"}`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
+    <td class="c ${busy(r, "class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} ${sp ? "수학 반" : "반"}`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @mousedown=${(e: Event) => see(e, r, "class_id", cls)} @blur=${leftPick} @keydown=${(e: KeyboardEvent) => { see(e, r, "class_id", cls); gridMove(e, i, 0); }}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>${r.dropped ? "반 없음" : "미배정"}</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>${sp ? sciCell(r, i) : nothing}
     <td class="c ${busy(r, "prev_class")}"><input class="cin ro-prev" aria-label=${`${nameOf(r)} 지난 반`} aria-invalid=${heldInv(qk(r, "prev_class"))} ?readonly=${!ed} data-gr=${i} data-gc=${1 + o} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1 + o)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "prev_class"))}</td>
     ${SC.map(([k], j) => num(r, i, k, j + 2 + o))}<td class="tot" style="text-align:center">${r.scores.total == null ? "-" : nt(r.scores.total)}</td>
     <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 담임`} title=${hi ? "앞 학기 담임을 이어받음" : nothing} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hi ? INH : hm)} data-gr=${i} data-gc=${5 + o}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, i, 5 + o)} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value)}>
+      @mousedown=${(e: Event) => see(e, r, "homeroom_staff_id", hm)} @blur=${leftPick} @keydown=${(e: KeyboardEvent) => { see(e, r, "homeroom_staff_id", hm); gridMove(e, i, 5 + o); }} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value, seenOf(r, "homeroom_staff_id"))}>
       ${hi ? inhOption(hm, true) : nothing}<option value="" ?selected=${!hi && !hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${!hi && t.id === hm}>${t.name}</option>`)}</select></td>
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6 + o} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6 + o)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>

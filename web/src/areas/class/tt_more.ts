@@ -12,6 +12,7 @@ import { can } from "../../shell/app";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { EV } from "../../shared/core/class_words";
 import type { App } from "../../shell/app";
+import { isCode } from "./log";
 import { classes, dlabel, S, type Session, staffName, subjName, termDirty, WD } from "./state";
 
 /** id · ver · assessment_id = 해설 날 고치기에 보내는 값. 아직 점수가 없는 시험도 온다(과정 밖 학생만 본 시험은 안 옴) */
@@ -26,6 +27,8 @@ export function mockDays(app: App): MockDay[] {
   }
   return MD.days;
 }
+/** 방금 받은 모의고사 날을 넣는다(안내장을 내보내기 바로 앞 — letter_fresh.ts) */
+export const mockDaysIn = (days: MockDay[]): void => { MD.key = `${S.termId}:${termDirty.n}`; MD.days = days; };
 
 /** 회차마다 모의고사 · 해설 글. 수업 없는 날의 모의고사 · 해설은 따로(표 아래 한 줄).
  *  rno = 그 회차에서 해설하는 모의고사 번호, off = 해설 날에 수업이 없거나(date) 뒤에 수업이 없어 아직 날이 없는(null) 회 */
@@ -153,7 +156,7 @@ function reviewDialog(app: App, no: number): void {
       try {
         await api("termMockSave", { term_id: term, id: day.id, ver: day.ver, assessment_id: day.assessment_id, review_on: to });
         MD.key = ""; toast(to ? "해설 날을 바꿨습니다." : "해설 날을 다음 수업 날로 되돌렸습니다.", "ok"); close(); app.redraw();
-      } catch (e) { err = errMsg(e); busy = false; redraw(); }
+      } catch (e) { err = errMsg(e); busy = false; redraw(); if (isCode(e, "conflict")) { MD.key = ""; app.redraw(); } } // 다른 분이 먼저 바꿈: 지금 해설 날을 새로 받는다 — 두면 다시 열어도 옛 판이라 계속 거절됐다
     };
     return html`<div class="db"><div class="form"><label class="fld full"><span>해설 날</span><input type="date" aria-label="해설 날" min=${day.date} .value=${live(v)} ?disabled=${busy} @input=${(e: Event) => { v = (e.target as HTMLInputElement).value; redraw(); }}></label></div>
       <p class="note">${EV} ${no}회는 ${dlabel(day.date)}에 봅니다. ${day.review_on ? "지금은 손으로 정한 날입니다." : "정하지 않으면 그 뒤 첫 수업 날로 나옵니다."}</p>

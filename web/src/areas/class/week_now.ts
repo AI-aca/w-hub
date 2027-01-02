@@ -4,9 +4,11 @@
 //   넓은 화면 = 표(Enter·화살표로 칸 옮김), 좁은 화면(767 아래) = 학생 한 명씩 카드에 여섯 칸을 세로로(총괄 판정 Jg120747 라-다 — 표는 한 번에 두 칸만 보여 여러 번 밀어야 했음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { leftPick } from "../../shared/ui/pick_seen";
 import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -15,7 +17,7 @@ import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, range } from "./week_paste";
-import { ABS_TIP, AREA, badOf, BOX_SEL, D, DEF_TIP, type Field, actLine, held, hwLine, hwOf, KO, mark, ntWord, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
+import { ABS_TIP, AREA, badOf, BOX_SEL, byKid, D, DEF_TIP, type Field, actLine, held, hwLine, hwOf, KO, mark, ntWord, numStyle, type Pick, qKey, type Row, RQ, savedVal, seeCell, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
 
 const ATT_HINT = "넣지 않으면 출석으로 셉니다";
 export const BLANK = "흐린 글은 넣지 않은 칸의 기본값: 출석 · 교재 가져옴 · 0회 · 과제 B. 안 본 테스트는 평균에서 뺍니다 · 결석하면 과제는 D";
@@ -50,7 +52,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
   const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string, why: "def" | "abs" | "" = "") => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r) || why === "abs"} data-def=${why || nothing}
     style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f)) || (why === "def" ? DEF_TIP : why === "abs" ? ABS_TIP : "")} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
-    @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
+    @mousedown=${seeCell(k(r.student.id, f), r[f])} @keydown=${(e: KeyboardEvent) => { seeCell(k(r.student.id, f), r[f])(e); mv(ri, ci)(e); }} @blur=${leftPick} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
     aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
     @change=${(e: Event) => save(r, f, String((e.target as HTMLInputElement).checked))}>`;
@@ -97,7 +99,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   // 카드의 칸 이름은 글(span)만 — 고르기 · 넣는 칸은 저마다 aria-label 이 있다. <label> 로 감싸면 고르기의 A~D 글이 칸 이름에 붙어 읽힘(uiux 영어_낱말 ABCD)
   if (card) {
     return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>지금은 보기만 할 수 있습니다.</b> 고치려면 관리자에게 요청하세요.</div>`}
-      <div role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${sh.rows.map((r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
+      <div role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${repeat(sh.rows, byKid, (r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
         <div class="ch">${nameOf(r, true)}</div>
         ${html`<div class="cb form">${cells(r, ri).map(([l, ctl]) =>
           html`<div class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</div>`)}</div>`}</div>`)}</div>${count}`;
@@ -110,7 +112,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
     cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${([155, 130, 155][i] ?? 100) / (ncol + 1.4)}%`}>`)}`, style: `min-width:${Math.round((ncol + 1.4) * 92)}px;table-layout:fixed`,
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}
       ${cells(sh.rows[0], 0).map(([l]) => html`<th style="padding:0 var(--sp-1);white-space:normal" title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}${moved ? html`<th>비고</th>` : nothing}</tr>`,
-    body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
+    body: html`${repeat(sh.rows, byKid, (r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
         <td class="fx c" style="left:0">${nameOf(r)}</td>${schoolTd(r.student.id, "c")}
         ${cells(r, ri).map(([, ctl]) => html`<td class="c" style="padding-left:var(--sp-1);padding-right:var(--sp-1)">${ctl}</td>`)}
         ${moved ? html`<td class="c note">${memo(r) || "-"}</td>` : nothing}

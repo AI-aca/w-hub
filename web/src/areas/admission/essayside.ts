@@ -24,6 +24,15 @@ import { annotMarks, layoutAnnots } from "./annot_layout";
 import { annotGoTo } from "./annot_field";
 export { md };
 
+/** 세 칸(원본 과학고 사이트 index.html 625줄부터: 왼쪽 체크리스트)으로 놓을 만큼 넓은지(폭 1200 부터 — 1280 노트북에서도 점검을 보면서 씀, 총괄 2027-01-02). 열람은 점검을 보지 않으므로 늘 두 칸 */
+const wide = typeof matchMedia === "function" ? matchMedia("(min-width:1200px)") : null;
+let redraw: (() => void) | null = null;
+wide?.addEventListener("change", () => redraw?.());
+export function threePanes(app: App): boolean { redraw = app.redraw; return !!wide?.matches && can(app, "admission", "editor"); }
+/** 세 칸일 때 왼쪽 칸: 오른쪽 [빠진 것 점검] 탭에 있던 것 그대로 */
+export const checkPane = (app: App, it: Item, canEdit: boolean, admin: boolean): TemplateResult =>
+  html`<div class="ps-chk" ${fitDown()}><div class="card" aria-label="빠진 것 점검"><div class="ch"><h3>빠진 것 점검</h3></div><div class="cb">${aiPane(app, it, "checklist", canEdit, admin)}</div></div></div>`;
+
 const TABS = [["fb", "선생님 의견"], ["help", "AI 의견 받기"], ["checklist", "빠진 것 점검"], ["annot", "문장 표시"]] as const;
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
@@ -33,17 +42,18 @@ export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): 
   const d = E.data!, n = annots(it).length;
   // 열람(입력 권한 없음): 쓸 수 없는 AI 도움받기·체크리스트 탭은 숨김(입시 둘러보기 117) — 피드백·첨삭은 읽기만
   const viewer = !can(app, "admission", "editor");
-  const tabs = viewer ? TABS.filter(([k]) => k === "fb" || k === "annot") : TABS;
+  const three = threePanes(app), tabs = viewer ? TABS.filter(([k]) => k === "fb" || k === "annot") : three ? TABS.filter(([k]) => k !== "checklist") : TABS;
   if (viewer && E.tab !== "fb" && E.tab !== "annot") E.tab = "fb";
+  const tab = three && E.tab === "checklist" ? "fb" : E.tab; // 좁은 창에서 점검을 보다 넓히면 점검은 왼쪽 칸에 나오므로 오른쪽은 의견(다시 좁히면 보던 탭)
   return html`<div class="ps-side" ${fitDown()}>
     ${d.profile.student_memo.trim()
       ? html`<div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모</h3></div><div class="cb ps-read ps-memo">${d.profile.student_memo}</div></div>`
       // 빈 메모는 제목 한 줄만(아래 상자에 높이를 더 준다 — 1707×897, 총괄 12-23)
       : html`<div class="card ps-memo0" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">없음</span></h3></div></div>`}
     <div class="card"><div class="cb">
-      <div class="seg" role="tablist" aria-label="오른쪽 칸">${tabs.map(([k, l]) => html`<button role="tab" aria-selected=${E.tab === k ? "true" : "false"} class=${E.tab === k ? "on" : ""}
+      <div class="seg" role="tablist" aria-label="오른쪽 칸">${tabs.map(([k, l]) => html`<button role="tab" aria-selected=${tab === k ? "true" : "false"} class=${tab === k ? "on" : ""}
         @click=${() => { E.tab = k; app.redraw(); }}>${l}${k === "annot" && n ? ` ${n}` : ""}</button>`)}</div>
-      ${E.tab === "fb" ? fbPane(app, it, canEdit) : E.tab === "annot" ? annotPane(app, it, canEdit) : aiPane(app, it, E.tab, canEdit, admin)}
+      ${tab === "fb" ? fbPane(app, it, canEdit) : tab === "annot" ? annotPane(app, it, canEdit) : aiPane(app, it, tab, canEdit, admin)}
     </div></div>
   </div>`;
 }
@@ -145,7 +155,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
       try {
         let id = a?.id;
         // 고치기는 색·메모만 보낸다. 새 첨삭 몸통(고른 문장 자리 sel)은 달기일 때만 만든다 — 문장을 고르지 않은 채 [수정]을 누르면 sel 이 없다(걸음 시험에서 찾은 오류)
-        if (a) await api("admAnnotSave", { track_id: tid, id: a.id, base_at: a.base_at, color, memo });
+        if (a) { const sent = { color, memo }, r = await api<{ base_at: string }>("admAnnotSave", { track_id: tid, id: a.id, base_at: a.base_at, ...sent }); Object.assign(a, sent, { base_at: r.base_at }); } // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
         else {
           id = (await api<{ id: number }>("admAnnotSave", { ...nb, ...keys.of(nb) })).id; // 새 첨삭은 다시 보내기 열쇠(항목 128)
           keys.done(nb);

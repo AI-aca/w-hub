@@ -11,9 +11,10 @@ import type { Tx } from "../../lib/db.ts";
 import { str, fail } from "../../lib/util.ts";
 import { log } from "../../lib/audit.ts";
 import { signView } from "../../lib/storage.ts";
+import { seenVals } from "../../lib/seen.ts";
 import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
-import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal, wasItems } from "../../lib/admission_essaysave.ts";
+import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal, unseenFinal, wasItems } from "../../lib/admission_essaysave.ts";
 import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitOf } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { iqAnnotsFor } from "./iq_annots.ts";
@@ -125,6 +126,9 @@ export default [
         if (!r.ok) return r;
         saved = r.saved;
       }
+      // 고친 글 없이 제출해도 본 글(base)과 견준다: 그사이 선생님이 고친 글을 못 본 채 최종본으로 잠그지 않게(틀353). base 를 안 보내면 전처럼
+      const late = b.base == null || b.force === true || saved ? null : await unseenFinal(tx, c, Number(b.base) || 0, [...items, ...wasItems(b.was)]);
+      if (late) return noName(late);
       await submitFinal(tx, c, BY);
       return { saved, status: "최종제출" };
     },
@@ -132,6 +136,7 @@ export default [
 
   defineStudentAction({
     // 학생 메모 저장(원본 saveStudentMemo — 학생만, 5000자). 잠금·최종 제출과 상관없이 쓸 수 있다(원본과 같음). 끝낸 학생은 링크가 막혀 여기 오지 않는다
+    // seen = 쓰기 시작할 때 화면에 있던 메모: 다른 기기에서 먼저 저장한 메모를 모르고 덮지 않게 지금과 다르면 409(안 보내는 옛 화면은 전처럼)
     name: "stuMemoSave",
     run: async ({ tx, link, body: b }) => {
       if (typeof b.memo !== "string") fail("메모를 써 주세요.");
@@ -139,6 +144,7 @@ export default [
       if (memo.length > 5000) fail("메모가 너무 깁니다(5000자까지).");
       const c = await essayCtx(tx, link.track_id, true);
       if (c.profile.student_memo === memo) return { changed: false };
+      seenVals({ memo: c.profile.student_memo }, b.seen == null ? null : { memo: b.seen }, "다른 기기에서 먼저 메모를 저장했습니다.");
       await setProfile(tx, c.track_id, BY, { student_memo: memo });
       await log(tx, BY, "학생 메모 저장", { track_id: c.track_id, chars: memo.length }, c.workspace_id, AREA);
       return { changed: true };

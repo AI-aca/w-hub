@@ -251,9 +251,9 @@ export function openDailyPaper(app: App, o: DailyPaper): void {
   void krFontCss().catch(() => undefined); // 저장 그림과 같은 글꼴을 화면에도(다 받으면 종이가 그 글꼴로 바뀜, 못 받으면 컴퓨터 글꼴)
   if (pages) openPaperOne({ title: o.title, label: o.info, pages, css: krFontCss, more: () => html`<button class="btn" @click=${() => void saveDailyImage(app, o)}>이미지로 저장</button>` });
 }
-/** 머리의 [보기·인쇄] · [이미지로 저장](일별 · 주별 · 월별이 같은 부품, 차례는 문항 리포트와 같음 — 총괄 12-31). what = 종이에 담기는 것 · pri = 주 단추로(그 화면에 다른 주 단추가 있으면 false) */
-export function dailyPaperBtns(app: App, o: DailyPaper | null, what: string, pri = true): TemplateResult {
-  const two = html`<button class=${pri ? "btn pri" : "btn"} ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄하거나 PDF로 저장`} @click=${() => o && openDailyPaper(app, o)}>보기·인쇄</button>
-      <button class="btn" ?disabled=${!o} @click=${() => o && void saveDailyImage(app, o)}>이미지로 저장</button>`;
+/** 머리의 [보기·인쇄] · [이미지로 저장](일별 · 주별 · 월별이 같은 부품, 차례는 문항 리포트와 같음 — 총괄 12-31). what = 종이에 담기는 것 · pri = 주 단추로(그 화면에 다른 주 단추가 있으면 false) · ready = 내 저장이 모두 든 숫자가 된 뒤에 부르기(주별 · 월별 — range_out.ts) */
+export function dailyPaperBtns(app: App, o: DailyPaper | null, what: string, pri = true, ready: (kind: "paper" | "image", out: () => unknown) => void = (_, out) => void out()): TemplateResult {
+  const two = html`<button class=${pri ? "btn pri" : "btn"} ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄하거나 PDF로 저장`} @click=${() => o && ready("paper", () => openDailyPaper(app, o))}>보기·인쇄</button>
+      <button class="btn" ?disabled=${!o} @click=${() => o && ready("image", () => saveDailyImage(app, o))}>이미지로 저장</button>`;
   return pri ? html`<span class="pbtns">${two}</span>` : two; // 주 단추일 때만 한 묶음(보조 단추 줄 안에서는 그 줄의 단추로 하나씩)
 }

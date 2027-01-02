@@ -7,9 +7,10 @@ import { markQ, withQ } from "../../shared/core/route";
 import { printJob } from "../../shared/ui/paper";
 import { savePapers } from "../../shared/ui/paper_pdf";
 import { backToRow, type ViewerSpec } from "../../shared/ui/paper_viewer";
-import { nw } from "../../shared/ui/ui";
+import { errMsg, nw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { kidCol, schoolTd } from "./kid_name";
+import { freshNames } from "./out_ready";
 import { E } from "./report_extra";
 import { dlabel, dupName, S } from "./state";
 import type { Rep, Resp } from "./report_paper";
@@ -21,7 +22,7 @@ export const wasKey = (sid: string): string => `was:${sid}`;
 /** 리포트 화면의 창 상태(report.ts V) 가운데 여기서 쓰는 것 */
 interface View { open: string; was: boolean; wasPushed: boolean; after: string }
 /** 받은 것(화면을 다시 그려 창의 설정이 새로 만들어져도 그대로) */
-const GOT = { key: "", x: null as Kept | null };
+const GOT = { key: "", x: null as Kept | null, no: 0 };
 
 /** 보낸 때 것 열기(방문 기록 하나) */
 export const openWas = (V: View, app: App, sid: string) => () => { V.wasPushed = true; location.hash = withQ(location.hash.split("?")[0], { o: sid, was: "1" }); app.redraw(); };
@@ -38,15 +39,17 @@ export function wasSpec(V: View, app: App, k: number, draw: (r: Rep, cname: stri
   const term = S.termId, sid = V.open, key = `${term}:${k}:${sid}`, now = () => (GOT.key === key ? GOT.x : null);
   const paper = (x: Kept) => draw(x.paper.r, x.paper.cls, { wins: [], students: [], reports: [], groups: [], schools: [], mockCount: 0, k, win: null, ...x.paper.d } as Resp, x.paper);
   const job = (x: Kept) => ({ t: () => html`${paper(x)}`, name: `[학습 성취 분석 리포트] ${dupName(x.paper.r)}(${x.paper.cls}) ${x.sent_on} 보낸 때` });
+  /** 파일 이름의 구별 글은 지금 것(종이는 보낸 때 그대로) */
+  const tags = async (what: string): Promise<boolean> => { try { await freshNames(); return true; } catch (e) { toast(`새 값을 받지 못해 ${what}하지 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`, "bad"); return false; } };
   return {
     title: "보낸 때의 학생 리포트", ver: "", list: () => [{ key: wasKey(sid), label: now() ? dupName(now()!.paper.r) : "" }],
     load: async () => {
-      const got = await api<Kept>("reportSentPaper", { term_id: term, student_id: sid, k });
-      GOT.key = key; GOT.x = got;
+      const my = ++GOT.no, got = await api<Kept>("reportSentPaper", { term_id: term, student_id: sid, k });
+      if (my === GOT.no) { GOT.key = key; GOT.x = got; } // 잇달아 열면 앞 학생의 답이 늦게 와, 지금 창의 [인쇄] · [PDF로 저장]이 말없이 안 됐다
       return html`<p class="rp-was no-print" data-testid="rp-was"><b>${dlabel(got.sent_on)}에 보낸 때의 값입니다.</b>${got.sent_by ? ` 보낸 사람 ${got.sent_by}.` : ""} 지금 값과 다를 수 있고, 여기서는 고칠 수 없습니다.</p>${paper(got)}`;
     },
-    print: () => { const x = now(); return x ? printJob(job(x)) : undefined; },
-    pdf: async () => { const x = now(); if (x) await savePapers(job(x)); },
+    print: async () => { const x = now(); if (x && await tags("인쇄")) await printJob(job(x)); },
+    pdf: async () => { const x = now(); if (x && await tags("저장")) await savePapers(job(x)); },
     moved: () => undefined, onClose: (_k, byUser) => { if (byUser) closeWas(V, app, sid); },
   };
 }

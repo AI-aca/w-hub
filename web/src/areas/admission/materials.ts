@@ -15,6 +15,8 @@ import { head } from "../../shell/layout";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
 import { openMat } from "./matview";
 import { admWide, wideNote } from "./wide";
+import { GONE } from "./state";
+import { takeNew } from "./seen_fields";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 
@@ -50,6 +52,7 @@ const schoolOf = (m: Mat) => m.school_name || findSchool(m.file_name) || "기타
 
 // 요청 번호: 자료 종류·숨긴 파일 보기를 바꾸면 새로 부르고, 늦게 온 앞 종류 응답은 버린다(검수 Es150 과 같은 꼴 — 예전에는 앞 종류 목록이 새 종류 탭 아래 들어올 수 있었음)
 async function load(app: App): Promise<void> {
+  if (M.ws !== app.ws) { M.rows = null; return; } // 답을 기다리는 사이 작업공간을 옮김: 돌아오면 새로 받는다(옮긴 작업공간의 파일을 앞 자리에 싣지 않음, 틀299)
   const my = ++M.seq;
   M.loading = true; app.redraw();
   try {
@@ -63,6 +66,7 @@ async function load(app: App): Promise<void> {
 const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void load(app); };
 
 const MS: TableState = { sort: "", desc: false };
+const inCond = (m: Mat) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school);
 export function materialsMain(app: App): TemplateResult {
   const fo = app.ws === "yonsei"; // 작업공간 B: 입학요강만(기출문제 없음, 54번 E-12) — 화면 이름도 '입학요강'
   const hd = head({ title: fo ? "입학요강" : "입학요강·지난 입학시험" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
@@ -75,7 +79,7 @@ export function materialsMain(app: App): TemplateResult {
     html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; if (!M.busy) M.ups = M.ups.filter((u) => u.state === "fail"); reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div></div>`;
   const all = M.rows ?? [];
   const years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
-  const th = sortTh(MS, app.redraw), list = sortRows(all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school)),
+  const th = sortTh(MS, app.redraw), list = sortRows(all.filter(inCond),
     [{ key: "n", label: "", value: (m) => m.file_name }, { key: "s", label: "", value: (m) => schoolOf(m) || null }, { key: "z", label: "", value: (m) => m.file_size }, { key: "at", label: "", value: (m) => m.created_at }, { key: "by", label: "", value: (m) => m.by_name || null }], MS);
   return html`${hd}<div class="content">
     ${fo ? nothing : kinds}
@@ -125,7 +129,7 @@ function purge(app: App, m: Mat): void {
   purgeDialog({ file: m.file_name, words: { gone: "저장소의 파일, 이 목록의 줄(학생 링크의 입학요강 목록에서도 사라집니다)", keep: "없음" }, action: "admMatPurge", body: { id: m.id }, after: () => load(app) });
 }
 function editDialog(app: App, m: Mat): void {
-  const f = { name: m.file_name, school: m.school_name, err: "", kept: false };
+  const f = { name: m.file_name, school: m.school_name, err: "", kept: false }, base = { name: f.name, school: f.school }; // base = 창을 연 때의 값(그사이 다른 분이 바꿨으면 서버가 저장하지 않음)
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("파일 고치기", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" data-max="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
@@ -135,7 +139,14 @@ function editDialog(app: App, m: Mat): void {
     <div class="df"><button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       const more = typedMore(() => [f.name, f.school]);
       sv.busy = true; f.kept = false; redraw();
-      try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); f.kept = more(); if (!f.kept) close(); void load(app); } catch (e) { f.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+      try {
+        const r = await api<{ file_name: string; school: string }>("admMatSave", { id: m.id, file_name: f.name, school: f.school, seen: { file_name: base.name, school: base.school } });
+        Object.assign(base, { name: r.file_name, school: r.school }); f.err = ""; Object.assign(m, { file_name: r.file_name, school_name: r.school }); // 목록이 새로 오기 전에 바로 다시 열어도 방금 저장한 값으로(119번과 같은 꼴)
+        toast("저장했습니다.", "ok"); f.kept = more(); if (!f.kept) close(); void load(app).then(() => { const x = M.rows?.find((y) => y.id === m.id); if (x && !inCond(x)) toast(GONE, "ok", { away: true }); });
+      } catch (e) {
+        f.err = errMsg(e);
+        if (e instanceof ApiError && e.code === "conflict") { await load(app); const x = M.rows?.find((y) => y.id === m.id); f.err += ` ${takeNew(f, base, x && { name: x.file_name, school: x.school_name }, { name: "파일 이름", school: "학교" })}`; }
+      } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
@@ -160,7 +171,7 @@ function uploadCard(app: App): TemplateResult {
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">올리는 중</span>`
           : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
         <td class="fit">${u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button>` : "-"}</td>
-        <td class="fit">${u.state === "" || u.state === "fail" ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : "-"}</td></tr>`)}
+        <td class="fit">${u.state === "" || u.state === "fail" ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups = M.ups.filter((x) => x !== u); app.redraw(); }}>빼기</button>` : "-"}</td></tr>`)}
     </tbody></table></div>
     <div style="margin-top:8px;display:flex;gap:8px"><button class="btn pri" ?disabled=${M.busy || !ready.length} @click=${() => upload(app)}>${ready.length}개 올리기</button>
       ${ups.some((u) => u.state === "done" || u.state === "fail") && !M.busy ? html`<button class="btn" @click=${() => { M.ups = M.ups.filter((u) => u.state === "" || u.kind !== M.kind); app.redraw(); }}>끝난 줄 빼기</button>` : nothing}</div>` : nothing}

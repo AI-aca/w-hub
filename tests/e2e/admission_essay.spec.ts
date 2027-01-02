@@ -384,6 +384,7 @@ test("중간 폭(768·900px): 편집창 두 칸 · 옆으로 밀리지 않음 ·
   await open(page, "es-ad@test.kr", edUrl());
   for (const w of [768, 900]) {
     await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.locator(".ps-grid.three"), `${w}: 좁힌 폭으로 다시 그려짐`).toHaveCount(0); // 1200 부터는 세 칸 — 두 칸으로 바뀌기 전에 재면 앞 폭의 자리와 섞인다
     await expect(page.locator(".ps-main")).toBeVisible();
     const [a, b] = [await page.locator(".ps-main").boundingBox(), await page.locator(".ps-side").boundingBox()];
     expect(b!.x, `${w}: 오른쪽 칸이 옆에`).toBeGreaterThanOrEqual(a!.x + a!.width - 1);
@@ -398,8 +399,7 @@ test("빠진 것 점검 결과(작업공간 A): 상태 글은 완료 · 보완 �
   await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'checklist', ${SCH}, ${Q1}, ${body}, 'test-model')`;
   try {
     await open(page, "es-ad@test.kr", edUrl());
-    await page.getByRole("tab", { name: "빠진 것 점검" }).click();
-    await expect(page.locator(".ps-side .ck-st")).toHaveText(["완료", "보완", "위기"]);
+    await expect(page.locator(".ps-chk .ck-st"), "폭 1200 부터는 왼쪽 칸에 늘 보임").toHaveText(["완료", "보완", "위기"]);
     await prPhoto(page, 898, "checklist-a");
   } finally {
     await db`delete from admission.ai_results where track_id = ${S.tA} and kind = 'checklist' and model = 'test-model'`;

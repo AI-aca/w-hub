@@ -185,6 +185,7 @@ test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비�
   await openAs(page, "dr-vw@test.kr", url("month", WEEK));
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename()).toBe("월별 보고_2026-03.xlsx");
+  const said = page.getByText("고른 구분과 상관없이 이 달 모든 줄이 들어갑니다"); await expect(said, "구분을 거르지 않았으면 알리지 않음").toHaveCount(0);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
   expect(sheets.map((x) => x.name)).toEqual(["총계", "날짜별", "모든 줄", "비용 지출"]);
   const total = sheets[0].rows;
@@ -214,6 +215,11 @@ test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비�
   expect(all.slice(1), "모든 줄 시트 = 서버 줄(날짜·구분·유형·학생·학교·학년·학급·금액·기록)")
     .toEqual(m.rows.map((e: J) => [e.day, KO[e.type], e.course ? CO[e.course] : "", e.student_name, e.school_name, e.grade ?? "", e.class_name, e.amount ?? "", e.memo]));
   expect(sheets[3].rows.map(trim)).toEqual([["날짜", "구분", "금액", "내용"], ["2026-03-12", "법인카드", 50000, "가상 비품"]]);
+  // 구분을 거른 채: 파일은 그대로 모든 줄이고, 그렇다고 알림
+  const card = page.getByTestId("daily-month-rows"); await card.getByRole("tab", { name: "퇴원·휴원 3" }).click(); await expect(card.locator("tbody tr")).toHaveCount(3);
+  const [cut] = await Promise.all([page.waitForEvent("download"), page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+  await expect(said).toBeVisible();
+  expect((await readXlsx(new Uint8Array(readFileSync(await cut.path()))))[2].rows, "거른 채 내보내도 같은 줄").toEqual(all);
 });
 
 // 총괄 결정 D3(12-17): 주별에도 엑셀로 내보내기 — 파일에는 화면에 보이는 그 주의 값만(서버 값 그대로)

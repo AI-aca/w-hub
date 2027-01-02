@@ -441,4 +441,45 @@ Deno.test({ name: "시작한 뒤 반을 옮긴 학생에게 '지금 반 그대�
   }
 }});
 
+Deno.test({ name: "nextApply seen: 본 뒤 다른 분이 예정을 바꾸면 쓰지 않고 새 미리 보기(stale · need_ack) · 그대로면 적용 · 답만 잃고 다시 누르면 0명 · 안 보내면 예전 그대로", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 본대로" }));
+  const c = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 본대로").id;
+  for (const [name, s, e] of [["본1차", "2026-09-01", day(-4)], ["본2차", day(-3), day(60)]]) ok200(await W("owner", "classSetup", { kind: "term", course_id: c, name, starts_on: s, ends_on: e }));
+  for (const n of ["본P", "본Q"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: c, name: n }));
+  const m = ok200(await W("owner", "classMeta")), t1 = m.terms.find((x: J) => x.name === "본1차").id, t2 = m.terms.find((x: J) => x.name === "본2차").id;
+  const P = m.classes.find((x: J) => x.name === "본P").id, Q = m.classes.find((x: J) => x.name === "본Q").id, K: Record<string, string> = {};
+  for (const [n, k] of [["본가", P], ["본나", P], ["본다", Q], ["본라", P]] as [string, number][]) {
+    K[n] = ok200(await W("owner", "studentSave", { name: `가상${n}` })).id;
+    ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: [K[n]] })); ok200(await W("owner", "rosterSave", { course_id: c, student_id: K[n], field: "class_id", value: k }));
+    await sql`update class.change_log set at = at - interval '40 days' where student_id = ${K[n]}`; // 1차부터 듣던 학생
+  }
+  const put = async (rows: J[]) => { const from = ok200(await W("owner", "classBoard", { term_id: t1, view: "next", next_term_id: t2 })).from; eq(ok200(await W("owner", "nextPlace", { term_id: t1, next_term_id: t2, rows, from })).conflict, undefined); };
+  const look = async () => ok200(await W("owner", "nextPreview", { term_id: t1, next_term_id: t2 }));
+  const apply = async (seen?: string) => ok200(await W("owner", "nextApply", { term_id: t1, next_term_id: t2, ...(seen ? { seen } : {}) }));
+  const all = async () => JSON.stringify([await sql`select student_id, class_id, status, ver::int as ver from class.enrollments where course_id = ${c} order by student_id`, await sql`select * from class.class_moves where course_id = ${c} order by id`, await sql`select student_id, class_id, applied_at from class.next_places where term_id = ${t2} order by student_id`]);
+  const now = async () => { const r: J = {}; for (const n in K) r[n] = (await enr(c, K[n])).class_id; return r; };
+  await put([{ student_id: K.본가, class_id: Q }, { student_id: K.본나, class_id: P }, { student_id: K.본다, class_id: Q }]);
+  const p1 = await look();
+  eq(p1.changes.filter((x: J) => x.action !== "그대로").map((x: J) => x.name), ["가상본가"]); eq(p1.unplanned.filter((x: J) => x.what === "drop").map((x: J) => x.name), ["가상본라"]);
+  eq((await look()).print, p1.print, "바뀐 것이 없으면 같은 지문");
+  // 창을 연 뒤 다른 분이: 나(그대로 → Q반) · 라(빠짐 → 그대로)
+  await put([{ student_id: K.본나, class_id: Q }, { student_id: K.본라, class_id: P }]);
+  const b0 = await all(), s1 = await apply(p1.print);
+  eq([s1.stale, s1.need_ack, s1.made, await all()], [true, true, undefined, b0], "아무것도 쓰지 않음");
+  eq(s1.changes.filter((x: J) => x.action !== "그대로").map((x: J) => x.name).sort(), ["가상본가", "가상본나"]); eq(s1.unplanned.filter((x: J) => x.what === "drop"), []);
+  eq(s1.print, (await look()).print, "함께 온 새 미리 보기의 지문");
+  // 지금 반이 바뀌어도(다른 분이 [지금 반]에서 옮김) 묻는다. 까닭 글 · 메모처럼 적용과 상관없는 것만 바뀌면 묻지 않는다
+  ok200(await W("owner", "rosterSave", { course_id: c, student_id: K.본다, field: "note", value: "가상 메모" })); eq((await look()).print, s1.print);
+  await put([{ student_id: K.본다, class_id: null, paused: true }]);
+  const s2 = await apply(s1.print); eq([s2.stale, await now()], [true, { 본가: P, 본나: P, 본다: Q, 본라: P }]);
+  await put([{ student_id: K.본다, class_id: Q }]);
+  const p3 = await look(); eq(p3.print, s1.print, "되돌리면 다시 같은 지문");
+  const a = await apply(p3.print); eq([a.stale, a.need_ack, a.moved, a.same, a.dropped, await now()], [undefined, undefined, 2, 2, 0, { 본가: Q, 본나: Q, 본다: Q, 본라: P }]);
+  // 답만 잃고 같은 것을 다시: 앞 적용이 들어갔으므로 묻지 않고 0명
+  const b1 = JSON.stringify(await sql`select * from class.class_moves where course_id = ${c} order by id`), again = await apply(p3.print);
+  eq([again.stale, again.made, again.moved, again.dropped, JSON.stringify(await sql`select * from class.class_moves where course_id = ${c} order by id`)], [undefined, 0, 0, 0, b1]);
+  // 옛 화면(seen 없음)은 예전 그대로 적용
+  await put([{ student_id: K.본라, class_id: Q }]); eq([(await apply()).moved, (await now()).본라], [1, Q]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

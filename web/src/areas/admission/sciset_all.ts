@@ -12,8 +12,8 @@ import { bodyOf, type Edit, editOf, formOf, goneOf, limitHit, type Resp, type Sc
 
 /** 학교 한 곳: base = 연 때(또는 새로 받은 때)의 값, sent = 보냈지만 답을 못 받은 값들(서버에는 들어갔을 수 있음) */
 interface One { name: string; e: Edit; base: string; keys: LostKeys; sent: string[]; open: boolean }
-/** 설정 화면이 넘기는 것: 지금 목록 · 목록 다시 받기 · 화면 머리의 저장 표시 */
-interface Host { now: () => Resp | null; load: () => Promise<void>; set: (st: SaveSt, msg?: string) => void }
+/** 설정 화면이 넘기는 것: 지금 목록 · 목록 다시 받기 · 화면 머리의 저장 표시 · 저장하고 받은 판 번호 적어 두기 */
+interface Host { now: () => Resp | null; load: () => Promise<void>; set: (st: SaveSt, msg?: string) => void; saved: (L: { id: number; ver: number }[]) => void }
 
 const sig = (e: Edit) => JSON.stringify(bodyOf(e));
 const titleOf = (s: School) => `${s.school_name} ${s.school_year ? `${s.school_year}학년도` : "기본"}`;
@@ -54,9 +54,9 @@ export function openAll(app: App, list: School[], kind: string, host: Host): voi
     busy = true; msg = ""; host.set("saving"); rd();
     const send = go.map((o) => { const b = { id: o.e.id, ver: o.e.ver, ...bodyOf(o.e) }; return { o, b, was: sig(o.e) }; });
     try {
-      await api("admEssaySchoolsSave", { schools: send.map(({ o, b }) => ({ ...b, ...o.keys.of(b) })) });
+      const r = await api<{ saved: { id: number; ver: number }[] }>("admEssaySchoolsSave", { schools: send.map(({ o, b }) => ({ ...b, ...o.keys.of(b) })) });
       const done = `학교 ${go.length}곳의 자소서 문항을 저장했습니다.`;
-      busy = false; toast(done, "ok"); host.set("saved", done); h?.close();
+      host.saved(r.saved); busy = false; toast(done, "ok"); host.set("saved", done); h?.close();
       await host.load();
     } catch (e) {
       for (const { o, b, was } of send) { o.keys.lost(b, refused(e)); if (!refused(e)) o.sent.push(was); }

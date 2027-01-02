@@ -14,10 +14,11 @@ import { table, type Col, type TableState } from "../../shared/ui/table";
 import { ask, busyFlag, dtcell, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
-import { S } from "./bank/state";
+import { loadPapers, paperOf, S } from "./bank/state";
 import { classesOf, classField, gradeField, loadClasses } from "./classpick";
 import { cutLine, paperChip, pickFirst, STEP, waiting } from "./common";
 import { enterNo, newest } from "./bank/fresh";
+import { emptyIssue } from "./bank/empty_words";
 
 interface Row {
   id: number; paper_id: number; paper_title: string; taker_name: string; grade: string; class_name: string; status: string; fails: number; time_limit_min: number | null;
@@ -94,12 +95,27 @@ export function sessionsMain(app: App): TemplateResult {
   </div>`);
 }
 
-async function revoke(app: App, r: Row): Promise<void> {
-  const msg = r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 코드를 못 쓰게 하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 못 쓰게 할까요?` : `${r.taker_name} 학생의 입장 코드를 못 쓰게 할까요?`;
-  if (!(await ask("코드 못 쓰게 하기", msg, "못 쓰게 하기"))) return;
+/** 학생에게 준 이어하기 코드가 아직 쓰이지 않음 */
+const waitingCode = (r: Row) => r.status === "open" && !!r.attempt_id && !quitted(r);
+/** 묻고 보낸다. 목록을 받은 뒤 그사이 바뀌었으면(학생이 시작함 · 다른 분이 코드를 줌) 서버가 아무것도 하지 않고 되묻는다 — 지금 상태를 알리고 다시 묻는다. 그만두면 null */
+async function sure<T extends object>(app: App, r0: Row, act: string, title: string, words: (r: Row) => string, ok: string): Promise<(List & T) | null> {
+  for (let r = r0, again = false;;) {
+    const msg = words(r), now = stText(r);
+    if (!(await ask(title, again ? html`<div data-testid="diag-sess-now"><p><b>그사이 바뀌었습니다. 지금은 ‘${now}’입니다.</b> 아직 아무것도 하지 않았습니다.</p><p>${msg}</p></div>` : msg, ok))) return null;
+    const x = await b.run(app.redraw, () => api<List & T & { ask_now?: boolean }>(act, { id: r.id, ver: r.ver, want: C.want }));
+    if (!x) return null;
+    took(app, r.paper_id, x);
+    if (!x.ask_now) return x;
+    const row = x.rows.find((i) => i.id === r.id);
+    if (!row) { toast("그사이 바뀌었습니다. 목록을 다시 보고 눌러 주세요.", "bad"); return null; }
+    r = row; again = true;
+  }
+}
+
+async function revoke(app: App, r0: Row): Promise<void> {
+  const words = (r: Row) => r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 코드를 못 쓰게 하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 못 쓰게 할까요?` : `${r.taker_name} 학생의 입장 코드를 못 쓰게 할까요?`;
   try {
-    const x = await b.run(app.redraw, () => api<List>("diagSessionRevoke", { id: r.id, want: C.want }));
-    if (x) { took(app, r.paper_id, x); toast("코드를 못 쓰게 했습니다.", "ok"); }
+    if (await sure(app, r0, "diagSessionRevoke", "코드 못 쓰게 하기", words, "못 쓰게 하기")) toast("코드를 못 쓰게 했습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
@@ -112,19 +128,23 @@ async function closeAttempt(app: App, r: Row): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
-async function resume(app: App, r: Row): Promise<void> {
-  if (!(await ask("이어하기 코드", `${r.taker_name} 학생에게 새 코드를 줍니다. 지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답과 남은 시간은 그대로 이어지고, 듣기는 처음부터 다시 들을 수 있습니다.`, "새 코드 받기"))) return;
+async function resume(app: App, r0: Row): Promise<void> {
+  const words = (r: Row) => `${r.taker_name} 학생에게 새 코드를 줍니다. ${waitingCode(r) ? "앞서 준 이어하기 코드는 못 쓰게 됩니다. " : ""}지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답과 남은 시간은 그대로 이어지고, 듣기는 처음부터 다시 들을 수 있습니다.`;
   try {
-    const x = await b.run(app.redraw, () => api<List & { code: string; expires_at: string }>("diagSessionResume", { id: r.id, want: C.want }));
-    if (x) { took(app, r.paper_id, x); showCode(r.taker_name, x.code, x.expires_at, true); }
+    const x = await sure<{ code: string; expires_at: string }>(app, r0, "diagSessionResume", "이어하기 코드", words, "새 코드 받기");
+    if (x) showCode(r0.taker_name, x.code, x.expires_at, true);
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
+/** 시험지에 문항이 없으면 학생이 시작할 수 없다고 알리는 줄(발급은 막지 않음) */
+const noQ = (n: number | undefined) => { const t = emptyIssue(n); return t ? html`<div class="fld full diag-warn" role="alert" data-testid="diag-issue-empty">${t}</div>` : nothing; };
+
 /** 발급한 코드 보이기(이 창을 닫으면 다시 볼 수 없음) */
-function showCode(name: string, code: string, exp: string, again = false): void {
+function showCode(name: string, code: string, exp: string, again = false, questions?: number): void {
   openDialog(again ? "이어하기 코드" : "입장 코드", (close) => html`<div class="db">
     <p class="diag-lead">${name} 학생의 ${again ? "이어하기" : "입장"} 코드입니다. <b>이 창을 닫으면 다시 볼 수 없습니다.</b> 학생에게 알려 주세요.</p>
     <p class="diag-code" data-testid="diag-code" aria-label="입장 코드">${code.slice(0, 4)} ${code.slice(4)}</p>
+    ${noQ(questions)}
     <p class="note">기한: ${ymdhm(exp)}까지 · 응시 화면 주소: ${examUrl()}</p></div>
     <div class="df"><div class="sp"></div><button class="btn pri" @click=${close}>확인</button></div>`, { size: "s", leave: null });
 }
@@ -143,22 +163,26 @@ export function issueDialog(app: App): void {
   const sv = busyFlag(), keys = lostKeys(KEYS); // 답을 못 받고 값을 고쳐 다시 누르면 앞서 들어간 발급 줄이 고쳐지고 새 코드가 온다
   let err = "", rd: (() => void) | null = null;
   void loadClasses(app.ws, () => rd?.(), true); // 등록 학급 — 받으면 창을 다시 그림
+  // 목록은 이 메뉴를 열 때 받은 것이라, 문항이 0개로 보이면 지금도 그런지 새로 받아 본다(다른 분이 그사이 넣었으면 알림을 거둠). 발급한 뒤에는 서버가 그때 센 수로 코드 창이 알린다
+  const left = () => paperOf(S.pid)?.q_count;
+  if (left() === 0) void loadPapers(app).then(() => rd?.());
   openDialog("입장 코드 발급", (close, redraw) => { rd = redraw; return html`<div class="db"><div class="form">
     <label class="fld full"><span>응시자 이름</span><input data-testid="diag-taker" data-max="40" .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
     ${gradeField({ value: f.grade, testid: "diag-issue-grade", onPick: (v) => { f.grade = v; if (f.class_name && !classesOf(v).some((c) => c.name === f.class_name)) f.class_name = ""; redraw(); } })}
     ${classField({ grade: f.grade, value: f.class_name, label: "학급(있으면)", testid: "diag-issue-class", onPick: (v) => { f.class_name = v; redraw(); } })}
     <label class="fld"><span>코드 기한(시간)</span><input type="number" min="1" max="72" inputmode="numeric" .value=${live(f.hours)} @input=${(e: Event) => { f.hours = (e.target as HTMLInputElement).value; }}></label>
     <p class="fld full note">학생은 고칠 수 없습니다. 이름은 학생이 입장할 때 넣는 이름과 같아야 합니다(띄어쓰기는 보지 않음).</p>
+    ${noQ(left())}
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
   </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" data-testid="diag-issue-go" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${async () => {
       const v = { paper_id: S.pid, taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), hours: Number(f.hours) || 2 };
       err = "";
       try {
-        const r = await sv.run(redraw, () => api<List & { code?: string; expires_at?: string; again?: boolean }>("diagSessionIssue", { ...v, want: C.want, ...keys.of(v) }));
+        const r = await sv.run(redraw, () => api<List & { code?: string; expires_at?: string; again?: boolean; q_count?: number }>("diagSessionIssue", { ...v, want: C.want, ...keys.of(v) }));
         if (!r) return;
         keys.done(v); took(app, v.paper_id, r); close();
-        if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "");
+        if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "", false, r.q_count);
         else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 그 코드를 못 쓰게 한 뒤 새로 발급하세요.", "bad");
       } catch (e) { err = errMsg(e); keys.lost(v, refused(e)); if (e instanceof ApiError && e.sent) void load(app); redraw(); }
     }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });

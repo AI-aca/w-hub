@@ -13,6 +13,7 @@ export const NO_TIME = "제한 시간(분)을 적어 주세요. 시간을 제한
 export interface Paper {
   id: number; name: string; classification: string; target_grade: string; time_limit_min: number; sort: number;
   deleted_at: string | null; ver: number; updated_at: string; updated_by_name: string; q_count: number; score_sum: number; bundle_count: number;
+  /** 입장 코드를 받고 아직 시작하지 않은 학생 수 */ code_wait?: number;
 }
 export interface Question {
   id: number; no: number; section: string; sub_type: string; qtype: string; difficulty: string; score: number; title_html: string; passage_html: string;
@@ -56,7 +57,7 @@ export async function loadPapers(app: App, withDeleted = false): Promise<void> {
   try {
     const r = await api<{ rows: Paper[] }>("bankPapers", withDeleted ? { deleted: true } : {});
     if (!on()) return;
-    setPapers(r.rows);
+    setPapers(r.rows, withDeleted);
     S.err = "";
   } catch (e) {
     if (!on()) return;
@@ -70,10 +71,11 @@ export async function loadPapers(app: App, withDeleted = false): Promise<void> {
 /** 처음 받기에 실패한 목록을 다시 받는다 — 안내 글을 지우고 그리면 view.ts 가 처음 열 때처럼 받는다('불러오는 중'이 보인다) */
 export function retryPapers(app: App): void { S.err = ""; app.redraw(); }
 /** 저장 응답의 목록(rows)을 그대로 넣는다 — 지운 시험지는 따로 */
-export function setPapers(rows: Paper[]): void {
+export function setPapers(rows: Paper[], withDeleted = rows.some((p) => p.deleted_at)): void {
   papersTurn(); // 앞서 보낸 목록 답이 늦게 와도 이 목록을 덮지 않게
   S.papers = rows.filter((p) => !p.deleted_at);
-  S.deleted = rows.filter((p) => p.deleted_at);
+  // 저장 · 복사 · 삭제의 답에는 삭제한 시험지가 들어 있지 않다 — 그 답으로 비우면 펼쳐 둔 '삭제한 시험지'가 0개로 보였다(걷기 01-02). 되살려 살아 있는 것만 뺀다
+  S.deleted = withDeleted ? rows.filter((p) => p.deleted_at) : S.deleted.filter((d) => !rows.some((p) => p.id === d.id));
   if (S.pid && !S.papers.some((p) => p.id === S.pid)) { S.pid = 0; S.parts = null; S.partsFor = 0; }
 }
 

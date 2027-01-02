@@ -28,12 +28,13 @@ export function openExEdit(x: ExRow, st: ExEdit, load: () => Promise<void>): voi
 /** 고치기 저장(SV2 낙관적 잠금): 읽은 ver 를 보낸다. 그새 다른 선생님이 고쳤으면(409) 덮어쓰지 않고 최신 목록을 다시 읽어 알리며, 거절된 글은 칸에 남기지 않는다(편집 칸을 닫고 서버 글을 보임).
  *  409 중 '같은 내용이 이미 있음'은 ver 가 그대로라 고치던 글을 둔다 */
 async function saveEdit(x: ExRow): Promise<void> {
-  const more = typedMore(() => [X.editCat, X.editText]), dlg = exDlg;
+  const more = typedMore(() => [X.editCat, X.editText]), dlg = exDlg, sent = { category: X.editCat, content: X.editText };
   const here = () => exDlg === dlg; // 답을 기다리는 사이 창을 닫고 다른 문장의 [고치기]를 열 수 있다 — 그 창을 닫거나 그 창에 까닭을 적지 않게(틀309)
   X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; kept = false; rdx();
   try {
     const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
-    x.ver = r.ver; X.sv = "saved"; X.svMsg = "문장을 고쳤습니다.";
+    Object.assign(x, { ver: r.ver, ...sent }); // 판 번호와 글을 함께: 목록이 새로 오기 전에 바로 다시 열어 저장해도 방금 고친 글을 앞 글로 덮지 않게
+    X.sv = "saved"; X.svMsg = "문장을 고쳤습니다.";
     if (!here()) { rdx(); toast("앞서 고친 문장을 저장했습니다.", "ok", { away: true }); await reload(); return; } // 다시 그려야 지금 창의 [저장]이 눌린다
     if (X.edit === x.id && more()) { kept = true; X.sv = ""; X.svMsg = ""; rdx(); } else exDlg?.close(); // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
     toast("고쳤습니다.", "ok"); await reload(); // 바쁨을 끈 뒤 닫기

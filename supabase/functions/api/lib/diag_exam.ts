@@ -62,6 +62,9 @@ export async function sessionOf(tx: Tx, body: Body, again?: "submit" | "quit"): 
 /** 같은 곳(접속 주소) 지문 — 주소 글자는 DB 에 두지 않는다 */
 export const placeHash = (ctx: Ctx): Promise<string> => sha256(`diag-place:${ctx.ip || "unknown"}`);
 
+/** 입장 코드를 받고 아직 시작하지 않은 응시(기한 안 · 못 쓰게 하지 않음) — assess.diag_sessions 의 조건 */
+export const notStarted = (tx: Tx) => tx`status = 'open' and attempt_id is null and cleared_at is null and code_expires_at > now()`;
+
 /** 학생이 친 이름과 발급 때 이름이 같은지(전각·띄어쓰기·대소문자 차이는 같은 것으로) */
 export const sameName = (a: unknown, b: string): boolean => {
   const n = (s: string) => s.normalize("NFKC").replace(/\s+/g, "").toLowerCase();

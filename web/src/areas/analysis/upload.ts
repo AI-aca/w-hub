@@ -12,6 +12,7 @@ import type { App } from "../../shell/app";
 import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { anyList } from "./offlist";
 import { withMemoAsk } from "./memo_ask";
+import { ensureOnce } from "./paper_field";
 import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
 
 // key = 미리 보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리 보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
@@ -78,12 +79,13 @@ async function applyAsk(app: App): Promise<void> {
 async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promise<void> {
   if (!p || E.busy) return;
   if (key !== keyStr()) { toast("고른 시험이 바뀌어 넣지 않았습니다. 그 시험을 다시 고른 뒤 파일을 골라 주세요.", "bad"); return; }
-  const at = paperHere(), base = E.ver;
+  // 새 시험을 만드는 답을 기다리는 사이 다른 시험으로 옮길 수 있다: 글은 누른 시험의 과목 형식으로 다듬고, 판 번호도 만든 시험의 것을 쓴다(옮긴 시험의 판을 보내 '다른 분이 먼저 고쳤다'고 잘못 물었다)
+  const at = paperHere(), base = E.ver, qs = toQuestions(E.layout, p.qs), made = at.id ? null : ensureOnce(at);
   E.busy = true; redraw(app);
   try {
-    const id = await ensurePaper(app, at);
-    const body: Record<string, unknown> = { ws: at.ws, id, base: at.id ? base : E.ver, force };
-    if (p.qs.length) body.questions = toQuestions(E.layout, p.qs);
+    const id = await ensurePaper(app, at), m = await made;
+    const body: Record<string, unknown> = { ws: at.ws, id, base: m?.created ? m.ver : base, force };
+    if (qs.length) body.questions = qs;
     if (p.comment) body.comment = p.comment;
     if (p.author) body.author = p.author;
     const r = await withMemoAsk((memo_ok) => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", { ...body, memo_ok }), " 넣은 뒤에도 [바뀐 내역]에서 되돌릴 수 있습니다.");

@@ -28,7 +28,7 @@ import { MORE, moreNote, typedMore } from "../../shared/ui/typed_more";
 import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
-import { admWide, wideNote } from "./wide";
+import { admWide, targetAdd, wideNote } from "./wide";
 import { kstStamp } from "../../shared/core/kst";
 import { josa } from "../../shared/core/josa";
 
@@ -108,11 +108,12 @@ const B = { busy: "", split: null as BackupResp | null };
  *  자료가 한도보다 크면 서버가 글 대신 학년도별 크기를 주고, 화면은 '학년도를 골라 나눠 내려받으세요' 카드에 나눠 받는 단추를 보인다 */
 async function backup(app: App, pick?: { school_year: number; part?: Part }): Promise<void> {
   if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·선생님 의견·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다. 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
+  const ws = app.ws;
   B.busy = pick ? `${pick.school_year}${pick.part ?? ""}` : "all"; app.redraw();
   try {
     const d = await api<BackupResp>("admBackup", pick ?? {});
     if (d.too_big) {
-      B.split = d;
+      if (app.ws === ws) B.split = d; // 그사이 작업공간을 옮겼으면 '학년도별로 내보내기' 카드를 그쪽에 띄우지 않음
       toast(`자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 학년도를 골라 나눠 내려받으세요.`, "bad");
     } else {
       const tail = pick ? `_${pick.school_year}학년도${pick.part ? `_${PART_KO[pick.part].replace(" ", "")}` : ""}` : "";
@@ -273,6 +274,7 @@ function elsewhereCard(app: App): TemplateResult {
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       ${row("센터 목록", orgGo(app, "고칩니다", "센터 목록 고치기를"))}
       ${row("명단에서 뺀 학생·끝낸 학생", st ? html`<a href=${href(app.ws, "students")}>학생</a> 목록` : html`학생 목록`)}
+      ${fo ? row("지원학교 고르기 목록", targetAdd(app)) : nothing}
       ${row(`자소서 문항·자소서 AI 지시문`, html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>`)}
       ${row(`예상질문 AI 지시문${fo ? "·공통면접질문" : ""}`, html`<a href=${href(app.ws, "interview", "settings")}>면접 설정</a>`)}
       ${row("엑셀로 내보내기·학생에게 보낼 문자 글", html`<a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>`)}
