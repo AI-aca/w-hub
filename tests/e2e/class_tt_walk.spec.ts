@@ -262,8 +262,8 @@ test("260 모의고사 해설 날: 다음 수업 날 → 손으로 정함 → �
 });
 
 test("251 달력 일정: 제목 빈칸 · 같은 날 같은 제목 둘 · 새로 고침 · 학부모 안내장에 제목만 → 고치기 → 삭제", async ({ page }) => {
-  const E = plus(SAT, 4), url0 = url(`calendar/${E.slice(0, 7)}`), chips = (d = E) => page.locator(`.cal-day[data-date="${d}"] [data-kind=event]`);
-  await openAs(page, OWNER, url0);
+  const E = plus(SAT, 4), E1 = plus(E, 1), cal = (d: string) => url(`calendar/${d.slice(0, 7)}`), chips = (d = E) => page.locator(`.cal-day[data-date="${d}"] [data-kind=event]`);
+  await openAs(page, OWNER, cal(E));
   const add = page.getByRole("button", { name: "+ 일정 추가" });
   await add.click();
   await top(page).getByLabel("일정 날짜").fill(E);
@@ -283,9 +283,10 @@ test("251 달력 일정: 제목 빈칸 · 같은 날 같은 제목 둘 · 새로
   await expect(chips()).toHaveCount(2);
   await chips().first().click();
   console.log("[251 첫 일정]", await top(page).getByLabel("일정 메모").inputValue());
-  await top(page).getByLabel("일정 제목").fill("가상 설명회"); await top(page).getByLabel("일정 날짜").fill(plus(E, 1)); await save(page).click(); await noDialog(page);
+  await top(page).getByLabel("일정 제목").fill("가상 설명회"); await top(page).getByLabel("일정 날짜").fill(E1); await save(page).click(); await noDialog(page);
   await fresh(page);
-  await expect(chips()).toHaveCount(1); await expect(chips(plus(E, 1))).toHaveText("가상 설명회");
+  await expect(chips()).toHaveCount(1);
+  await goto(page, cal(E1)); await expect(chips(E1)).toHaveText("가상 설명회"); // 옮긴 날이 다음 달일 수 있어(E 가 말일) 그 날의 달을 엶
   await shot(page, "251_달력");
   await goto(page, url("letter"));
   await expect(page.locator(".content")).toContainText("가상 설명회");
@@ -293,7 +294,9 @@ test("251 달력 일정: 제목 빈칸 · 같은 날 같은 제목 둘 · 새로
   await expect(page.locator(".content")).not.toContainText("가상 속메모");
   await shot(page, "251_안내장");
   await back(page);
-  for (const [d, t] of [[E, "가상 캠프"], [plus(E, 1), "가상 설명회"]]) {
+  await expect(chips(E1)).toHaveCount(1); // 뒤로 가면 보던 달 그대로
+  for (const [d, t] of [[E, "가상 캠프"], [E1, "가상 설명회"]]) {
+    await goto(page, cal(d));
     await chips(d).filter({ hasText: t }).click();
     await answer(page, "삭제");
     await expect(top(page)).toContainText(t);
