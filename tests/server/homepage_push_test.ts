@@ -127,6 +127,7 @@ Deno.test({ name: "② 권한·범위: 열람·입력 403, 타 센터 403, 작�
   for (const u of ["old", "hv"]) code(await W(u, "anaPushHomepage", key()), 403, "forbidden", `${u}: 홈페이지 보내기 권한 없음`);
   code(await W("dad", "anaPushHomepage", key()), 403, "forbidden", "센터 D 만 맡은 관리 → 센터 A 시험");
   code(await W("yad", "anaPushHomepage", key({ school_id: SC.Y }), "yonsei"), 403, "forbidden", "작업공간 B");
+  for (const [u, o, ws] of [["vw", {}, "weiz"], ["ed", {}, "weiz"], ["old", {}, "weiz"], ["dad", {}, "weiz"], ["owner", { school_id: SC.Y }, "yonsei"]] as [string, J, string][]) code(await W(u, "anaPushPreview", key(o), ws), 403, "forbidden", `미리 보기 ${u}`);
   code(await W("owner", "anaPushHomepage", key({ school_id: SC.Y }), "yonsei"), 403, "forbidden", "작업공간 B 는 원장도");
   code(await W("ad", "anaPushHomepage", key({ subject: "영어" })), 400, "subject_unsupported", "수학·과학만");
   code(await W("ad", "anaPushHomepage", key({ period: "기말" })), 404, "not_found", "저장된 시험 없음");
@@ -153,6 +154,7 @@ Deno.test({ name: "③ 개인정보: 총평·설명의 전화번호·이메일�
 }});
 
 Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고, 켜면 유형 분포 · 문항 줄이 나가고 세부 내용으로 옮긴 옛 비고(0054)는 안 나감, 그 센터 학생 이름이 세부 내용에 있으면 막음", ...opts, fn: async () => {
+  const push = async (o: J) => { const p = await W("ad", "anaPushPreview", o); return p.status === 200 ? await W("ad", "anaPushHomepage", { ...o, seen: p.json.seen }) : p; };
   const n0 = fake.received.length, k = key({ period: "기말" }), save = (content: string) => W("ad", "anaSave", { ...k, memo_ok: true, comment: "가상 총평", questions: [q("1", { content, note: "", qtype: "계산" }), q("2", { qtype: "", note: "" })] });
   ok200(await save("가상 세부 글"));
   // 옛 화면에서 적은 비고가 0054 로 옮겨 붙은 줄
@@ -160,36 +162,53 @@ Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고,
   await sql.unsafe(Deno.readTextFileSync(new URL("../../supabase/migrations/0054_question_note_merge.sql", import.meta.url))).simple();
   eq((await sql`select content from exam_analysis.paper_questions where note = '내부 비고 비밀'`)[0].content, "가상 세부 글\n[메모] 내부 비고 비밀", "옮겨 붙음");
   ok200(await W("ad", "anaPushHomepage", k));
+  eq(ok200(await W("ad", "anaPushPreview", k)), { ok: true, detail: false }, "꺼져 있으면 미리 볼 표가 없음");
   ok(!("type_dist" in (fake.received[n0].body as J).analysis) && !("questions" in (fake.received[n0].body as J).analysis), "기본은 꺼짐");
   Deno.env.set("WHUB_HOMEPAGE_QUESTION_DETAIL", "on");
   try {
-    ok200(await W("ad", "anaPushHomepage", k));
+    // 본 것만 보낸다: 미리 본 표시가 없거나 그사이 내용이 바뀌면 409
+    code(await W("ad", "anaPushHomepage", k), 409, "preview_first", "미리 보지 않음");
+    const p = ok200(await W("ad", "anaPushPreview", k));
+    eq(fake.received.length, n0 + 1, "미리 보기는 보내지 않음");
+    ok200(await W("ad", "anaSave", { ...k, memo_ok: true, comment: "고친 총평", questions: [q("1")] }));
+    code(await W("ad", "anaPushHomepage", { ...k, seen: p.seen }), 409, "preview_first", "본 뒤에 바뀜");
+    ok200(await save("가상 세부 글"));
+    await sql`update exam_analysis.paper_questions set content = '가상 세부 글' || chr(10) || '[메모] 내부 비고 비밀' where content = '가상 세부 글'`;
+    const see = ok200(await W("ad", "anaPushPreview", k));
+    ok200(await push(k));
     const a = (fake.received[n0 + 1].body as J).analysis;
+    eq([see.detail, see.questions], [true, a.questions], "창에서 본 표 = 나간 표");
     eq([a.type_dist, a.questions.length, a.questions[0].type, a.questions[0].note], [[{ label: "계산", count: 1, ratio: 50 }], 2, "계산", "가상 세부 글"]);
     ok(!JSON.stringify(a).includes("비밀"), "비고 없음");
     ok200(await W("owner", "studentSave", { name: "가상새봄이", center_id: C.A }));
     ok200(await W("owner", "studentSave", { name: "가상다른솔", center_id: C.D }));
     ok200(await save("가상새봄이 학생이 틀린 문항"));
-    code(await W("ad", "anaPushHomepage", k), 400, "student_name", "그 센터 학생 이름");
+    code(await push(k), 400, "student_name", "그 센터 학생 이름");
     ok200(await save("가상다른솔 이야기"));
-    ok200(await W("ad", "anaPushHomepage", k));
+    ok200(await push(k));
     // 번호 12자까지는 보내고, 넘으면 어느 줄인지 알리고 막음(받는 쪽이 글 전체를 거절하므로)
     const nos = (no: string) => W("ad", "anaSave", { ...k, memo_ok: true, comment: "가상 총평", questions: [q("1"), q(no)] });
     ok200(await nos("서술형 가상 1-2번".padEnd(13, "가")));
-    const long = await W("ad", "anaPushHomepage", k);
+    const long = await push(k);
     code(long, 400, "question_no_long", "13자");
     ok(/2번째 줄/.test(long.json.error) && !/1번째 줄/.test(long.json.error), long.json.error);
     // 빈 번호 · 겹친 번호("13번" = 13)도 받는 쪽이 거절하므로 먼저 막음
     ok200(await nos(""));
-    const blank = await W("ad", "anaPushHomepage", k);
+    const blank = await push(k);
     code(blank, 400, "question_no_blank"); ok(/\(2번째 줄\)/.test(blank.json.error), blank.json.error);
     ok200(await nos("1 번"));
-    const twice = await W("ad", "anaPushHomepage", k);
+    const twice = await push(k);
     code(twice, 400, "question_no_twice"); ok(/1 — 1 · 2번째 줄/.test(twice.json.error), twice.json.error);
     eq(fake.received.length, n0 + 3, "보내지 않음");
     ok200(await nos("서술형 1-2번".padEnd(12, "가")));
-    ok200(await W("ad", "anaPushHomepage", k));
-  } finally { Deno.env.delete("WHUB_HOMEPAGE_QUESTION_DETAIL"); await sql`delete from exam_analysis.papers where period = '기말' and comment = '가상 총평'`; }
+    ok200(await push(k));
+    // 총평의 학생 이름은 문항별 표를 꺼도 막는다
+    ok200(await W("ad", "anaSave", { ...k, memo_ok: true, comment: "가상 총평\n가상새봄이 학생", questions: [q("1")] }));
+    code(await push(k), 400, "student_name", "총평(켬)");
+    Deno.env.delete("WHUB_HOMEPAGE_QUESTION_DETAIL");
+    const off = await W("ad", "anaPushHomepage", k);
+    code(off, 400, "student_name", "총평(끔)"); ok(/총평 2번째 줄/.test(off.json.error) && !off.json.error.includes("새봄"), off.json.error);
+  } finally { Deno.env.delete("WHUB_HOMEPAGE_QUESTION_DETAIL"); await sql`delete from exam_analysis.papers where period = '기말' and comment like '가상 총평%'`; }
   eq(fake.received.length, n0 + 4);
 }});
 

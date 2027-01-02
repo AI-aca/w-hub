@@ -103,6 +103,7 @@ const SPECS: Spec[] = [
   { name: "anaSave", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver, force: true, comment: "통제 저장", questions: [{ no: "1", form: "객관식", content: "통제 문항" }] }) },
   { name: "anaRestore", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver }) },
   { name: "anaPushHomepage", need: "admin", scope: "center", body: () => key() },
+  { name: "anaPushPreview", need: "admin", scope: "center", body: () => key() },
   // 우수자 그림 보내기는 그만둔 유형(2026-12-14): 권한·센터 범위는 그대로 막고, 대조 계정은 200 대신 410 kind_retired(아무것도 보내지 않음)
   { name: "naesinPushHonors", need: "admin", scope: "center", retired: true, body: () => ({ center_id: C.A, school_year: Y, semester: 1, period: "중간", subject: "수학", school_name: "센터 전체", grade: "전체",
     caption: "", consent_checked: true, image: { mime: "image/png", data_base64: btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13)) } }) },
@@ -249,7 +250,7 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   S.examHon = ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: 1, period: "기말", subject: "수학" })).id;
   ok200(await W("owner", "naesinRowAdd", { id: S.examHon, school_id: S.school, grade_at: "중2", student_id: S.student, score: "95" }));
   await aiRuns();
-  deepStrictEqual(SPECS.length, 68, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
+  deepStrictEqual(SPECS.length, 69, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
 }});
 
 Deno.test({ name: "서버 동작 목록이 표와 같음(새 동작이 생기면 이 표에 넣어야 통과)", ...opts, fn: async () => {
