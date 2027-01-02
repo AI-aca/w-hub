@@ -426,7 +426,7 @@ Deno.test({ name: "S4 칸 충돌: soft 를 주면 200 { conflict, 지금 값, �
 
 /** 받은 바뀐 줄을 화면 시험에 합치기(화면이 할 일과 같음) */
 function merge(sh: J, c: J): J {
-  if (c.full) { const { full: _f, at: _a, ...rest } = c; return rest; }
+  if (c.full) { const { full: _f, at: _a, people: _p, ...rest } = c; return rest; }
   const out: J = { ...sh, takers: sh.takers.filter((t: J) => !c.removed.includes(t.id)) };
   for (const t of c.takers) { const i = out.takers.findIndex((x: J) => x.id === t.id); if (i < 0) out.takers.push(t); else out.takers[i] = t; }
   out.takers.sort((a: J, b: J) => a.id - b.id);
@@ -478,6 +478,20 @@ Deno.test({ name: "속도 1 mockChanged: 처음 = 시험 한 장(full) · 바뀐
   ok200(await W(T.adm, "mockCell", { id: I.e, attempt_id: k.id, item_id: x, value: 1, from: null }));
   const kv = ok200(await W(T.vw, "mockChanged", { id: I.e, since: at, ver: (await get()).exam.ver })).takers.find((t: J) => t.id === k.id);
   eq([kv.name, kv.taker_name, kv.keep], ["", "", true]);
+}});
+
+Deno.test({ name: "명부에서 이름 · 학교를 고침: 5초 확인(mockRev)의 people 이 달라지고, 그 수를 보낸 화면에만 그 학생의 줄을 준다 · 안 보내는 옛 화면은 전과 같음", ...opts, fn: async () => {
+  await sql`update assess.attempt_log set at = at - interval '1 minute' where assessment_id = ${I.e}`; await sql`update people.students set updated_at = updated_at - interval '1 minute' where id in (select student_id from assess.attempts where assessment_id = ${I.e})`;
+  const f0 = ok200(await W(T.vw, "mockChanged", { id: I.e })), rev = async (id = I.e) => ok200(await W(T.vw, "mockRev", { id })), at = f0.at, ver = f0.exam.ver, t0 = taker(f0, "나");
+  const r0 = await rev(); eq(typeof f0.people, "number"); eq(r0.people, f0.people, "그대로면 같은 수");
+  eq(ok200(await W(T.vw, "mockChanged", { id: I.e, since: at, ver, people: f0.people })).takers, [], "고친 것이 없으면 줄도 없음");
+  const st = ok200(await W(T.owner, "studentGet", { id: t0.student_id })).student, save = async (v: J) => { const now = ok200(await W(T.owner, "studentGet", { id: st.id })).student; ok200(await W(T.owner, "studentSave", { ...now, ...v })); };
+  await save({ name: "설나새", school_name: "가상새중" });
+  const r1 = await rev(); eq([r1.ver, r1.revs], [r0.ver, r0.revs], "시험의 변경 번호는 그대로"); ok(r1.people !== f0.people, "명부를 고친 것을 앎");
+  const c = ok200(await W(T.vw, "mockChanged", { id: I.e, since: at, ver, people: f0.people }));
+  eq([c.full, c.people, c.removed, c.exam, c.takers.map((t: J) => [t.id, t.name, t.school, t.m, t.s, t.ver])], [false, r1.people, [], null, [[t0.id, "설나새", "가상새중", t0.m, t0.s, t0.ver]]], "그 학생의 줄만 · 점수는 그대로");
+  eq(ok200(await W(T.vw, "mockChanged", { id: I.e, since: at, ver })).takers, [], "people 을 안 보내는 옛 화면");
+  await save({ name: st.name, school_name: st.school_name });
 }});
 
 Deno.test({ name: "mockChanged 도중 끝난 저장: 이번에 값이 빠졌으면 변경 번호도 옛것이라 다음 확인에서 받는다(12-29 검수 768)", ...opts, fn: async () => {
