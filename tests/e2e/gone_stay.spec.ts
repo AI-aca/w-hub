@@ -61,7 +61,29 @@ for (const how of ["고른 학기", "처음 열린 학기"] as const) test(`새 
   await sel.selectOption(String(b));
   await expect(pick).toBeVisible(LOAD);
   await expect(page.getByTestId("next-gone")).toHaveCount(0);
+  await page.getByRole("tab", { name: "지금 반", exact: true }).click();
+  await page.getByRole("tab", { name: "새 학기 반", exact: true }).click(LOAD);
+  await expect(pick, "다시 고른 뒤에는 메뉴로 들어와도 없어진 학기를 또 알리지 않음").toBeVisible(LOAD);
+  await expect(page.getByTestId("next-gone")).toHaveCount(0);
   await call("classSetup", { kind: "term", course_id: S.course, id: b, remove: true });
+});
+
+test("새 학기 반: 메뉴로 들어와 보던 다음 학기보다 더 가까운 학기를 다른 분이 만들어도 보던 학기에 머문다", async ({ page }) => {
+  const near = "가상 먼저생긴학기", was = "가상 보던학기";
+  await term(was, 100, 160);
+  const b = idOf((await meta()).terms, was), sel = page.getByLabel("다음 학기", { exact: true }), pick = page.getByLabel("가상학생 새 학기 반", { exact: true });
+  await openAs(page, OWNER, `/#/weiz/class/${S.term}/roster/next`, 45_000);
+  await expect(sel).toHaveValue(String(b), LOAD);
+  await expect(pick).toBeVisible(LOAD);
+  await home(page);
+  await term(near, 30, 90);
+  const a = idOf((await meta()).terms, near);
+  await page.goBack();
+  await expect(sel.locator(`option[value="${a}"]`), "새로 생긴 학기가 목록에 들어옴").toHaveCount(1, LOAD);
+  await expect(pick).toBeVisible(LOAD);
+  await expect(sel).toHaveValue(String(b));
+  await expect(page.getByTestId("next-gone")).toHaveCount(0);
+  for (const id of [a, b]) await call("classSetup", { kind: "term", course_id: S.course, id, remove: true });
 });
 
 const mq = (p: Page) => ({ list: p.locator(".mq-list a"), h: p.locator(".mq-card h3"), acts: p.locator(".mq-acts button"), gone: p.getByTestId("mq-gone"), grp: p.getByTestId("mq-grp") });

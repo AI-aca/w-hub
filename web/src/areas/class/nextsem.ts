@@ -199,12 +199,14 @@ export function rosterViews(app: App, cur: "now" | "home" | "next"): TemplateRes
     @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
 }
 
-/** 이 화면이 마지막으로 보인 다음 학기 */
-const LAST = { cur: 0, id: 0, name: "" };
-/** 보던 다음 학기(주소에 적힌 것, 없으면 마지막에 보인 것)가 목록에서 빠졌으면 그 이름. 다른 학기의 표를 대신 열면 그 학기에 반을 정하게 된다 */
+/** 이 화면이 마지막으로 보인 다음 학기. bare = 주소에 번호가 없을 때 보인 것(직접 고른 뒤 뒤로 가면 고른 것이 아니라 이것으로 돌아간다), told = 그것이 없어졌다고 알렸는가(다시 고르면 잊는다) */
+const LAST = { cur: 0, id: 0, name: "", bare: 0, bareName: "", told: false };
+/** 보던 다음 학기의 번호: 주소에 적힌 것, 없으면 번호 없이 마지막에 보인 것. 그사이 더 가까운 학기가 생겨도 처음 학기를 다시 세어 옮겨 가지 않는다 */
+const seenTerm = (cur: Term, part?: string): number => Number(part) || (LAST.cur === cur.id ? LAST.bare : 0);
+/** 보던 다음 학기가 목록에서 빠졌으면 그 이름. 다른 학기의 표를 대신 열면 그 학기에 반을 정하게 된다 */
 function goneTerm(list: Term[], cur: Term, part?: string): string {
-  const id = Number(part) || (LAST.cur === cur.id ? LAST.id : 0);
-  return !id || id === cur.id || list.some((t) => t.id === id) ? "" : LAST.id === id && LAST.name ? LAST.name : `번호 ${id}`;
+  const id = seenTerm(cur, part);
+  return !id || id === cur.id || list.some((t) => t.id === id) ? "" : (LAST.id === id && LAST.name) || (LAST.bare === id && LAST.bareName) || `번호 ${id}`;
 }
 
 export function nextMain(app: App, part?: string): TemplateResult {
@@ -213,14 +215,18 @@ export function nextMain(app: App, part?: string): TemplateResult {
   }
   const ts = S.meta?.terms ?? [], cur = ts.find((t) => t.id === S.termId)!;
   const { list, def } = nextTerms(ts, cur);
-  const was = goneTerm(list, cur, part), nt = was ? undefined : list.find((t) => t.id === Number(part)) ?? def;
+  const was = goneTerm(list, cur, part), nt = was ? undefined : list.find((t) => t.id === seenTerm(cur, part)) ?? def;
   const course = (id: number) => S.meta?.courses.find((c) => c.id === id)?.name ?? "";
   const lab = (t: Term) => (t.course_id === cur.course_id ? t.name : `${course(t.course_id)} · ${t.name}`);
   const lead = rosterViews(app, "next");
   const termSel = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="다음 학기" @change=${(e: Event) => go(app.ws, "class", String(cur.id), "roster", "next", (e.target as HTMLSelectElement).value)}>
     ${nt ? nothing : html`<option value="" .selected=${live(true)}>고르지 않음</option>`}${list.map((t) => html`<option value=${String(t.id)} .selected=${live(t.id === nt?.id)}>${lab(t)}</option>`)}</select>`, "다음 학기");
   const okTerm = !!nt && isLater(nt, cur), admin = can(app, "class", "admin");
+  if (was && !Number(part)) LAST.told = true;
   if (was) return html`${head({ cond: classCond(app, { summary: "다음 학기 다시 고르기", lead, body: list.length ? termSel : undefined }), title: "학생·반편성" })}<div class="content"><div class="card"><div class="empty" role="status" data-testid="next-gone">보던 학기(${was})가 삭제되었거나 꺼졌습니다. 다시 골라 주세요.${list.length ? nothing : setupGo(app, "다음 학기")}</div></div></div>`;
+  if (!Number(part)) { LAST.bare = nt?.id ?? 0; LAST.bareName = nt ? lab(nt) : ""; }
+  else if (LAST.cur !== cur.id || LAST.told) LAST.bare = 0;
+  LAST.told = false;
   LAST.id = nt?.id ?? 0; LAST.cur = cur.id; LAST.name = nt ? lab(nt) : "";
   if (!nt) {
     return html`${head({ cond: classCond(app, { summary: "다음 학기 없음", lead, body: list.length ? termSel : undefined }), title: "학생·반편성",
