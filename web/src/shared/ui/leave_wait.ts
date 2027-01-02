@@ -106,11 +106,14 @@ export const pressBack = (p: Press | null | undefined): Press | null => during(p
 /** 내 칸 저장이 끝나기를 기다린 뒤(cell_queue.ts mySaves) 앞 누름을 잇는다. 그 순간 다른 누름이 적혀 있어도 덮는다 — 옮겨 간 화면이 새로 받은 목록의 답이 '이 화면에서 누름'을 적어 두어, 떠난 화면의 확인 창이 떴다.
  *  덮인 누름의 물음은 막히지 않는다: 제 차례에 이미 끝났거나, 제 답이 올 때 다시 적는다 */
 export const pressAgain = (p: Press | null): void => { if (p) pressBack(p); };
+/** 묻지 않은 일의 이름: 확인 창의 제목. 단추 글이 기본 글(계속 · 확인)이 아니고 제목에 없으면 덧붙인다 — 제목이 까닭만 말하는 창이 있다('다른 분이 먼저 저장했습니다' · '그래도 저장') */
+export const askName = (title: string, ok: string): string => (ok === "계속" || ok === "확인" || title.includes(ok) ? title : `${title} · ${ok}`);
 /** 답을 기다린 뒤 창을 열기 바로 앞에 한 줄: if (leftScreen("save")) return; — 누른 화면을 떠났으면 true(창을 열지 않는다).
  *  "view" = 보기만 하는 창: 말없이 · "save" = 저장 · 삭제 · 보내기를 묻는 창: 하지 않았다고 알린다. 저장되지 않은 것이나 새로 만든 것을 알리는 창에는 쓰지 않는다(막으면 모르고 지나간다).
+ *  name = 하려던 일의 이름(알림 맨 앞에 [이름]. 없으면 글만) — ask() 가 아닌 창은 여는 쪽이 적는다.
  *  답을 받은 코드가 이어서(타이머 없이) 부를 때만 안다 — 모르면 false 라 전처럼 열린다. ask() 는 안에서 이미 본다 */
-export function leftScreen(kind: "view" | "save"): boolean {
+export function leftScreen(kind: "view" | "save", name = ""): boolean {
   if (!press?.left) return false;
-  if (kind === "save") { press.told = true; toast("화면을 옮기셔서 묻지 않았습니다. 하려던 일은 하지 않았습니다.", "warn", { away: true }); }
+  if (kind === "save") { press.told = true; toast(`${name && `[${name}] `}화면을 옮기셔서 묻지 않았습니다. 하려던 일은 하지 않았습니다.`, "warn", { away: true }); }
   return true;
 }

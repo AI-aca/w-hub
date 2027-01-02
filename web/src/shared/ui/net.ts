@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
-import { acceptSave, type Band, declineSave, doneToasts, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, refuseSave, unbandAll, unbandReads, wentAway, whereOf } from "./net_lost";
+import { acceptSave, type Band, declineSave, doneToasts, gotRead, gotSave, type Left, lostReads, lostSave, missRead, missSave, readAgain, readHandled, refuseSave, unbandAll, unbandReads, wentAway, whereOf } from "./net_lost";
 import { onHere } from "./net_here"; import { keptWords, type Press, pressBack, pressEnd, pressOpen, pressSent, unsureMsg } from "./leave_wait";
 import { after, bandSaid, foldToasts, inLoop, toast } from "./ui";
 
@@ -179,13 +179,13 @@ export function whenQuiet(fn: () => void): void {
 
 /** 저장이 도는 중인가 — 화면을 다시 불러오기 전에(main.ts dropStale). 읽기는 끊겨도 잃는 것이 없다 */
 export const savesLive = (): boolean => [...live].some(saving);
-/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) · loop = 화면 안 반복(ui.ts every)이 저절로 보낸 요청(r 이 null)의 열쇠와 시작한 때 — 띠는 켜지 않지만, 앞서 답을 못 받은 저장이 풀렸으면 그 띠는 거둔다(진단 응시: 시간이 끝나 저절로 다시 제출된 뒤에도 붉은 줄이 남던 것) */
-export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { id: string; at: number }): void { pressBack(r?.from);
-  if (!r?.read) { if (!unsaved) landed(r?.all ?? loop?.id ?? "", r?.at ?? loop?.at ?? 0); else if (r) declineSave(r.all ?? ""); } if (r === null) { if (loop && known && gotSave(loop.id, loop.at).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
+/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) · loop = 화면 안 반복(ui.ts every)이 저절로 보낸 요청(r 이 null)의 열쇠와 시작한 때(left = 답이 알린 안 넣은 칸) — 띠는 켜지 않지만, 앞서 답을 못 받은 저장이 풀렸으면 그 띠는 거둔다(진단 응시: 시간이 끝나 저절로 다시 제출된 뒤에도 붉은 줄이 남던 것) */
+export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { id: string; at: number; left?: Left }): void { pressBack(r?.from);
+  if (!r?.read) { if (!unsaved) landed(r?.all ?? loop?.id ?? "", r?.at ?? loop?.at ?? 0, loop?.left); else if (r) declineSave(r.all ?? ""); } if (r === null) { if (loop && known && gotSave(loop.id, loop.at, loop.left).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
-  else if (known && gotSave(r.id ?? "", r.at).includes(bandId) || !unsaved && ui.band && r.kind !== "quiet" && bandOf === r.action) settle();
+  else if (known && gotSave(r.id ?? "", r.at, loop?.left).includes(bandId) || !unsaved && ui.band && r.kind !== "quiet" && bandOf === r.action) settle();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -324,7 +324,7 @@ function showLong(): void {
   place();
 }
 /** 지금 띠의 저장 동작 이름('저장됐는지 모름'이면 비움) — 같은 저장이 성공하면 거둔다(done). bandId = '저장됐는지 모름' 띠의 요청(net_lost.ts) — 바로 그 저장이 다시(또는 그 열쇠를 들고 고쳐서) 성공해야 거둔다. bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
-let bandOf = "", bandWhy = "", bandId = "", /** 띠가 뜬 때의 주소(저장의 띠만 — 보낸 화면이 아니면 보낸 주소). 지금 주소와 다르면 앞말을 붙이고 비운다(place) */ bandAt = ""; const landed = (id: string, at: number): void => { if (acceptSave(id, at)) foldToasts(doneToasts()); }; // landed = 저장이 됨 → 그 저장의 앞 실패 알림(오른쪽 아래)을 거둔다
+let bandOf = "", bandWhy = "", bandId = "", /** 띠가 뜬 때의 주소(저장의 띠만 — 보낸 화면이 아니면 보낸 주소). 지금 주소와 다르면 앞말을 붙이고 비운다(place) */ bandAt = ""; const landed = (id: string, at: number, left?: Left): void => { if (acceptSave(id, at, left)) foldToasts(doneToasts()); }; // landed = 저장이 됨 → 그 저장의 앞 실패 알림(오른쪽 아래)을 거둔다
 function dropBand(): void { unbandAll(); ui.band?.remove(); ui.band = null; bandOf = bandWhy = bandId = bandAt = ""; place(); }
 /** 띠의 실패 하나가 풀림: 됐는지 모르는 저장이 더 있으면 그 글로, 띠로 알린 못 받은 읽기가 더 있으면 띠를 두고(글이 풀린 것이면 남은 것의 글로), 없으면 거둔다 */
 function settle(): void {
