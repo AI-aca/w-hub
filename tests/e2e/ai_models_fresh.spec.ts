@@ -81,3 +81,17 @@ test("다른 메뉴에 다녀오면 그사이 다른 원장이 바꾼 모델이 
   await expect(page.locator("#toasts")).toContainText("AI 모델을 저장했습니다(1개 기능)");
   await p2.context().close();
 });
+
+test("머리를 눌러 줄 차례가 바뀌어도 쓰던 칸은 그 기능의 칸 그대로(줄 열쇠): 치던 글 · 커서가 다른 기능으로 옮겨 가지 않음", async ({ page }) => {
+  const { card, box } = await open(page), name = (await box.getAttribute("aria-label"))!, head = card.locator("thead th").filter({ hasText: /^기능/ });
+  await box.fill("fake-typed");
+  await box.evaluate((el) => { (window as unknown as { was: Element }).was = el; });
+  const names = () => card.getByRole("textbox", { name: / 모델 차례$/ }).evaluateAll((L) => L.map((x) => x.getAttribute("aria-label")));
+  const first = await names(), now = () => page.evaluate(() => { const el = (window as unknown as { was: HTMLInputElement }).was; return { name: el.getAttribute("aria-label"), value: el.value, on: el.isConnected }; });
+  for (let i = 0; i < 2; i++) { // 오름 · 내림 차례
+    await head.click();
+    await expect.poll(async () => (await names()).indexOf(name), "줄이 옮겨 감").not.toBe(first.indexOf(name));
+    expect(await now()).toEqual({ name, value: "fake-typed", on: true });
+  }
+  await card.getByRole("button", { name: "고친 것 되돌리기" }).click();
+});

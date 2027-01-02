@@ -143,7 +143,7 @@ export function aiModelsCard(app: App): TemplateResult {
     <div class="cb">
       ${d.has_key ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없습니다. 모델을 정해도 AI 는 돌지 않습니다.</div>`}
       <p class="note">공통 모델(따로 정하지 않은 기능이 씀): <b data-testid="ai-common">${d.common.length ? listOf(d.common) : "없음"}</b></p>
-      <div class="aim-tbl">${table(d.features, cols, S.t, { redraw: app.redraw, label: "AI 기능별 모델", empty: "기능이 없습니다." })}</div>
+      <div class="aim-tbl">${table(d.features, cols, S.t, { redraw: app.redraw, label: "AI 기능별 모델", rowKey: (f) => f.id, empty: "기능이 없습니다." })}</div>
       <div class="aim-act">
         <button type="button" class="btn" ?disabled=${off} @click=${() => { for (const f of d.features) if (f.old.length) S.e[f.id] = { ...now(f), text: f.old.join(", ") }; app.redraw(); }}>이전 사이트 값으로 채우기</button>
         <button type="button" class="btn" ?disabled=${off || !n} @click=${() => { S.e = {}; S.hit.clear(); app.redraw(); }}>고친 것 되돌리기</button>
